@@ -275,7 +275,7 @@ def test_youtube_captions_used_without_downloading(monkeypatch: pytest.MonkeyPat
     page = out["pages"][0]
     assert page["page"] == "01:15" and page["url"] == "https://www.youtube.com/watch?v=abcdefghijk&t=75s"
     assert out["source_objects"][0].title == "Reef lecture"
-    assert "MDRA_MEDIA_YOUTUBE_FRAMES" in out["note"]
+    assert "ADR_MEDIA_YOUTUBE_FRAMES" in out["note"]
     entry = attachment_entry("media_analyzer", out)
     sources, _ = select_attachment_sources([entry], "warm water")
     assert sources[0].title == "Reef lecture (attached video, at 01:15)" and str(sources[0].url).endswith("t=75s")
@@ -353,7 +353,7 @@ def test_offline_run_with_media_off_fails_task_clearly() -> None:
     sub = ResearchSubmission(objective="What does the talk say about coral bleaching?",
                              attachments=[ResearchAttachment(kind="media", data=AUDIO, name="talk.mp3")])
     resp = asyncio.run(ResearchApplication(Settings(research_mode="offline")).submit(sub))
-    assert resp.status == "failed" and "MDRA_MEDIA_ENABLED" in str(resp.error)
+    assert resp.status == "failed" and "ADR_MEDIA_ENABLED" in str(resp.error)
 
 
 # ----- RAG: timestamps survive into the index ----------------------------------------------------

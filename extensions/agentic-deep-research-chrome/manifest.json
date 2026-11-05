@@ -3,7 +3,7 @@
   "name": "Agentic Deep Research – Send to Deep Research",
   "short_name": "Agentic Deep Research",
   "version": "1.0.0",
-  "description": "Send the current page or selected text to your local Multimodal Deep Research Assistant as a new research or a source.",
+  "description": "Send the current page or selected text to your local Agentic Deep Research as a new research or a source.",
   "minimum_chrome_version": "110",
   "permissions": ["storage", "contextMenus", "activeTab", "scripting"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],

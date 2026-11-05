@@ -1,6 +1,6 @@
 """Live smoke tests for the Hacker News and Bluesky source tools (real network).
 
-Skipped unless ``MDRA_LIVE_TESTS=1`` (the default suite stays offline and $0).
+Skipped unless ``ADR_LIVE_TESTS=1`` (the default suite stays offline and $0).
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from deep_research.tools.bluesky_tool import BLUESKY_TOOL_ID, BlueskySearchTool
 from deep_research.tools.hackernews_tool import HACKERNEWS_TOOL_ID, HackerNewsSearchTool
 from deep_research.tools.tool import ToolRequest
 
-pytestmark = pytest.mark.skipif(os.environ.get("MDRA_LIVE_TESTS") != "1",
-                                reason="live network smoke test; set MDRA_LIVE_TESTS=1")
+pytestmark = pytest.mark.skipif(os.environ.get("ADR_LIVE_TESTS") != "1",
+                                reason="live network smoke test; set ADR_LIVE_TESTS=1")
 
 
 def test_hackernews_live_smoke() -> None:

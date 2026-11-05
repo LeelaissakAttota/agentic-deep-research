@@ -8,7 +8,7 @@ With a free model (OpenRouter via the free-model guard) the model phrases the
 answer from the retrieved passages and its citations are validated; without a
 model (or on any model failure) an extractive answer is built offline.
 
-Retrieval is word overlap by default. With ``MDRA_RAG_ENABLED=true`` and a free embeddings model
+Retrieval is word overlap by default. With ``ADR_RAG_ENABLED=true`` and a free embeddings model
 available, a :class:`deep_research.rag.service.RagService` supplies hybrid BM25 + vector passages
 (the report is chunked and indexed on first use); any RAG error falls back to word overlap.
 """
@@ -130,7 +130,7 @@ def hybrid_passages(question: str, report: dict[str, Any], rag: RagService, run_
                     graph_note: list[str] | None = None) -> tuple[list[Passage], list[Passage]]:
     """``(supported, all_ranked)`` passages from hybrid RAG over this report only (indexed on demand).
 
-    With ``MDRA_GRAPH_RAG=true`` the hits are expanded through knowledge-graph neighbours
+    With ``ADR_GRAPH_RAG=true`` the hits are expanded through knowledge-graph neighbours
     (:func:`graph_expand`); ``graph_note`` (when given) receives a short note about the expansion.
     """
     rag.index_report(run_id, report)
@@ -150,7 +150,7 @@ def hybrid_passages(question: str, report: dict[str, Any], rag: RagService, run_
 
 def graph_expand(report: dict[str, Any], run_id: str, scored: list[tuple[float, Passage, bool]],
                  backend: Any = None) -> tuple[list[tuple[float, Passage, bool]], str]:
-    """Graph neighbours of the hybrid hits as extra ``(score, passage, supported)``; off unless ``MDRA_GRAPH_RAG``.
+    """Graph neighbours of the hybrid hits as extra ``(score, passage, supported)``; off unless ``ADR_GRAPH_RAG``.
 
     A neighbour counts as supported only when its seed hit passed the evidence gate. Any graph error
     returns no neighbours (the plain hybrid answer stands).

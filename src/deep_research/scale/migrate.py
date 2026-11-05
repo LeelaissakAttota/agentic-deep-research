@@ -1,10 +1,10 @@
 """``deep-research-migrate``: copy, export or import research sessions between SQLite and Postgres.
 
-    deep-research-migrate copy   --from data/research_memory.sqlite --to postgresql://mdra:mdra@localhost:5433/mdra
+    deep-research-migrate copy   --from data/research_memory.sqlite --to postgresql://adr:adr@localhost:5433/adr
     deep-research-migrate export --from data/research_memory.sqlite --out sessions.jsonl
     deep-research-migrate import --to  postgresql://... --in sessions.jsonl
 
-A target of ``env`` means ``MDRA_DATABASE_URL``. Database URLs are never printed with credentials.
+A target of ``env`` means ``ADR_DATABASE_URL``. Database URLs are never printed with credentials.
 Copy/import upsert by session id and keep the immutable-history rule; existing rows are not deleted.
 """
 
@@ -26,7 +26,7 @@ def _resolve(target: str) -> str:
 
         url = ScaleSettings().secret("database_url")
         if not url:
-            raise SystemExit("MDRA_DATABASE_URL is not set")
+            raise SystemExit("ADR_DATABASE_URL is not set")
         return url
     return target
 

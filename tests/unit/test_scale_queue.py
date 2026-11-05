@@ -39,7 +39,7 @@ def test_off_by_default(tmp_path: Path) -> None:
 
 
 def test_status_never_shows_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_REDIS_URL", "redis://:hunter2secret@redis.internal:6379/0")
+    monkeypatch.setenv("ADR_REDIS_URL", "redis://:hunter2secret@redis.internal:6379/0")
     rows = backend_status()
     assert rows[0]["configured"] and "hunter2secret" not in str(rows) and "redis.internal" not in str(rows)
     assert "hunter2secret" not in repr(ScaleSettings())
@@ -48,7 +48,7 @@ def test_status_never_shows_url(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_missing_extra_falls_back_in_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import deep_research.scale.config as cfg
 
-    monkeypatch.setenv("MDRA_REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("ADR_REDIS_URL", "redis://localhost:6379/0")
     monkeypatch.setattr(cfg, "has_module", lambda name: False)
     control = _control(tmp_path)
     assert control.queue is None and "queue" in (control.queue_error or "")
@@ -120,13 +120,13 @@ def test_worker_cli(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixtu
     assert needs_simple_worker()
 
 
-@pytest.mark.skipif(not os.environ.get("MDRA_TEST_REDIS_URL"), reason="set MDRA_TEST_REDIS_URL to run against real Redis")
+@pytest.mark.skipif(not os.environ.get("ADR_TEST_REDIS_URL"), reason="set ADR_TEST_REDIS_URL to run against real Redis")
 def test_real_redis_roundtrip() -> None:
     from rq import SimpleWorker
 
     from deep_research.scale.queue import RQQueue
 
-    queue = RQQueue(ScaleSettings(redis_url=os.environ["MDRA_TEST_REDIS_URL"], rq_queue="mdra-test"))
+    queue = RQQueue(ScaleSettings(redis_url=os.environ["ADR_TEST_REDIS_URL"], rq_queue="adr-test"))
     job_id = queue.submit({"objective": "What is green tea?", "mode": "offline"})
     SimpleWorker([queue.queue], connection=queue.connection).work(burst=True)
     assert queue.status(job_id)["status"] == "finished"

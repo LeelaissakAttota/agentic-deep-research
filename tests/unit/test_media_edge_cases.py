@@ -23,7 +23,7 @@ def test_fmt_ts_edges(sec: float, want: str) -> None:
 
 
 def test_media_disabled_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("MDRA_MEDIA_ENABLED", raising=False)
+    monkeypatch.delenv("ADR_MEDIA_ENABLED", raising=False)
     monkeypatch.setenv("DEEP_RESEARCH_ENV_FILE", "/nonexistent.env")
     assert MediaSettings(_env_file=None).enabled is False  # type: ignore[call-arg]
 

@@ -1,6 +1,6 @@
-"""Optional OpenTelemetry tracing for runs, agents and tools (``MDRA_OTEL_EXPORTER=console|otlp``).
+"""Optional OpenTelemetry tracing for runs, agents and tools (``ADR_OTEL_EXPORTER=console|otlp``).
 
-``MDRA_TRACE_STORE=sqlite|jsonl`` additionally (or alone) keeps spans locally per run for the dashboard's
+``ADR_TRACE_STORE=sqlite|jsonl`` additionally (or alone) keeps spans locally per run for the dashboard's
 trace timeline (:mod:`deep_research.scale.spanstore`); spans opened inside :func:`run_context` carry the run id.
 
 Off by default: every helper is a no-op unless tracing is enabled *and* ``opentelemetry-sdk`` is
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 _MAX_VALUE = 256
 _lock = threading.Lock()
 _state: dict[str, Any] = {"configured": False, "tracer": None, "provider": None}
-_run_id: contextvars.ContextVar[str] = contextvars.ContextVar("mdra_trace_run_id", default="")
+_run_id: contextvars.ContextVar[str] = contextvars.ContextVar("adr_trace_run_id", default="")
 
 
 def current_run_id() -> str:
@@ -35,7 +35,7 @@ def current_run_id() -> str:
 
 @contextmanager
 def run_context(run_id: str | None) -> Iterator[None]:
-    """Spans started inside (including child tasks and ``to_thread`` work) are tagged ``mdra.run_id``."""
+    """Spans started inside (including child tasks and ``to_thread`` work) are tagged ``adr.run_id``."""
     token = _run_id.set(str(run_id or ""))
     try:
         yield
@@ -77,7 +77,7 @@ def _clean(text: str) -> str:
 
 def configure_tracing(*, exporter: Any | None = None, service_name: str | None = None, force: bool = False,
                       store: Any | None = None) -> bool:
-    """Set up tracing once from ``MDRA_OTEL_*`` / ``MDRA_TRACE_*`` (or explicit exporter/store, for tests)."""
+    """Set up tracing once from ``ADR_OTEL_*`` / ``ADR_TRACE_*`` (or explicit exporter/store, for tests)."""
     with _lock:
         if _state["configured"] and not force:
             return _state["tracer"] is not None
@@ -156,10 +156,10 @@ async def aspan(name: str, **attrs: Any) -> AsyncIterator[_Span]:
 
 
 async def traced_tool(tool: Tool, request: ToolRequest) -> ToolResult:
-    """``await tool.execute(request)`` inside an ``mdra.tool`` span (tool id + parameter names only)."""
+    """``await tool.execute(request)`` inside an ``adr.tool`` span (tool id + parameter names only)."""
     params = getattr(request, "parameters", None) or {}
-    async with aspan("mdra.tool", **{"mdra.tool": getattr(request, "tool_name", type(tool).__name__),
-                                     "mdra.tool.params": sorted(str(k) for k in params)}) as s:
+    async with aspan("adr.tool", **{"adr.tool": getattr(request, "tool_name", type(tool).__name__),
+                                     "adr.tool.params": sorted(str(k) for k in params)}) as s:
         result = await tool.execute(request)
-        s.set("mdra.tool.success", bool(getattr(result, "success", True)))
+        s.set("adr.tool.success", bool(getattr(result, "success", True)))
         return result

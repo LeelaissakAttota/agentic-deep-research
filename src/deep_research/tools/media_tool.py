@@ -29,7 +29,7 @@ MEDIA_TOOL_ID = "media_analyzer"
 MAX_MEDIA_BYTES = 20 * 1024 * 1024
 MAX_MEDIA_CHARS = 200_000
 MEDIA_MIMES = AUDIO_MIMES | VIDEO_MIMES | frozenset({"application/octet-stream"})
-DISABLED_MESSAGE = ("Audio/video analysis is off. Set MDRA_MEDIA_ENABLED=true and install the extra: "
+DISABLED_MESSAGE = ("Audio/video analysis is off. Set ADR_MEDIA_ENABLED=true and install the extra: "
                     'pip install -e ".[media]".')
 
 

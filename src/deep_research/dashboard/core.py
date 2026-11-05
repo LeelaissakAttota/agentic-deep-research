@@ -151,7 +151,7 @@ class ControlClient:
         return dict(self._call("POST", f"/control/shares/{share_id}/revoke"))
 
     def save_artifact(self, run_id: str, fmt: str, report: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Store an export in the artifact store (local folder, or S3/MinIO when MDRA_S3_* is set)."""
+        """Store an export in the artifact store (local folder, or S3/MinIO when ADR_S3_* is set)."""
         return dict(self._call("POST", f"/control/runs/{run_id}/artifacts", params={"format": fmt}, json={"report": report}))
 
     def list_artifacts(self, run_id: str | None = None) -> list[dict[str, Any]]:
@@ -760,7 +760,7 @@ def rag_line(service: Any) -> str:
 
     st = status()
     if not st["enabled"]:
-        return "off (MDRA_RAG_ENABLED=false) · word overlap"
+        return "off (ADR_RAG_ENABLED=false) · word overlap"
     return f"word overlap fallback · {st['embeddings']}"
 
 
@@ -983,7 +983,7 @@ def media_status() -> dict[str, Any]:
     missing = [n for n, ok in found.items() if not ok and not (n == "faster-whisper" and transcriber == "api")
                and n != "ffmpeg" and not (n == "PyAV" and found["ffmpeg"])]
     if not enabled:
-        state, line = "off", "off - set MDRA_MEDIA_ENABLED=true and pip install -e \".[media]\""
+        state, line = "off", "off - set ADR_MEDIA_ENABLED=true and pip install -e \".[media]\""
     elif missing:
         state, line = "not installed", f"missing {', '.join(missing)} - pip install -e \".[media]\""
     else:

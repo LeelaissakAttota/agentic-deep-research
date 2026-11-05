@@ -96,7 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     bf.add_argument("--runs-dir", default=None,
                     help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
     bf.add_argument("--force", action="store_true", help="re-index reports that are already up to date")
-    gs = sub.add_parser("graph-sync", help="MERGE every saved report's knowledge graph into Neo4j (MDRA_NEO4J_URI)")
+    gs = sub.add_parser("graph-sync", help="MERGE every saved report's knowledge graph into Neo4j (ADR_NEO4J_URI)")
     gs.add_argument("--runs-dir", default=None,
                     help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
     return parser
@@ -109,7 +109,7 @@ def graph_sync(runs_dir: str | None) -> int:
     from deep_research.scale.graphrag import neo4j_configured, sync_runs
 
     if not neo4j_configured():
-        print("[graph-sync: Neo4j is not configured (set MDRA_NEO4J_URI and install the 'graph' extra)]", file=sys.stderr)
+        print("[graph-sync: Neo4j is not configured (set ADR_NEO4J_URI and install the 'graph' extra)]", file=sys.stderr)
         return 2
     folder = Path(runs_dir or os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs").expanduser()
     runs = saved_runs(folder)
@@ -145,7 +145,7 @@ def rag_backfill(runs_dir: str | None, *, force: bool = False) -> int:
     for err in res.errors:
         print(f"[failed: {err}]", file=sys.stderr)
     if not settings.enabled:
-        print("[note: MDRA_RAG_ENABLED is off, so chat still uses word overlap until you enable it]", file=sys.stderr)
+        print("[note: ADR_RAG_ENABLED is off, so chat still uses word overlap until you enable it]", file=sys.stderr)
     return 1 if res.failed else 0
 
 

@@ -125,7 +125,7 @@ def test_open_backend_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
     assert backend.name == "local" and "not configured" in note
     driver = FakeDriver()
     open_backend("r1", REPORT, GraphSettings(auto_sync=True), driver=driver)
-    assert any("MERGE (n:MdraNode" in q for q, _ in driver.log)  # synced before querying
+    assert any("MERGE (n:AdrNode" in q for q, _ in driver.log)  # synced before querying
 
 
 class FakeRag:
@@ -152,7 +152,7 @@ def test_chat_graph_expansion_off_by_default() -> None:
 
 
 def test_chat_graph_expansion_adds_contradiction(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_GRAPH_RAG", "true")
+    monkeypatch.setenv("ADR_GRAPH_RAG", "true")
     rag = FakeRag([_hit(C, [1], 0.03)])
     good, ranked = followup.hybrid_passages("LDL?", REPORT, rag, "r1")  # type: ignore[arg-type]
     assert ranked[0].text == C and ranked[1].text == D and ranked[1].kind == "graph:contradicts"
@@ -163,7 +163,7 @@ def test_chat_graph_expansion_adds_contradiction(monkeypatch: pytest.MonkeyPatch
 
 
 def test_chat_graph_expansion_errors_are_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_GRAPH_RAG", "true")
+    monkeypatch.setenv("ADR_GRAPH_RAG", "true")
 
     def boom(*a: Any, **k: Any) -> Any:
         raise RuntimeError("bolt://u:hunter2pw@h")
@@ -179,9 +179,9 @@ def test_sync_runs_and_auto_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     res = sync_runs([{"run_id": "r1", "result": {"report": REPORT}}, {"run_id": "r2", "status": "failed"}], driver)
     assert res["runs"] == 1 and res["nodes"] > 5
     assert auto_sync("r1", {"report": REPORT}) is False  # off by default
-    monkeypatch.setenv("MDRA_GRAPH_AUTO_SYNC", "true")
+    monkeypatch.setenv("ADR_GRAPH_AUTO_SYNC", "true")
     assert auto_sync("r1", {"report": REPORT}) is False  # Neo4j not configured
-    monkeypatch.setenv("MDRA_NEO4J_URI", "bolt://127.0.0.1:9")
+    monkeypatch.setenv("ADR_NEO4J_URI", "bolt://127.0.0.1:9")
     calls: list[str] = []
     monkeypatch.setattr(graphrag, "sync_run", lambda rid, report, title="", driver=None: calls.append(rid) or {})
     assert auto_sync("r1", {"report": REPORT}) is True and calls == ["r1"]
@@ -202,7 +202,7 @@ def test_graph_sync_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys:
 
     (tmp_path / "r1.json").write_text(json.dumps({"run_id": "r1", "result": {"report": REPORT}}), encoding="utf-8")
     assert main(["graph-sync", "--runs-dir", str(tmp_path)]) == 2
-    monkeypatch.setenv("MDRA_NEO4J_URI", "bolt://neo4j:hunter2pw@127.0.0.1:9")
+    monkeypatch.setenv("ADR_NEO4J_URI", "bolt://neo4j:hunter2pw@127.0.0.1:9")
     seen: list[int] = []
     monkeypatch.setattr(graphrag, "sync_runs", lambda runs, driver=None: seen.append(len(runs)) or
                         {"runs": 1, "nodes": 9, "edges": 12})

@@ -92,7 +92,7 @@ def test_expand_drops_uncited_and_other_run_claims() -> None:
 
 
 def test_defaults_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    for k in ("MDRA_GRAPH_RAG", "MDRA_GRAPH_AUTO_SYNC", "MDRA_TRACE_STORE"):
+    for k in ("ADR_GRAPH_RAG", "ADR_GRAPH_AUTO_SYNC", "ADR_TRACE_STORE"):
         monkeypatch.delenv(k, raising=False)
     s = GraphSettings()
     assert not s.rag and not s.auto_sync
@@ -118,7 +118,7 @@ def _span(attrs: dict[str, Any], desc: str = "", name: str = "op") -> Any:
 
 
 def test_span_row_redacts_attrs() -> None:
-    row = spanstore.span_row(_span({"mdra.run_id": "r", "api_key": FAKE_KEY,
+    row = spanstore.span_row(_span({"adr.run_id": "r", "api_key": FAKE_KEY,
                                     "url": "https://user:pw@h.example/p", "q": f"Bearer {FAKE_KEY}"}))
     assert row is not None
     blob = repr(row)
@@ -130,13 +130,13 @@ def test_span_row_without_run_is_dropped() -> None:
 
 
 def test_span_row_redacts_error_description() -> None:
-    row = spanstore.span_row(_span({"mdra.run_id": "r"}, desc=f"failed GET https://u:secretpw@h.example key={FAKE_KEY}"))
+    row = spanstore.span_row(_span({"adr.run_id": "r"}, desc=f"failed GET https://u:secretpw@h.example key={FAKE_KEY}"))
     assert row is not None
     assert FAKE_KEY not in row["error"] and "secretpw" not in row["error"]
 
 
 def test_span_row_redacts_name() -> None:
-    row = spanstore.span_row(_span({"mdra.run_id": "r"}, name=f"GET https://u:secretpw@h.example?k={FAKE_KEY}"))
+    row = spanstore.span_row(_span({"adr.run_id": "r"}, name=f"GET https://u:secretpw@h.example?k={FAKE_KEY}"))
     assert row is not None
     assert FAKE_KEY not in row["name"] and "secretpw" not in row["name"]
 

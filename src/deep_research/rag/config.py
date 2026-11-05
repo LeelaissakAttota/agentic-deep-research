@@ -1,4 +1,4 @@
-"""``MDRA_RAG_*`` settings. Every default keeps RAG off and local."""
+"""``ADR_RAG_*`` settings. Every default keeps RAG off and local."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ class RagSettings(BaseSettings):
     api_model: str = Field(default=DEFAULT_API_MODEL, min_length=1, max_length=200)
     api_key: SecretStr | None = Field(default=None, description="defaults to DEEP_RESEARCH_OPENROUTER_API_KEY")
     index: Literal["auto", "local", "pgvector"] = Field(default="auto", description="auto = pgvector when "
-                                                         "MDRA_DATABASE_URL is set and the extension exists, else local")
+                                                         "ADR_DATABASE_URL is set and the extension exists, else local")
     index_dir: str = Field(default=str(Path("data") / "rag"))
     chunk_words: int = Field(default=120, ge=20, le=1000)
     overlap_words: int = Field(default=30, ge=0, le=500)
@@ -34,7 +34,7 @@ class RagSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
         env_file_encoding="utf-8",
-        env_prefix="MDRA_RAG_",
+        env_prefix="ADR_RAG_",
         case_sensitive=False,
         extra="ignore",
     )

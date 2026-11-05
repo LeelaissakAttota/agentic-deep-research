@@ -1,4 +1,4 @@
-"""Artifact store: local-folder default, S3/MinIO via MDRA_S3_* (fake client), control API routes."""
+"""Artifact store: local-folder default, S3/MinIO via ADR_S3_* (fake client), control API routes."""
 
 from __future__ import annotations
 
@@ -88,9 +88,9 @@ def test_local_roundtrip_windows_style_key(tmp_path: Path) -> None:
 
 def test_s3_store_with_fake_client() -> None:
     fake = FakeS3()
-    store = S3ArtifactStore("mdra", prefix="team", client=fake)
+    store = S3ArtifactStore("adr", prefix="team", client=fake)
     store.put("runs/r1/a.md", b"hi")
-    assert fake.calls == ["head", "create"] and fake.buckets["mdra"] == {"team/runs/r1/a.md": b"hi"}
+    assert fake.calls == ["head", "create"] and fake.buckets["adr"] == {"team/runs/r1/a.md": b"hi"}
     store.put("runs/r1/b.md", b"x")
     assert fake.calls == ["head", "create"]  # bucket checked once
     assert store.get("runs/r1/a.md") == b"hi"
@@ -101,12 +101,12 @@ def test_s3_store_with_fake_client() -> None:
 
 def test_s3_selected_by_env_and_secrets_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("boto3")
-    monkeypatch.setenv("MDRA_S3_BUCKET", "mdra-art")
-    monkeypatch.setenv("MDRA_S3_ENDPOINT", "http://127.0.0.1:9")
-    monkeypatch.setenv("MDRA_S3_ACCESS_KEY", "AKIAEXAMPLEKEY")
-    monkeypatch.setenv("MDRA_S3_SECRET_KEY", "verysecretvalue123")
+    monkeypatch.setenv("ADR_S3_BUCKET", "adr-art")
+    monkeypatch.setenv("ADR_S3_ENDPOINT", "http://127.0.0.1:9")
+    monkeypatch.setenv("ADR_S3_ACCESS_KEY", "AKIAEXAMPLEKEY")
+    monkeypatch.setenv("ADR_S3_SECRET_KEY", "verysecretvalue123")
     store = build_artifact_store()
-    assert isinstance(store, S3ArtifactStore) and store.bucket == "mdra-art" and store.prefix == "mdra/"
+    assert isinstance(store, S3ArtifactStore) and store.bucket == "adr-art" and store.prefix == "adr/"
     text = repr(ScaleSettings()) + str(backend_status())
     assert "verysecretvalue123" not in text and "AKIAEXAMPLEKEY" not in text
 
@@ -164,10 +164,10 @@ def test_api_store_unavailable_is_503(tmp_path: Path) -> None:
     assert client.get("/control/artifacts", headers=H).status_code == 503
 
 
-@pytest.mark.skipif(not os.environ.get("MDRA_TEST_S3_BUCKET"), reason="set MDRA_TEST_S3_* to test real MinIO/S3")
+@pytest.mark.skipif(not os.environ.get("ADR_TEST_S3_BUCKET"), reason="set ADR_TEST_S3_* to test real MinIO/S3")
 def test_real_s3_roundtrip() -> None:
-    scale = ScaleSettings(s3_bucket=os.environ["MDRA_TEST_S3_BUCKET"], s3_endpoint=os.environ.get("MDRA_TEST_S3_ENDPOINT", ""),
-                          s3_access_key=os.environ.get("MDRA_TEST_S3_ACCESS_KEY"), s3_secret_key=os.environ.get("MDRA_TEST_S3_SECRET_KEY"))
+    scale = ScaleSettings(s3_bucket=os.environ["ADR_TEST_S3_BUCKET"], s3_endpoint=os.environ.get("ADR_TEST_S3_ENDPOINT", ""),
+                          s3_access_key=os.environ.get("ADR_TEST_S3_ACCESS_KEY"), s3_secret_key=os.environ.get("ADR_TEST_S3_SECRET_KEY"))
     store = S3ArtifactStore.from_settings(scale)
     store.put("tests/hello.txt", b"hello")
     assert store.get("tests/hello.txt") == b"hello"

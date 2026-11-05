@@ -1,4 +1,4 @@
-"""Research job queue: RQ on Redis when ``MDRA_REDIS_URL`` is set, otherwise in-process.
+"""Research job queue: RQ on Redis when ``ADR_REDIS_URL`` is set, otherwise in-process.
 
 The control API keeps owning runs (status, logs, approvals). With a queue configured a run is
 executed by a separate worker process (``deep-research-worker``) and the API polls the job.
@@ -38,7 +38,7 @@ class InProcessQueue:
 
     def __init__(self, func: Callable[[dict[str, Any]], Any] | None = None, workers: int = 2) -> None:
         self._func = func
-        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="mdra-job")
+        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="adr-job")
         self._jobs: dict[str, Future[Any]] = {}
         self._lock = threading.Lock()
 
@@ -90,7 +90,7 @@ class RQQueue:
 
     def submit(self, payload: dict[str, Any]) -> str:
         job = self.queue.enqueue(JOB_FUNC, payload, job_timeout=self.scale.job_timeout_seconds,
-                                 result_ttl=86_400, failure_ttl=86_400, description="mdra research run")
+                                 result_ttl=86_400, failure_ttl=86_400, description="adr research run")
         return str(job.id)
 
     def status(self, job_id: str) -> dict[str, Any]:
@@ -119,14 +119,14 @@ class RQQueue:
 
 
 def build_queue(scale: ScaleSettings | None = None) -> JobQueue | None:
-    """RQ queue when ``MDRA_REDIS_URL`` is set and ``rq`` is installed; ``None`` = keep in-process runs."""
+    """RQ queue when ``ADR_REDIS_URL`` is set and ``rq`` is installed; ``None`` = keep in-process runs."""
     s = scale or ScaleSettings()
     if not s.secret("redis_url"):
         return None
     from deep_research.scale.config import has_module
 
     if not (has_module("rq") and has_module("redis")):
-        raise RuntimeError("MDRA_REDIS_URL is set but the 'queue' extra (rq, redis) is not installed")
+        raise RuntimeError("ADR_REDIS_URL is set but the 'queue' extra (rq, redis) is not installed")
     return RQQueue(s)
 
 

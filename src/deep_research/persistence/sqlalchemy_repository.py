@@ -1,7 +1,7 @@
 """Optional SQLAlchemy adapter (PostgreSQL via psycopg) for :class:`ResearchSessionRepository`.
 
 Same aggregate model, validation, secret rejection and immutable-history rule as the SQLite
-adapter; selected only when ``MDRA_DATABASE_URL`` is set. Needs the ``postgres`` extra.
+adapter; selected only when ``ADR_DATABASE_URL`` is set. Needs the ``postgres`` extra.
 """
 
 from __future__ import annotations

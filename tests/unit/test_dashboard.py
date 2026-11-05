@@ -314,7 +314,7 @@ def test_md_safe_needs_detail_and_ist_display(monkeypatch: pytest.MonkeyPatch) -
 def test_app_title_everywhere_and_no_short_name() -> None:
     src = (ROOT / "src/deep_research/dashboard/app.py").read_text(encoding="utf-8")
     assert core.APP_TITLE == "Agentic Deep Research"
-    assert "page_title=APP_TITLE" in src and "MDRA" not in src
+    assert "page_title=APP_TITLE" in src and "ADR" not in src
     for label in ("Dashboard", "New Research", "My Researches", "Knowledge Base", "Sources", "Tools & Integration", "Settings"):
         assert f'"{label}"' in src
 

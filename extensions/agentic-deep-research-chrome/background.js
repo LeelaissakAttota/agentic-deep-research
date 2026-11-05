@@ -3,9 +3,9 @@ import {buildRequest, describeResult, send} from "./api.js";
 import {loadSettings} from "./storage.js";
 
 const MENUS = [
-  {id: "mdra-research-page", title: "Research this page with Agentic Deep Research", contexts: ["page", "link"]},
-  {id: "mdra-research-selection", title: "Research selected text with Agentic Deep Research", contexts: ["selection"]},
-  {id: "mdra-source-page", title: "Add page to Agentic Deep Research as a source", contexts: ["page", "selection"]},
+  {id: "adr-research-page", title: "Research this page with Agentic Deep Research", contexts: ["page", "link"]},
+  {id: "adr-research-selection", title: "Research selected text with Agentic Deep Research", contexts: ["selection"]},
+  {id: "adr-source-page", title: "Add page to Agentic Deep Research as a source", contexts: ["page", "selection"]},
 ];
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -24,9 +24,9 @@ function notify(tabId, text) {
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const action = info.menuItemId === "mdra-source-page" ? "source" : "research";
+  const action = info.menuItemId === "adr-source-page" ? "source" : "research";
   const page = {
-    url: info.menuItemId === "mdra-research-page" && info.linkUrl ? info.linkUrl : (tab && tab.url) || info.pageUrl,
+    url: info.menuItemId === "adr-research-page" && info.linkUrl ? info.linkUrl : (tab && tab.url) || info.pageUrl,
     title: (tab && tab.title) || "",
     selection: info.selectionText || "",
   };
@@ -39,7 +39,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !message || message.type !== "mdra-send") return false;
+  if (sender.id !== chrome.runtime.id || !message || message.type !== "adr-send") return false;
   dispatch(message.action, message.page).then(
     (text) => reply({ok: true, text}),
     (err) => reply({ok: false, text: String(err && err.message ? err.message : err)}),

@@ -620,7 +620,7 @@ class MasterResearchOrchestrator:
                 context=context,
             )
 
-        async with aspan("mdra.agent", **{"mdra.agent": "planning"}):
+        async with aspan("adr.agent", **{"adr.agent": "planning"}):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_model("planning", operation)
@@ -633,8 +633,8 @@ class MasterResearchOrchestrator:
                 return await self.research_agent.execute_task(task)
             return await self.research_agent.execute_task(task, context=context)
 
-        async with aspan("mdra.agent", **{"mdra.agent": "research", "mdra.task.tool": task.assigned_tool,
-                                          "mdra.task.section": task.metadata.get("section")}):
+        async with aspan("adr.agent", **{"adr.agent": "research", "adr.task.tool": task.assigned_tool,
+                                          "adr.task.section": task.metadata.get("section")}):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_tool(
@@ -653,7 +653,7 @@ class MasterResearchOrchestrator:
                 self.research_state, plan, context=context
             )
 
-        async with aspan("mdra.agent", **{"mdra.agent": "analysis"}):
+        async with aspan("adr.agent", **{"adr.agent": "analysis"}):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_model("analysis", operation)
@@ -673,7 +673,7 @@ class MasterResearchOrchestrator:
                 self.research_state, plan, analysis_result, context=context
             )
 
-        async with aspan("mdra.agent", **{"mdra.agent": "evaluation"}):
+        async with aspan("adr.agent", **{"adr.agent": "evaluation"}):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_model("evaluation", operation)
@@ -690,7 +690,7 @@ class MasterResearchOrchestrator:
                 self.research_state, analysis_result, context=context
             )
 
-        async with aspan("mdra.agent", **{"mdra.agent": "reporting"}):
+        async with aspan("adr.agent", **{"adr.agent": "reporting"}):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_model("reporting", operation)

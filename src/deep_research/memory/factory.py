@@ -135,7 +135,7 @@ def build_long_term_memory(mode: str, memory_dir: str | Path) -> LongTermMemory 
     from deep_research.persistence.factory import build_session_repository
 
     base = Path(memory_dir)
-    repo = build_session_repository(base / MEMORY_DB_NAME)  # MDRA_DATABASE_URL -> Postgres, else SQLite
+    repo = build_session_repository(base / MEMORY_DB_NAME)  # ADR_DATABASE_URL -> Postgres, else SQLite
     repo.initialize()
     if resolved == "lexical":
         return LongTermMemory("lexical", IndexingSessionRepository(repo), BoundedResearchMemory(repo))

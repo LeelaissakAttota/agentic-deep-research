@@ -1,4 +1,4 @@
-"""A/B experiments for prompt / planner variants (off unless ``MDRA_AB_CONFIG`` is set).
+"""A/B experiments for prompt / planner variants (off unless ``ADR_AB_CONFIG`` is set).
 
 Config (inline JSON or a path to a JSON file)::
 
@@ -109,7 +109,7 @@ def load_experiment(source: str) -> Experiment:
 
 
 def active_experiment(source: str | None = None) -> Experiment | None:
-    """The configured experiment, or ``None`` when ``MDRA_AB_CONFIG`` is unset. Invalid config raises ValueError."""
+    """The configured experiment, or ``None`` when ``ADR_AB_CONFIG`` is unset. Invalid config raises ValueError."""
     if source is None:
         from deep_research.scale.config import ScaleSettings
 

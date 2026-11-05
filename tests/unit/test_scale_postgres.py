@@ -41,7 +41,7 @@ def test_sqlite_is_default(tmp_path: Path) -> None:
 
 
 def test_env_selects_sqlalchemy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_DATABASE_URL", f"sqlite:///{(tmp_path / 'pg-standin.db').as_posix()}")
+    monkeypatch.setenv("ADR_DATABASE_URL", f"sqlite:///{(tmp_path / 'pg-standin.db').as_posix()}")
     r = build_session_repository(tmp_path / "m.sqlite")
     assert isinstance(r, SQLAlchemyResearchRepository) and isinstance(r, ResearchSessionRepository)
     mem = build_long_term_memory("lexical", tmp_path)
@@ -91,12 +91,12 @@ def test_url_helpers_hide_credentials() -> None:
     assert normalize_database_url("postgres://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_database_url("postgresql://u:p@h/db").startswith("postgresql+psycopg://")
     assert normalize_database_url("sqlite:///x.db") == "sqlite:///x.db"
-    shown = safe_url("postgresql://mdra:s3cretpw@db.local:5432/mdra")
-    assert "s3cretpw" not in shown and "mdra:" not in shown and "db.local" in shown
+    shown = safe_url("postgresql://adr:s3cretpw@db.local:5432/adr")
+    assert "s3cretpw" not in shown and "adr:" not in shown and "db.local" in shown
 
 
 def test_status_hides_password(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_DATABASE_URL", "postgresql://mdra:s3cretpw@db.local:5432/mdra")
+    monkeypatch.setenv("ADR_DATABASE_URL", "postgresql://adr:s3cretpw@db.local:5432/adr")
     row = backend_status()[1]
     assert row["configured"] and "s3cretpw" not in json.dumps(row)
 
@@ -107,7 +107,7 @@ def test_migrate_copy_export_import(tmp_path: Path, capsys: pytest.CaptureFixtur
     snap = make_snapshot()
     sqlite_repo.save_session(snap)
     dst_url = f"sqlite:///{(tmp_path / 'new.db').as_posix()}"
-    monkeypatch.setenv("MDRA_DATABASE_URL", "postgresql://mdra:s3cretpw@db.local:5432/mdra")
+    monkeypatch.setenv("ADR_DATABASE_URL", "postgresql://adr:s3cretpw@db.local:5432/adr")
     assert migrate(["copy", "--from", str(src), "--to", dst_url]) == 0
     assert open_repository(dst_url).load_session(snap.state.id) == snap
     out = tmp_path / "exp" / "sessions.jsonl"
@@ -120,9 +120,9 @@ def test_migrate_copy_export_import(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert "copied 1" in printed and "exported 1" in printed and "imported 1" in printed and "s3cretpw" not in printed
 
 
-@pytest.mark.skipif(not os.environ.get("MDRA_TEST_DATABASE_URL"), reason="set MDRA_TEST_DATABASE_URL to test real Postgres")
+@pytest.mark.skipif(not os.environ.get("ADR_TEST_DATABASE_URL"), reason="set ADR_TEST_DATABASE_URL to test real Postgres")
 def test_real_postgres_roundtrip() -> None:
-    repo = SQLAlchemyResearchRepository(os.environ["MDRA_TEST_DATABASE_URL"])
+    repo = SQLAlchemyResearchRepository(os.environ["ADR_TEST_DATABASE_URL"])
     snap = make_snapshot(session_id=UUID(int=9_000_001))
     repo.delete_session(snap.state.id)
     repo.save_session(snap)

@@ -1,6 +1,6 @@
 """Optional scale-out backends (queue, Postgres, object storage, tracing, graph).
 
-Every backend is **off by default**: with no ``MDRA_*`` variables set, Agentic Deep Research uses SQLite, local
+Every backend is **off by default**: with no ``ADR_*`` variables set, Agentic Deep Research uses SQLite, local
 files and in-process runs exactly as before. Heavy dependencies are optional extras.
 """
 

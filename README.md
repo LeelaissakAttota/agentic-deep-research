@@ -225,10 +225,10 @@ On a report page in the dashboard: **Ask this report** (grounded Q&A with citati
 
 | Feature | Turn it on | What you get |
 |---|---|---|
-| Hybrid RAG chat | `MDRA_RAG_ENABLED=true`, `rag` extra, `deep-research rag-backfill` | BM25 + vector retrieval (local FAISS/numpy or pgvector) for "Ask this report" and the Knowledge Base, with `[n]` citations |
-| Audio / video / YouTube | `MDRA_MEDIA_ENABLED=true`, `media` extra | faster-whisper transcripts or YouTube captions, keyframes captioned by a free vision model, cited by `mm:ss` |
-| GraphRAG | `MDRA_GRAPH_RAG=true` (Neo4j optional via `MDRA_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
-| Trace timeline | `MDRA_TRACE_STORE=sqlite` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans |
+| Hybrid RAG chat | `ADR_RAG_ENABLED=true`, `rag` extra, `deep-research rag-backfill` | BM25 + vector retrieval (local FAISS/numpy or pgvector) for "Ask this report" and the Knowledge Base, with `[n]` citations |
+| Audio / video / YouTube | `ADR_MEDIA_ENABLED=true`, `media` extra | faster-whisper transcripts or YouTube captions, keyframes captioned by a free vision model, cited by `mm:ss` |
+| GraphRAG | `ADR_GRAPH_RAG=true` (Neo4j optional via `ADR_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
+| Trace timeline | `ADR_TRACE_STORE=sqlite` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans |
 
 Speed: when step-by-step approval is off, a plan's independent research tasks run concurrently (about 4x faster per iteration in live tests), and if another iteration would exhaust the time budget the report is written from the evidence already gathered. Linux/macOS: `scripts/start-dashboard.sh` starts the control API and dashboard.
 
@@ -273,7 +273,7 @@ docker run --rm -p 8000:8000 --env-file .env agentic-deep-research # e.g. live m
 
 ### 📈 Scaling (optional)
 
-Nothing changes unless you opt in: SQLite, local files and in-process runs stay the default. `docker compose up -d` starts local Redis, Postgres, MinIO and an OpenTelemetry collector (Neo4j with `--profile graph`), all on `127.0.0.1`; then set the `MDRA_*` variables you want and install the matching extras (`queue`, `postgres`, `s3`, `tracing`, `graph`). Run queued research with `deep-research-worker` (SimpleWorker on Windows), move sessions with `deep-research-migrate`, compare A/B variants with `deep-research-eval --by-variant`, and load `extensions/agentic-deep-research-chrome` as an unpacked extension. Details: [docs/SCALE.md](docs/SCALE.md). Optional report RAG (hybrid BM25 + vector retrieval for the follow-up chat and Knowledge Base, pgvector or local FAISS/numpy, `deep-research rag-backfill`) is off by default: set `MDRA_RAG_ENABLED=true` and install the `rag` extra; see docs/SCALE.md section 8. Audio/video analysis is likewise opt-in: `MDRA_MEDIA_ENABLED=true` plus the `media` extra (section 9).
+Nothing changes unless you opt in: SQLite, local files and in-process runs stay the default. `docker compose up -d` starts local Redis, Postgres, MinIO and an OpenTelemetry collector (Neo4j with `--profile graph`), all on `127.0.0.1`; then set the `ADR_*` variables you want and install the matching extras (`queue`, `postgres`, `s3`, `tracing`, `graph`). Run queued research with `deep-research-worker` (SimpleWorker on Windows), move sessions with `deep-research-migrate`, compare A/B variants with `deep-research-eval --by-variant`, and load `extensions/agentic-deep-research-chrome` as an unpacked extension. Details: [docs/SCALE.md](docs/SCALE.md). Optional report RAG (hybrid BM25 + vector retrieval for the follow-up chat and Knowledge Base, pgvector or local FAISS/numpy, `deep-research rag-backfill`) is off by default: set `ADR_RAG_ENABLED=true` and install the `rag` extra; see docs/SCALE.md section 8. Audio/video analysis is likewise opt-in: `ADR_MEDIA_ENABLED=true` plus the `media` extra (section 9).
 
 ## 🔌 API
 
@@ -308,7 +308,7 @@ mypy src
 
 | Run | Result |
 | --- | --- |
-| Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`MDRA_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
+| Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
 | Minimal install (`.[test]`, like CI) | 1194 passed, 50 skipped |
 | CI (GitHub Actions) | Ruff + strict mypy + pytest on Python 3.11, 3.12 and 3.13 |
 
@@ -330,7 +330,7 @@ mypy src
 | `docker-compose.yml`, `deploy/otel` | local Redis, Postgres, MinIO, OpenTelemetry collector, Neo4j (all optional) |
 | `src/deep_research/models` | OpenRouter gateway, catalog, routing, speech-to-text router |
 | `src/deep_research/{evidence (incl. credibility and claim scoring),domain,persistence,runtime,memory,context,observability,security}` | contracts, storage, budgets, logging and redaction |
-| `tests/unit`, `tests/integration` | offline tests (live-service tests opt in with `MDRA_LIVE_TESTS=1`) |
+| `tests/unit`, `tests/integration` | offline tests (live-service tests opt in with `ADR_LIVE_TESTS=1`) |
 | `docs/` | architecture, decisions, policies, live mode, control API, setup, images |
 | `examples/` | sample request and response, demo output, ZetaCell demo data |
 

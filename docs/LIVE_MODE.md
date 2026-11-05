@@ -150,7 +150,7 @@ planner's `"tool"` field, validated against the enabled set):
 | `stackexchange_search` | `api.stackexchange.com/2.3/search/advanced`: Stack Overflow by default, or topic sites picked from the question (`stats`, `math`, `physics`, `quant`, `money`; max 3) or passed as `site`/`sites`; optional `with_body` (`filter=withbody`). Returns title, link, score, answer_count, is_answered, creation_date, site. Honours the API's `backoff` (waits up to 10 s, longer stops the run) and stops querying sites when `quota_remaining` < 10 (keyless quota is about 300 requests/day per IP) | community Q&A |
 
 The Hacker News, Bluesky and Stack Exchange tools use the shared relevance filter (off-topic hits dropped) and retry with backoff on HTTP 429/503.
-Live smoke tests (`tests/integration/test_social_sources_live.py`) run only with `MDRA_LIVE_TESTS=1` (e.g. `MDRA_LIVE_TESTS=1 pytest tests/integration/test_social_sources_live.py`); they are skipped otherwise.
+Live smoke tests (`tests/integration/test_social_sources_live.py`) run only with `ADR_LIVE_TESTS=1` (e.g. `ADR_LIVE_TESTS=1 pytest tests/integration/test_social_sources_live.py`); they are skipped otherwise.
 
 `DEEP_RESEARCH_LIVE_SOURCE_TOOLS` = `all` (default), `none`, or a comma list of tool ids.
 A source tool that fails or returns nothing falls back to web search for the same query

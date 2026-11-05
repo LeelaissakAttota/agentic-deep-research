@@ -37,21 +37,21 @@ def test_off_by_default() -> None:
 
 
 def test_console_exporter_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_OTEL_EXPORTER", "console")
+    monkeypatch.setenv("ADR_OTEL_EXPORTER", "console")
     assert tracing_enabled()
     assert backend_status()[3]["state"] == "configured"
 
 
 def test_otlp_status_hides_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_OTEL_EXPORTER", "otlp")
-    monkeypatch.setenv("MDRA_OTEL_ENDPOINT", "http://user:hunter2pw@collector:4318/v1/traces")
+    monkeypatch.setenv("ADR_OTEL_EXPORTER", "otlp")
+    monkeypatch.setenv("ADR_OTEL_ENDPOINT", "http://user:hunter2pw@collector:4318/v1/traces")
     row = backend_status()[3]
     assert "collector:4318" in row["detail"] and "hunter2pw" not in json.dumps(row)
 
 
 def test_safe_attributes() -> None:
     attrs = safe_attributes({
-        "api_key": "x", "authorization": "y", "db_password": "z", "mdra.token_count": 3,
+        "api_key": "x", "authorization": "y", "db_password": "z", "adr.token_count": 3,
         "url": "https://bob:hunter2pw@example.org/p?token=abc123", "note": "key=sk-or-v1-abcdef1234567890 Bearer abc.def.ghi",
         "ok": True, "n": 2.5, "list": ["tvly-SECRETVALUE123", 1], "none": None, "long": "a" * 1000,
     })
@@ -70,13 +70,13 @@ def test_run_agent_tool_spans_without_secrets() -> None:
     assert response.status == "completed"
     spans = exporter.get_finished_spans()
     names = [s.name for s in spans]
-    assert "mdra.run" in names and "mdra.tool" in names
-    agents = {s.attributes.get("mdra.agent") for s in spans if s.name == "mdra.agent"}
+    assert "adr.run" in names and "adr.tool" in names
+    agents = {s.attributes.get("adr.agent") for s in spans if s.name == "adr.agent"}
     assert {"planning", "research", "analysis", "evaluation", "reporting"} <= agents
-    run = next(s for s in spans if s.name == "mdra.run")
-    assert run.attributes["mdra.mode"] == "offline" and run.attributes["mdra.status"] == "completed"
-    tool = next(s for s in spans if s.name == "mdra.tool")
-    assert tool.attributes["mdra.tool"] and isinstance(tool.attributes["mdra.tool.params"], tuple)
+    run = next(s for s in spans if s.name == "adr.run")
+    assert run.attributes["adr.mode"] == "offline" and run.attributes["adr.status"] == "completed"
+    tool = next(s for s in spans if s.name == "adr.tool")
+    assert tool.attributes["adr.tool"] and isinstance(tool.attributes["adr.tool.params"], tuple)
     dump = json.dumps([{"n": s.name, "a": dict(s.attributes or {}), "e": [dict(e.attributes or {}) for e in s.events],
                         "r": dict(s.resource.attributes)} for s in spans], default=str)
     assert not any(secret in dump for secret in SECRETS)
@@ -97,8 +97,8 @@ def test_redis_style_url_password_never_in_spans() -> None:
     exporter = InMemorySpanExporter()
     configure_tracing(exporter=exporter, force=True)
     pw = "Redis-Pw-123456"
-    with span("db", **{"mdra.target": f"redis://:{pw}@cache:6379/0", "mdra.user_only": f"ftp://{pw}@h/x"}):
+    with span("db", **{"adr.target": f"redis://:{pw}@cache:6379/0", "adr.user_only": f"ftp://{pw}@h/x"}):
         pass
     attrs = dict(exporter.get_finished_spans()[0].attributes or {})
-    assert pw not in json.dumps(attrs) and attrs["mdra.target"] == "redis://[REDACTED]@cache:6379/0"
+    assert pw not in json.dumps(attrs) and attrs["adr.target"] == "redis://[REDACTED]@cache:6379/0"
     assert safe_attributes({"u": "https://example.org/a@b"})["u"] == "https://example.org/a@b"  # '@' in path kept

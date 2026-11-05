@@ -1296,14 +1296,14 @@ def page_settings() -> None:
                     unsafe_allow_html=True)
 
 
-LOADER_HTML = ("<style>@keyframes mdra-spin{to{transform:rotate(360deg)}}"
-               ".mdra-loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;"
+LOADER_HTML = ("<style>@keyframes adr-spin{to{transform:rotate(360deg)}}"
+               ".adr-loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;"
                "z-index:9999;pointer-events:none}"
-               ".mdra-loader .ring{width:64px;height:64px;border:6px solid rgba(194,89,58,.18);border-top-color:#c2593a;"
-               "border-radius:50%;animation:mdra-spin .9s linear infinite}"
-               ".mdra-loader .lt{margin-top:14px;color:#5c4636;font-size:1.05rem}"
+               ".adr-loader .ring{width:64px;height:64px;border:6px solid rgba(194,89,58,.18);border-top-color:#c2593a;"
+               "border-radius:50%;animation:adr-spin .9s linear infinite}"
+               ".adr-loader .lt{margin-top:14px;color:#5c4636;font-size:1.05rem}"
                "[data-testid='stStatusWidget']{visibility:hidden}</style>"
-               "<div class='mdra-loader'><div class='ring'></div><div class='lt'>Loading…</div></div>")
+               "<div class='adr-loader'><div class='ring'></div><div class='lt'>Loading…</div></div>")
 
 view, rid = Q.get("view"), Q.get("run")
 _loader = st.empty()

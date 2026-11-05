@@ -43,8 +43,8 @@ def test_page_label_shows_mm_ss_for_media() -> None:
 
 def test_media_status_off_by_default_and_on_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     status = core.media_status()
-    assert status["state"] == "off" and not status["ready"] and "MDRA_MEDIA_ENABLED" in status["line"]
-    monkeypatch.setenv("MDRA_MEDIA_ENABLED", "true")
+    assert status["state"] == "off" and not status["ready"] and "ADR_MEDIA_ENABLED" in status["line"]
+    monkeypatch.setenv("ADR_MEDIA_ENABLED", "true")
     monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
     status = core.media_status()
     assert status["state"] == "not installed" and "faster-whisper" in status["line"] and ".[media]" in status["line"]

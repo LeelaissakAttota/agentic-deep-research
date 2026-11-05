@@ -279,7 +279,7 @@ def _clip_routes(app: FastAPI, manager: RunManager, auth: list[Any], clips: Any)
 
 
 def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: Any | None) -> None:  # noqa: C901 - flat route table
-    """Save exports to the artifact store (local folder by default, S3/MinIO via MDRA_S3_*)."""
+    """Save exports to the artifact store (local folder by default, S3/MinIO via ADR_S3_*)."""
 
     def get_store() -> Any:
         if store is not None:

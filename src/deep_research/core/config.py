@@ -118,7 +118,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         env_prefix="DEEP_RESEARCH_",
-        # The shared .env also holds MDRA_* (ScaleSettings) and other tools' keys; never crash on them.
+        # The shared .env also holds ADR_* (ScaleSettings) and other tools' keys; never crash on them.
         extra="ignore",
     )
 

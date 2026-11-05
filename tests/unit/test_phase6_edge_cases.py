@@ -38,7 +38,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import os
 
     for k in list(os.environ):
-        if k.startswith("MDRA_"):
+        if k.startswith("ADR_"):
             monkeypatch.delenv(k)
     monkeypatch.setenv("DEEP_RESEARCH_ENV_FILE", str(tmp_path / "none.env"))
 
@@ -64,7 +64,7 @@ def test_default_import_needs_no_optional_backends() -> None:
         "          'opentelemetry.sdk','opentelemetry.exporter'):\n"
         "    sys.modules[m] = None\n"
         "import os\n"
-        "[os.environ.pop(k) for k in list(os.environ) if k.startswith('MDRA_')]\n"
+        "[os.environ.pop(k) for k in list(os.environ) if k.startswith('ADR_')]\n"
         "from deep_research.scale.config import ScaleSettings, backend_status\n"
         "from deep_research.scale.queue import build_queue\n"
         "from deep_research.scale.storage import build_artifact_store\n"
@@ -94,7 +94,7 @@ def test_default_import_needs_no_optional_backends() -> None:
     f"see redis://:{SECRET}@a:1/0 and https://u:{SECRET}@b/c",
 ])
 def test_span_attributes_redact_url_passwords(value: str) -> None:
-    out = safe_attributes({"mdra.url": value, "items": [value]})
+    out = safe_attributes({"adr.url": value, "items": [value]})
     assert SECRET not in json.dumps(out)
 
 
@@ -266,7 +266,7 @@ def test_scale_settings_url_fields_never_leak_in_status_or_str() -> None:
 def test_minimal_env_keeps_windows_essentials_and_drops_app_keys() -> None:
     fake = {"SystemRoot": r"C:\\Windows", "SystemDrive": "C:", "windir": r"C:\\Windows", "Path": r"C:\\Python",
             "PATHEXT": ".COM;.EXE", "ComSpec": "cmd.exe", "TEMP": "t", "TMP": "t", "USERPROFILE": "u",
-            "MDRA_REDIS_URL": f"redis://:{SECRET}@r", "DEEP_RESEARCH_OPENROUTER_API_KEY": SECRET}
+            "ADR_REDIS_URL": f"redis://:{SECRET}@r", "DEEP_RESEARCH_OPENROUTER_API_KEY": SECRET}
     env = minimal_env({"X": "1"}, source=fake)
     assert {"SystemRoot", "SystemDrive", "windir", "Path", "PATHEXT", "ComSpec", "TEMP", "TMP", "USERPROFILE"} <= set(env)
     assert env["X"] == "1" and SECRET not in str(env)

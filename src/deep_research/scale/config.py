@@ -1,4 +1,4 @@
-"""``MDRA_*`` settings for the optional scale backends, plus an honest status report."""
+"""``ADR_*`` settings for the optional scale backends, plus an honest status report."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class ScaleSettings(BaseSettings):
 
     # 1) Background job queue (RQ on Redis)
     redis_url: SecretStr | None = Field(default=None, description="redis://host:6379/0 enables the RQ job queue")
-    rq_queue: str = Field(default="mdra", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    rq_queue: str = Field(default="adr", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     job_timeout_seconds: int = Field(default=1800, ge=30, le=86_400)
     job_poll_seconds: float = Field(default=1.0, gt=0, le=30)
 
@@ -41,7 +41,7 @@ class ScaleSettings(BaseSettings):
     s3_bucket: str = Field(default="", max_length=63)
     s3_endpoint: str = Field(default="", max_length=300, description="e.g. http://localhost:9000 for MinIO; empty = AWS")
     s3_region: str = Field(default="us-east-1", max_length=40)
-    s3_prefix: str = Field(default="mdra", max_length=100)
+    s3_prefix: str = Field(default="adr", max_length=100)
     s3_access_key: SecretStr | None = Field(default=None)
     s3_secret_key: SecretStr | None = Field(default=None)
     artifacts_dir: str = Field(default=str(Path("data") / "artifacts"))
@@ -49,7 +49,7 @@ class ScaleSettings(BaseSettings):
     # 4) OpenTelemetry tracing: off | console | otlp (OTLP/HTTP, e.g. the compose collector on :4318)
     otel_exporter: Literal["off", "console", "otlp"] = Field(default="off")
     otel_endpoint: str = Field(default="http://localhost:4318/v1/traces", max_length=300)
-    otel_service_name: str = Field(default="mdra", max_length=64)
+    otel_service_name: str = Field(default="adr", max_length=64)
     # Local span store for the dashboard's per-run trace timeline: off | sqlite | jsonl (works with or
     # without an exporter above; needs the tracing extra).
     trace_store: Literal["off", "sqlite", "jsonl"] = Field(default="off")
@@ -69,7 +69,7 @@ class ScaleSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
         env_file_encoding="utf-8",
-        env_prefix="MDRA_",
+        env_prefix="ADR_",
         case_sensitive=False,
         extra="ignore",
     )

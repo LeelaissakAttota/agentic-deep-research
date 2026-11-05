@@ -200,7 +200,7 @@ def _envfile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Path
 
 @pytest.mark.parametrize(("text", "expected"), [
     ("DEEP_RESEARCH_APPROVAL_MODE=true\n", True),
-    ("deep_research_approval_mode=1\nMDRA_REDIS_URL=redis://localhost:6379/0\nOTHER=x\n", True),
+    ("deep_research_approval_mode=1\nADR_REDIS_URL=redis://localhost:6379/0\nOTHER=x\n", True),
     ("DEEP_RESEARCH_APPROVAL_MODE=false\n", False),
     ("DEEP_RESEARCH_APPROVAL_MODE=not-a-bool\n", False),
     ("", False),

@@ -1,7 +1,7 @@
 """Knowledge graph from report claims and cited sources.
 
 Built locally in plain Python (``networkx`` is used for analysis when the ``graph`` extra is installed).
-Optionally synced to Neo4j when ``MDRA_NEO4J_URI`` is set. Nodes: ``report`` (one per run), ``claim``,
+Optionally synced to Neo4j when ``ADR_NEO4J_URI`` is set. Nodes: ``report`` (one per run), ``claim``,
 ``source``, ``domain``, ``entity``. Edges: report -makes-> claim, claim -supported_by-> source,
 report -cites-> source, source -hosted_on-> domain, claim -mentions-> entity, claim -contradicts-> claim.
 Claims are merged across runs by normalized text, sources by URL, entities by normalized name.
@@ -189,7 +189,7 @@ def to_dot(graph: KnowledgeGraph, *, max_nodes: int = 80) -> str:
 
 
 def sync_neo4j(graph: KnowledgeGraph, driver: Any = None, *, database: str | None = None) -> dict[str, int]:
-    """MERGE the graph into Neo4j (idempotent). ``driver`` is injectable; otherwise built from ``MDRA_NEO4J_*``."""
+    """MERGE the graph into Neo4j (idempotent). ``driver`` is injectable; otherwise built from ``ADR_NEO4J_*``."""
     own = driver is None
     if own:
         driver = neo4j_driver()
@@ -201,22 +201,22 @@ def sync_neo4j(graph: KnowledgeGraph, driver: Any = None, *, database: str | Non
 
     def write(tx: Any) -> None:
         # runs are unioned so syncing one run never drops the others from a shared claim/source
-        tx.run("UNWIND $rows AS r MERGE (n:MdraNode {id: r.id}) "
+        tx.run("UNWIND $rows AS r MERGE (n:AdrNode {id: r.id}) "
                "SET n.kind = r.kind, n.label = r.label, n.url = r.url, "
                "n.runs = [x IN coalesce(n.runs, []) WHERE NOT x IN r.runs] + r.runs", rows=nodes)
         # replace the synced runs' edges: forget these runs on every edge, re-add the current ones, then drop
         # edges no run references any more (other runs' edges keep their run lists untouched)
         tx.run("MATCH ()-[e:REL]->() WHERE any(x IN coalesce(e.runs, []) WHERE x IN $runs) "
-               "SET e.runs = [x IN e.runs WHERE NOT x IN $runs], e.mdra_pruned = true", runs=runs)
-        tx.run("UNWIND $rows AS r MATCH (a:MdraNode {id: r.src}), (b:MdraNode {id: r.dst}) "
+               "SET e.runs = [x IN e.runs WHERE NOT x IN $runs], e.adr_pruned = true", runs=runs)
+        tx.run("UNWIND $rows AS r MATCH (a:AdrNode {id: r.src}), (b:AdrNode {id: r.dst}) "
                "MERGE (a)-[e:REL {type: r.rel}]->(b) "
-               "SET e.runs = [x IN coalesce(e.runs, []) WHERE NOT x IN r.runs] + r.runs REMOVE e.mdra_pruned", rows=edges)
-        tx.run("MATCH ()-[e:REL]->() WHERE e.mdra_pruned AND size(e.runs) = 0 DELETE e")
-        tx.run("MATCH ()-[e:REL]->() WHERE e.mdra_pruned REMOVE e.mdra_pruned")
+               "SET e.runs = [x IN coalesce(e.runs, []) WHERE NOT x IN r.runs] + r.runs REMOVE e.adr_pruned", rows=edges)
+        tx.run("MATCH ()-[e:REL]->() WHERE e.adr_pruned AND size(e.runs) = 0 DELETE e")
+        tx.run("MATCH ()-[e:REL]->() WHERE e.adr_pruned REMOVE e.adr_pruned")
 
     try:
         with driver.session(database=database) as session:
-            session.run("CREATE CONSTRAINT mdra_node_id IF NOT EXISTS FOR (n:MdraNode) REQUIRE n.id IS UNIQUE")
+            session.run("CREATE CONSTRAINT adr_node_id IF NOT EXISTS FOR (n:AdrNode) REQUIRE n.id IS UNIQUE")
             if hasattr(session, "execute_write"):
                 session.execute_write(write)  # one transaction: all or nothing
             else:

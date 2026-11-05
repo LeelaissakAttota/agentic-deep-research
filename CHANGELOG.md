@@ -28,8 +28,8 @@
 
 ### Fixed (phase 7 C follow-up)
 - Span store: span names and error descriptions are redacted like attributes (URL credentials, keys, tokens).
-- Span store retention: `MDRA_TRACE_MAX_AGE_DAYS` (14), `MDRA_TRACE_MAX_RUNS` (500) and
-  `MDRA_TRACE_PRUNE_INTERVAL_SECONDS` (3600) prune whole runs from SQLite and the JSONL files. Pruning runs at
+- Span store retention: `ADR_TRACE_MAX_AGE_DAYS` (14), `ADR_TRACE_MAX_RUNS` (500) and
+  `ADR_TRACE_PRUNE_INTERVAL_SECONDS` (3600) prune whole runs from SQLite and the JSONL files. Pruning runs at
   startup and then periodically on write.
 - Neo4j sync replaces each synced run's edges in one transaction: relationships carry per-run lists, so a run's
   stale `contradicts` and `cites` edges, and any edge left with no run, are deleted. Other runs are untouched.
@@ -37,13 +37,13 @@
 
 ### Added
 - GraphRAG (off by default): the knowledge graph gains entity nodes (`mentions`) and claim `contradicts` edges.
-  `deep-research graph-sync` and `MDRA_GRAPH_AUTO_SYNC` MERGE runs into Neo4j idempotently (uniqueness
-  constraint, run lists unioned). `MDRA_GRAPH_RAG=true` expands the report chat's hybrid hits through
-  contradicting, shared-source and shared-entity claims, weighted by `MDRA_GRAPH_WEIGHT`, with citations kept
+  `deep-research graph-sync` and `ADR_GRAPH_AUTO_SYNC` MERGE runs into Neo4j idempotently (uniqueness
+  constraint, run lists unioned). `ADR_GRAPH_RAG=true` expands the report chat's hybrid hits through
+  contradicting, shared-source and shared-entity claims, weighted by `ADR_GRAPH_WEIGHT`, with citations kept
   valid. It falls back to the local graph when Neo4j is not configured or not reachable. The compose neo4j
   service has heap and page-cache limits.
-- Per-run trace timeline (off by default): `MDRA_TRACE_STORE=sqlite|jsonl` stores redacted spans per control run
-  id (`MDRA_TRACE_DIR`). The report page has a **⏱ Trace** waterfall tab showing names, durations, attributes and
+- Per-run trace timeline (off by default): `ADR_TRACE_STORE=sqlite|jsonl` stores redacted spans per control run
+  id (`ADR_TRACE_DIR`). The report page has a **⏱ Trace** waterfall tab showing names, durations, attributes and
   errors. Works with or without the OTLP/console exporter.
 
 ### Fixed
@@ -54,25 +54,25 @@
   transcription fallback runs instead of crashing.
 - Transcription timeouts stop the work: faster-whisper checks a cancel flag between segments, the API client
   uses an httpx timeout and checks the flag, and transcription runs on a bounded 2-thread pool.
-- docs/SCALE.md section 9 lists `MDRA_MEDIA_API_MODEL`, `MDRA_MEDIA_API_KEY`, `MDRA_MEDIA_WHISPER_DEVICE` and
-  `MDRA_MEDIA_WHISPER_COMPUTE_TYPE` individually.
-- RAG chunks now have a hard `MDRA_RAG_CHUNK_WORDS` cap: text without sentence breaks (lowercase, unpunctuated,
+- docs/SCALE.md section 9 lists `ADR_MEDIA_API_MODEL`, `ADR_MEDIA_API_KEY`, `ADR_MEDIA_WHISPER_DEVICE` and
+  `ADR_MEDIA_WHISPER_COMPUTE_TYPE` individually.
+- RAG chunks now have a hard `ADR_RAG_CHUNK_WORDS` cap: text without sentence breaks (lowercase, unpunctuated,
   Telugu and other scripts) is split into overlapping word windows instead of one unbounded chunk.
 - The missing-embeddings hint now says `pip install -e '.[rag]'` (was `.[memory]`).
-- Reports that produce 0 chunks still record their hash (`docs.json` / `mdra_rag_docs`), so `rag-backfill`
+- Reports that produce 0 chunks still record their hash (`docs.json` / `adr_rag_docs`), so `rag-backfill`
   counts them as up to date instead of re-chunking every time; `--force` still re-processes them.
 
 ### Added
-- **Report RAG (optional, off by default):** `MDRA_RAG_ENABLED=true` gives the report follow-up chat and the
+- **Report RAG (optional, off by default):** `ADR_RAG_ENABLED=true` gives the report follow-up chat and the
   Knowledge Base memory search hybrid retrieval: report body, claims and cited source excerpts are chunked
   (heading-aware sentence windows with overlap, `[n]` citations kept), embedded with a free model (local
   `all-MiniLM-L6-v2` by default, or an OpenAI-compatible endpoint limited to `:free`/localhost models), stored
-  in pgvector (`mdra_rag_chunks`, when `MDRA_DATABASE_URL` is set and the extension exists) or a local
+  in pgvector (`adr_rag_chunks`, when `ADR_DATABASE_URL` is set and the extension exists) or a local
   FAISS/numpy store, and ranked by BM25 + vector reciprocal rank fusion. Chat answers keep their citations
   and still refuse unsupported questions; without the `rag` extra it falls back to word overlap.
 - `deep-research rag-backfill [--runs-dir PATH] [--force]` indexes reports saved before RAG was enabled.
 - `rag` extra (`sentence-transformers`, `faiss-cpu`, `numpy`).
-- **Audio/video/YouTube analysis (optional, off by default):** `MDRA_MEDIA_ENABLED=true` + the `media` extra
+- **Audio/video/YouTube analysis (optional, off by default):** `ADR_MEDIA_ENABLED=true` + the `media` extra
   (`faster-whisper`, `yt-dlp`, `av<16`) adds the `media_analyzer` tool and a new `media` attachment kind.
   YouTube links use existing captions first (yt-dlp; manual, then original auto captions), else the audio is
   downloaded and transcribed; uploads are transcribed locally with faster-whisper or a free/local

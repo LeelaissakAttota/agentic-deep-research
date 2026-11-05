@@ -19,7 +19,7 @@ DAY = 86400
 
 
 def _row(rid: str, sid: str, end_s: float) -> dict[str, Any]:
-    return {"run_id": rid, "trace_id": "t", "span_id": sid, "parent_id": "", "name": "mdra.run",
+    return {"run_id": rid, "trace_id": "t", "span_id": sid, "parent_id": "", "name": "adr.run",
             "start_ns": int((end_s - 1) * 1e9), "end_ns": int(end_s * 1e9), "status": "UNSET", "error": "", "attrs": {}}
 
 
@@ -93,9 +93,9 @@ def test_startup_prune_from_settings(tmp_path: Path, monkeypatch: pytest.MonkeyP
     from deep_research.scale.tracing import tracing_enabled
 
     SpanStore(tmp_path, "sqlite").write([_row("ancient", "a", time.time() - 400 * DAY), _row("fresh", "b", time.time())])
-    monkeypatch.setenv("MDRA_TRACE_STORE", "sqlite")
-    monkeypatch.setenv("MDRA_TRACE_DIR", str(tmp_path))
-    monkeypatch.setenv("MDRA_TRACE_MAX_AGE_DAYS", "30")
+    monkeypatch.setenv("ADR_TRACE_STORE", "sqlite")
+    monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path))
+    monkeypatch.setenv("ADR_TRACE_MAX_AGE_DAYS", "30")
     assert tracing_enabled()
     store = SpanStore(tmp_path, "sqlite")
     assert store.load("ancient") == [] and store.load("fresh")
@@ -152,7 +152,7 @@ def test_sync_replaces_run_edges_in_one_transaction() -> None:
     assert forget["runs"] == ["r1"]
     edges = next(kw["rows"] for q, kw in d.log if "MERGE (a)-[e:REL" in q)
     assert all(e["runs"] == ["r1"] for e in edges) and any(e["rel"] == "contradicts" for e in edges)
-    assert any("size(e.runs) = 0 DELETE e" in q and "mdra_pruned" in q for q in queries)
+    assert any("size(e.runs) = 0 DELETE e" in q and "adr_pruned" in q for q in queries)
     assert queries.index(next(q for q in queries if "NOT x IN $runs" in q)) < \
         queries.index(next(q for q in queries if "MERGE (a)-[e:REL" in q)) < \
         queries.index(next(q for q in queries if "DELETE e" in q))
@@ -167,22 +167,22 @@ def test_edge_runs_tracked_per_run() -> None:
     assert g.edge_runs[support] == {"r1", "r2"}
 
 
-@pytest.mark.skipif(not os.environ.get("MDRA_TEST_NEO4J_URI"), reason="set MDRA_TEST_NEO4J_URI to test real Neo4j")
+@pytest.mark.skipif(not os.environ.get("ADR_TEST_NEO4J_URI"), reason="set ADR_TEST_NEO4J_URI to test real Neo4j")
 def test_real_neo4j_stale_edges_removed() -> None:  # pragma: no cover - needs a service
     from neo4j import GraphDatabase
 
-    driver = GraphDatabase.driver(os.environ["MDRA_TEST_NEO4J_URI"],
-                                  auth=("neo4j", os.environ.get("MDRA_TEST_NEO4J_PASSWORD", "")))
+    driver = GraphDatabase.driver(os.environ["ADR_TEST_NEO4J_URI"],
+                                  auth=("neo4j", os.environ.get("ADR_TEST_NEO4J_PASSWORD", "")))
 
     def edges(run: str | None = None) -> set[tuple[str, str, tuple[str, ...]]]:
         with driver.session() as s:
-            rows = s.run("MATCH (a:MdraNode)-[e:REL]->(b:MdraNode) WHERE a.id STARTS WITH 'report:t' OR "
+            rows = s.run("MATCH (a:AdrNode)-[e:REL]->(b:AdrNode) WHERE a.id STARTS WITH 'report:t' OR "
                          "b.kind IN ['claim','source','entity'] RETURN a.id AS a, e.type AS t, e.runs AS r")
             return {(r["a"], r["t"], tuple(r["r"] or [])) for r in rows}
 
     try:
         with driver.session() as s:
-            s.run("MATCH (n:MdraNode) DETACH DELETE n")  # throwaway test database
+            s.run("MATCH (n:AdrNode) DETACH DELETE n")  # throwaway test database
         other = {"citations": REPORT["citations"], "claim_scores": REPORT["claim_scores"][:1]}
         sync_neo4j(build_graph([report_input("t1", REPORT)]), driver)
         sync_neo4j(build_graph([report_input("t2", other)]), driver)
@@ -196,8 +196,8 @@ def test_real_neo4j_stale_edges_removed() -> None:  # pragma: no cover - needs a
         assert ("report:t2", "cites", ("t2",)) in after and ("report:t2", "makes", ("t2",)) in after
         assert all(r for _, _, r in after)  # no edge left with an empty run list
         with driver.session() as s:
-            assert s.run("MATCH ()-[e:REL]->() WHERE e.mdra_pruned RETURN count(e) AS n").single()["n"] == 0
-            s.run("MATCH (n:MdraNode) DETACH DELETE n")
+            assert s.run("MATCH ()-[e:REL]->() WHERE e.adr_pruned RETURN count(e) AS n").single()["n"] == 0
+            s.run("MATCH (n:AdrNode) DETACH DELETE n")
     finally:
         driver.close()
 
@@ -211,15 +211,15 @@ def test_failed_run_shows_trace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("DEEP_RESEARCH_DASHBOARD_DIR", str(tmp_path / "runs"))
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("DEEP_RESEARCH_ASSISTANT_DB", str(tmp_path / "assistant.db"))
-    monkeypatch.setenv("MDRA_TRACE_STORE", "sqlite")
-    monkeypatch.setenv("MDRA_TRACE_DIR", str(tmp_path / "traces"))
+    monkeypatch.setenv("ADR_TRACE_STORE", "sqlite")
+    monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path / "traces"))
     RunStore(tmp_path / "runs").save({"run_id": "bad1", "status": "failed", "error": "boom",
                                       "created_at": "2026-10-24T10:00:00+00:00", "params": {"objective": "Tea"}})
     now = time.time()
     SpanStore(tmp_path / "traces").write([
-        {**_row("bad1", "a", now), "name": "mdra.run"},
-        {**_row("bad1", "b", now), "parent_id": "a", "name": "mdra.tool", "status": "ERROR", "error": "TimeoutError",
-         "attrs": {"mdra.tool": "web"}}])
+        {**_row("bad1", "a", now), "name": "adr.run"},
+        {**_row("bad1", "b", now), "parent_id": "a", "name": "adr.tool", "status": "ERROR", "error": "TimeoutError",
+         "attrs": {"adr.tool": "web"}}])
     for view in ("report", "live"):
         at = testing.AppTest.from_file(APP, default_timeout=30)
         at.query_params.update({"page": "researches", "run": "bad1", "view": view})

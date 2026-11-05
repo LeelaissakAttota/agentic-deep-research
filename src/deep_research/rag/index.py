@@ -2,16 +2,16 @@
 
 Both backends keep chunks of different embedding models apart (``model`` key), replace a run's
 chunks atomically on re-index, and answer exact cosine-similarity queries (vectors are unit length,
-so inner product == cosine). ``auto`` picks pgvector only when ``MDRA_DATABASE_URL`` is set and the
-``vector`` extension exists (or can be created); otherwise the local store under ``MDRA_RAG_INDEX_DIR``.
+so inner product == cosine). ``auto`` picks pgvector only when ``ADR_DATABASE_URL`` is set and the
+``vector`` extension exists (or can be created); otherwise the local store under ``ADR_RAG_INDEX_DIR``.
 
 pgvector schema (one table, created on first use)::
 
-    mdra_rag_chunks(model text, chunk_id text, run_id text, kind text, ord int, text text,
+    adr_rag_chunks(model text, chunk_id text, run_id text, kind text, ord int, text text,
                     citations text /* JSON list */, title text, section text, doc_hash text,
                     embedding vector, created_at timestamptz, PRIMARY KEY (model, chunk_id))
-    index mdra_rag_chunks_run (model, run_id)
-    mdra_rag_docs(model text, run_id text, doc_hash text, chunks int, updated_at timestamptz,
+    index adr_rag_chunks_run (model, run_id)
+    adr_rag_docs(model text, run_id text, doc_hash text, chunks int, updated_at timestamptz,
                   PRIMARY KEY (model, run_id))   -- also records reports that produced 0 chunks
 """
 
@@ -28,8 +28,8 @@ from typing import Any, Protocol
 from deep_research.rag.chunking import Chunk
 from deep_research.rag.config import RagSettings
 
-TABLE = "mdra_rag_chunks"
-DOCS = "mdra_rag_docs"
+TABLE = "adr_rag_chunks"
+DOCS = "adr_rag_docs"
 
 
 class ChunkIndex(Protocol):
@@ -216,7 +216,7 @@ class PgVectorIndex:
         with self.engine.connect() as conn:
             row = conn.execute(sa.text(f"SELECT doc_hash FROM {DOCS} WHERE model = :m AND run_id = :r"),
                                {"m": self.model, "r": run_id}).first()
-            if row is None:  # chunks indexed before mdra_rag_docs existed
+            if row is None:  # chunks indexed before adr_rag_docs existed
                 row = conn.execute(sa.text(f"SELECT doc_hash FROM {TABLE} WHERE model = :m AND run_id = :r LIMIT 1"),
                                    {"m": self.model, "r": run_id}).first()
         return str(row[0]) if row else None
@@ -278,14 +278,14 @@ def open_index(settings: RagSettings, model: str, *, database_url: str | None = 
     """``(index, reason)``: pgvector when allowed and available, else the local store."""
     local = LocalIndex(Path(settings.index_dir), model)
     if settings.index == "local":
-        return local, "MDRA_RAG_INDEX=local"
+        return local, "ADR_RAG_INDEX=local"
     if engine is None:
         if database_url is None:
             from deep_research.scale.config import ScaleSettings
 
             database_url = ScaleSettings().secret("database_url")
         if not database_url:
-            return local, "MDRA_DATABASE_URL not set"
+            return local, "ADR_DATABASE_URL not set"
         if importlib.util.find_spec("sqlalchemy") is None or importlib.util.find_spec("psycopg") is None:
             return local, "postgres extra not installed"
         import sqlalchemy as sa
@@ -295,7 +295,7 @@ def open_index(settings: RagSettings, model: str, *, database_url: str | None = 
         try:
             engine = sa.create_engine(normalize_database_url(database_url), pool_pre_ping=True, future=True)
         except Exception:  # noqa: BLE001 - malformed URL; never echo it (may hold a password)
-            return local, "MDRA_DATABASE_URL is invalid"
+            return local, "ADR_DATABASE_URL is invalid"
     if not PgVectorIndex.available(engine):
         return local, "pgvector extension not available"
     return PgVectorIndex(engine, model), "pgvector"

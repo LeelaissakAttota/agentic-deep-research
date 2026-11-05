@@ -16,7 +16,7 @@ def test_compose_services_are_local_only() -> None:
     for service in ("redis:", "postgres:", "minio:", "otel-collector:", "neo4j:"):
         assert f"\n  {service}" in text
     ports = [p for line in re.findall(r"ports: \[(.*)\]", text) for p in re.findall(r'"([^"]+)"', line)]
-    assert len(ports) == 7 and all(p.startswith("127.0.0.1:${MDRA_") for p in ports)
+    assert len(ports) == 7 and all(p.startswith("127.0.0.1:${ADR_") for p in ports)
     assert (ROOT / "deploy/otel/collector.yaml").is_file() and "4318" in (ROOT / "deploy/otel/collector.yaml").read_text(encoding="utf-8")
     yaml = pytest.importorskip("yaml")
     assert set(yaml.safe_load(text)["services"]) >= {"redis", "postgres", "minio", "otel-collector", "neo4j"}
@@ -24,8 +24,8 @@ def test_compose_services_are_local_only() -> None:
 
 def test_docs_cover_every_backend() -> None:
     doc = (ROOT / "docs/SCALE.md").read_text(encoding="utf-8")
-    for var in ("MDRA_REDIS_URL", "MDRA_DATABASE_URL", "MDRA_S3_BUCKET", "MDRA_OTEL_EXPORTER", "MDRA_AB_CONFIG",
-                "MDRA_NEO4J_URI", "SimpleWorker", "extensions/agentic-deep-research-chrome"):
+    for var in ("ADR_REDIS_URL", "ADR_DATABASE_URL", "ADR_S3_BUCKET", "ADR_OTEL_EXPORTER", "ADR_AB_CONFIG",
+                "ADR_NEO4J_URI", "SimpleWorker", "extensions/agentic-deep-research-chrome"):
         assert var in doc
     assert "docs/SCALE.md" in (ROOT / "README.md").read_text(encoding="utf-8")
 
@@ -52,8 +52,8 @@ def test_dashboard_backends_default_off(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_dashboard_marks_unavailable_backends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_AB_CONFIG", '{"name": "broken"}')
-    monkeypatch.setenv("MDRA_REDIS_URL", "redis://:hunter2pw@127.0.0.1:9/0")
+    monkeypatch.setenv("ADR_AB_CONFIG", '{"name": "broken"}')
+    monkeypatch.setenv("ADR_REDIS_URL", "redis://:hunter2pw@127.0.0.1:9/0")
     at = _run_tools(tmp_path, monkeypatch)
     text = " ".join(m.value for m in at.markdown)  # type: ignore[attr-defined]
     assert "invalid config" in text and "hunter2pw" not in text
@@ -62,7 +62,7 @@ def test_dashboard_marks_unavailable_backends(tmp_path: Path, monkeypatch: pytes
 
 
 def test_dashboard_shows_queue_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_REDIS_URL", "redis://:hunter2pw@127.0.0.1:9/0")  # closed local port -> unreachable
+    monkeypatch.setenv("ADR_REDIS_URL", "redis://:hunter2pw@127.0.0.1:9/0")  # closed local port -> unreachable
     at = _run_tools(tmp_path, monkeypatch)
     info = " ".join(i.value for i in at.info)  # type: ignore[attr-defined]
     assert "fallback" in info and "in-process" in info and "hunter2pw" not in info
@@ -70,15 +70,15 @@ def test_dashboard_shows_queue_fallback(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_compose_host_ports_configurable_with_safe_defaults() -> None:
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    expected = {"MDRA_PG_PORT": ("5433", "5432"), "MDRA_REDIS_PORT": ("6379", "6379"), "MDRA_MINIO_PORT": ("9000", "9000"),
-                "MDRA_MINIO_CONSOLE_PORT": ("9001", "9001"), "MDRA_OTEL_PORT": ("4318", "4318"),
-                "MDRA_NEO4J_HTTP_PORT": ("7474", "7474"), "MDRA_NEO4J_BOLT_PORT": ("7687", "7687")}
+    expected = {"ADR_PG_PORT": ("5433", "5432"), "ADR_REDIS_PORT": ("6379", "6379"), "ADR_MINIO_PORT": ("9000", "9000"),
+                "ADR_MINIO_CONSOLE_PORT": ("9001", "9001"), "ADR_OTEL_PORT": ("4318", "4318"),
+                "ADR_NEO4J_HTTP_PORT": ("7474", "7474"), "ADR_NEO4J_BOLT_PORT": ("7687", "7687")}
     for var, (default, container) in expected.items():
         assert f'"127.0.0.1:${{{var}:-{default}}}:{container}"' in text
     doc = (ROOT / "docs/SCALE.md").read_text(encoding="utf-8")
     env = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert all(var in doc and var in env for var in expected)
-    assert "@localhost:5433/mdra" in doc and "@localhost:5433/mdra" in env and "localhost:5432" not in doc + env
+    assert "@localhost:5433/adr" in doc and "@localhost:5433/adr" in env and "localhost:5432" not in doc + env
 
 
 def test_compose_images_are_pinned_and_not_removed_upstream() -> None:

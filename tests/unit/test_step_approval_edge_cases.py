@@ -28,7 +28,7 @@ H = {"Authorization": f"Bearer {TOKEN}"}
 @pytest.fixture(autouse=True)
 def _no_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(APPROVAL_ENV, raising=False)
-    monkeypatch.delenv("MDRA_REDIS_URL", raising=False)
+    monkeypatch.delenv("ADR_REDIS_URL", raising=False)
     monkeypatch.setenv("DEEP_RESEARCH_ENV_FILE", str(tmp_path / "missing.env"))
 
 

@@ -1,4 +1,4 @@
-"""Artifact store for exports: S3/MinIO when ``MDRA_S3_BUCKET`` is set, else a local folder.
+"""Artifact store for exports: S3/MinIO when ``ADR_S3_BUCKET`` is set, else a local folder.
 
 Nothing is written unless an export is explicitly saved (API ``POST /control/runs/{id}/artifacts``
 or the dashboard's "Save to artifact store" button), so default behaviour is unchanged.
@@ -84,7 +84,7 @@ class LocalArtifactStore:
 
 
 class S3ArtifactStore:
-    """S3-compatible bucket (MinIO locally). Credentials come from ``MDRA_S3_*`` and are never logged."""
+    """S3-compatible bucket (MinIO locally). Credentials come from ``ADR_S3_*`` and are never logged."""
 
     name = "s3"
 
@@ -184,7 +184,7 @@ def build_artifact_store(scale: ScaleSettings | None = None) -> ArtifactStore:
         try:
             return S3ArtifactStore.from_settings(s)
         except ImportError:
-            logger.warning("MDRA_S3_BUCKET is set but boto3 is not installed (pip install '.[scale]'); "
+            logger.warning("ADR_S3_BUCKET is set but boto3 is not installed (pip install '.[scale]'); "
                            "using local artifact store at %s", s.artifacts_dir)
     return LocalArtifactStore(Path(s.artifacts_dir))
 

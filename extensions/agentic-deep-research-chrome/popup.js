@@ -18,7 +18,7 @@ async function currentPage() {
 
 async function go(action) {
   $("status").textContent = "Sending…";
-  const res = await chrome.runtime.sendMessage({type: "mdra-send", action, page});
+  const res = await chrome.runtime.sendMessage({type: "adr-send", action, page});
   $("status").textContent = res && res.text ? res.text : "No answer from the extension.";
   $("status").className = res && res.ok ? "ok" : "err";
 }

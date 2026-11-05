@@ -29,7 +29,7 @@ def test_bm25_empty_inputs() -> None:
 
 
 def test_disabled_by_default_ignores_unrelated_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("MDRA_RAG_ENABLED", raising=False)
+    monkeypatch.delenv("ADR_RAG_ENABLED", raising=False)
     assert RagSettings(_env_file=None).enabled is False  # type: ignore[call-arg]
 
 

@@ -1,13 +1,13 @@
 """GraphRAG: Neo4j sync of the knowledge graph and graph-augmented retrieval for the report chat.
 
-Off by default. ``MDRA_GRAPH_RAG=true`` expands the hybrid RAG hits of the follow-up chat through graph
+Off by default. ``ADR_GRAPH_RAG=true`` expands the hybrid RAG hits of the follow-up chat through graph
 neighbours: claims that share a cited source, claims that mention the same entity, and claims that
-contradict a hit. Neighbours are merged into the ranking at ``MDRA_GRAPH_WEIGHT`` x the seed's score and keep
+contradict a hit. Neighbours are merged into the ranking at ``ADR_GRAPH_WEIGHT`` x the seed's score and keep
 their own report citations; only claims of the report being asked about are ever added, so every citation
-stays valid. The neighbours come from Neo4j when ``MDRA_NEO4J_URI`` is set and reachable, otherwise from the
+stays valid. The neighbours come from Neo4j when ``ADR_NEO4J_URI`` is set and reachable, otherwise from the
 local in-process graph (:mod:`deep_research.scale.graph`, the same graph the Knowledge Base draws).
 
-``MDRA_GRAPH_AUTO_SYNC=true`` MERGEs each finished run into Neo4j; ``deep-research graph-sync`` syncs every
+``ADR_GRAPH_AUTO_SYNC=true`` MERGEs each finished run into Neo4j; ``deep-research graph-sync`` syncs every
 saved run. Both are idempotent. Errors are logged by exception type only (never the URI or credentials).
 """
 
@@ -30,7 +30,7 @@ REL_FACTOR = {"contradicts": 1.0, "shared_source": 0.8, "shared_entity": 0.6}
 
 class GraphSettings(BaseSettings):
     rag: bool = Field(default=False, description="expand report-chat RAG hits through knowledge-graph neighbours")
-    auto_sync: bool = Field(default=False, description="MERGE every finished run into Neo4j (needs MDRA_NEO4J_URI)")
+    auto_sync: bool = Field(default=False, description="MERGE every finished run into Neo4j (needs ADR_NEO4J_URI)")
     backend: Literal["auto", "neo4j", "local"] = Field(default="auto", description="auto = Neo4j when configured "
                                                        "and reachable, else the local graph")
     weight: float = Field(default=0.5, ge=0.0, le=1.0, description="neighbour score = weight x seed score x relation")
@@ -40,7 +40,7 @@ class GraphSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
         env_file_encoding="utf-8",
-        env_prefix="MDRA_GRAPH_",
+        env_prefix="ADR_GRAPH_",
         case_sensitive=False,
         extra="ignore",
     )
@@ -121,17 +121,17 @@ class LocalGraphBackend:
 
 _NEIGHBOUR_CYPHER = """
 UNWIND $seeds AS sid
-MATCH (s:MdraNode {id: sid})
+MATCH (s:AdrNode {id: sid})
 CALL (s) {
-  MATCH (s)-[:REL {type: 'contradicts'}]-(c:MdraNode {kind: 'claim'}) RETURN c, 'contradicts' AS rel, 0 AS o
+  MATCH (s)-[:REL {type: 'contradicts'}]-(c:AdrNode {kind: 'claim'}) RETURN c, 'contradicts' AS rel, 0 AS o
   UNION
-  MATCH (s)-[:REL {type: 'supported_by'}]->(:MdraNode)<-[:REL {type: 'supported_by'}]-(c:MdraNode {kind: 'claim'})
+  MATCH (s)-[:REL {type: 'supported_by'}]->(:AdrNode)<-[:REL {type: 'supported_by'}]-(c:AdrNode {kind: 'claim'})
   RETURN c, 'shared_source' AS rel, 1 AS o
   UNION
-  MATCH (s)<-[:REL {type: 'supported_by'}]-(c:MdraNode {kind: 'claim'}) WHERE s.kind = 'source'
+  MATCH (s)<-[:REL {type: 'supported_by'}]-(c:AdrNode {kind: 'claim'}) WHERE s.kind = 'source'
   RETURN c, 'shared_source' AS rel, 1 AS o
   UNION
-  MATCH (s)-[:REL {type: 'mentions'}]->(:MdraNode)<-[:REL {type: 'mentions'}]-(c:MdraNode {kind: 'claim'})
+  MATCH (s)-[:REL {type: 'mentions'}]->(:AdrNode)<-[:REL {type: 'mentions'}]-(c:AdrNode {kind: 'claim'})
   RETURN c, 'shared_entity' AS rel, 2 AS o
 }
 WITH sid, c, rel, o WHERE c.id <> sid AND $run IN c.runs
@@ -259,7 +259,7 @@ def sync_run(run_id: str, report: Mapping[str, Any], title: str = "", driver: An
 
 
 def auto_sync(run_id: str, result: Any, title: str = "") -> bool:
-    """Called when a run finishes: sync its report when ``MDRA_GRAPH_AUTO_SYNC`` and Neo4j are configured.
+    """Called when a run finishes: sync its report when ``ADR_GRAPH_AUTO_SYNC`` and Neo4j are configured.
 
     Never raises; returns whether a sync happened.
     """

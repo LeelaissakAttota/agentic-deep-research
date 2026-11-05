@@ -89,7 +89,7 @@ class DeepResearchControl:
             ControlSettings(self.config_dir / "control_settings.json"),
             AuditLog(self.config_dir / "audit.jsonl"),
         )
-        # Optional background queue (MDRA_REDIS_URL); None = in-process runs exactly as before.
+        # Optional background queue (ADR_REDIS_URL); None = in-process runs exactly as before.
         self.queue: JobQueue | None = queue
         self.queue_error: str | None = None
         #: Last enqueue failure ("<ExcType>"), set while runs are falling back to in-process; cleared on success.
@@ -159,7 +159,7 @@ class DeepResearchControl:
         except Exception as exc:  # unreachable broker: degrade, never fail the run. Type only - messages may hold URLs.
             self.queue_fallback = type(exc).__name__
             msg = (f"job queue '{queue.name}' is unreachable ({type(exc).__name__}); "
-                   "running this job in-process instead (start Redis or unset MDRA_REDIS_URL)")
+                   "running this job in-process instead (start Redis or unset ADR_REDIS_URL)")
             logger.warning(msg)
             run.log(msg, level="warning", queue_fallback=True)
             return None
@@ -203,7 +203,7 @@ class DeepResearchControl:
 
 
 def run_variant(settings: Settings, run_id: str) -> tuple[Settings, dict[str, Any] | None]:
-    """Apply the configured A/B variant for ``run_id`` (no-op without ``MDRA_AB_CONFIG``)."""
+    """Apply the configured A/B variant for ``run_id`` (no-op without ``ADR_AB_CONFIG``)."""
     from deep_research.scale.experiments import active_experiment, apply_variant
 
     return apply_variant(settings, run_id, active_experiment())

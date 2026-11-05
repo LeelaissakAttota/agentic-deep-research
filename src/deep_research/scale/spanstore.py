@@ -1,10 +1,10 @@
-"""Local span store for the dashboard's per-run trace timeline (``MDRA_TRACE_STORE=sqlite|jsonl``).
+"""Local span store for the dashboard's per-run trace timeline (``ADR_TRACE_STORE=sqlite|jsonl``).
 
 A :class:`LocalSpanProcessor` added to the tracer provider writes every finished span that belongs to a
-research run (``mdra.run_id`` attribute, set from :func:`deep_research.scale.tracing.run_context`) to
-``MDRA_TRACE_DIR`` (default ``data/traces``): one SQLite file ``spans.db`` or one ``<run_id>.jsonl`` per run.
-Retention (``MDRA_TRACE_MAX_AGE_DAYS``, ``MDRA_TRACE_MAX_RUNS``) prunes whole runs at startup and then at most
-every ``MDRA_TRACE_PRUNE_INTERVAL_SECONDS`` on write. Span names, attributes and error descriptions are
+research run (``adr.run_id`` attribute, set from :func:`deep_research.scale.tracing.run_context`) to
+``ADR_TRACE_DIR`` (default ``data/traces``): one SQLite file ``spans.db`` or one ``<run_id>.jsonl`` per run.
+Retention (``ADR_TRACE_MAX_AGE_DAYS``, ``ADR_TRACE_MAX_RUNS``) prunes whole runs at startup and then at most
+every ``ADR_TRACE_PRUNE_INTERVAL_SECONDS`` on write. Span names, attributes and error descriptions are
 redacted again on write (:func:`deep_research.scale.tracing.safe_attributes`), so secrets
 never reach the store even if a caller set raw attributes. Errors are stored as exception type only.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
-RUN_ATTR = "mdra.run_id"
+RUN_ATTR = "adr.run_id"
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 _SCHEMA = ("CREATE TABLE IF NOT EXISTS spans (run_id TEXT NOT NULL, trace_id TEXT, span_id TEXT, parent_id TEXT, "
            "name TEXT, start_ns INTEGER, end_ns INTEGER, status TEXT, error TEXT, attrs TEXT, "
@@ -207,7 +207,7 @@ def make_processor(store: SpanStore) -> Any:
 
 
 def open_store() -> SpanStore | None:
-    """The configured store, or ``None`` when ``MDRA_TRACE_STORE=off`` (default)."""
+    """The configured store, or ``None`` when ``ADR_TRACE_STORE=off`` (default)."""
     from deep_research.scale.config import ScaleSettings
 
     s = ScaleSettings()
@@ -247,7 +247,7 @@ def waterfall(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for s in sorted(spans, key=lambda x: (int(x["start_ns"]), depth(x), x["span_id"])):
         start, end = int(s["start_ns"]), max(int(s["end_ns"]), int(s["start_ns"]))
         attrs = {k: v for k, v in (s.get("attrs") or {}).items() if k != RUN_ATTR}
-        label = str(attrs.get("mdra.agent") or attrs.get("mdra.tool") or "")
+        label = str(attrs.get("adr.agent") or attrs.get("adr.tool") or "")
         rows.append({"name": s["name"], "label": label, "depth": depth(s), "start_ms": (start - t0) / 1e6,
                      "duration_ms": (end - start) / 1e6, "offset_pct": 100 * (start - t0) / total,
                      "width_pct": max(100 * (end - start) / total, 0.4), "error": s.get("error") or "",

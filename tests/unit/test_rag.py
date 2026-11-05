@@ -279,7 +279,7 @@ def test_api_provider_needs_key_unless_local(tmp_path: Path) -> None:
 def test_open_index_falls_back_to_local(tmp_path: Path) -> None:
     st = settings(tmp_path, index="auto")
     idx, why = open_index(st, "m", database_url="")
-    assert isinstance(idx, LocalIndex) and why == "MDRA_DATABASE_URL not set"
+    assert isinstance(idx, LocalIndex) and why == "ADR_DATABASE_URL not set"
 
     class Broken:
         def begin(self) -> Any:
@@ -287,7 +287,7 @@ def test_open_index_falls_back_to_local(tmp_path: Path) -> None:
 
     idx, why = open_index(st, "m", engine=Broken())
     assert isinstance(idx, LocalIndex) and why == "pgvector extension not available"
-    assert open_index(settings(tmp_path), "m", database_url="postgresql://x")[1] == "MDRA_RAG_INDEX=local"
+    assert open_index(settings(tmp_path), "m", database_url="postgresql://x")[1] == "ADR_RAG_INDEX=local"
 
 
 def test_sqlite_is_not_pgvector(tmp_path: Path) -> None:
@@ -302,12 +302,12 @@ def test_vector_literal_rejects_nan() -> None:
         _vec_literal([float("nan")])
 
 
-@pytest.mark.skipif(not os.environ.get("MDRA_TEST_DATABASE_URL"), reason="set MDRA_TEST_DATABASE_URL (Postgres + pgvector)")
+@pytest.mark.skipif(not os.environ.get("ADR_TEST_DATABASE_URL"), reason="set ADR_TEST_DATABASE_URL (Postgres + pgvector)")
 def test_pgvector_round_trip() -> None:
     sa = pytest.importorskip("sqlalchemy")
     from deep_research.persistence.sqlalchemy_repository import normalize_database_url
 
-    engine = sa.create_engine(normalize_database_url(os.environ["MDRA_TEST_DATABASE_URL"]))
+    engine = sa.create_engine(normalize_database_url(os.environ["ADR_TEST_DATABASE_URL"]))
     if not PgVectorIndex.available(engine):
         pytest.skip("pgvector extension not installed on the test server")
     emb = HashingEmbedder(64)
@@ -358,7 +358,7 @@ def test_backfill_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: p
     monkeypatch.setattr(svc, "build_service", lambda *_a, **_k: rag)
     assert cli.main(["rag-backfill", "--runs-dir", str(tmp_path / "runs")]) == 0
     err = capsys.readouterr().err
-    assert "indexed 1" in err and "no report 1" in err and "MDRA_RAG_ENABLED is off" in err
+    assert "indexed 1" in err and "no report 1" in err and "ADR_RAG_ENABLED is off" in err
     monkeypatch.setattr(svc, "build_service", lambda *_a, **_k: None)
     assert cli.main(["rag-backfill", "--runs-dir", str(tmp_path / "runs")]) == 2
 

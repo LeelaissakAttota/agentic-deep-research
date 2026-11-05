@@ -82,7 +82,7 @@ class MediaPipeline:
         duration = float(info.get("duration") or 0)
         if duration > self.settings.max_duration_seconds:
             raise MediaError(f"Media is {fmt_ts(duration)} long; the limit is "
-                             f"{fmt_ts(self.settings.max_duration_seconds)} (MDRA_MEDIA_MAX_DURATION_SECONDS).",
+                             f"{fmt_ts(self.settings.max_duration_seconds)} (ADR_MEDIA_MAX_DURATION_SECONDS).",
                              "media_too_long")
         has_video = bool(info.get("vcodec") not in (None, "none") or info.get("width"))
         result = MediaAnalysis(media_kind="video" if has_video else "audio", duration=duration,
@@ -101,7 +101,7 @@ class MediaPipeline:
         want_frames = result.media_kind == "video" and self.settings.keyframes > 0 and self.settings.youtube_frames
         if result.segments and not want_frames:
             if result.media_kind == "video" and self.settings.keyframes > 0:
-                result.notes.append("keyframes skipped for remote video (set MDRA_MEDIA_YOUTUBE_FRAMES=true)")
+                result.notes.append("keyframes skipped for remote video (set ADR_MEDIA_YOUTUBE_FRAMES=true)")
             return result
         with tempfile.TemporaryDirectory(prefix="dr-media-") as tmp:
             path = await asyncio.to_thread(remote.download, url, Path(tmp), self.settings, video=want_frames,

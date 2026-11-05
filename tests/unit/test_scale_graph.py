@@ -98,7 +98,7 @@ def test_sync_neo4j_with_fake_driver() -> None:
     assert sync_neo4j(build_graph(_reports()), driver) == {"nodes": 9, "edges": 12}
     (q0, _), (q1, p1), _forget, (q2, p2), _delete, _cleanup = driver.log
     assert "CREATE CONSTRAINT" in q0 and "IF NOT EXISTS" in q0
-    assert "MERGE (n:MdraNode" in q1 and len(p1["rows"]) == 9 and "MERGE (a)-[e:REL" in q2 and len(p2["rows"]) == 12
+    assert "MERGE (n:AdrNode" in q1 and len(p1["rows"]) == 9 and "MERGE (a)-[e:REL" in q2 and len(p2["rows"]) == 12
     assert "coalesce(n.runs" in q1  # runs are unioned, never overwritten
     assert not driver.closed  # injected drivers are owned by the caller
 
@@ -108,8 +108,8 @@ def test_neo4j_status_and_unconfigured(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _row()["state"] == "off"
     with pytest.raises(RuntimeError, match="not configured"):
         sync_neo4j(build_graph([]))
-    monkeypatch.setenv("MDRA_NEO4J_URI", "bolt://localhost:7687")
-    monkeypatch.setenv("MDRA_NEO4J_PASSWORD", "hunter2pw")
+    monkeypatch.setenv("ADR_NEO4J_URI", "bolt://localhost:7687")
+    monkeypatch.setenv("ADR_NEO4J_PASSWORD", "hunter2pw")
     row = _row()
     assert row["configured"] and "localhost:7687" in row["detail"] and "hunter2pw" not in repr(row)
 
@@ -137,14 +137,14 @@ def test_knowledge_page_graph_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert "1 reports" in captions and "2 sources" in captions and "Neo4j sync: not configured" in captions
 
 
-@pytest.mark.skipif(not __import__("os").environ.get("MDRA_TEST_NEO4J_URI"), reason="set MDRA_TEST_NEO4J_URI to test real Neo4j")
+@pytest.mark.skipif(not __import__("os").environ.get("ADR_TEST_NEO4J_URI"), reason="set ADR_TEST_NEO4J_URI to test real Neo4j")
 def test_real_neo4j_sync() -> None:  # pragma: no cover - needs a service
     import os
 
     from neo4j import GraphDatabase
 
-    driver = GraphDatabase.driver(os.environ["MDRA_TEST_NEO4J_URI"],
-                                  auth=("neo4j", os.environ.get("MDRA_TEST_NEO4J_PASSWORD", "")))
+    driver = GraphDatabase.driver(os.environ["ADR_TEST_NEO4J_URI"],
+                                  auth=("neo4j", os.environ.get("ADR_TEST_NEO4J_PASSWORD", "")))
     try:
         assert sync_neo4j(build_graph(_reports()), driver) == {"nodes": 9, "edges": 12}
         assert sync_neo4j(build_graph(_reports()), driver) == {"nodes": 9, "edges": 12}  # idempotent

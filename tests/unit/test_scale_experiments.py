@@ -82,14 +82,14 @@ def test_planner_prompt_variant() -> None:
 
 
 def test_status_row(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_AB_CONFIG", json.dumps(CONFIG))
+    monkeypatch.setenv("ADR_AB_CONFIG", json.dumps(CONFIG))
     assert _row()["state"] == "configured" and "control (1), broad (1)" in _row()["detail"]
-    monkeypatch.setenv("MDRA_AB_CONFIG", '{"name": "x"}')
+    monkeypatch.setenv("ADR_AB_CONFIG", '{"name": "x"}')
     assert _row()["state"] == "invalid"
 
 
 def test_control_run_records_variant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_AB_CONFIG", json.dumps(CONFIG))
+    monkeypatch.setenv("ADR_AB_CONFIG", json.dumps(CONFIG))
     run = _control(tmp_path).manager.create({"objective": "Benefits of green tea", "mode": "offline"})
     _wait(run)
     assert run.status == RunStatus.COMPLETED
@@ -101,7 +101,7 @@ def test_control_run_records_variant(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_queue_job_uses_same_assignment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("MDRA_AB_CONFIG", json.dumps(CONFIG))
+    monkeypatch.setenv("ADR_AB_CONFIG", json.dumps(CONFIG))
     monkeypatch.setenv("DEEP_RESEARCH_ENV_FILE", "nonexistent.env")
     result = run_research_job({"objective": "Benefits of green tea", "mode": "offline", "run_id": "abc"})
     assert result["experiment"]["variant"] == parse_experiment(CONFIG).assign("abc").name

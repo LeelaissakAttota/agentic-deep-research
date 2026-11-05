@@ -1,7 +1,7 @@
 """``deep-research-worker``: run queued research jobs from Redis (RQ).
 
 On Windows (no ``os.fork``) the RQ ``SimpleWorker`` is used automatically: jobs run in the worker
-process itself, one at a time. ``--simple`` forces it elsewhere. Without ``MDRA_REDIS_URL`` there is
+process itself, one at a time. ``--simple`` forces it elsewhere. Without ``ADR_REDIS_URL`` there is
 nothing to work on: runs already execute in-process inside the control API.
 """
 
@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     scale = ScaleSettings()
     if not scale.secret("redis_url"):
-        print("MDRA_REDIS_URL is not set: runs execute in-process in the control API; no worker needed.")
+        print("ADR_REDIS_URL is not set: runs execute in-process in the control API; no worker needed.")
         return 2
     try:
         from rq import Queue, SimpleWorker, Worker

@@ -1,4 +1,4 @@
-"""``MDRA_MEDIA_*`` settings. Every default keeps media analysis off and local."""
+"""``ADR_MEDIA_*`` settings. Every default keeps media analysis off and local."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ class MediaSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
         env_file_encoding="utf-8",
-        env_prefix="MDRA_MEDIA_",
+        env_prefix="ADR_MEDIA_",
         case_sensitive=False,
         extra="ignore",
     )

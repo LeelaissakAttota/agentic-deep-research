@@ -1,6 +1,6 @@
 """Optional audio/video analysis: transcripts and keyframe captions with timestamps.
 
-Off by default (``MDRA_MEDIA_ENABLED=false``). Install with ``pip install -e ".[media]"``
+Off by default (``ADR_MEDIA_ENABLED=false``). Install with ``pip install -e ".[media]"``
 (faster-whisper, yt-dlp, PyAV); ``ffmpeg`` on PATH is optional (keyframes fall back to PyAV).
 """
 

@@ -1,4 +1,4 @@
-"""Pick the session repository: SQLite file by default, SQLAlchemy/Postgres when ``MDRA_DATABASE_URL`` is set."""
+"""Pick the session repository: SQLite file by default, SQLAlchemy/Postgres when ``ADR_DATABASE_URL`` is set."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def open_repository(target: str | Path) -> ResearchSessionRepository:
 
 
 def build_session_repository(default_sqlite_path: str | Path, database_url: str | None = None) -> ResearchSessionRepository:
-    """``MDRA_DATABASE_URL`` (or ``database_url``) wins; otherwise the SQLite file, exactly as before."""
+    """``ADR_DATABASE_URL`` (or ``database_url``) wins; otherwise the SQLite file, exactly as before."""
     if database_url is None:
         from deep_research.scale.config import ScaleSettings
 
