@@ -13,7 +13,7 @@ export function normalizeBaseUrl(value) {
     throw new Error("Enter a URL like http://127.0.0.1:8711");
   }
   if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
-    throw new Error("Only a local MDRA control API (127.0.0.1 or localhost) is allowed");
+    throw new Error("Only a local Agentic Deep Research control API (127.0.0.1 or localhost) is allowed");
   }
   if (url.username || url.password || (url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) {
     throw new Error("Use just scheme, host and port, e.g. http://127.0.0.1:8711");
@@ -33,7 +33,7 @@ export function pageUrl(value) {
   try {
     url = new URL(String(value || ""));
   } catch {
-    throw new Error("This page has no web address that MDRA can read");
+    throw new Error("This page has no web address that Agentic Deep Research can read");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Only http(s) pages can be sent");
   url.username = "";
@@ -76,7 +76,7 @@ export async function send(settings, request, fetchImpl = fetch) {
       cache: "no-store",
     });
   } catch {
-    throw new Error(`MDRA is not reachable at ${base}. Is the control API running?`);
+    throw new Error(`Agentic Deep Research is not reachable at ${base}. Is the control API running?`);
   }
   let data = null;
   try {
@@ -84,16 +84,16 @@ export async function send(settings, request, fetchImpl = fetch) {
   } catch {
     data = null;
   }
-  if (response.status === 401) throw new Error("MDRA rejected the token. Check it in the extension options.");
+  if (response.status === 401) throw new Error("Agentic Deep Research rejected the token. Check it in the extension options.");
   if (!response.ok) {
     const detail = data && typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`;
-    throw new Error(`MDRA error: ${detail}`.replaceAll(token, "[token]"));
+    throw new Error(`Agentic Deep Research error: ${detail}`.replaceAll(token, "[token]"));
   }
   return data || {};
 }
 
 export function describeResult(action, data) {
-  if (action === "source") return "Saved as a source in MDRA (Sources → Clipped from browser).";
+  if (action === "source") return "Saved as a source in Agentic Deep Research (Sources → Clipped from browser).";
   const id = data && data.run_id ? String(data.run_id).slice(0, 8) : "";
-  return id ? `Research started (run ${id}). Open the MDRA dashboard to follow it.` : "Research started.";
+  return id ? `Research started (run ${id}). Open the Agentic Deep Research dashboard to follow it.` : "Research started.";
 }

@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "multimodal_agentic_deep_research_assistant"
+name = "agentic_deep_research"
 version = "1.0.0"
-description = "Multimodal agentic deep research assistant: planning, tool use, cited synthesis, evaluation and supervised control over free models"
+description = "Agentic Deep Research: planning, tool use, cited synthesis, evaluation and supervised control over free models"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = {text = "MIT"}
@@ -99,9 +99,9 @@ deep-research-worker = "deep_research.scale.worker:main"
 deep-research-migrate = "deep_research.scale.migrate:main"
 
 [project.urls]
-Homepage = "https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant"
-Repository = "https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant"
-Issues = "https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant/issues"
+Homepage = "https://github.com/LeelaissakAttota/agentic-deep-research"
+Repository = "https://github.com/LeelaissakAttota/agentic-deep-research"
+Issues = "https://github.com/LeelaissakAttota/agentic-deep-research/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

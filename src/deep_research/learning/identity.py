@@ -18,8 +18,8 @@ DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "agent_identity.
 
 _DEFAULT: dict[str, Any] = {
     "version": "1.0.0",
-    "name": "MDRA",
-    "role": "Multimodal agentic deep research assistant",
+    "name": "Agentic Deep Research",
+    "role": "Agentic Deep Research",
     "mission": "Answer research questions with accurate, current, source-grounded reports that a reader can verify.",
     "values": [
         "Cite a source for every factual claim; never invent citations.",

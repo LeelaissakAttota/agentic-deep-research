@@ -13,7 +13,7 @@ def test_settings_loaded():
     if "deep_research.core.config" in sys.modules:
         del sys.modules["deep_research.core.config"]
     from deep_research.core.config import settings
-    assert settings.app_name == "Multimodal Agentic Deep Research Assistant"
+    assert settings.app_name == "Agentic Deep Research"
     assert settings.version == "1.0.0"
     assert settings.environment == "development"
     assert settings.debug is False

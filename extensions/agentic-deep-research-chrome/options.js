@@ -36,9 +36,9 @@ $("test").addEventListener("click", async () => {
     const base = normalizeBaseUrl(s.baseUrl);
     const token = validateToken(s.token);
     const r = await fetch(`${base}/control/settings`, {headers: {Authorization: `Bearer ${token}`}, credentials: "omit", cache: "no-store"});
-    say(r.ok ? "Connected to MDRA." : r.status === 401 ? "MDRA rejected the token." : `MDRA answered HTTP ${r.status}.`, r.ok);
+    say(r.ok ? "Connected to Agentic Deep Research." : r.status === 401 ? "Agentic Deep Research rejected the token." : `Agentic Deep Research answered HTTP ${r.status}.`, r.ok);
   } catch (err) {
-    say(err.message.startsWith("The control token") ? err.message : "MDRA is not reachable. Is the control API running?", false);
+    say(err.message.startsWith("The control token") ? err.message : "Agentic Deep Research is not reachable. Is the control API running?", false);
   }
 });
 

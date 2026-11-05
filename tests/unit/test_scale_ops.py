@@ -25,7 +25,7 @@ def test_compose_services_are_local_only() -> None:
 def test_docs_cover_every_backend() -> None:
     doc = (ROOT / "docs/SCALE.md").read_text(encoding="utf-8")
     for var in ("MDRA_REDIS_URL", "MDRA_DATABASE_URL", "MDRA_S3_BUCKET", "MDRA_OTEL_EXPORTER", "MDRA_AB_CONFIG",
-                "MDRA_NEO4J_URI", "SimpleWorker", "extensions/mdra-chrome"):
+                "MDRA_NEO4J_URI", "SimpleWorker", "extensions/agentic-deep-research-chrome"):
         assert var in doc
     assert "docs/SCALE.md" in (ROOT / "README.md").read_text(encoding="utf-8")
 

@@ -3,7 +3,7 @@ DEMO Playbook
 
 1. 30-second intro
 -------------------
-Multimodal Agentic Deep Research Assistant is a provider-neutral Python engine that coordinates bounded research workflows: planning, tool execution, evidence extraction, evaluation, and citation-aware reporting. The release includes a deterministic offline demo and a FastAPI product boundary for resumable, traceable research sessions.
+Agentic Deep Research is a provider-neutral Python engine that coordinates bounded research workflows: planning, tool execution, evidence extraction, evaluation, and citation-aware reporting. The release includes a deterministic offline demo and a FastAPI product boundary for resumable, traceable research sessions.
 
 2. Problem solved
 ------------------
@@ -41,8 +41,8 @@ Agents produce `Claim`, `Evidence`, and `Source` objects. Evidence and sources a
 Run these steps locally in a terminal:
 
 ```powershell
-git clone https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant.git
-cd multimodal-agentic-deep-research-assistant
+git clone https://github.com/LeelaissakAttota/agentic-deep-research.git
+cd agentic-deep-research
 python -m pip install -e ".[test]"
 deep-research-demo
 ```

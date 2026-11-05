@@ -15,7 +15,7 @@ from deep_research.scale.queue import needs_simple_worker, redis_connection
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="MDRA research worker (RQ)")
+    parser = argparse.ArgumentParser(description="Agentic Deep Research research worker (RQ)")
     parser.add_argument("--simple", action="store_true", help="use SimpleWorker (no fork; default on Windows)")
     parser.add_argument("--burst", action="store_true", help="exit when the queue is empty")
     args = parser.parse_args(argv)

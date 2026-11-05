@@ -1,12 +1,12 @@
 <div align="center">
 
-# 🔬 Multimodal Agentic Deep Research Assistant
+# 🔬 Agentic Deep Research
 
 **An agentic research engine that plans, searches, reads PDFs, images, audio and video, writes cited reports, checks its own work, and learns from every run. It uses free models only.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/multimodal-agentic-deep-research-assistant/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant/actions/workflows/quality.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.0.0)
 ![Tests](https://img.shields.io/badge/Tests-1250%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
@@ -164,8 +164,8 @@ Research iterations, tool retries, model fallback and recovery are separate loop
 > 🪟 **Windows:** see [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md) for a PowerShell step-by-step guide.
 
 ```bash
-git clone https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant.git
-cd multimodal-agentic-deep-research-assistant
+git clone https://github.com/LeelaissakAttota/agentic-deep-research.git
+cd agentic-deep-research
 python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
 python -m pip install -e ".[test,dashboard]"   # add ,export,ocr for report exports and local OCR
 cp .env.example .env          # optional; offline mode needs no keys
@@ -273,7 +273,7 @@ docker run --rm -p 8000:8000 --env-file .env deep-research # e.g. live mode
 
 ### 📈 Scaling (optional)
 
-Nothing changes unless you opt in: SQLite, local files and in-process runs stay the default. `docker compose up -d` starts local Redis, Postgres, MinIO and an OpenTelemetry collector (Neo4j with `--profile graph`), all on `127.0.0.1`; then set the `MDRA_*` variables you want and install the matching extras (`queue`, `postgres`, `s3`, `tracing`, `graph`). Run queued research with `deep-research-worker` (SimpleWorker on Windows), move sessions with `deep-research-migrate`, compare A/B variants with `deep-research-eval --by-variant`, and load `extensions/mdra-chrome` as an unpacked extension. Details: [docs/SCALE.md](docs/SCALE.md). Optional report RAG (hybrid BM25 + vector retrieval for the follow-up chat and Knowledge Base, pgvector or local FAISS/numpy, `deep-research rag-backfill`) is off by default: set `MDRA_RAG_ENABLED=true` and install the `rag` extra; see docs/SCALE.md section 8. Audio/video analysis is likewise opt-in: `MDRA_MEDIA_ENABLED=true` plus the `media` extra (section 9).
+Nothing changes unless you opt in: SQLite, local files and in-process runs stay the default. `docker compose up -d` starts local Redis, Postgres, MinIO and an OpenTelemetry collector (Neo4j with `--profile graph`), all on `127.0.0.1`; then set the `MDRA_*` variables you want and install the matching extras (`queue`, `postgres`, `s3`, `tracing`, `graph`). Run queued research with `deep-research-worker` (SimpleWorker on Windows), move sessions with `deep-research-migrate`, compare A/B variants with `deep-research-eval --by-variant`, and load `extensions/agentic-deep-research-chrome` as an unpacked extension. Details: [docs/SCALE.md](docs/SCALE.md). Optional report RAG (hybrid BM25 + vector retrieval for the follow-up chat and Knowledge Base, pgvector or local FAISS/numpy, `deep-research rag-backfill`) is off by default: set `MDRA_RAG_ENABLED=true` and install the `rag` extra; see docs/SCALE.md section 8. Audio/video analysis is likewise opt-in: `MDRA_MEDIA_ENABLED=true` plus the `media` extra (section 9).
 
 ## 🔌 API
 
@@ -326,7 +326,7 @@ mypy src
 | `src/deep_research/rag`, `src/deep_research/media` | optional hybrid RAG and audio/video/YouTube analysis |
 | `src/deep_research/dashboard` | Streamlit dashboard |
 | `src/deep_research/scale` | optional backends: job queue, artifact storage, tracing, A/B experiments, knowledge graph, migration, status |
-| `extensions/mdra-chrome` | Chrome MV3 extension (send page or selection to the local control API) |
+| `extensions/agentic-deep-research-chrome` | Chrome MV3 extension (send page or selection to the local control API) |
 | `docker-compose.yml`, `deploy/otel` | local Redis, Postgres, MinIO, OpenTelemetry collector, Neo4j (all optional) |
 | `src/deep_research/models` | OpenRouter gateway, catalog, routing, speech-to-text router |
 | `src/deep_research/{evidence (incl. credibility and claim scoring),domain,persistence,runtime,memory,context,observability,security}` | contracts, storage, budgets, logging and redaction |

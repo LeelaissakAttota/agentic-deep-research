@@ -25,7 +25,7 @@ FORMATS: dict[str, tuple[str, str]] = {
     "md": ("text/markdown", "md"),
     "html": ("text/html", "html"),
 }
-_INSTALL = 'pip install "multimodal_agentic_deep_research_assistant[export]"'
+_INSTALL = 'pip install "Agentic Deep Research[export]"'
 
 
 class ExportUnavailable(RuntimeError):
@@ -109,7 +109,7 @@ def parse(report: dict[str, Any]) -> Doc:  # noqa: C901 - one linear markdown sc
     doc.claims = [c for c in report.get("claim_scores") or [] if isinstance(c, dict)]
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     models = ", ".join(str(m) for m in report.get("models_used") or [])
-    doc.meta = [f"Generated {stamp} by Multimodal Agentic Deep Research Assistant"]
+    doc.meta = [f"Generated {stamp} by Agentic Deep Research"]
     if models:
         doc.meta.append(f"Models (free tier): {models}")
     return doc

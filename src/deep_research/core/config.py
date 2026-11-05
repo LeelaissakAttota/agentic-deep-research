@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     Application settings.
     """
     # Application
-    app_name: str = Field(default="Multimodal Agentic Deep Research Assistant")
+    app_name: str = Field(default="Agentic Deep Research")
     environment: str = Field(default="development")
     debug: bool = Field(default=False)
     version: str = Field(default="1.0.0")

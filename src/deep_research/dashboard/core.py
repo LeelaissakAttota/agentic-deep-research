@@ -401,8 +401,8 @@ def local_time(value: Any) -> str:
 
 # ----- v2 dashboard aggregates (all derived from real runs, never invented) -------------------
 
-APP_TITLE = "Multimodal Agentic Deep Research Assistant"
-REPO_URL = "https://github.com/LeelaissakAttota/multimodal-agentic-deep-research-assistant"
+APP_TITLE = "Agentic Deep Research"
+REPO_URL = "https://github.com/LeelaissakAttota/agentic-deep-research"
 ACTIVE = ("queued", "running", "paused", "waiting_approval", "stopping")
 
 

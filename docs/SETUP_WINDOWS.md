@@ -1,13 +1,13 @@
 # Setup on Windows (PowerShell)
 
 Project folder used below: wherever you cloned the repository, for example
-`C:\Projects\multimodal-agentic-deep-research-assistant`. Create the venv once with `python -m venv .venv`
+`C:\Projects\agentic-deep-research`. Create the venv once with `python -m venv .venv`
 and copy `.env.example` to `.env`.
 
 ## 1. Open the project and activate the venv
 
 ```powershell
-cd "C:\Projects\multimodal-agentic-deep-research-assistant"
+cd "C:\Projects\agentic-deep-research"
 .\.venv\Scripts\Activate.ps1
 # If you see "running scripts is disabled", run this once, then activate again:
 #   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned

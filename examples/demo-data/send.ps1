@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Sends ONE MDRA demo request file (research API :8000 or control API :8711) and prints the result.
+  Sends ONE Agentic Deep Research demo request file (research API :8000 or control API :8711) and prints the result.
 .EXAMPLE
   .\send.ps1 requests\R06_research_pdf.json
 .NOTES

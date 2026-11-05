@@ -1,6 +1,6 @@
 # deep_research
 
-Python package for the bounded, provider-neutral Multimodal Agentic Deep Research Assistant.
+Python package for the bounded, provider-neutral Agentic Deep Research.
 
 The package contains domain and evidence contracts, specialized agents, orchestration, tools, persistence/memory/context services, runtime controls, FastAPI integration, security helpers, and the Phase 7 offline demo.
 

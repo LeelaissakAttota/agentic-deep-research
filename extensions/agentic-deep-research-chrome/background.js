@@ -3,9 +3,9 @@ import {buildRequest, describeResult, send} from "./api.js";
 import {loadSettings} from "./storage.js";
 
 const MENUS = [
-  {id: "mdra-research-page", title: "Research this page with MDRA", contexts: ["page", "link"]},
-  {id: "mdra-research-selection", title: "Research selected text with MDRA", contexts: ["selection"]},
-  {id: "mdra-source-page", title: "Add page to MDRA as a source", contexts: ["page", "selection"]},
+  {id: "mdra-research-page", title: "Research this page with Agentic Deep Research", contexts: ["page", "link"]},
+  {id: "mdra-research-selection", title: "Research selected text with Agentic Deep Research", contexts: ["selection"]},
+  {id: "mdra-source-page", title: "Add page to Agentic Deep Research as a source", contexts: ["page", "selection"]},
 ];
 
 chrome.runtime.onInstalled.addListener(() => {

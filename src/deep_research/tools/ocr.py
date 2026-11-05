@@ -3,7 +3,7 @@
 Engines, tried in order (``DEEP_RESEARCH_OCR=auto``, the default):
 
 1. ``rapidocr_onnxruntime`` - pure pip install, bundled ONNX models, no system deps
-   (``pip install "multimodal_agentic_deep_research_assistant[ocr]"``).
+   (``pip install "Agentic Deep Research[ocr]"``).
 2. ``pytesseract`` - only when the ``tesseract`` binary is on PATH.
 
 Nothing installed (or ``DEEP_RESEARCH_OCR=off``) -> :func:`ocr_image` returns

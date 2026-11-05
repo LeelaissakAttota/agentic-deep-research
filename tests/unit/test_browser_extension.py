@@ -22,7 +22,7 @@ from deep_research.control.service import DeepResearchControl
 from deep_research.core.config import Settings
 
 ROOT = Path(__file__).resolve().parents[2]
-EXT = ROOT / "extensions" / "mdra-chrome"
+EXT = ROOT / "extensions" / "agentic-deep-research-chrome"
 TOKEN = "t" * 32
 H = {"Authorization": f"Bearer {TOKEN}"}
 LOCAL = ("127.0.0.1", 50000)

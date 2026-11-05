@@ -1,6 +1,6 @@
 # Architecture Overview
 
-Based on the approved master architecture (see `docs/architecture/master_architecture.png`), this document describes the software architecture of the Multimodal Agentic Deep Research Assistant.
+Based on the approved master architecture (see `docs/architecture/master_architecture.png`), this document describes the software architecture of the Agentic Deep Research.
 
 ## Major Components
 

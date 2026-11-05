@@ -9,7 +9,7 @@
 - Phase 7 centralizes this detection so API and persistence checks use the same recursive key/credential-URL rules and expose only the offending path, never the value.
 
 ## Environment Variables
-- Prefix environment variables with `DEEP_RESEARCH_` (Multimodal Agentic Deep Research Assistant) to avoid collisions.
+- Prefix environment variables with `DEEP_RESEARCH_` (Agentic Deep Research) to avoid collisions.
 - Example: `DEEP_RESEARCH_OPENAI_API_KEY`, `DEEP_RESEARCH_GOOGLE_SEARCH_API_KEY`.
 
 ## Input Validation

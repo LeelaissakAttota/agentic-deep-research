@@ -81,7 +81,7 @@ async def run_once(question: str, files: Sequence[str], *, mode: str | None, set
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="deep-research", description="Multimodal Agentic Deep Research Assistant")
+    parser = argparse.ArgumentParser(prog="deep-research", description="Agentic Deep Research")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="research one question and print the report")
     run.add_argument("question", help="the research question")

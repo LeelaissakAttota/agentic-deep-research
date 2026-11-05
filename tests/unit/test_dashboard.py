@@ -194,7 +194,7 @@ def test_app_smoke_renders_every_page(tmp_path: Path, monkeypatch: pytest.Monkey
         at.run()
         assert not at.exception, q
         text = " ".join(m.value for m in at.markdown)
-        assert "Multimodal Agentic Deep Research Assistant" in text and "Control API offline" in text
+        assert "Agentic Deep Research" in text and "Control API offline" in text
 
 
 # ----- v2 aggregates -------------------------------------------------------------------------------
@@ -313,7 +313,7 @@ def test_md_safe_needs_detail_and_ist_display(monkeypatch: pytest.MonkeyPatch) -
 
 def test_app_title_everywhere_and_no_short_name() -> None:
     src = (ROOT / "src/deep_research/dashboard/app.py").read_text(encoding="utf-8")
-    assert core.APP_TITLE == "Multimodal Agentic Deep Research Assistant"
+    assert core.APP_TITLE == "Agentic Deep Research"
     assert "page_title=APP_TITLE" in src and "MDRA" not in src
     for label in ("Dashboard", "New Research", "My Researches", "Knowledge Base", "Sources", "Tools & Integration", "Settings"):
         assert f'"{label}"' in src

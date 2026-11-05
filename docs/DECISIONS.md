@@ -4,7 +4,7 @@
 
 ### Decision 001: Project Structure
 - **Date**: 2026-08-11
-- **Decision**: Use a `src` layout with the package name `multimodal_agentic_deep_research_assistant`.
+- **Decision**: Use a `src` layout with the package name `agentic_deep_research`.
 - **Rationale**: Standard Python packaging practice; clear separation of source and tests/documentation.
 
 ### Decision 002: Documentation Authority

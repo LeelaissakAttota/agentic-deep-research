@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (inline HTML/CSS templates)
-"""Multimodal Agentic Deep Research Assistant dashboard.
+"""Agentic Deep Research dashboard.
 
 Run: ``streamlit run src/deep_research/dashboard/app.py --server.port 8502``. It talks to the
 supervised-control API on 127.0.0.1:8711 (DEEP_RESEARCH_CONTROL_TOKEN). Every number shown comes
@@ -1135,7 +1135,7 @@ def clipped_panel() -> None:
             f"<a href='{e(c['url'])}' target='_blank' style='color:#3b2a20'>{e(c.get('title') or c['url'])}</a></div>"
             f"<div class='ts' style='white-space:normal'>{e(str(c.get('selection') or '')[:200])}</div></div>"
             f"<div class='rt'>{e(local_time(c.get('created_at')))}</div></div>" for c in items[:20]
-        ) or "<div class='muted'>Nothing clipped yet. Use the browser extension (extensions/mdra-chrome) to send a page here.</div>"
+        ) or "<div class='muted'>Nothing clipped yet. Use the browser extension (extensions/agentic-deep-research-chrome) to send a page here.</div>"
     st.markdown(f"<div class='panel'><div class='ph'>Clipped from browser</div>{body}</div>", unsafe_allow_html=True)
 
 

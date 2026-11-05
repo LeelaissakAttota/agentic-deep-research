@@ -23,7 +23,7 @@ logger = get_logger(__name__)
 app = FastAPI(
     title=settings.app_name,
     version=settings.version,
-    description="A multimodal agentic deep research assistant",
+    description="A Agentic Deep Research",
 )
 install_error_handlers(app)
 research_application = ResearchApplication(settings)

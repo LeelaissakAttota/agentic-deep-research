@@ -27,7 +27,7 @@ async function init() {
   $("options").addEventListener("click", (ev) => { ev.preventDefault(); chrome.runtime.openOptionsPage(); });
   const settings = await loadSettings();
   if (!settings.token) {
-    $("page").textContent = "Set the MDRA control token in the extension options first.";
+    $("page").textContent = "Set the Agentic Deep Research control token in the extension options first.";
     return;
   }
   page = await currentPage();

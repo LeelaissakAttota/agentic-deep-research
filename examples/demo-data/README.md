@@ -1,4 +1,4 @@
-﻿# MDRA (Deep Research) demo data - fictional "ZetaCell"
+﻿# Agentic Deep Research (Deep Research) demo data - fictional "ZetaCell"
 
 ZetaCell is an invented battery company. Every name and number here is made up for demos.
 

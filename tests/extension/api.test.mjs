@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {buildRequest, describeResult, normalizeBaseUrl, pageUrl, send, validateToken} from "../../extensions/mdra-chrome/api.js";
+import {buildRequest, describeResult, normalizeBaseUrl, pageUrl, send, validateToken} from "../../extensions/agentic-deep-research-chrome/api.js";
 
 const TOKEN = "tok-0123456789abcdef-SECRET";
 
@@ -45,7 +45,7 @@ test("send uses bearer header and never leaks the token in errors", async () => 
   assert.equal(calls[0][0], "http://127.0.0.1:8711/control/runs");
   assert.equal(calls[0][1].headers.Authorization, `Bearer ${TOKEN}`);
   assert.equal(calls[0][1].credentials, "omit");
-  assert.equal(describeResult("research", data), "Research started (run abcdef12). Open the MDRA dashboard to follow it.");
+  assert.equal(describeResult("research", data), "Research started (run abcdef12). Open the Agentic Deep Research dashboard to follow it.");
   const echo = async () => ({ok: false, status: 422, json: async () => ({detail: `bad ${TOKEN}`})});
   await assert.rejects(send({baseUrl: "", token: TOKEN}, buildRequest("source", {url: "https://a.org"}), echo),
     (err) => !err.message.includes(TOKEN) && err.message.includes("[token]"));

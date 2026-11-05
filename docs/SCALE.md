@@ -1,6 +1,6 @@
-# Scaling MDRA (Phase 6): optional backends
+# Scaling Agentic Deep Research (Phase 6): optional backends
 
-Every backend here is **optional and off by default**. With no `MDRA_*` variables set, MDRA behaves exactly
+Every backend here is **optional and off by default**. With no `MDRA_*` variables set, Agentic Deep Research behaves exactly
 as before: SQLite session storage, exports only downloaded (or saved to a local folder on request), research
 runs in the control API process, no tracing, no experiments, and a knowledge graph built locally in memory.
 Everything is free and runs locally; no paid service is needed.
@@ -18,7 +18,7 @@ never contain passwords, keys or URLs with credentials.
 | 4 | Tracing (OpenTelemetry) | `MDRA_OTEL_EXPORTER=console\|otlp`, `MDRA_TRACE_STORE=sqlite\|jsonl` | `tracing` | off |
 | 5 | A/B experiments | `MDRA_AB_CONFIG` | – | default prompts |
 | 6 | Knowledge graph sync (Neo4j) + GraphRAG | `MDRA_NEO4J_URI`, `MDRA_GRAPH_RAG`, `MDRA_GRAPH_AUTO_SYNC` | `graph` | local graph only |
-| 7 | Chrome extension | load `extensions/mdra-chrome` | – | – |
+| 7 | Chrome extension | load `extensions/agentic-deep-research-chrome` | – | – |
 
 Install extras as needed, e.g. `pip install -e ".[dashboard,queue,postgres,s3,tracing,graph]"`.
 
@@ -177,7 +177,7 @@ graph as `:MdraNode` nodes and `:REL` relationships (idempotent).
 
 ## 7. Chrome extension
 
-See [extensions/mdra-chrome/README.md](../extensions/mdra-chrome/README.md). It sends the current page or
+See [extensions/agentic-deep-research-chrome/README.md](../extensions/agentic-deep-research-chrome/README.md). It sends the current page or
 selection to the local control API as a new research (`POST /control/runs`) or as a source
 (`POST /control/clips`, shown under **Sources → Clipped from browser**). Host permissions are limited to
 `127.0.0.1`/`localhost`, the token lives only in `chrome.storage.local` and is never logged, and the clip

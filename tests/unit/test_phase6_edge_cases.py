@@ -246,7 +246,7 @@ def test_clean_page_url_ipv6_host_keeps_brackets() -> None:
 # ---- extension ---------------------------------------------------------------------------------
 
 def test_extension_no_remote_code() -> None:
-    ext = ROOT / "extensions" / "mdra-chrome"
+    ext = ROOT / "extensions" / "agentic-deep-research-chrome"
     m = json.loads((ext / "manifest.json").read_text())
     assert "unsafe-eval" not in json.dumps(m) and "externally_connectable" not in m
     assert "web_accessible_resources" not in m

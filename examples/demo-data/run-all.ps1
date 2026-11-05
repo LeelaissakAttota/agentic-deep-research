@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Runs all MDRA demo requests: R* research API, C* control API, E* errors (422/404/401).
+  Runs all Agentic Deep Research demo requests: R* research API, C* control API, E* errors (422/404/401).
 .EXAMPLE
   .\run-all.ps1
   .\run-all.ps1 -Filter "R*"      # research API only (control API not needed)

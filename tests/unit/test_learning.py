@@ -34,7 +34,7 @@ def _signals(**kw: object) -> RunSignals:
 def test_identity_file_loads_core_values() -> None:
     ident = load_identity(DEFAULT_PATH)
     assert ident.source.endswith("agent_identity.yaml")
-    assert ident.name == "MDRA" and ident.version
+    assert ident.name == "Agentic Deep Research" and ident.version
     assert any("cite" in v.lower() for v in ident.values)
     assert ident.changelog and ident.changelog[0]["version"] == ident.version
 
@@ -187,7 +187,7 @@ def test_preamble_injects_identity_and_lessons(tmp_path: Path) -> None:
     loop.store.add("For finance questions, prefer SEC filings and central-bank data.", topic="finance")  # type: ignore[union-attr]
     run = loop.before_run("How do interest rates move stock prices?", ["hackernews", "academic_search"])
     assert run.applied and "SEC filings" in run.preamble
-    assert "You are MDRA" in run.preamble and "Principles" in run.preamble
+    assert "You are Agentic Deep Research" in run.preamble and "Principles" in run.preamble
     assert loop.store.all_lessons()[0].usage_count == 1  # type: ignore[union-attr]
 
 
@@ -196,16 +196,16 @@ def test_planner_prompt_starts_with_preamble() -> None:
     from deep_research.domain.research.research_state import ResearchState
     from deep_research.domain.research_request import ResearchRequest
 
-    agent = LlmPlanningAgent(_BrokenGateway(), preamble="You are MDRA.\nLESSON X\n\n")  # type: ignore[arg-type]
+    agent = LlmPlanningAgent(_BrokenGateway(), preamble="You are Agentic Deep Research.\nLESSON X\n\n")  # type: ignore[arg-type]
     request = ResearchRequest(objective="interest rates")
     prompt = agent._prompt(request, ResearchState(request_id=request.id), [])
-    assert prompt.startswith("You are MDRA.") and "LESSON X" in prompt
+    assert prompt.startswith("You are Agentic Deep Research.") and "LESSON X" in prompt
 
 
 def test_disabled_loop_stores_nothing(tmp_path: Path) -> None:
     loop = SelfImprovement(tmp_path / "l.db", enabled=False)
     run = loop.before_run("q about stocks", ["bluesky"])
-    assert loop.store is None and run.tool_order == ["bluesky"] and "You are MDRA" in run.preamble
+    assert loop.store is None and run.tool_order == ["bluesky"] and "You are Agentic Deep Research" in run.preamble
     assert not (tmp_path / "l.db").exists()
 
 

@@ -1,4 +1,4 @@
-# Minimal OpenTelemetry Collector config: receive OTLP/HTTP from MDRA and print spans (debug exporter).
+# Minimal OpenTelemetry Collector config: receive OTLP/HTTP from Agentic Deep Research and print spans (debug exporter).
 # Add a free backend (e.g. Jaeger: exporters.otlp to jaeger:4317) if you want a trace UI.
 receivers:
   otlp:
