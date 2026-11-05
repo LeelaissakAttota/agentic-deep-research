@@ -266,9 +266,9 @@ auditable.
 ### 🐳 Docker
 
 ```bash
-docker build -t deep-research .
-docker run --rm -p 8000:8000 deep-research                 # offline
-docker run --rm -p 8000:8000 --env-file .env deep-research # e.g. live mode
+docker build -t agentic-deep-research .
+docker run --rm -p 8000:8000 agentic-deep-research                 # offline
+docker run --rm -p 8000:8000 --env-file .env agentic-deep-research # e.g. live mode
 ```
 
 ### 📈 Scaling (optional)

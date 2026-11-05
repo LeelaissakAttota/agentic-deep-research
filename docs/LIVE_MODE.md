@@ -127,9 +127,9 @@ The `report.content` field is Markdown, with numbered citations and a
 ## Docker
 
 ```bash
-docker build -t deep-research .
-docker run --rm -p 8000:8000 deep-research                      # offline mode
-docker run --rm -p 8000:8000 --env-file .env deep-research # e.g. DEEP_RESEARCH_RESEARCH_MODE=live
+docker build -t agentic-deep-research .
+docker run --rm -p 8000:8000 agentic-deep-research                      # offline mode
+docker run --rm -p 8000:8000 --env-file .env agentic-deep-research # e.g. DEEP_RESEARCH_RESEARCH_MODE=live
 ```
 
 ## Public-source tools (Phase 2)
