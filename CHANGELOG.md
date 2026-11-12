@@ -1,6 +1,31 @@
 # Changelog
 
-## [Unreleased] - feat/phase7
+## [Unreleased]
+
+Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus the demo-readiness fixes.
+
+### Fixed: demo readiness (2026-11-12)
+- Planner task cap (`agent_max_plan_tasks`) now limits only web/topic/source tasks; tasks for attached files are
+  never silently dropped (deterministic planner and the LLM planner's output and fallback).
+- Dashboard sidebar shows the product name "Agentic Deep Research" and the installed package version
+  (`APP_VERSION`) instead of "Deep Research Assistant" / `DEEP_RESEARCH_VERSION`; `.env.example` version is 1.0.0.
+- Dashboard default research mode follows `DEEP_RESEARCH_RESEARCH_MODE` until the user saves a choice, and the
+  Tools page shows both values when the saved dashboard default differs from the server's configured mode.
+- Ruff E702 in `tests/unit/test_persistence_connect_timeout.py`.
+
+### Changed: repository hygiene (2026-11-12)
+- Added `.gitattributes` (`* text=auto eol=lf`, binary types) and normalised CRLF/mixed files to LF.
+- `.gitignore`: `docs/*.mp4`, `learning-live.json`, `.env.bak*`.
+
+### Added: demo fixes (2026-11-12)
+- Validated per-run overrides (`max_research_time_seconds` <= 600 s, `agent_max_plan_tasks` <= 2) on
+  `POST /control/runs`, forwarded to queued jobs; global settings are never mutated.
+- Step-approval waits no longer consume the research wall-clock budget; agent-phase wrappers no longer double-count
+  model calls (provider calls are still metered by the routed gateway); runtime reports list the model ids used and a
+  redacted exception message, location and traceback.
+- Postgres connect timeout (10 s) with a clear, credential-free error; Streamlit file watcher disabled in the start
+  scripts; dashboard header notifications and process indicator, example prompts and tool usage rows.
+
 
 ### Added: agent identity and self-improvement (2026-10-30)
 - `config/agent_identity.yaml` + `deep_research.learning.identity`: versioned, human-owned identity (name, role,
@@ -89,9 +114,7 @@
   digest) instead of `postgres:16.15-alpine`; the PG16 volume keeps working. Run the one-time `REINDEX` in
   docs/SCALE.md on an existing volume (musl -> glibc collation).
 
-## [Unreleased] - feat/phase6
-
-### Changed
+### Changed (phase 6: step-by-step approval)
 - **Step-by-step approval** ("Asks for your OK before each important step") is now one setting, off by default:
   the toggle in Settings -> Approval policy is saved by the control API in `control_settings.json` (survives
   restarts), New Research has a per-run checkbox that defaults to it, and the run page shows the state.
