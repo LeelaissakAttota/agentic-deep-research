@@ -101,3 +101,21 @@ def test_topbar_replaces_person_with_activity_and_lists_bell_items(
     assert "Call about version notice" in html
     assert "Message about the tea report" in html
     assert "Agentic Deep Research v" in html and "released" in html
+
+
+def test_prefs_default_mode_follows_server_mode(tmp_path: Path) -> None:
+    from deep_research.dashboard.core import Prefs
+
+    assert Prefs(tmp_path / "a.json", default_mode="live").load()["default_mode"] == "live"
+    assert Prefs(tmp_path / "b.json").load()["default_mode"] == "offline"
+    saved = Prefs(tmp_path / "c.json", default_mode="live")
+    saved.save(default_mode="offline")
+    assert Prefs(tmp_path / "c.json", default_mode="live").load()["default_mode"] == "offline"
+
+
+def test_app_version_matches_package() -> None:
+    from importlib.metadata import version
+
+    from deep_research.dashboard.core import APP_VERSION
+
+    assert APP_VERSION == version("agentic_deep_research")

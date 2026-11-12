@@ -26,7 +26,7 @@ from deep_research.assistant.store import AssistantStore, default_db_path
 from deep_research.core.config import Settings
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
-    APP_TITLE, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, MEDIA_TYPES, page_label, media_status,
+    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, MEDIA_TYPES, page_label, media_status,
     build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
@@ -247,7 +247,7 @@ def rag_service() -> Any:
 
 
 store = RunStore(ROOT)
-prefs = Prefs(ROOT / "prefs.json")
+prefs = Prefs(ROOT / "prefs.json", default_mode=Settings().research_mode)
 
 
 @st.cache_resource
@@ -373,7 +373,7 @@ try:
 except Exception:  # noqa: BLE001
     note_items = []
 notif_items = build_header_notifications(
-    reminders=rem_items, notes=note_items, version=Settings().version,
+    reminders=rem_items, notes=note_items, version=APP_VERSION,
     last_seen_version=str(pref_now.get("last_seen_version") or ""), waiting_runs=waiting_runs)
 activity_items = build_header_activity(runs_cache)
 n_count = len(notif_items)
@@ -430,8 +430,8 @@ with st.sidebar:
         for k, lab, i in NAV) + "</div>", unsafe_allow_html=True)
     st.markdown(
         f"<div class='proj'><div style='display:flex;gap:10px;align-items:center'><div class='sq c1' style='width:34px;height:34px'>🔬</div>"
-        f"<div style='min-width:0'><span class='muted'>Project</span><br><b>Deep Research Assistant</b></div></div>"
-        f"<div style='margin-top:8px'><span class='badge b-ok'>Phase: v{e(Settings().version)} released</span></div>"
+        f"<div style='min-width:0'><span class='muted'>Project</span><br><b>{e(APP_TITLE)}</b></div></div>"
+        f"<div style='margin-top:8px'><span class='badge b-ok'>Phase: v{e(APP_VERSION)} released</span></div>"
         f"<div style='margin-top:10px;display:flex;justify-content:space-between'><span>Overall progress</span><b>{pct}%</b></div>"
         f"<div class='bar'><div style='width:{pct}%'></div></div>"
         f"<div>{shipped} of {len(tools_now)} capabilities shipped</div>"
@@ -1232,9 +1232,11 @@ def page_tools() -> None:
     head("Tools & Integration", "The engine's real tools and providers. Switches show live state; they change with mode and keys.")
     keys = keys_or_none()
     mode = prefs.load()["default_mode"]
+    server_mode = Settings().research_mode
+    mode_label = f"default mode: {mode}" if mode == server_mode else f"dashboard default: {mode} ? server (.env): {server_mode}"
     left, right = st.columns([1.4, 1], gap="medium")
     with left, st.container(border=True):
-        st.markdown(f"<div class='ph'>Available Tools <span class='muted'>default mode: {e(mode)}</span></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='ph'>Available Tools <span class='muted'>{e(mode_label)}</span></div>", unsafe_allow_html=True)
         for t in tool_catalog(Settings(), keys, mode):
             a, b, c = st.columns([0.5, 4, 1.4], vertical_alignment="center")
             a.markdown(f"<div class='sq c1' style='width:36px;height:36px'>{t['icon']}</div>", unsafe_allow_html=True)

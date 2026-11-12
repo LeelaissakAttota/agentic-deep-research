@@ -437,6 +437,21 @@ def local_time(value: Any) -> str:
 # ----- v2 dashboard aggregates (all derived from real runs, never invented) -------------------
 
 APP_TITLE = "Agentic Deep Research"
+
+
+def _package_version() -> str:
+    """Installed package version (pyproject ``version``); falls back to the Settings default."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("agentic_deep_research")
+    except PackageNotFoundError:
+        from deep_research.core.config import Settings
+
+        return str(Settings.model_fields["version"].default)
+
+
+APP_VERSION = _package_version()
 REPO_URL = "https://github.com/LeelaissakAttota/agentic-deep-research"
 ACTIVE = ("queued", "running", "paused", "waiting_approval", "stopping")
 
@@ -902,18 +917,23 @@ class Prefs:
     DEFAULTS: dict[str, Any] = {"default_mode": "offline", "step_approval": False, "list_limit": 5,
                                 "show_closed": True, "last_seen_version": ""}
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, default_mode: str | None = None) -> None:
         self.path = path
+        #: Until the user saves a choice, the dashboard default follows the server's configured mode
+        #: (``DEEP_RESEARCH_RESEARCH_MODE``) instead of always "offline".
+        self.defaults = dict(self.DEFAULTS)
+        if default_mode in ("offline", "live"):
+            self.defaults["default_mode"] = default_mode
 
     def load(self) -> dict[str, Any]:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             data = {}
-        return {k: data.get(k, v) for k, v in self.DEFAULTS.items()}
+        return {k: data.get(k, v) for k, v in self.defaults.items()}
 
     def save(self, **values: Any) -> dict[str, Any]:
-        data = {**self.load(), **{k: v for k, v in values.items() if k in self.DEFAULTS}}
+        data = {**self.load(), **{k: v for k, v in values.items() if k in self.defaults}}
         if data["default_mode"] not in ("offline", "live"):
             raise ValueError("default_mode must be offline or live")
         self.path.parent.mkdir(parents=True, exist_ok=True)
