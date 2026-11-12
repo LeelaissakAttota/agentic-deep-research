@@ -24,7 +24,10 @@ def test_postgres_engine_gets_connect_timeout() -> None:
 
 def test_unreachable_postgres_fails_fast_without_secret() -> None:
     pytest.importorskip("psycopg")
-    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
     repo = SQLAlchemyResearchRepository(f"postgresql://u:secretpw@127.0.0.1:{port}/db")
     t = time.monotonic()
     with pytest.raises(PersistenceError) as err:

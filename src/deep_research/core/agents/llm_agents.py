@@ -128,7 +128,8 @@ class LlmPlanningAgent(PlanningAgent):
                 "detail": exc.detail[:200], "tasks": [_task_brief(t) for t in plan.tasks],
             })
             return plan
-        tasks = [*(_attachment_tasks(request) if not gaps else []), *web_tasks][: self.max_tasks]
+        # The cap applies to web tasks only: attached files are never silently dropped.
+        tasks = [*(_attachment_tasks(request) if not gaps else []), *web_tasks[: self.max_tasks]]
         plan = ResearchPlan(request_id=request.id, objective=request.objective, tasks=tasks)
         for task in plan.tasks:
             task.plan_id = plan.id

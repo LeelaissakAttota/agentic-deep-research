@@ -85,11 +85,15 @@ class DeterministicPlanningAgent(PlanningAgent):
             ]
         else:
             # Attachments first: their content becomes primary sources for later web tasks.
-            tasks = [*_attachment_tasks(request), *_web_tasks(request.objective),
+            # ``max_tasks`` caps only the web/topic/source tasks; attached files are never dropped
+            # (attachments are already bounded by the request's own limit).
+            extra = [*_web_tasks(request.objective),
                      *topic_tasks(request.objective, self.saved_topics),
                      *source_tasks(request.objective, self.source_tools, self.preferred)]
+            tasks = [*_attachment_tasks(request), *extra[: self.max_tasks]]
 
-        tasks = tasks[: self.max_tasks]
+        if gaps:
+            tasks = tasks[: self.max_tasks]
         plan = ResearchPlan(
             request_id=request.id,
             objective=request.objective,
