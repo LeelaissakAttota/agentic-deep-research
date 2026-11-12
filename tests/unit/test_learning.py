@@ -248,3 +248,45 @@ def test_failed_run_records_failure_reason_without_user_text() -> None:
     assert sig.as_dict()["failure_reason"] == "budget:budget_exhausted" and sig.score() == 0.0
     ok = collect_signals("r", "q", "completed", None, None, [], meta)
     assert "failure_reason" not in ok.as_dict()
+
+
+@pytest.mark.asyncio
+async def test_tool_stats_records_failure_without_hiding_original_error(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    from deep_research.domain.research.research_task import ResearchTask
+    from deep_research.learning.loop import RunLearning, ToolStatsResearchAgent
+    from deep_research.tools.tool import ToolResult
+
+    class _Inner:
+        async def execute_task(self, task: ResearchTask, context: object = None) -> ToolResult:
+            raise RuntimeError("OpenRouter network error")
+
+    store = LessonStore(tmp_path / "learning.db")
+    run = RunLearning(topic="energy")
+    agent = ToolStatsResearchAgent(_Inner(), store, run)  # type: ignore[arg-type]
+    task = ResearchTask(plan_id=uuid4(), description="t", objective="o", assigned_tool="web_search")
+    with pytest.raises(RuntimeError, match="OpenRouter network error"):
+        await agent.execute_task(task)
+    assert run.tool_events and run.tool_events[-1]["success"] is False
+
+
+@pytest.mark.asyncio
+async def test_tool_stats_cancelled_error_does_not_raise_unboundlocal(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    from deep_research.domain.research.research_task import ResearchTask
+    from deep_research.learning.loop import RunLearning, ToolStatsResearchAgent
+    from deep_research.tools.tool import ToolResult
+
+    class _Inner:
+        async def execute_task(self, task: ResearchTask, context: object = None) -> ToolResult:
+            raise asyncio.CancelledError()
+
+    store = LessonStore(tmp_path / "learning.db")
+    run = RunLearning(topic="energy")
+    agent = ToolStatsResearchAgent(_Inner(), store, run)  # type: ignore[arg-type]
+    task = ResearchTask(plan_id=uuid4(), description="t", objective="o", assigned_tool="web_search")
+    with pytest.raises(asyncio.CancelledError):
+        await agent.execute_task(task)
+    assert run.tool_events and run.tool_events[-1]["success"] is False

@@ -223,3 +223,49 @@ def test_export_endpoint_returns_files(ctl: tuple[TestClient, DeepResearchContro
     assert client.get(f"/control/runs/{run['run_id']}/export?format=json", headers=H).json()["title"]
     assert client.get(f"/control/runs/{run['run_id']}/export?format=exe", headers=H).status_code == 422
     assert client.get(f"/control/runs/{run['run_id']}/export", headers={}).status_code == 401
+
+
+def test_per_run_override_omitted_is_accepted(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, control = ctl
+    before = control.base_settings.max_research_time_seconds
+    r = client.post("/control/runs", json={"params": {"objective": "solar panels"}}, headers=H)
+    assert r.status_code == 201
+    assert "max_research_time_seconds" not in r.json()["params"]
+    assert control.base_settings.max_research_time_seconds == before
+
+
+def test_per_run_override_valid_is_stored(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, control = ctl
+    global_time = control.base_settings.max_research_time_seconds
+    global_tasks = control.base_settings.agent_max_plan_tasks
+    r = client.post(
+        "/control/runs",
+        json={"params": {"objective": "solar panels", "max_research_time_seconds": 600, "agent_max_plan_tasks": 2}},
+        headers=H,
+    )
+    assert r.status_code == 201
+    params = r.json()["params"]
+    assert params["max_research_time_seconds"] == 600
+    assert params["agent_max_plan_tasks"] == 2
+    assert control.base_settings.max_research_time_seconds == global_time
+    assert control.base_settings.agent_max_plan_tasks == global_tasks
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"objective": "solar panels", "max_research_time_seconds": 601},
+        {"objective": "solar panels", "agent_max_plan_tasks": 3},
+        {"objective": "solar panels", "max_research_time_seconds": 0},
+    ],
+)
+def test_per_run_override_invalid_is_422(
+    ctl: tuple[TestClient, DeepResearchControl], params: dict[str, object]
+) -> None:
+    client, _ = ctl
+    r = client.post("/control/runs", json={"params": params}, headers=H)
+    assert r.status_code == 422
+    body = r.json()
+    assert "detail" in body
+    dumped = str(body)
+    assert "601" not in dumped and "solar panels" not in dumped

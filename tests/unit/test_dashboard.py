@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import warnings
 from pathlib import Path
 from typing import Any
@@ -126,6 +127,34 @@ def test_run_store_persists_and_drops_attachment_bytes(tmp_path: Path) -> None:
     assert again.get("../etc") is None
     with pytest.raises(ValueError):
         store.save({"run_id": "../x"})
+
+
+def test_run_store_retries_transient_permissionerror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = RunStore(tmp_path / "runs")
+    calls = {"n": 0}
+    real = os.replace
+
+    def flaky(src: str, dst: str) -> None:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise PermissionError(13, "Access is denied")
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", flaky)
+    monkeypatch.setattr("deep_research.dashboard.core.time.sleep", lambda _s: None)
+    store.save({"run_id": "abc123", "status": "completed"})
+    assert calls["n"] == 3
+    assert (tmp_path / "runs" / "abc123.json").exists()
+
+
+def test_run_store_surfaces_persistent_permissionerror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = RunStore(tmp_path / "runs")
+    monkeypatch.setattr(os, "replace", lambda *_a, **_k: (_ for _ in ()).throw(PermissionError(13, "Access is denied")))
+    monkeypatch.setattr("deep_research.dashboard.core.time.sleep", lambda _s: None)
+    with pytest.raises(PermissionError):
+        store.save({"run_id": "abc123", "status": "failed"})
+    leftovers = list((tmp_path / "runs").glob("*.tmp"))
+    assert leftovers == []
 
 
 def test_merge_runs_prefers_live() -> None:

@@ -19,6 +19,9 @@ from deep_research.persistence.contracts import (
 from deep_research.persistence.sqlite_repository import SQLiteResearchRepository as _Rules
 
 
+CONNECT_TIMEOUT_SECONDS = 10
+
+
 def normalize_database_url(url: str) -> str:
     """``postgres://`` / ``postgresql://`` -> ``postgresql+psycopg://`` (psycopg 3, Windows wheels available)."""
     for prefix in ("postgres://", "postgresql://"):
@@ -45,7 +48,10 @@ class SQLAlchemyResearchRepository:
         import sqlalchemy as sa
 
         self.url = normalize_database_url(url)
-        self.engine = engine if engine is not None else sa.create_engine(self.url, pool_pre_ping=True, future=True)
+        # Fail fast (seconds, not minutes) when the database server is down or on the wrong port.
+        self.connect_args = connect_args = {"connect_timeout": CONNECT_TIMEOUT_SECONDS} if self.url.startswith("postgresql") else {}
+        self.engine = engine if engine is not None else sa.create_engine(
+            self.url, pool_pre_ping=True, future=True, connect_args=connect_args)
         self.metadata = sa.MetaData()
         self.schema_table = sa.Table(
             "schema_metadata", self.metadata,
@@ -83,7 +89,9 @@ class SQLAlchemyResearchRepository:
         except PersistenceError:
             raise
         except sa.exc.SQLAlchemyError as exc:
-            raise self._fail("Unable to initialize research persistence", "persistence_initialization_failed", exc) from exc
+            raise self._fail(f"Unable to initialize research persistence (database {safe_url(self.url)} unreachable "
+                             "or rejected the connection; check ADR_DATABASE_URL)",
+                             "persistence_initialization_failed", exc) from exc
         self._initialized = True
 
     def save_session(self, snapshot: ResearchSessionSnapshot) -> None:

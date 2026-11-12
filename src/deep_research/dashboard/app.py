@@ -27,10 +27,10 @@ from deep_research.core.config import Settings
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
     APP_TITLE, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, MEDIA_TYPES, page_label, media_status,
-    build_attachment, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
+    build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
-    source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, filter_runs,
+    source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
     STEP_HELP, STEP_LABEL, approval_state_html,
 )
 
@@ -122,6 +122,7 @@ a.row:hover { background:#f5ebdd; border-radius:8px; }
 .g4 { grid-template-columns:repeat(4,minmax(0,1fr)); } .g6 { grid-template-columns:repeat(6,minmax(0,1fr)); }
 .cap { border:1px solid var(--line); background:var(--panel2); border-radius:10px; padding:10px; min-width:0; min-height:96px; }
 .cap .ct { font-weight:600; font-size:.8rem; margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cap .cn { color:var(--text); font-size:1.35rem; font-weight:750; line-height:1.15; margin-top:4px; }
 .cap .cs { color:var(--mut); font-size:.7rem; line-height:1.3; }
 .cap.dis { opacity:.55; }
 .qa { display:flex; gap:12px; align-items:center; border:1px solid var(--line); background:var(--panel2); border-radius:10px; padding:11px 12px; margin-bottom:9px; color:var(--text) !important; min-width:0; }
@@ -196,6 +197,32 @@ code { background:#f5ebdd !important; color:#a8452a !important; }
 [data-testid="stAlert"] { color:#3b2a20; }
 .wcard { background:#ffffff; box-shadow:0 -4px 14px rgba(59,42,32,.18); }
 .st-key-report a { color:#a8452a; }
+
+.topbar { overflow:visible; }
+.topbar .r { overflow:visible; position:relative; }
+.ico-wrap { position:relative; display:inline-flex; align-items:center; flex:none; }
+.ico-wrap > .ico { cursor:default; }
+.ico-wrap:hover > .ico, .ico-wrap:focus-within > .ico { outline:2px solid rgba(109,90,154,.35); outline-offset:1px; }
+.pop { display:none; position:absolute; top:calc(100% + 10px); right:0; width:320px; max-width:min(320px,86vw);
+       background:#fffaf3; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 28px rgba(59,42,32,.18);
+       z-index:999999; padding:8px 0; max-height:min(70vh,420px); overflow:auto; color:var(--text); white-space:normal; }
+.ico-wrap:hover > .pop, .ico-wrap:focus-within > .pop { display:block; }
+.pop-h { font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--mut);
+         padding:4px 14px 8px 14px; }
+.pop a.item, .pop .item { display:block; padding:9px 14px; color:var(--text) !important; border-top:1px solid #efe2d0; }
+.pop a.item:hover { background:#f5ebdd; }
+.pop .item .it { font-size:.82rem; font-weight:600; line-height:1.3; }
+.pop .item .id { font-size:.7rem; color:var(--mut); margin-top:2px; line-height:1.3; }
+.pop .empty { padding:12px 14px; color:var(--mut); font-size:.8rem; }
+.act-ico { position:relative; overflow:hidden; background:#fff; border:1.5px solid rgba(109,90,154,.35); border-radius:50%; }
+.act-ico .face { width:30px; height:30px; display:block; }
+.act-ico .face .eyes { transform-box:view-box; transform-origin:19px 11px; }
+.act-ico .face .eye { transform-box:fill-box; transform-origin:center; }
+.act-ico.busy .face .eyes { animation:face-glance 4s ease-in-out infinite; }
+.act-ico.busy .face .eye { animation:face-blink 3.2s infinite; }
+@keyframes face-glance { 0%,40%,100% { transform:translate(0,0); } 55%,75% { transform:translate(-1.2px,.6px); } }
+@keyframes face-blink { 0%,90%,100% { transform:rotate(35deg) scaleY(1); } 94% { transform:rotate(35deg) scaleY(.15); } }
+@media (prefers-reduced-motion: reduce) { .act-ico.busy .face .eyes, .act-ico.busy .face .eye { animation:none; } }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -332,16 +359,63 @@ def dot_class(state: str) -> str:
 # ----- chrome: header + sidebar ------------------------------------------------------------------
 ok = api_ok()
 runs_cache = all_runs()
-waiting = sum(bool(r.get("pending_approvals")) for r in runs_cache if r.get("status") not in TERMINAL)
+ack_ver = str(Q.get("ack_version") or "").strip()
+if ack_ver:
+    prefs.save(last_seen_version=ack_ver)
+pref_now = prefs.load()
+waiting_runs = [r for r in runs_cache if r.get("status") not in TERMINAL and r.get("pending_approvals")]
+try:
+    rem_items = notes.upcoming(8)
+except Exception:  # noqa: BLE001 - never break the topbar
+    rem_items = []
+try:
+    note_items = notes.list_notes()
+except Exception:  # noqa: BLE001
+    note_items = []
+notif_items = build_header_notifications(
+    reminders=rem_items, notes=note_items, version=Settings().version,
+    last_seen_version=str(pref_now.get("last_seen_version") or ""), waiting_runs=waiting_runs)
+activity_items = build_header_activity(runs_cache)
+n_count = len(notif_items)
+
+
+def _notif_html(items: list[dict[str, str]]) -> str:
+    if not items:
+        return "<div class='empty'>No notifications</div>"
+    rows = []
+    for it in items:
+        body = (f"<div class='it'>{e(it['title'])}</div><div class='id'>{e(it['detail'])}</div>")
+        href = it.get("href") or ""
+        if href:
+            rows.append(f"<a class='item' target='_self' href='{e(href)}'>{body}</a>")
+        else:
+            rows.append(f"<div class='item'>{body}</div>")
+    return "".join(rows)
+
+
+def _activity_html(items: list[dict[str, str]]) -> str:
+    if not items:
+        return "<div class='empty'>No process running</div>"
+    return "".join(f"<div class='item'><div class='it'>{e(it['label'])}</div>"
+                   f"<div class='id'>{e(str(it.get('status') or '').replace('_', ' '))}</div></div>" for it in items)
+
+
+busy = bool(activity_items)
+act_summary = "; ".join(it["label"] for it in activity_items[:4]) if busy else "No process running"
 now = datetime.now().astimezone(display_zone())
 zone = "IST" if (now.utcoffset() or 0) and now.utcoffset().total_seconds() == 19800 else now.tzname()  # type: ignore[union-attr]
 st.markdown(
     f"<div class='topbar'>{LOGO}<div class='t'>{e(APP_TITLE)}</div><div class='r'>"
     f"<span><span class='{'on' if ok else 'off'}'></span>{'System Online' if ok else 'Control API offline'}</span>"
     f"<span>{now:%b %d, %Y · %H:%M} {e(zone or '')}</span>"
-    f"<a class='ico' target='_self' href='{link('researches', status='Needs approval')}' title='Runs waiting for approval'>🔔"
-    f"{f'<span class=n>{waiting}</span>' if waiting else ''}</a>"
-    f"<a class='ico' target='_self' href='{link('settings', tab='account')}' title='Account and API keys'>👤</a></div></div>",
+    f"<div class='ico-wrap' tabindex='0' aria-label='Notifications'>"
+    f"<div class='ico' title='Notifications'>🔔"
+    f"{f'<span class=n>{n_count}</span>' if n_count else ''}</div>"
+    f"<div class='pop' role='menu'><div class='pop-h'>Notifications</div>{_notif_html(notif_items)}</div></div>"
+    f"<div class='ico-wrap' tabindex='0' aria-label='{e(act_summary)}' title='{e(act_summary)}'>"
+    f"<div class='ico act-ico {'busy' if busy else 'idle'}' aria-hidden='true'><svg class='face' viewBox='0 0 30 30' aria-hidden='true'><path d='M15 1.6 C23.4 1.4 28.6 7.2 28.4 15.3 C28.2 23.4 22.6 28.6 14.7 28.4 C6.8 28.2 1.5 22.9 1.6 14.8 C1.7 6.9 7 1.8 15 1.6 Z' fill='#000'/><g class='eyes'><rect class='eye' x='16.4' y='7.6' width='3' height='6.4' rx='1.5' fill='#fff' transform='rotate(35 17.9 10.8)'/><rect class='eye' x='21.2' y='9.4' width='3' height='6.4' rx='1.5' fill='#fff' transform='rotate(35 22.7 12.6)'/></g></svg></div>"
+    f"<div class='pop' role='status'><div class='pop-h'>Process activity</div>{_activity_html(activity_items)}</div></div>"
+    f"</div></div>",
     unsafe_allow_html=True)
 
 page = Q.get("page", "dashboard")
@@ -456,7 +530,7 @@ def page_dashboard() -> None:
     s = summary(runs)
     st.markdown(
         f"<div class='banner'><div class='sq c1' style='width:64px;height:64px;font-size:1.8rem'>🔭</div><div>"
-        f"<div class='bt'>Welcome to your Deep Research Assistant</div><div class='bs'>Plan, search, read PDFs and images, "
+        f"<div class='bt'>Welcome to Agentic Deep Research</div><div class='bs'>Plan, search, read PDFs and images, "
         f"and get cited reports. Every step can wait for your approval, and only free models are used.</div>"
         f"<a class='btn' target='_self' href='{link('new')}'>＋ Start new research</a></div>"
         f"<div class='side'><b style='color:#3b2a20'>Supervised control</b><br>Control API "
@@ -473,29 +547,39 @@ def page_dashboard() -> None:
         st.markdown(f"<div class='panel'><div class='ph'>Recent Researches <a target='_self' href='{link('researches')}'>"
                     f"View all →</a></div>{rows}</div>", unsafe_allow_html=True)
         kb = knowledge(runs)
-        types = [("🌐", "c1", "Web", str(kb["web"]), "cited pages"), ("📄", "c3", "Documents", str(kb["documents"]), "PDFs read"),
-                 ("🖼️", "c4", "Images", str(kb["images"]), "images read"), ("🎬", "c6", "Videos", str(kb["videos"]), "audio/video read")]
-        cells = "".join(f"<div class='cap{' dis' if v == '–' else ''}'><div class='sq {c}' style='width:32px;height:32px'>{i}</div>"
-                        f"<div class='ct'>{e(n)}</div><div class='cs'>{e(v)} · {e(d)}</div></div>" for i, c, n, v, d in types)
-        st.markdown(f"<div class='panel'><div class='ph'>Recent Sources <a target='_self' href='{link('sources')}'>View all →</a></div>"
-                    f"<div class='grid g4'>{cells}</div></div>", unsafe_allow_html=True)
+        types = [("🌐", "c1", "Web", str(kb["web"]), "cited pages from saved runs"),
+                 ("📄", "c3", "Documents", str(kb["documents"]), "PDFs / docs uploaded"),
+                 ("🖼️", "c4", "Images", str(kb["images"]), "images uploaded"),
+                 ("🎬", "c6", "Audio / Video", str(kb["videos"]), "media attachments")]
+        cells = "".join(
+            f"<div class='cap'><div class='sq {c}' style='width:32px;height:32px'>{i}</div>"
+            f"<div class='ct'>{e(n)}</div><div class='cn'>{e(v)}</div>"
+            f"<div class='cs'>{e(d)}</div></div>" for i, c, n, v, d in types)
+        st.markdown(
+            f"<div class='panel'><div class='ph'>Recent Sources <a target='_self' href='{link('sources')}'>View all →</a></div>"
+            f"<div class='muted' style='margin:0 0 8px 0'>Counts by source type across your saved researches "
+            f"(not a list of example URLs).</div>"
+            f"<div class='grid g4'>{cells}</div></div>", unsafe_allow_html=True)
     with right:
         reminders_panel()
+        catalog = tool_catalog(Settings(), keys_or_none(), prefs.load()["default_mode"])
+        try:
+            stats = _learning_store().tool_stats()
+        except Exception:
+            stats = []
+        usage_rows = tool_usage_rows(catalog, stats)
         cells = "".join(
-            f"<div class='cap{' dis' if t['state'] == 'coming soon' else ''}'><div class='sq c1' style='width:32px;height:32px'>{t['icon']}</div>"
-            f"<div class='ct' title='{e(t['name'])}'>{e(t['name'])}</div><div class='cs'>"
-            f"<span class='badge {'b-ok' if t['state'] == 'on' else 'b-soon' if t['state'] == 'coming soon' else 'b-off'}'>"
-            f"{e(t['state'])}</span></div></div>" for t in tool_catalog(Settings(), keys_or_none(), prefs.load()["default_mode"]) if t["name"] != "LLM Agents")
-        st.markdown(f"<div class='panel'><div class='ph'>Research Capabilities <a target='_self' href='{link('tools')}'>Details →</a></div>"
-                    f"<div class='grid g3'>{cells}</div></div>", unsafe_allow_html=True)
+            f"<div class='cap{' dis' if t['state'] in ('coming soon', 'not installed', 'disabled') else ''}'>"
+            f"<div class='sq c1' style='width:32px;height:32px'>{t['icon']}</div>"
+            f"<div class='ct' title='{e(t['name'])}'>{e(t['name'])}</div>"
+            f"<div class='cn' title='{e(t['usage'])}'>{t['calls']}</div>"
+            f"<div class='cs' title='{e(t['detail'])}'>{e(t['usage'])}</div></div>"
+            for t in usage_rows)
         st.markdown(
-            f"<div class='panel'><div class='ph'>Quick Actions</div>"
-            f"<a class='qa p' target='_self' href='{link('new')}'><div class='sq' style='background:rgba(255,255,255,.22)'>＋</div><div><div class='tt'>Start New Research</div>"
-            f"<div class='ts'>Ask a question, step-by-step approval</div></div></a>"
-            f"<a class='qa' target='_self' href='{link('new', tab='upload')}'><div class='sq c3'>⤒</div><div><div class='tt'>Upload Document</div>"
-            f"<div class='ts'>PDF or image (max 20 MB)</div></div></a>"
-            f"<a class='qa' target='_self' href='{link('knowledge')}'><div class='sq c4'>◈</div><div><div class='tt'>View Knowledge Base</div>"
-            f"<div class='ts'>Reports, claims and sources</div></div></a></div>", unsafe_allow_html=True)
+            f"<div class='panel'><div class='ph'>Tool usage <a target='_self' href='{link('tools')}'>Details →</a></div>"
+            f"<div class='muted' style='margin:0 0 8px 0'>How many times each tool was used in recorded runs "
+            f"(0 means not used yet).</div>"
+            f"<div class='grid g3'>{cells}</div></div>", unsafe_allow_html=True)
 
 
 def reminders_panel(limit: int = 5) -> None:
@@ -524,6 +608,11 @@ def saved_step_approval() -> bool:
         return bool(client().settings().get("approval_mode", False)) if ok else False
     except ControlError:
         return False
+
+
+def _use_example(full: str) -> None:
+    """Button callback: runs before widgets are rebuilt, so setting the q text area is allowed."""
+    st.session_state["q"] = full
 
 
 def page_new() -> None:
@@ -585,9 +674,8 @@ def page_new() -> None:
     with right:
         st.markdown("<div class='ph' style='margin-top:4px'>Example Research Ideas</div>", unsafe_allow_html=True)
         for i, (ic, t, s, full) in enumerate(EXAMPLES):
-            if st.button(f"{ic}  {t}", key=f"ex{i}", help=s, use_container_width=True):
-                st.session_state.q = full
-                st.rerun()
+            st.button(f"{ic}  {t}", key=f"ex{i}", help=s, use_container_width=True,
+                      on_click=_use_example, args=(full,))
         active = [r for r in runs_cache if r.get("status") not in TERMINAL]
         rows = "".join(run_row(r) for r in active[:3]) or "<div class='muted'>No run in progress.</div>"
         st.markdown(f"<div class='panel' style='margin-top:10px'><div class='ph'>Runs in progress</div>{rows}</div>",

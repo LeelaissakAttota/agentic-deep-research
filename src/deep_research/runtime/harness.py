@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import time
+import traceback
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
+
+from deep_research.observability.redaction import exception_where, redact_text
 
 from deep_research.runtime.budget import RuntimeBudgetManager
 from deep_research.runtime.contracts import (
@@ -63,11 +66,13 @@ class ExecutionHarness:
         self.budget = RuntimeBudgetManager(self.limits, monotonic)
         self._last_failure: dict[str, Any] | None = None
         self._failure_count = 0
+        self._model_ids: list[str] = []
 
     def start_session(self) -> None:
         self.budget.reset()
         self._last_failure = None
         self._failure_count = 0
+        self._model_ids = []
         if isinstance(self.observer, InMemoryRuntimeObserver):
             self.observer.events.clear()
         self.emit("session_started")
@@ -82,6 +87,26 @@ class ExecutionHarness:
             "iteration_started",
             metadata={"iteration": self.budget.snapshot().iterations_started - 1},
         )
+
+    def _note_model_id(self, value: str | None) -> None:
+        if value and value not in self._model_ids:
+            self._model_ids.append(value)
+
+    def _charge(
+        self,
+        kind: OperationKind,
+        operation: str,
+        external_api: bool,
+        requested_tokens: int,
+        meter: bool,
+    ) -> None:
+        if meter:
+            self.budget.before_call(
+                kind,
+                operation=operation,
+                external_api=external_api,
+                requested_tokens=requested_tokens,
+            )
 
     async def execute_tool(
         self,
@@ -110,6 +135,7 @@ class ExecutionHarness:
         call: Callable[[], Awaitable[T]],
         *,
         requested_tokens: int = 0,
+        meter: bool = True,
     ) -> T:
         policy = RetryPolicy(
             max_retries=self.limits.max_model_retry_attempts,
@@ -123,6 +149,7 @@ class ExecutionHarness:
             call,
             policy,
             requested_tokens=requested_tokens,
+            meter=meter,
         )
         usage = getattr(result, "usage", None)
         if isinstance(usage, dict):
@@ -167,6 +194,7 @@ class ExecutionHarness:
             event_count=len(events),
             failure_count=self._failure_count,
             last_failure=dict(self._last_failure) if self._last_failure else None,
+            model_ids=list(self._model_ids),
         )
 
     async def _execute(
@@ -178,6 +206,7 @@ class ExecutionHarness:
         *,
         external_api: bool = False,
         requested_tokens: int = 0,
+        meter: bool = True,
     ) -> T:
         max_attempts = policy.max_retries + 1
         for attempt in range(1, max_attempts + 1):
@@ -193,12 +222,7 @@ class ExecutionHarness:
                 )
                 await self._sleeper(delay)
             try:
-                self.budget.before_call(
-                    kind,
-                    operation=operation,
-                    external_api=external_api,
-                    requested_tokens=requested_tokens,
-                )
+                self._charge(kind, operation, external_api, requested_tokens, meter)
             except RuntimeControlError as exc:
                 self._record_terminal_failure(exc)
                 raise
@@ -229,6 +253,7 @@ class ExecutionHarness:
             else:
                 result_failure = self._retryable_result_failure(kind, result)
                 if result_failure is None:
+                    self._note_model_id(_model_id_of(result))
                     if (
                         kind is OperationKind.TOOL
                         and getattr(result, "success", None) is False
@@ -252,6 +277,7 @@ class ExecutionHarness:
                 retryable = result_failure.retryable
                 cause = result_failure.cause
 
+            self._note_model_id(_model_id_of(cause))
             self.emit(
                 "operation_failed",
                 operation=operation,
@@ -277,7 +303,7 @@ class ExecutionHarness:
                 operation=operation,
                 operation_kind=kind,
                 attempts=attempt,
-                details={"exception_type": type(cause).__name__},
+                details=_exception_details(cause),
             )
             self._record_terminal_failure(error)
             raise error from cause
@@ -352,3 +378,30 @@ class ExecutionHarness:
                 "attempts": error.attempts,
             },
         )
+
+
+def _model_id_of(obj: object) -> str | None:
+    mid = getattr(obj, "model_id", None)
+    if isinstance(mid, str) and mid.strip():
+        return mid.strip()
+    details = getattr(obj, "details", None)
+    if isinstance(details, dict):
+        for key in ("model_id", "model"):
+            val = details.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return None
+
+
+def _exception_details(cause: BaseException) -> dict[str, Any]:
+    tb = "".join(traceback.format_exception(type(cause), cause, cause.__traceback__))
+    details = {
+        "exception_type": type(cause).__name__,
+        "exception_message": redact_text(str(cause)),
+        "where": exception_where(cause.__traceback__),
+        "traceback": redact_text(tb),
+    }
+    model_id = _model_id_of(cause)
+    if model_id:
+        details["model_id"] = model_id
+    return details

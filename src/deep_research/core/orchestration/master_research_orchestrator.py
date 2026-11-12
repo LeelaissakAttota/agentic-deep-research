@@ -497,11 +497,15 @@ class MasterResearchOrchestrator:
     async def _gate_phase(self, kind: str) -> GateOutcome | None:
         if self.step_gate is None:
             return None
-        outcome = await self.step_gate.before(
-            kind,
-            f"{kind} (iteration {self.research_state.iteration_number})",
-            {"iteration": self.research_state.iteration_number},
-        )
+        self._pause_budget_clock()
+        try:
+            outcome = await self.step_gate.before(
+                kind,
+                f"{kind} (iteration {self.research_state.iteration_number})",
+                {"iteration": self.research_state.iteration_number},
+            )
+        finally:
+            self._resume_budget_clock()
         if not outcome.approved:
             reason = "stopped by operator" if outcome.stopped else "rejected by operator"
             raise RuntimeControlError(
@@ -514,11 +518,15 @@ class MasterResearchOrchestrator:
     async def _gate_task(self, task: ResearchTask) -> GateOutcome | None:
         if self.step_gate is None:
             return None
-        outcome = await self.step_gate.before(
-            "research_task",
-            task.description[:120],
-            {"objective": task.objective, "description": task.description, "tool": task.assigned_tool},
-        )
+        self._pause_budget_clock()
+        try:
+            outcome = await self.step_gate.before(
+                "research_task",
+                task.description[:120],
+                {"objective": task.objective, "description": task.description, "tool": task.assigned_tool},
+            )
+        finally:
+            self._resume_budget_clock()
         if outcome.stopped:
             raise RuntimeControlError(
                 "research stopped by operator",
@@ -533,6 +541,14 @@ class MasterResearchOrchestrator:
             if isinstance(description, str) and description.strip():
                 task.description = description.strip()
         return outcome
+
+    def _pause_budget_clock(self) -> None:
+        if self.execution_harness is not None:
+            self.execution_harness.budget.pause_clock()
+
+    def _resume_budget_clock(self) -> None:
+        if self.execution_harness is not None:
+            self.execution_harness.budget.resume_clock()
 
     async def _gate_after(
         self, outcome: GateOutcome | None, *, ok: bool, output: Any = None, error: str | None = None
@@ -623,7 +639,7 @@ class MasterResearchOrchestrator:
         async with aspan("adr.agent", **{"adr.agent": "planning"}):
             if self.execution_harness is None:
                 return await operation()
-            return await self.execution_harness.execute_model("planning", operation)
+            return await self.execution_harness.execute_model("planning", operation, meter=False)
 
     async def _invoke_research_agent(
         self, task: ResearchTask, context: AgentContext | None
@@ -656,7 +672,7 @@ class MasterResearchOrchestrator:
         async with aspan("adr.agent", **{"adr.agent": "analysis"}):
             if self.execution_harness is None:
                 return await operation()
-            return await self.execution_harness.execute_model("analysis", operation)
+            return await self.execution_harness.execute_model("analysis", operation, meter=False)
 
     async def _invoke_evaluation_agent(
         self,
@@ -676,7 +692,7 @@ class MasterResearchOrchestrator:
         async with aspan("adr.agent", **{"adr.agent": "evaluation"}):
             if self.execution_harness is None:
                 return await operation()
-            return await self.execution_harness.execute_model("evaluation", operation)
+            return await self.execution_harness.execute_model("evaluation", operation, meter=False)
 
     async def _invoke_report_agent(
         self, analysis_result: Dict[str, Any], context: AgentContext | None
@@ -693,7 +709,7 @@ class MasterResearchOrchestrator:
         async with aspan("adr.agent", **{"adr.agent": "reporting"}):
             if self.execution_harness is None:
                 return await operation()
-            return await self.execution_harness.execute_model("reporting", operation)
+            return await self.execution_harness.execute_model("reporting", operation, meter=False)
 
     def _persist_checkpoint(self) -> None:
         if self.session_repository is None:

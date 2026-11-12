@@ -122,7 +122,7 @@ async def test_full_stack_offline_run_preserves_bounds_provenance_and_recovery(
     ]
     assert runtime["usage"]["iterations_started"] == 1
     assert runtime["usage"]["tool_calls"] == 3
-    assert runtime["usage"]["model_calls"] == 4
+    assert runtime["usage"]["model_calls"] == 0
     assert runtime["usage"]["external_api_calls"] == 0
     assert runtime["failure_count"] == 0
     assert recovered == state

@@ -50,10 +50,13 @@ class DeterministicPlanningAgent(PlanningAgent):
     """
 
     def __init__(self, source_tools: Iterable[str] = (), preferred: Iterable[str] = (),
-                 saved_topics: Iterable[str] = ()) -> None:
+                 saved_topics: Iterable[str] = (), *, max_tasks: int = 4) -> None:
+        if max_tasks < 1:
+            raise ValueError("max_tasks must be at least 1")
         self.source_tools = [t for t in source_tools if t in SOURCE_ROUTES]
         self.preferred = [t for t in preferred if t in self.source_tools]
         self.saved_topics = [t for t in saved_topics if t.strip()]
+        self.max_tasks = max_tasks
 
     async def create_plan(
         self,
@@ -86,6 +89,7 @@ class DeterministicPlanningAgent(PlanningAgent):
                      *topic_tasks(request.objective, self.saved_topics),
                      *source_tasks(request.objective, self.source_tools, self.preferred)]
 
+        tasks = tasks[: self.max_tasks]
         plan = ResearchPlan(
             request_id=request.id,
             objective=request.objective,

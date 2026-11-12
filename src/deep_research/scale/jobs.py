@@ -15,6 +15,7 @@ def run_research_job(payload: dict[str, Any]) -> dict[str, Any]:
 
     from deep_research.api.research_service import ResearchApplication, ResearchSubmission
     from deep_research.control.service import DeepResearchControl, _attachments, run_variant
+    from deep_research.control.run_overrides import apply_run_overrides
     from deep_research.core.config import Settings
 
     objective = str(payload.get("objective") or "").strip()
@@ -27,6 +28,7 @@ def run_research_job(payload: dict[str, Any]) -> dict[str, Any]:
     assignment = None
     if run_id:
         settings, assignment = run_variant(settings, run_id)
+    settings = apply_run_overrides(settings, payload)
     application = ResearchApplication(settings)
     response = asyncio.run(application.submit(
         ResearchSubmission(objective=objective, attachments=_attachments(payload.get("attachments"))),

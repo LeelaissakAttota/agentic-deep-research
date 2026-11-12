@@ -8,6 +8,7 @@ textColor = "#3b2a20"
 [server]
 headless = true
 maxUploadSize = 20
+fileWatcherType = "none"
 
 [browser]
 gatherUsageStats = false

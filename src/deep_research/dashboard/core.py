@@ -15,6 +15,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from urllib.parse import urlparse
 from dataclasses import dataclass
 from datetime import datetime
@@ -210,10 +211,44 @@ class RunStore:
         self.root.mkdir(parents=True, exist_ok=True)
         path = self.root / f"{run_id}.json"
         fd, tmp = tempfile.mkstemp(dir=self.root, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(self._clean(run), fh, indent=1)
-        os.replace(tmp, path)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(self._clean(run), fh, indent=1)
+            fd = -1
+            self._replace_atomic(tmp, path)
+        except Exception:
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
         return path
+
+    @staticmethod
+    def _is_transient_permission(exc: OSError) -> bool:
+        if not isinstance(exc, PermissionError):
+            return False
+        win = getattr(exc, "winerror", None)
+        return win in (None, 5, 32) or getattr(exc, "errno", None) in (13, 11)
+
+    def _replace_atomic(self, tmp: str, path: Path, *, attempts: int = 5) -> None:
+        last: OSError | None = None
+        for attempt in range(attempts):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError as exc:
+                last = exc
+                if not self._is_transient_permission(exc) or attempt + 1 >= attempts:
+                    raise
+                time.sleep(0.05 * (2 ** attempt))
+        if last is not None:
+            raise last
 
     def get(self, run_id: str) -> dict[str, Any] | None:
         path = self.root / f"{run_id}.json"
@@ -865,7 +900,7 @@ class Prefs:
     """Small JSON preferences file next to the saved runs (no secrets)."""
 
     DEFAULTS: dict[str, Any] = {"default_mode": "offline", "step_approval": False, "list_limit": 5,
-                                "show_closed": True}
+                                "show_closed": True, "last_seen_version": ""}
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -884,6 +919,169 @@ class Prefs:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(data, indent=1), encoding="utf-8")
         return data
+
+
+
+
+#: Catalog display name -> learning ``tool_stats`` keys (internal ids / assigned_tool aliases).
+#: SOURCE_TOOL_ROWS entries also carry a ``tool`` id on the catalog row; that is preferred.
+CATALOG_TOOL_STATS_KEYS: dict[str, tuple[str, ...]] = {
+    "Web Search": ("live_web_search", "web_search"),
+    "Web Page Fetch": ("live_web_fetch",),
+    "Web Page Reader": ("web_page_reader",),
+    "Document Analysis": ("document_parser", "pdf_reader"),
+    "Image Analysis": ("image_analyzer",),
+    "LLM Agents": ("research",),
+    "OCR": ("ocr",),
+    "Source Credibility": ("source_credibility", "credibility"),
+    "Report Export": ("report_export", "export"),
+    "Audio Analysis": ("media_analyzer",),
+    "Video Analysis": ("media_analyzer",),
+    "Academic Search": ("academic_search",),
+    "YouTube Transcripts": ("youtube_transcript",),
+    "Reddit Discussions": ("reddit_search",),
+    "Image Search": ("commons_image_search",),
+    "Hacker News": ("hackernews_search",),
+    "Bluesky Posts": ("bluesky_search",),
+    "Stack Exchange": ("stackexchange_search",),
+}
+
+
+def _merge_tool_stats(keys: tuple[str, ...], by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Sum calls across alias keys; success_rate is successes/calls (0 when unused)."""
+    calls = 0
+    successes = 0.0
+    for key in keys:
+        row = by_id.get(key)
+        if not row:
+            continue
+        c = int(row.get("calls") or 0)
+        calls += c
+        successes += float(row.get("success_rate") or 0.0) * c
+    rate = (successes / calls) if calls else 0.0
+    return {"calls": calls, "success_rate": rate}
+
+
+def tool_usage_rows(
+    catalog: list[dict[str, Any]],
+    stats: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Join every ``tool_catalog`` entry with learning ``tool_stats`` for the home Tools panel.
+
+    Counts come only from recorded stats (never invented). Unknown / unused tools show 0 calls.
+    Matching prefers the catalog row's ``tool`` id, then ``CATALOG_TOOL_STATS_KEYS`` aliases.
+    """
+    by_id = {str(s.get("tool") or ""): s for s in stats if s.get("tool")}
+    rows: list[dict[str, Any]] = []
+    for tool in catalog:
+        name = str(tool.get("name") or "")
+        keys: list[str] = []
+        tid = tool.get("tool")
+        if isinstance(tid, str) and tid.strip():
+            keys.append(tid.strip())
+        for alias in CATALOG_TOOL_STATS_KEYS.get(name, ()):
+            if alias not in keys:
+                keys.append(alias)
+        merged = _merge_tool_stats(tuple(keys), by_id)
+        calls = int(merged["calls"])
+        rate = float(merged["success_rate"])
+        if calls:
+            usage = f"{calls} call{'s' if calls != 1 else ''} · {round(100 * rate)}% success"
+        else:
+            usage = "0 calls · not used yet"
+        rows.append({
+            "name": name,
+            "icon": str(tool.get("icon") or "⚙"),
+            "detail": str(tool.get("detail") or ""),
+            "state": str(tool.get("state") or ""),
+            "tool": keys[0] if keys else "",
+            "calls": calls,
+            "success_rate": rate,
+            "usage": usage,
+        })
+    return rows
+
+
+def build_header_notifications(
+    *,
+    reminders: list[dict[str, Any]],
+    notes: list[dict[str, Any]],
+    version: str,
+    last_seen_version: str,
+    waiting_runs: list[dict[str, Any]],
+    reminder_limit: int = 8,
+    note_limit: int = 5,
+) -> list[dict[str, str]]:
+    """Bell dropdown items: reminders, recent notes/messages, version notice, approvals.
+
+    Each item is ``{kind, title, detail, href}``. Callers HTML-escape before render.
+    ``href`` values are relative query strings (``?page=...``); empty means no link.
+    """
+    items: list[dict[str, str]] = []
+    ver = str(version or "").strip()
+    seen = str(last_seen_version or "").strip()
+    if ver and ver != seen:
+        items.append({
+            "kind": "version",
+            "title": f"Agentic Deep Research v{ver} released",
+            "detail": "New version available",
+            "href": f"?page=dashboard&ack_version={ver}",
+        })
+    for rem in reminders[:reminder_limit]:
+        text = str(rem.get("text") or "").strip() or "(reminder)"
+        due_raw = rem.get("due")
+        overdue = bool(rem.get("overdue"))
+        due_label = local_time(due_raw) if due_raw else "unknown"
+        detail = ("Overdue · " if overdue else "Due · ") + due_label
+        rid = rem.get("run_id")
+        if rid:
+            href = f"?page=researches&run={rid}&view=report"
+        else:
+            href = "?page=settings&tab=reminders"
+        items.append({"kind": "reminder", "title": text, "detail": detail, "href": href})
+    for note in notes[:note_limit]:
+        snippet = shorten(str(note.get("text") or "").strip() or "(note)", 80)
+        rid = note.get("run_id")
+        href = f"?page=researches&run={rid}&view=report" if rid else "?page=dashboard"
+        when_raw = note.get("updated_at") or note.get("created_at")
+        when = local_time(when_raw) if when_raw else ""
+        items.append({"kind": "note", "title": snippet, "detail": f"Note · {when}" if when else "Note",
+                      "href": href})
+    for run in waiting_runs:
+        title = title_of(run)
+        rid = str(run.get("run_id") or "")
+        href = f"?page=researches&run={rid}&view=live" if rid else "?page=researches&status=Needs%20approval"
+        items.append({"kind": "approval", "title": f"Needs approval: {title}",
+                      "detail": "Run waiting for your decision", "href": href})
+    return items
+
+
+def build_header_activity(runs: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """In-flight work for the topbar process indicator (hover list).
+
+    Includes every non-terminal run so questions asked and actions in progress are visible.
+    Idle apps return an empty list (caller shows a still control + "No process running").
+    """
+    out: list[dict[str, str]] = []
+    for run in runs:
+        status = str(run.get("status") or "")
+        if status in TERMINAL:
+            continue
+        title = title_of(run)
+        pending = bool(run.get("pending_approvals"))
+        if status == "waiting_approval" or pending:
+            label = f"Waiting for approval: {title}"
+        elif status == "paused":
+            label = f"Paused: {title}"
+        elif status == "queued":
+            label = f"Queued: {title}"
+        elif status == "stopping":
+            label = f"Stopping: {title}"
+        else:
+            label = f"Research running: {title}"
+        out.append({"label": label, "status": status or "running", "title": title,
+                    "run_id": str(run.get("run_id") or "")})
+    return out
 
 
 def needs_detail(run: dict[str, Any]) -> bool:

@@ -96,7 +96,9 @@ class LlmPlanningAgent(PlanningAgent):
             raise ValueError("max_tasks must be at least 1")
         self.gateway = gateway
         self.source_tools = [t for t in (source_tools or []) if t in SOURCE_ROUTES]
-        self.fallback = fallback or DeterministicPlanningAgent(self.source_tools, preferred or (), saved_topics or ())
+        self.fallback = fallback or DeterministicPlanningAgent(
+            self.source_tools, preferred or (), saved_topics or (), max_tasks=max_tasks
+        )
         self.max_tasks = max_tasks
         self.max_iterations = max_iterations
         self.timeout_seconds = timeout_seconds
@@ -126,7 +128,7 @@ class LlmPlanningAgent(PlanningAgent):
                 "detail": exc.detail[:200], "tasks": [_task_brief(t) for t in plan.tasks],
             })
             return plan
-        tasks = [*(_attachment_tasks(request) if not gaps else []), *web_tasks]
+        tasks = [*(_attachment_tasks(request) if not gaps else []), *web_tasks][: self.max_tasks]
         plan = ResearchPlan(request_id=request.id, objective=request.objective, tasks=tasks)
         for task in plan.tasks:
             task.plan_id = plan.id

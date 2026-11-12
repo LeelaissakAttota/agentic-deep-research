@@ -116,6 +116,7 @@ class RuntimeReport(BaseModel):
     event_count: int = Field(default=0, ge=0)
     failure_count: int = Field(default=0, ge=0)
     last_failure: dict[str, Any] | None = None
+    model_ids: list[str] = Field(default_factory=list)
 
 
 @runtime_checkable

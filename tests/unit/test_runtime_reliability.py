@@ -383,7 +383,8 @@ async def test_orchestrator_retries_without_consuming_research_iteration_and_rec
     assert state.gathered_evidence == [UUID(int=5004)]
     assert state.consulted_sources == [UUID(int=5005)]
     assert state.metadata["runtime"]["usage"]["iterations_started"] == 1
-    assert state.metadata["runtime"]["usage"]["model_calls"] == 5
+    # Agent-phase wrappers are not provider HTTP calls; mocks do not go through RoutedModelGateway.
+    assert state.metadata["runtime"]["usage"]["model_calls"] == 0
     assert recovered == state
     assert orchestrator.working_context is not None
     assert orchestrator.working_context.text_character_count <= 200

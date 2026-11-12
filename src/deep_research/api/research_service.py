@@ -163,8 +163,10 @@ class ResearchApplication:
         if run is not None:  # learned tool reliability: reorder, and skip tools that keep failing
             sources = [t for t in run.tool_order if t in sources]
         preamble = run.preamble if run is not None else ""
-        planning_agent: PlanningAgent = DeterministicPlanningAgent(sources, self.settings.preferred_sources(),
-                                                                    self.settings.saved_topic_list())
+        planning_agent: PlanningAgent = DeterministicPlanningAgent(
+            sources, self.settings.preferred_sources(),
+            self.settings.saved_topic_list(), max_tasks=self.settings.agent_max_plan_tasks,
+        )
         evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent()
         if gateway is not None:
             from deep_research.core.agents.llm_agents import LlmEvaluationAgent, LlmPlanningAgent
