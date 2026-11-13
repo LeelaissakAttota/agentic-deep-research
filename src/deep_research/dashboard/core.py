@@ -1300,8 +1300,8 @@ def approval_state_html(run: dict[str, Any]) -> str:
 # ----- downloads -------------------------------------------------------------------------------------
 
 def run_log_bytes(run: dict[str, Any]) -> bytes:
-    """The whole run record (status, error, steps, logs) as redacted, pretty JSON for download."""
+    """Redacted pretty JSON of the run record. Attachment bodies are dropped, same as a saved run."""
 
     from deep_research.observability.redaction import redact_value
 
-    return json.dumps(redact_value("run", run), indent=2, ensure_ascii=False, default=str).encode("utf-8")
+    return json.dumps(redact_value("run", RunStore._clean(run)), indent=2, ensure_ascii=False, default=str).encode("utf-8")

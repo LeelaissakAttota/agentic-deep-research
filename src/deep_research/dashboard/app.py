@@ -747,6 +747,8 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
             st.write("")
     if status in TERMINAL and not report_of(run):  # failed/stopped runs: the timeline shows where it broke
         with st.container(border=True, key="trace_live"):
+            st.download_button("⤓ Run log (JSON)", run_log_bytes(run), file_name=f"run-{run_id}-log.json",
+                               mime="application/json", key=f"runlog_live_{run_id}")
             st.markdown("<div class='ph'>⏱ Trace timeline</div>", unsafe_allow_html=True)
             report_trace(run_id)
 
