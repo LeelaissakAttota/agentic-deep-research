@@ -31,7 +31,7 @@ from deep_research.dashboard.core import (
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
-    STEP_HELP, STEP_LABEL, approval_state_html,
+    STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
 )
 
 NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"), ("researches", "My Researches", "☰"),
@@ -847,6 +847,8 @@ def report_view(run_id: str) -> None:
         st.markdown(f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open live run →</a>",
                     unsafe_allow_html=True)
         if str(run.get("status", "")) in TERMINAL:  # failed or stopped: still show where the time went
+            st.download_button("⤓ Run log (JSON)", run_log_bytes(run), file_name=f"run-{run_id}-log.json",
+                               mime="application/json", key=f"runlog_{run_id}")
             st.markdown("#### ⏱ Trace timeline")
             report_trace(run_id)
         return
@@ -1042,27 +1044,27 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
 
 
 def export_buttons(report: dict[str, Any], run_id: str) -> None:
-    """PDF / DOCX / PPTX / JSON / Markdown downloads, rendered locally from the report."""
+    """One download at a time: only the chosen format is rendered (PDF / Word / Slides / JSON / Markdown / HTML)."""
 
     from deep_research.export import FORMATS, ExportUnavailable, export_filename, export_report
 
     st.markdown("<div class='ph' style='margin-top:10px'>Export report</div>", unsafe_allow_html=True)
-    cols = [*st.columns(3), *st.columns(2)]  # two rows so labels never truncate in the side panel
-    for col, (fmt, label) in zip(cols, (("pdf", "⤓ PDF"), ("docx", "⤓ Word"), ("pptx", "⤓ Slides"), ("json", "⤓ JSON"),
-                                        ("md", "⤓ Markdown"))):
-        try:
-            data = export_report(report, fmt)
-        except ExportUnavailable as exc:
-            col.button(label, disabled=True, help=str(exc), key=f"x_{fmt}", use_container_width=True)
-            continue
-        col.download_button(label, data, file_name=export_filename(report, fmt, run_id), mime=FORMATS[fmt][0],
-                            key=f"dl_{fmt}", use_container_width=True)
+    labels = {"pdf": "PDF", "docx": "Word", "pptx": "Slides", "json": "JSON", "md": "Markdown", "html": "HTML"}
+    a, b = st.columns([2, 1], vertical_alignment="bottom")
+    fmt = a.selectbox("Format", list(labels), format_func=labels.__getitem__, key=f"exp_fmt_{run_id}")
+    try:
+        data = export_report(report, fmt)
+    except ExportUnavailable as exc:
+        b.button("⤓ Download", disabled=True, help=str(exc), key=f"x_{fmt}", use_container_width=True)
+    else:
+        b.download_button("⤓ Download", data, file_name=export_filename(report, fmt, run_id), mime=FORMATS[fmt][0],
+                          key=f"dl_{fmt}", use_container_width=True)
     if ok:
         a, b = st.columns([2, 1])
-        fmt = a.selectbox("Save a copy to the artifact store", ["md", "pdf", "docx", "json", "html"], key="art_fmt",
+        art = a.selectbox("Save a copy to the artifact store", ["md", "pdf", "docx", "pptx", "json", "html"], key="art_fmt",
                           help="Local folder data/artifacts by default; S3/MinIO when a bucket is configured (docs/SCALE.md).")
         if b.button("Save copy", key="art_save", use_container_width=True):
-            act(lambda: client().save_artifact(run_id, fmt, report))
+            act(lambda: client().save_artifact(run_id, art, report))
 
 
 # ----- My Researches ---------------------------------------------------------------------------------

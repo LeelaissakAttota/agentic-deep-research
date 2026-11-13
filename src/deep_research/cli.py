@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--file", action="append", default=[], metavar="PATH_OR_URL",
                      help="attach a PDF, image, DOCX, PPTX, TXT/MD file or a web page URL (repeatable, max 5)")
     run.add_argument("--mode", choices=("offline", "live"), help="offline (no network) or live (web + free models)")
-    run.add_argument("--export", action="append", default=[], choices=("pdf", "docx", "pptx", "json", "md"),
+    run.add_argument("--export", action="append", default=[], choices=("pdf", "docx", "pptx", "json", "md", "html"),
                      help="also write the report in this format (repeatable)")
     run.add_argument("--out", default=".", help="directory for exported files (default: current directory)")
     run.add_argument("--json", action="store_true", help="print the full JSON response instead of the report text")
