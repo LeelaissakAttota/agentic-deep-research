@@ -1353,8 +1353,9 @@ def page_settings() -> None:
                 st.markdown("<div class='muted'>Default for new runs (saved, survives restarts). New Research can "
                             "change it for a single run.</div>", unsafe_allow_html=True)
                 lo = st.toggle("Auto-approve low-risk steps", value=cur.get("auto_approve_low_risk", False))
-                st.markdown("<div class='note'>Low-risk steps are planning, research, analysis and reporting. "
-                            "High-risk or unknown steps always wait for a human.</div>", unsafe_allow_html=True)
+                st.markdown("<div class='note'>Auto-approved: planning, analysis, evaluation and reporting. "
+                            "Research tasks (they fetch external web pages) and high-risk or unknown steps "
+                            "always wait for a human.</div>", unsafe_allow_html=True)
                 if st.button("Save policy", type="primary"):
                     act(lambda: client().update_settings(approval_mode=am, auto_approve_low_risk=lo))
             else:
