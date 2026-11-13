@@ -53,6 +53,7 @@ def test_api_report_title_contains_objective(monkeypatch: pytest.MonkeyPatch) ->
 def test_env_example_documents_control_token() -> None:
     text = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert "DEEP_RESEARCH_CONTROL_TOKEN=" in text
+    assert "DEEP_RESEARCH_API_HOST=127.0.0.1" in text
 
 
 def test_license_names_owner() -> None:
