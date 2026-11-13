@@ -32,6 +32,25 @@ from deep_research.runtime.harness import ExecutionHarness
 from deep_research.tools.tool import ToolResult
 from deep_research.scale.tracing import aspan
 
+_RUN_LEVEL_KINDS = frozenset({FailureKind.EMERGENCY_STOP, FailureKind.BUDGET})
+
+
+def _run_level_control_error(exc: BaseException) -> RuntimeControlError | None:
+    """Emergency stop or budget, including when the harness wrapped the original error."""
+    current: BaseException | None = exc
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, RuntimeControlError) and current.failure_kind in _RUN_LEVEL_KINDS:
+            return current
+        current = current.__cause__
+    return None
+
+
+def _task_failure_message(exc: BaseException) -> str:
+    text = str(exc).strip() or type(exc).__name__
+    return text[:500]
+
 
 class MasterResearchOrchestrator:
     """
@@ -40,7 +59,8 @@ class MasterResearchOrchestrator:
 
     _STATE_TRANSITIONS: Dict[str, frozenset[str]] = {
         "initialized": frozenset({"planning"}),
-        "planning": frozenset({"researching"}),
+        # reporting is only used when a run-level failure still has evidence to publish
+        "planning": frozenset({"researching", "reporting"}),
         "researching": frozenset({"analyzing"}),
         "analyzing": frozenset({"evaluating"}),
         "evaluating": frozenset({"planning", "reporting", "blocked", "failed"}),
@@ -149,7 +169,14 @@ class MasterResearchOrchestrator:
                 self._attach_runtime_report()
                 self._persist_checkpoint()
             except RuntimeControlError as exc:
-                self._terminate_for_runtime_failure(exc)
+                control = _run_level_control_error(exc) or exc
+                if (
+                    control.failure_kind is not FailureKind.EMERGENCY_STOP
+                    and self.research_state.gathered_evidence
+                ):
+                    await self._write_partial_report(control)
+                else:
+                    self._terminate_for_runtime_failure(control)
                 self._attach_runtime_report()
                 self._checkpoint_after_runtime_failure()
                 break
@@ -241,26 +268,26 @@ class MasterResearchOrchestrator:
 
     async def _research_phase(self) -> None:
         assert self._plan is not None, "No plan available for research phase"
-        completed_tasks = await self._execute_research_tasks(self._plan.tasks)
-        # Update state with completed/failed tasks and gathered evidence/sources
-        for task in completed_tasks:
+        try:
+            await self._execute_research_tasks(self._plan.tasks)
+        finally:
+            # Sibling tasks that already finished are kept even when another task raises.
+            self._merge_task_results(self._plan.tasks)
+        # Note: We assume that the research phase does not change the plan itself.
+
+    def _merge_task_results(self, tasks: List[ResearchTask]) -> None:
+        """Copy finished tasks into session state. Safe to call more than once."""
+        for task in tasks:
             if task.status == "completed":
                 self._extend_unique(self.research_state.completed_task_ids, [task.id])
                 if task.evidence_gathered:
-                    self._extend_unique(
-                        self.research_state.gathered_evidence,
-                        task.evidence_gathered,
-                    )
+                    self._extend_unique(self.research_state.gathered_evidence, task.evidence_gathered)
                 if task.sources_consulted:
-                    self._extend_unique(
-                        self.research_state.consulted_sources,
-                        task.sources_consulted,
-                    )
+                    self._extend_unique(self.research_state.consulted_sources, task.sources_consulted)
             elif task.status == "failed":
                 self._extend_unique(self.research_state.failed_task_ids, [task.id])
                 if task.error:
                     self.research_state.error = task.error
-        # Note: We assume that the research phase does not change the plan itself.
 
     async def _execute_research_tasks(self, tasks: List[ResearchTask]) -> List[ResearchTask]:
         """
@@ -292,21 +319,36 @@ class MasterResearchOrchestrator:
             finally:
                 for task in rest:
                     task.metadata.pop("attachment_context", None)
-            error: BaseException | None = None
-            for (task, _, outcome), result in zip(prepared, results):
-                if isinstance(result, BaseException):
-                    await self._gate_after(outcome, ok=False, error=str(result))
-                    error = error or result
-                    continue
-                await self._apply_task_result(task, result, outcome)
-            if error is not None:
-                raise error
+            run_level = await self._settle_parallel_results(prepared, results)
+            if run_level is not None:
+                raise run_level
             return list(tasks)
         completed_tasks: List[ResearchTask] = []
         for task in tasks:
             await self._run_one_task(task)
             completed_tasks.append(task)
         return completed_tasks
+
+    async def _settle_parallel_results(
+        self,
+        prepared: list[tuple[ResearchTask, Any, GateOutcome | None]],
+        results: list[Any],
+    ) -> RuntimeControlError | None:
+        """Apply finished tasks. Ordinary failures stay on the task; stop and budget are returned."""
+        run_level: RuntimeControlError | None = None
+        for (task, _, outcome), result in zip(prepared, results):
+            if not isinstance(result, BaseException):
+                await self._apply_task_result(task, result, outcome)
+                continue
+            await self._gate_after(outcome, ok=False, error=str(result))
+            control = _run_level_control_error(result)
+            if control is None:
+                task.status = "failed"
+                task.error = _task_failure_message(result)
+                continue
+            if run_level is None or control.failure_kind is FailureKind.EMERGENCY_STOP:
+                run_level = control
+        return run_level
 
     async def _run_one_task(self, task: ResearchTask) -> None:
         context = self._build_context(task.objective)
@@ -320,7 +362,14 @@ class MasterResearchOrchestrator:
             tool_result = await self._invoke_research_agent(task, context)
         except Exception as exc:
             await self._gate_after(outcome, ok=False, error=str(exc))
-            raise
+            # A timed-out or otherwise failed task is that task's failure. Stop the
+            # whole run only for emergency stop and budget, which stay fail-closed.
+            control = _run_level_control_error(exc)
+            if control is not None:
+                raise control from exc
+            task.status = "failed"
+            task.error = _task_failure_message(exc)
+            return
         finally:
             task.metadata.pop("attachment_context", None)
         await self._apply_task_result(task, tool_result, outcome)
@@ -488,6 +537,7 @@ class MasterResearchOrchestrator:
             report["agent_summary"] = _decision_summary(decisions)
             if isinstance(report.get("content"), str) and report.get("citations") is not None:
                 report["content"] = report["content"] + "\n\n" + _decision_markdown(decisions)
+        self._mark_partial_report(report)
         self.research_state.metadata["report"] = report
         if self.research_state.error:  # a task failed earlier but the run recovered
             self.research_state.metadata["last_task_error"] = self.research_state.error
@@ -761,6 +811,9 @@ class MasterResearchOrchestrator:
         ):
             self.research_state.status_history.append("failed")
         self.research_state.error = f"Runtime failure: {error.message}"
+        self._remember_runtime_failure(error)
+
+    def _remember_runtime_failure(self, error: RuntimeControlError) -> None:
         self.research_state.metadata["runtime_failure"] = {
             "error_code": error.error_code,
             "failure_kind": error.failure_kind.value,
@@ -771,6 +824,66 @@ class MasterResearchOrchestrator:
             "attempts": error.attempts,
             "details": error.details,
         }
+
+    async def _write_partial_report(self, exc: RuntimeControlError) -> None:
+        """Publish the evidence already gathered after a run-level failure that is not an emergency stop."""
+        self.research_state.metadata["partial_report"] = (
+            f"{exc.failure_kind.value}: reported the evidence gathered so far instead of continuing ({exc.message})"
+        )
+        self._remember_runtime_failure(exc)
+        try:
+            await self._reach_reporting_for_partial()
+            await self._reporting_phase()
+        except RuntimeControlError as report_error:
+            self._terminate_for_runtime_failure(report_error)
+        except PersistenceError as persist_error:
+            self._terminate_for_persistence_failure(persist_error)
+
+    async def _reach_reporting_for_partial(self) -> None:
+        if self.research_state.status == "researching":
+            self._transition_to("analyzing")
+            if self._analysis_result is None:
+                self._analysis_result = await self._partial_analysis()
+        if self.research_state.status == "analyzing":
+            if self._analysis_result is None:
+                self._analysis_result = await self._partial_analysis()
+            self._transition_to("evaluating")
+        if self.research_state.status == "evaluating":
+            self._transition_to("reporting")
+            return
+        if self.research_state.status == "planning" and self._analysis_result is not None:
+            self._transition_to("reporting")
+            return
+        raise RuntimeControlError(
+            "Cannot write a partial report from the current state",
+            failure_kind=FailureKind.PERMANENT,
+            operation="partial_report",
+        )
+
+    async def _partial_analysis(self) -> Dict[str, Any]:
+        if self._plan is not None:
+            try:
+                return await self._invoke_analysis_agent(self._plan, self._build_context())
+            except RuntimeControlError:
+                pass
+        reason = self.research_state.metadata.get("partial_report")
+        summary = reason if isinstance(reason, str) and reason else "Partial report from the evidence gathered so far."
+        return {"summary": summary, "claims": []}
+
+    def _mark_partial_report(self, report: Any) -> None:
+        if not isinstance(report, dict):
+            return
+        reason = self.research_state.metadata.get("partial_report")
+        if not isinstance(reason, str) or not reason.strip():
+            if not self.research_state.failed_task_ids:
+                return
+            reason = "one or more research tasks failed; this report covers the evidence gathered so far"
+        self.research_state.metadata["partial_report"] = reason
+        report["partial"] = True
+        report["partial_reason"] = reason
+        content = report.get("content")
+        if isinstance(content, str):
+            report["content"] = f"Partial report: {reason}\n\n{content}"
 
     def _attach_runtime_report(self) -> None:
         if self.execution_harness is not None:
