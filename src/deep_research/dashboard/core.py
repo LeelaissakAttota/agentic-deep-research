@@ -1295,3 +1295,13 @@ def approval_state_html(run: dict[str, Any]) -> str:
     text = (f"<b>{STEP_LABEL}: {'ON' if on else 'OFF'}</b>" + (f" <span class='muted'>({src})</span>" if src else "")
             + (" — each stage waits for your Approve or Reject." if on else " — stages run straight through."))
     return f"<div class='note'>{text}</div>"
+
+
+# ----- downloads -------------------------------------------------------------------------------------
+
+def run_log_bytes(run: dict[str, Any]) -> bytes:
+    """Redacted pretty JSON of the run record. Attachment bodies are dropped, same as a saved run."""
+
+    from deep_research.observability.redaction import redact_value
+
+    return json.dumps(redact_value("run", RunStore._clean(run)), indent=2, ensure_ascii=False, default=str).encode("utf-8")
