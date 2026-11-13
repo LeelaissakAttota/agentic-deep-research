@@ -167,7 +167,9 @@ class ResearchApplication:
             sources, self.settings.preferred_sources(),
             self.settings.saved_topic_list(), max_tasks=self.settings.agent_max_plan_tasks,
         )
-        evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent()
+        evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent(
+            max_iterations=limits.max_research_iterations,
+        )
         if gateway is not None:
             from deep_research.core.agents.llm_agents import LlmEvaluationAgent, LlmPlanningAgent
 

@@ -352,8 +352,15 @@ def test_offline_run_with_media_off_fails_task_clearly() -> None:
 
     sub = ResearchSubmission(objective="What does the talk say about coral bleaching?",
                              attachments=[ResearchAttachment(kind="media", data=AUDIO, name="talk.mp3")])
-    resp = asyncio.run(ResearchApplication(Settings(research_mode="offline")).submit(sub))
-    assert resp.status == "failed" and "ADR_MEDIA_ENABLED" in str(resp.error)
+    app = ResearchApplication(Settings(research_mode="offline"))
+    resp = asyncio.run(app.submit(sub))
+    # The media task fails closed, but sibling tasks still gathered evidence, so the
+    # run reports that evidence instead of failing on the one attachment.
+    assert resp.status == "completed", resp.error
+    state = app._states[resp.session_id]
+    assert "ADR_MEDIA_ENABLED" in str(state.metadata.get("last_task_error"))
+    assert state.failed_task_ids
+    assert any(record.decision == "CONTINUE" for record in state.evaluation_history)
 
 
 # ----- RAG: timestamps survive into the index ----------------------------------------------------

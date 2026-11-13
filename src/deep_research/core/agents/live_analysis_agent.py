@@ -7,7 +7,9 @@ for live runs. It reads the excerpts kept in ``state.metadata["live_findings"]``
   citing the numbered excerpts it rests on. The reply is validated strictly: unknown
   source numbers are dropped and claims without a valid citation are discarded;
 * without a model, or on any model failure (rate limit, timeout, invalid JSON, no valid
-  claims), builds claims extractively from the first informative sentence of each excerpt.
+  claims, or the model-call budget being exhausted), builds claims extractively from the
+  first informative sentence of each excerpt. Other runtime-control errors, such as an
+  emergency stop, are not swallowed.
 
 When a run has no live findings (offline mode) it defers to ``DeterministicAnalysisAgent``.
 Every decision is recorded in the run's decision log with its ``source``.
@@ -25,6 +27,7 @@ from deep_research.core.agents.llm_support import AgentDecisionError, ask_json, 
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.evidence.claim import Claim
+from deep_research.runtime.contracts import FailureKind, OperationKind, RuntimeControlError
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _NS = UUID("6f1c2a5e-3b7d-4c41-9a8e-2d5b7c9e1f00")
@@ -130,12 +133,22 @@ class LiveAnalysisAgent(AnalysisAgent):
             f"[{i}] {s['title']}\n{s['excerpt'][:EXCERPT_CHARS]}" for i, s in enumerate(sources, start=1)
         )
         prompt = self.preamble + PROMPT.format(objective=plan.objective, excerpts=excerpts, max_claims=self.max_claims)
-        if self.budget_hook is not None:
-            self.budget_hook("analysis")
+        self._charge_model_call()
         assert self.gateway is not None  # _llm is only called when a model gateway is configured
         reply, model_id = await ask_json(self.gateway, prompt, max_tokens=900,
                                          timeout_seconds=self.timeout_seconds)
         return self._validate(reply, state, sources), model_id
+
+    def _charge_model_call(self) -> None:
+        """Count this analysis call. A spent model-call budget falls back; other control errors do not."""
+        if self.budget_hook is None:
+            return
+        try:
+            self.budget_hook("analysis")
+        except RuntimeControlError as exc:
+            if exc.failure_kind != FailureKind.BUDGET or exc.operation_kind != OperationKind.MODEL:
+                raise
+            raise AgentDecisionError("model_budget_exhausted", str(exc)[:200]) from exc
 
     def _validate(self, reply: Dict[str, Any], state: ResearchState,
                   sources: List[Dict[str, Any]]) -> Dict[str, Any]:
