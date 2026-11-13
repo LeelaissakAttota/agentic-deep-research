@@ -146,16 +146,18 @@ a.row:hover { background:#f5ebdd; border-radius:8px; }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
 [data-testid="stFileUploaderDropzone"] { background:#f8ede0; border:1.5px dashed #e3b49a; }
 .st-key-report h1, .st-key-report h2 { font-size:1.2rem !important; } .st-key-report h3 { font-size:1.02rem !important; }
-.lucy { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; height:360px; margin-bottom:16px; }
+.lucy { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; height:400px; margin-bottom:16px; }
 .stack { position:relative; border:1px solid var(--line); background:radial-gradient(circle at 30% 20%,#fbe9da,#faf5ee 70%); border-radius:12px; overflow:hidden; min-width:0; }
 .stack .hd, .term .hd { position:absolute; top:0; left:0; right:0; padding:8px 12px; font-size:.72rem; color:var(--mut); background:#fffaf3; z-index:50; display:flex; justify-content:space-between; }
-.wcard { position:absolute; left:6%; width:80%; background:#f4f7ff; color:#111827; border-radius:8px; padding:10px 12px; box-shadow:0 -6px 18px rgba(0,0,0,.45); min-width:0; overflow:hidden; height:96px; }
-.wcard .bar2 { display:flex; gap:4px; margin-bottom:6px; } .wcard .bar2 i { width:7px; height:7px; border-radius:50%; background:#cbd5e1; display:block; }
-.wcard .d { font-size:.66rem; color:#c2593a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.wcard .t { font-size:.8rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.wcard .s { font-size:.68rem; color:#475569; line-height:1.3; max-height:2.6em; overflow:hidden; }
+.stack .stage { position:absolute; top:32px; left:0; right:0; bottom:0; }
+.stack .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--mut); font-size:.85rem; padding:16px; text-align:center; }
+.wcard { position:absolute; left:50%; top:50%; width:200px; height:200px; margin:-100px 0 0 -100px; display:flex; flex-direction:column; background:#f4f7ff; color:#111827; border-radius:12px; padding:12px 14px; box-shadow:0 -6px 18px rgba(0,0,0,.45); min-width:0; overflow:hidden; transform:var(--land, none); }
+.wcard .bar2 { display:flex; gap:4px; margin-bottom:8px; flex:none; } .wcard .bar2 i { width:8px; height:8px; border-radius:50%; background:#cbd5e1; display:block; }
+.wcard .d { font-size:.66rem; color:#c2593a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:none; }
+.wcard .t, .wcard .t a { font-size:.8rem; font-weight:700; color:#111827; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; min-width:0; flex:none; }
+.wcard .s { font-size:.68rem; color:#475569; line-height:1.35; margin-top:8px; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
 .wcard.new { animation:slidein .45s cubic-bezier(.2,.9,.3,1.2) both; }
-@keyframes slidein { from { transform:translate(120%,-30px) rotate(8deg); opacity:0; } to { opacity:1; } }
+@keyframes slidein { from { transform:translate(120%,-30px) rotate(8deg); opacity:0; } to { transform:var(--land, none); opacity:1; } }
 .term { position:relative; border:1px solid #14532d; background:#020a05; border-radius:12px; overflow:hidden; min-width:0; }
 .term .hd { background:rgba(2,10,5,.9); color:#4ade80; border-bottom:1px solid #14532d; }
 .term .body { position:absolute; top:32px; bottom:0; left:0; right:0; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; padding:8px 12px;
@@ -195,7 +197,7 @@ a[style*="#60a5fa"],.proj a { color:#d9774f !important; }
 [data-testid="stVegaLiteChart"],[data-testid="stArrowVegaLiteChart"] { background:#fffaf3; border-radius:8px; }
 code { background:#f5ebdd !important; color:#a8452a !important; }
 [data-testid="stAlert"] { color:#3b2a20; }
-.wcard { background:#ffffff; box-shadow:0 -4px 14px rgba(59,42,32,.18); }
+.wcard { background:#ffffff; box-shadow:0 6px 18px rgba(59,42,32,.16); border:1px solid rgba(230,213,191,.7); }
 .st-key-report a { color:#a8452a; }
 
 .topbar { overflow:visible; }
@@ -750,7 +752,7 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
 
 
 def research_view(run_id: str, status: str) -> None:
-    """Live Research View: real sources sliding in as stacked windows + a green terminal of real run events."""
+    """Live Research View: real sources sliding in as a fanned square-card deck + a green terminal of real run events."""
 
     try:
         logs = client().logs(run_id)
@@ -765,22 +767,27 @@ def research_view(run_id: str, status: str) -> None:
     cards = []
     n = len(feed["cards"])
     for i, c in enumerate(reversed(feed["cards"])):  # oldest first, newest painted on top
-        depth = n - 1 - i
-        top = 230 - depth * 30
-        rot = (-1.6, 1.2, -0.6, 1.8, -1.1, 0.7, -1.9, 1.4)[c["seq"] % 8]
-        style = f"top:{top}px;transform:translateX({depth * 2.2}%) rotate({rot}deg);z-index:{40 - depth};filter:brightness({max(0.45, 1 - depth * 0.1):.2f})"
+        if n == 1:
+            tx, ty, rot, bright = 0.0, 0.0, 0.0, 1.0
+        else:
+            t = i / (n - 1)
+            tx, ty = -42 + t * 80, 22 + t * -34
+            rot, bright = -8 + t * 14.2, 0.82 + t * 0.18
+        style = (f"--land:translate({tx:.1f}px,{ty:.1f}px) rotate({rot:.2f}deg);"
+                 f"z-index:{10 + i};filter:brightness({bright:.2f})")
         title = (f"<a href='{e(c['url'])}' target='_blank' style='color:#111827'>{e(c['title'])}</a>" if c["url"].startswith("http")
                  else e(c["title"]))
         cards.append(f"<div class='wcard{' new' if c['seq'] > seen else ''}' style='{style}'><div class='bar2'><i></i><i></i><i></i></div>"
-                     f"<div class='d'>{e(c['domain'])}</div><div class='t' title='{e(c['title'])}'>{title}</div>"
-                     f"<div class='s'>{e(c['snippet'])}</div></div>")
+                     f"<div class='d' title='{e(c['domain'])}'>{e(c['domain'])}</div>"
+                     f"<div class='t' title='{e(c['title'])}'>{title}</div>"
+                     f"<div class='s' title='{e(c['snippet'])}'>{e(c['snippet'])}</div></div>")
     lines = "".join(f"<div class='ln{' new' if x['seq'] > seen and not first else ''}' title='{e(x['text'])}'>[{e(x['time'])}] <b>{e(x['tag']):<6}</b> {e(x['text'])}</div>"
                     for x in feed["lines"])
     state = "LIVE" if live else "FINISHED"
     empty = "" if cards else (f"<div class='empty'>{'Waiting for the first source…' if live else ('No web sources were logged for this run.' if logs else 'Source trail not available for this saved run.')}</div>")
     st.markdown(
         f"<div class='ph'>Live Research View <span class='muted'>{feed['sources']} sources · {feed['queries']} searches · real run events only</span></div>"
-        f"<div class='lucy'><div class='stack'><div class='hd'><span>SOURCES BEING READ</span><span>{state}</span></div>{''.join(cards)}{empty}</div>"
+        f"<div class='lucy'><div class='stack'><div class='hd'><span>SOURCES BEING READ</span><span>{state}</span></div><div class='stage'>{''.join(cards)}{empty}</div></div>"
         f"<div class='term'><div class='hd'><span>agent@deep-research:~$ tail -f run/{e(run_id[:8])}.log</span><span>{state}</span></div>"
         f"<div class='body'>{lines or ('<div class=ln>waiting for events…</div>' if live else '<div class=ln>run log not available here (saved run, or it predates this view)</div>')}"
         f"<div class='ln'>{'<span class=cur></span>' if live else '— run ' + e(status) + ' —'}</div></div></div></div>",
