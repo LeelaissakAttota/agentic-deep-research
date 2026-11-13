@@ -77,5 +77,12 @@ def test_offline_run_with_url_attachment_explains_live_needed() -> None:
 
     sub = ResearchSubmission(objective="When do coral reefs bleach?",
                              attachments=[ResearchAttachment(kind="url", data="https://example.org/reefs")])
-    resp = asyncio.run(ResearchApplication(Settings(research_mode="offline")).submit(sub))
-    assert resp.status == "failed" and resp.error == OFFLINE_NOTE
+    app = ResearchApplication(Settings(research_mode="offline"))
+    resp = asyncio.run(app.submit(sub))
+    # The page cannot be read offline, and that reason is kept. Other tasks still
+    # gathered evidence, so the run completes instead of failing on this one task.
+    assert resp.status == "completed", resp.error
+    state = app._states[resp.session_id]
+    assert state.metadata.get("last_task_error") == OFFLINE_NOTE
+    assert state.failed_task_ids
+    assert any(record.decision == "CONTINUE" for record in state.evaluation_history)

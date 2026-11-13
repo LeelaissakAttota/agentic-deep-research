@@ -218,7 +218,7 @@ class LlmEvaluationAgent(EvaluationAgent):
         max_tokens: int = 1_200,
     ) -> None:
         self.gateway = gateway
-        self.fallback = fallback or DeterministicEvaluationAgent()
+        self.fallback = fallback or DeterministicEvaluationAgent(max_iterations=max_iterations)
         self.max_iterations = max_iterations
         self.timeout_seconds = timeout_seconds
         self.max_tokens = max_tokens
