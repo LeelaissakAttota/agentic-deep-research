@@ -55,10 +55,11 @@ def _done(run: dict[str, Any]) -> bool:
 # --- risk classification --------------------------------------------------------
 
 def test_classification_low_and_high() -> None:
-    for kind in ("planning", "research_task", "analysis", "evaluation", "reporting", "fetch", "render_report"):
+    for kind in ("planning", "analysis", "evaluation", "reporting", "fetch", "render_report"):
         assert classify_step(kind) is RiskLevel.LOW
     for kind in ("send_message", "delete", "publish", "spend", "key_change", "modify"):
         assert classify_step(kind) is RiskLevel.HIGH
+    assert classify_step("research_task") is RiskLevel.HIGH
 
 
 def test_unknown_kind_defaults_high() -> None:
@@ -86,7 +87,7 @@ def test_high_risk_never_auto_approved(tmp_path: Path) -> None:
     box["thread"].join(2)
     assert run.steps[0].decision is DecisionKind.MANUAL
     # low-risk is auto-approved without blocking
-    step, result = run.gate("research_task", "t", {})
+    step, result = run.gate("planning", "p", {})
     assert result.approved and step.decision is DecisionKind.AUTO
 
 
@@ -173,9 +174,11 @@ def test_auto_approve_low_risk_runs_without_human(ctl: tuple[TestClient, DeepRes
     client, _ = ctl
     client.put("/control/settings", json={"approval_mode": True, "auto_approve_low_risk": True}, headers=H)
     run = client.post("/control/runs", json={"params": {"objective": "wind"}}, headers=H).json()
-    final = _wait(client, run["run_id"], _done)
+    final = _approve_all(client, run["run_id"])
     assert final["status"] == "completed"
-    assert all(s["decision"] == "auto" for s in final["steps"])
+    assert any(s["kind"] == "research_task" for s in final["steps"])
+    for s in final["steps"]:
+        assert s["decision"] == ("manual" if s["kind"] == "research_task" else "auto"), s
 
 
 def test_pause_resume_stop(ctl: tuple[TestClient, DeepResearchControl]) -> None:
