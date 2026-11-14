@@ -4,7 +4,7 @@
 
 **An agentic research engine that plans, searches, reads PDFs, images, audio and video, writes cited reports, checks its own work, and learns from every run. It uses free models only.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=fix/demo-readiness-2026-11-12&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![Release](https://img.shields.io/badge/Release-v1.0.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.0.0)
 ![Tests](https://img.shields.io/badge/Tests-1287%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
