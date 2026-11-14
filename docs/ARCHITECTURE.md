@@ -148,5 +148,7 @@ The offline demo composes `ResearchApplication` and existing deterministic agent
 
 - The demo is synthetic/offline; its web and document tool implementations are deterministic fakes, not live retrieval.
 - The default full-stack deterministic run persists stable evidence/source identifiers but not full evidence/source objects because Phase 3 legacy tool output supplies identifiers only.
-- Live provider, paid API, and non-text media processing remain deferred and unverified.
+- Live research mode is implemented (`DEEP_RESEARCH_RESEARCH_MODE=live`): web search/fetch plus optional free OpenRouter synthesis. The default remains offline.
+- Audio/video analysis (`media_analyzer`) is implemented but off by default. Enable it with `ADR_MEDIA_ENABLED=true` and `pip install -e ".[media]"`.
+- Paid APIs are not used. Model calls go through the free-only guard.
 - The frozen roadmap defines no Phase 8 scope.
