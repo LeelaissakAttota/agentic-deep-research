@@ -38,6 +38,11 @@ MEDIA_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "ogg
 _MEDIA_HOSTS = ("youtube.com", "youtu.be", "vimeo.com")
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
 TERMINAL = ("completed", "failed", "stopped")
+#: New Research locked-option tooltips (lock icon + help text).
+LOCKED_WEBSITE_HELP = "Available in Live mode only"
+LOCKED_DOCUMENT_HELP = "Requires .[media] extras — pip install agentic-deep-research[media]"
+LOCKED_IMAGE_HELP = "Requires .[media] extras"
+IMAGE_EXTRAS_MESSAGE = "Install media extras to enable image analysis"
 
 #: Engine step kind -> (stage label, agent name, one-line explanation).
 STAGES: dict[str, tuple[str, str, str]] = {
@@ -1209,6 +1214,12 @@ def media_status() -> dict[str, Any]:
         engine = "faster-whisper (local)" if transcriber == "local" else "local/free transcription API"
         state, line = "on", f"{engine}; YouTube captions via yt-dlp; keyframes via {frames} + vision model"
     return {"enabled": enabled, "state": state, "line": line, "found": found, "ready": state == "on"}
+
+
+def image_extras_notice(media_ready: bool) -> str | None:
+    """Message when image analysis extras are not installed; None when upload is active."""
+
+    return None if media_ready else IMAGE_EXTRAS_MESSAGE
 
 
 def md_safe(markdown: str) -> str:

@@ -27,6 +27,7 @@ from deep_research.core.config import Settings
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, MEDIA_TYPES, page_label, media_status,
+    LOCKED_WEBSITE_HELP, LOCKED_DOCUMENT_HELP, LOCKED_IMAGE_HELP, image_extras_notice,
     build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
@@ -74,6 +75,10 @@ a { text-decoration:none !important; }
 .topbar .r { display:flex; align-items:center; gap:18px; color:var(--mut); font-size:.8rem; white-space:nowrap; flex:none; }
 .on { display:inline-block; width:8px; height:8px; border-radius:50%; background:#22c55e; margin-right:6px; box-shadow:0 0 6px #22c55e; }
 .off { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ef4444; margin-right:6px; }
+/* Streamlit toggle: keep silver chrome; inner knob/track fill only. */
+[data-testid="stToggle"] [data-baseweb="switch"] { background-color:#cbd5e1 !important; }
+[data-testid="stToggle"] [data-baseweb="switch"] > div { background-color:#ef4444 !important; }
+[data-testid="stToggle"] [data-baseweb="switch"][aria-checked="true"] > div { background-color:#22c55e !important; }
 .ico { width:30px; height:30px; border-radius:50%; background:var(--panel2); display:inline-flex; align-items:center; justify-content:center;
        color:var(--text); position:relative; font-size:.9rem; }
 .ico .n { position:absolute; top:-4px; right:-4px; background:#ef4444; color:#fff; border-radius:9px; font-size:.6rem; padding:0 5px; }
@@ -639,15 +644,22 @@ def page_new() -> None:
                         f"transcription): {e(media['line'])}.</div>",
                         unsafe_allow_html=True)
         c = st.columns(2)
-        web = c[0].toggle("Web Search", value=p["default_mode"] == "live", help="On = live mode (free web search + models). Off = offline demo.")
-        c[1].toggle("Document Analysis", value=True, disabled=True, help="Always on: PDF, DOCX, PPTX, TXT and MD files are read with page/slide citations.")
-        c[0].toggle("Image Analysis", value=True, disabled=True, help="Always on: attached images and scanned PDFs are analysed, with local OCR when installed.")
+        web = c[0].toggle("🔒 Web Search", value=p["default_mode"] == "live",
+                          help=LOCKED_WEBSITE_HELP + " On = live mode (free web search + models). Off = offline demo.")
+        c[1].toggle("🔒 Document Analysis", value=True, disabled=True, help=LOCKED_DOCUMENT_HELP)
+        c[0].toggle("🔒 Image Analysis", value=media["ready"], disabled=True, help=LOCKED_IMAGE_HELP)
         c[1].toggle("Audio & Video Analysis", value=media["ready"], disabled=True,
                     help=f"Turned on in the server settings (needs the media extra): {media['line']}")
-        files = st.file_uploader("Upload files (optional): PDF, DOCX, PPTX, TXT, MD, images, audio or video",
-                                 type=["pdf", "docx", "pptx", "txt", "md", "png", "jpg", "jpeg", "webp", "gif",
-                                       *MEDIA_TYPES],
-                                 accept_multiple_files=True)
+        notice = image_extras_notice(bool(media["ready"]))
+        if notice:
+            st.info(notice)
+        image_types = ["png", "jpg", "jpeg", "webp", "gif"] if media["ready"] else []
+        files = st.file_uploader(
+            "Upload files (optional): PDF, DOCX, PPTX, TXT, MD"
+            + (", images, audio or video" if media["ready"] else " (image upload needs media extras)"),
+            type=["pdf", "docx", "pptx", "txt", "md", *image_types, *MEDIA_TYPES],
+            accept_multiple_files=True,
+        )
         a, b = st.columns([1.4, 1], vertical_alignment="center")
         step = a.checkbox(STEP_LABEL, value=saved_step_approval(), help=STEP_HELP + " (this run only; default from Settings)",
                           key="run_step_approval")
