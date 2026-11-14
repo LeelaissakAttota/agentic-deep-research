@@ -622,47 +622,44 @@ def _use_example(full: str) -> None:
     st.session_state["q"] = full
 
 
-def _toggle_attach_kind(kind: str) -> None:
-    """Add or remove a New Research attach-chip kind before widgets rebuild."""
-    cur = list(st.session_state.get("attach_kinds") or [])
-    if kind in cur:
-        cur.remove(kind)
-    else:
-        cur.append(kind)
-    st.session_state.attach_kinds = cur
+def _file_kind_label(name: str) -> tuple[str, str]:
+    """Icon + label from filename extension (UI only)."""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext in {"pdf", "docx", "pptx", "txt", "md", "markdown"}:
+        return "📄", "Document"
+    if ext in {"png", "jpg", "jpeg", "webp", "gif"}:
+        return "🖼️", "Image"
+    if ext in {"mp3", "wav", "m4a", "ogg", "flac"}:
+        return "🎵", "Audio"
+    if ext in {"mp4", "webm", "mov", "mkv"}:
+        return "🎥", "Video"
+    return "📎", "File"
 
 
-_ATTACH_TYPES = {
-    "doc": ["pdf", "docx", "pptx", "txt", "md"],
-    "image": ["png", "jpg", "jpeg", "webp", "gif"],
-    "media": ["mp3", "wav", "m4a", "mp4", "webm", "mov"],
-}
+_ALL_UPLOAD_TYPES = [
+    "pdf", "docx", "pptx", "txt", "md",
+    "png", "jpg", "jpeg", "webp", "gif",
+    "mp3", "wav", "m4a", "ogg", "flac",
+    "mp4", "webm", "mov", "mkv",
+]
 
 
 def _attach_files_ui(media_ready: bool) -> list[Any]:
-    """Pre-select chips + uploader. Returns uploaded files (possibly empty)."""
+    """Single mixed-format drop zone for Pre-select. Returns uploaded files."""
     st.markdown("<div class='ph' style='margin-top:12px'>📎 Attach Files (optional)</div>", unsafe_allow_html=True)
-    selected = set(st.session_state.get("attach_kinds") or [])
-    c1, c2, c3 = st.columns(3)
-    c1.button("📄 Document", use_container_width=True, key="chip_doc",
-              type="primary" if "doc" in selected else "secondary",
-              on_click=_toggle_attach_kind, args=("doc",))
-    c2.button("🖼️ Image", use_container_width=True, key="chip_image",
-              type="primary" if "image" in selected else "secondary",
-              on_click=_toggle_attach_kind, args=("image",))
-    c3.button("🎵 Audio / Video", use_container_width=True, key="chip_media",
-              type="primary" if "media" in selected else "secondary",
-              disabled=not media_ready,
-              help="Install media extras to enable" if not media_ready else "Audio and video files",
-              on_click=_toggle_attach_kind, args=("media",))
-    accept: list[str] = []
-    for kind in ("doc", "image", "media"):
-        if kind in selected and (kind != "media" or media_ready):
-            accept.extend(_ATTACH_TYPES[kind])
-    files = st.file_uploader("Upload selected file types", type=accept, accept_multiple_files=True) if accept else None
+    files = st.file_uploader(
+        "Drop PDF, Office, text, image, audio or video files (20 MB each). Mixed formats allowed.",
+        type=_ALL_UPLOAD_TYPES,
+        accept_multiple_files=True,
+        key="preselect_files",
+    )
+    names = [getattr(f, "name", "") for f in (files or [])]
+    if any(_file_kind_label(n)[1] in {"Audio", "Video"} for n in names) and not media_ready:
+        st.warning("⚠️ Media extras not installed — audio/video may not be analysed")
     if files:
         rows = "".join(
-            f"<div class='row'><div class='tx'><div class='tt'>{e(f.name)}</div></div>"
+            f"<div class='row'><div class='tx'><div class='tt'>{e(_file_kind_label(f.name)[0])} {e(f.name)}"
+            f" — {e(_file_kind_label(f.name)[1])}</div></div>"
             f"<span class='ready'>Ready for analysis</span></div>" for f in files
         )
         st.markdown(rows, unsafe_allow_html=True)
@@ -708,9 +705,7 @@ def page_new() -> None:
                 st.error("Please type a research question.")
                 return
             try:
-                atts = [build_attachment(f.name, f.getvalue()) for f in files][:5]
-                if any(a["kind"] == "media" for a in atts) and not media["ready"]:
-                    raise ValueError(f"Audio/video analysis is not available: {media['line']}.")
+                atts = [build_attachment(f.name, f.getvalue()) for f in files]
                 if url.strip():
                     atts.append(attachment_from_url(url))
                     if atts[-1]["kind"] == "media" and not media["ready"]:
