@@ -1,6 +1,8 @@
 """Deterministic step risk classification for supervised control.
 
 LOW: data fetching, formatting, non-destructive reads, analysis, report rendering.
+Research tasks fetch external web pages, so they are not auto-approved and always
+wait for a human when approval mode is on.
 HIGH: sending messages, modifying/deleting data, spending money, publishing,
 key changes -- and anything not explicitly listed (unknown defaults to HIGH).
 """
@@ -26,7 +28,6 @@ LOW_RISK_KINDS: frozenset[str] = frozenset(
         "analyze",
         "evaluate",
         "render_report",
-        "research_task",
         "planning",
         "analysis",
         "evaluation",

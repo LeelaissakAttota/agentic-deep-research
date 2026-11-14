@@ -163,9 +163,13 @@ class ResearchApplication:
         if run is not None:  # learned tool reliability: reorder, and skip tools that keep failing
             sources = [t for t in run.tool_order if t in sources]
         preamble = run.preamble if run is not None else ""
-        planning_agent: PlanningAgent = DeterministicPlanningAgent(sources, self.settings.preferred_sources(),
-                                                                    self.settings.saved_topic_list())
-        evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent()
+        planning_agent: PlanningAgent = DeterministicPlanningAgent(
+            sources, self.settings.preferred_sources(),
+            self.settings.saved_topic_list(), max_tasks=self.settings.agent_max_plan_tasks,
+        )
+        evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent(
+            max_iterations=limits.max_research_iterations,
+        )
         if gateway is not None:
             from deep_research.core.agents.llm_agents import LlmEvaluationAgent, LlmPlanningAgent
 
@@ -274,6 +278,7 @@ class ResearchApplication:
         from deep_research.tools.image_tool import ImageAnalysisTool
         from deep_research.tools.pdf_tool import PdfReaderTool
         from deep_research.tools.web_page_tool import WebPageReaderTool
+        from deep_research.tools.audio_transcription_tool import AudioTranscriptionTool
         from deep_research.tools.media_tool import MediaAnalysisTool
         from deep_research.tools.registry import build_source_tools
         from deep_research.tools.web_tools import WebFetchTool, WebSearchTool
@@ -300,6 +305,9 @@ class ResearchApplication:
                 "document_parser": DocumentReaderTool(),
                 "web_page_reader": WebPageReaderTool(WebFetchTool(max_chars=60_000)),
                 "media_analyzer": MediaAnalysisTool(vision_gateway=vision),
+                "audio_transcription": AudioTranscriptionTool(
+                    gateway=build_provider_gateway(self.settings, capability=ModelCapability.AUDIO_TRANSCRIPTION),
+                ),
             },
             tool_gateway=self._run_gateway if self.settings.agent_tool_steps > 0 else None,
             tool_steps=self.settings.agent_tool_steps,

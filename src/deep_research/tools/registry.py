@@ -175,6 +175,7 @@ def build_source_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
 
 def default_registry(enabled_sources: List[str] | None = None) -> ToolRegistry:
     """Registry with the real multimodal tools plus the enabled public-source tools."""
+    # Offline/test registry only. Production wiring: research_service.py
     from deep_research.tools.image_tool import ImageAnalysisTool
     from deep_research.tools.pdf_tool import PdfReaderTool
 

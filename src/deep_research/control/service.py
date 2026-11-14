@@ -17,6 +17,7 @@ from deep_research.assistant.store import default_db_path
 from deep_research.api.research_service import ResearchApplication, ResearchSubmission
 from deep_research.domain.research_request import ResearchAttachment
 from deep_research.control.runtime import AuditLog, ControlRun, ControlSettings, RunManager, RunStopped, Step
+from deep_research.control.run_overrides import OVERRIDE_KEYS, apply_run_overrides
 from deep_research.control.secrets_store import SecretStore, default_config_dir
 from deep_research.core.config import Settings
 from deep_research.core.orchestration.step_gate import GateOutcome
@@ -111,11 +112,18 @@ class DeepResearchControl:
             update["research_mode"] = mode
         return apply_profile(self.base_settings.model_copy(update=update), read_profile(self.assistant_db))
 
+    def settings_for_run(self, run: ControlRun) -> tuple[Settings, dict[str, Any] | None]:
+        """Process defaults plus validated per-run overrides. Does not mutate ``base_settings``."""
+        mode = run.params.get("mode")
+        settings, assignment = run_variant(
+            self.settings_with_keys(mode if isinstance(mode, str) else None), run.run_id
+        )
+        return apply_run_overrides(settings, run.params), assignment
+
     def _worker(self, run: ControlRun) -> dict[str, Any]:
         objective = str(run.params.get("objective") or "").strip()
         if not objective:
             raise ValueError("params.objective is required")
-        mode = run.params.get("mode")
         if self.queue is not None:
             if not run.approval_mode:
                 queued = self._run_queued(run, self.queue, objective)
@@ -123,7 +131,7 @@ class DeepResearchControl:
                     return queued
             else:
                 run.log("approval mode needs the in-process runner; this run is not sent to the job queue")
-        settings, assignment = run_variant(self.settings_with_keys(mode if isinstance(mode, str) else None), run.run_id)
+        settings, assignment = self.settings_for_run(run)
         if assignment:
             run.log(f"A/B experiment {assignment['experiment']}: variant {assignment['variant']}")
         application = ResearchApplication(settings)
@@ -151,8 +159,13 @@ class DeepResearchControl:
 
         Returns ``None`` when the queue cannot accept the job (e.g. Redis down): the caller then runs it in-process.
         """
-        payload = {"objective": objective, "mode": run.params.get("mode"), "attachments": run.params.get("attachments") or [],
-                   "run_id": run.run_id}
+        payload = {
+            "objective": objective,
+            "mode": run.params.get("mode"),
+            "attachments": run.params.get("attachments") or [],
+            "run_id": run.run_id,
+            **{key: run.params[key] for key in OVERRIDE_KEYS if key in run.params},
+        }
         _attachments(payload["attachments"])  # validate before queueing
         try:
             job_id = queue.submit(payload)
@@ -188,7 +201,10 @@ class DeepResearchControl:
         if step.kind != "research_task":
             return False, None, "re-run is supported for research_task steps only"
         mode = run.params.get("mode")
-        application = ResearchApplication(self.settings_with_keys(mode if isinstance(mode, str) else None))
+        settings = apply_run_overrides(
+            self.settings_with_keys(mode if isinstance(mode, str) else None), run.params
+        )
+        application = ResearchApplication(settings)
         agent = application.build_research_agent()
         objective = str(inputs.get("objective") or "").strip()
         task = ResearchTask(

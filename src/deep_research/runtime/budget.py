@@ -24,11 +24,26 @@ class RuntimeBudgetManager:
         self.limits = limits
         self._monotonic = monotonic
         self._started_at = monotonic()
+        self._paused_at: float | None = None
+        self._paused_total = 0.0
         self._usage = BudgetUsage()
 
     def reset(self) -> None:
         self._started_at = self._monotonic()
+        self._paused_at = None
+        self._paused_total = 0.0
         self._usage = BudgetUsage()
+
+    def pause_clock(self) -> None:
+        """Stop charging wall-clock (step-approval wait). Nested pauses are ignored."""
+        if self._paused_at is None:
+            self._paused_at = self._monotonic()
+
+    def resume_clock(self) -> None:
+        if self._paused_at is None:
+            return
+        self._paused_total += max(0.0, self._monotonic() - self._paused_at)
+        self._paused_at = None
 
     def begin_iteration(self) -> None:
         self._check_emergency_stop()
@@ -123,7 +138,11 @@ class RuntimeBudgetManager:
         self._usage.tokens += tokens
 
     def remaining_seconds(self) -> float:
-        elapsed = max(0.0, self._monotonic() - self._started_at)
+        now = self._monotonic()
+        paused = self._paused_total
+        if self._paused_at is not None:
+            paused += max(0.0, now - self._paused_at)
+        elapsed = max(0.0, now - self._started_at - paused)
         return max(0.0, self.limits.max_research_time_seconds - elapsed)
 
     def check_time(self) -> None:
@@ -132,7 +151,7 @@ class RuntimeBudgetManager:
 
     def snapshot(self) -> BudgetUsage:
         usage = self._usage.model_copy(deep=True)
-        usage.elapsed_seconds = max(0.0, self._monotonic() - self._started_at)
+        usage.elapsed_seconds = self.limits.max_research_time_seconds - self.remaining_seconds()
         return usage
 
     def _check_emergency_stop(self) -> None:

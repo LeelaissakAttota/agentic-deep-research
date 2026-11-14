@@ -55,10 +55,11 @@ def _done(run: dict[str, Any]) -> bool:
 # --- risk classification --------------------------------------------------------
 
 def test_classification_low_and_high() -> None:
-    for kind in ("planning", "research_task", "analysis", "evaluation", "reporting", "fetch", "render_report"):
+    for kind in ("planning", "analysis", "evaluation", "reporting", "fetch", "render_report"):
         assert classify_step(kind) is RiskLevel.LOW
     for kind in ("send_message", "delete", "publish", "spend", "key_change", "modify"):
         assert classify_step(kind) is RiskLevel.HIGH
+    assert classify_step("research_task") is RiskLevel.HIGH
 
 
 def test_unknown_kind_defaults_high() -> None:
@@ -86,7 +87,7 @@ def test_high_risk_never_auto_approved(tmp_path: Path) -> None:
     box["thread"].join(2)
     assert run.steps[0].decision is DecisionKind.MANUAL
     # low-risk is auto-approved without blocking
-    step, result = run.gate("research_task", "t", {})
+    step, result = run.gate("planning", "p", {})
     assert result.approved and step.decision is DecisionKind.AUTO
 
 
@@ -173,9 +174,11 @@ def test_auto_approve_low_risk_runs_without_human(ctl: tuple[TestClient, DeepRes
     client, _ = ctl
     client.put("/control/settings", json={"approval_mode": True, "auto_approve_low_risk": True}, headers=H)
     run = client.post("/control/runs", json={"params": {"objective": "wind"}}, headers=H).json()
-    final = _wait(client, run["run_id"], _done)
+    final = _approve_all(client, run["run_id"])
     assert final["status"] == "completed"
-    assert all(s["decision"] == "auto" for s in final["steps"])
+    assert any(s["kind"] == "research_task" for s in final["steps"])
+    for s in final["steps"]:
+        assert s["decision"] == ("manual" if s["kind"] == "research_task" else "auto"), s
 
 
 def test_pause_resume_stop(ctl: tuple[TestClient, DeepResearchControl]) -> None:
@@ -223,3 +226,49 @@ def test_export_endpoint_returns_files(ctl: tuple[TestClient, DeepResearchContro
     assert client.get(f"/control/runs/{run['run_id']}/export?format=json", headers=H).json()["title"]
     assert client.get(f"/control/runs/{run['run_id']}/export?format=exe", headers=H).status_code == 422
     assert client.get(f"/control/runs/{run['run_id']}/export", headers={}).status_code == 401
+
+
+def test_per_run_override_omitted_is_accepted(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, control = ctl
+    before = control.base_settings.max_research_time_seconds
+    r = client.post("/control/runs", json={"params": {"objective": "solar panels"}}, headers=H)
+    assert r.status_code == 201
+    assert "max_research_time_seconds" not in r.json()["params"]
+    assert control.base_settings.max_research_time_seconds == before
+
+
+def test_per_run_override_valid_is_stored(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, control = ctl
+    global_time = control.base_settings.max_research_time_seconds
+    global_tasks = control.base_settings.agent_max_plan_tasks
+    r = client.post(
+        "/control/runs",
+        json={"params": {"objective": "solar panels", "max_research_time_seconds": 600, "agent_max_plan_tasks": 2}},
+        headers=H,
+    )
+    assert r.status_code == 201
+    params = r.json()["params"]
+    assert params["max_research_time_seconds"] == 600
+    assert params["agent_max_plan_tasks"] == 2
+    assert control.base_settings.max_research_time_seconds == global_time
+    assert control.base_settings.agent_max_plan_tasks == global_tasks
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"objective": "solar panels", "max_research_time_seconds": 601},
+        {"objective": "solar panels", "agent_max_plan_tasks": 3},
+        {"objective": "solar panels", "max_research_time_seconds": 0},
+    ],
+)
+def test_per_run_override_invalid_is_422(
+    ctl: tuple[TestClient, DeepResearchControl], params: dict[str, object]
+) -> None:
+    client, _ = ctl
+    r = client.post("/control/runs", json={"params": params}, headers=H)
+    assert r.status_code == 422
+    body = r.json()
+    assert "detail" in body
+    dumped = str(body)
+    assert "601" not in dumped and "solar panels" not in dumped

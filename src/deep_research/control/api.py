@@ -11,11 +11,12 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from deep_research.api.error_handlers import install_error_handlers
 
 from .runtime import RunManager
+from .run_overrides import parse_run_overrides
 from .secrets_store import SecretStore, mask
 
 
@@ -24,6 +25,12 @@ class RunBody(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
     #: "Step-by-step approval" for this run only; None = use the saved setting (GET /control/settings).
     approval_mode: bool | None = None
+
+    @field_validator("params")
+    @classmethod
+    def validate_per_run_overrides(cls, value: dict[str, Any]) -> dict[str, Any]:
+        parse_run_overrides(value)
+        return value
 
 
 class DecisionBody(BaseModel):

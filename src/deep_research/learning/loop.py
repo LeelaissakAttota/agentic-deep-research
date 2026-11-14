@@ -49,14 +49,15 @@ class ToolStatsResearchAgent(ResearchAgent):
     async def execute_task(self, task: ResearchTask, context: AgentContext | None = None) -> ToolResult:
         tool = str((task.metadata or {}).get("source_tool") or task.assigned_tool or "research")
         start = time.monotonic()
+        success = False
         error: str | None = None
         try:
             result = await (self.inner.execute_task(task, context=context) if context is not None
                             else self.inner.execute_task(task))
             success, error = bool(result.success), result.error
             return result
-        except Exception as exc:
-            success, error = False, type(exc).__name__
+        except BaseException as exc:
+            error = type(exc).__name__
             raise
         finally:
             ms = (time.monotonic() - start) * 1000
