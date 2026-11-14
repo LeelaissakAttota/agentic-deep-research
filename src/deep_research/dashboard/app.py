@@ -695,6 +695,7 @@ def page_new() -> None:
                     f"transcription): {e(media['line'])}.</div>",
                     unsafe_allow_html=True)
         web = p["default_mode"] == "live"
+        files: list[Any] = _attach_files_ui(bool(media["ready"]))
         st.markdown("<div class='ph' style='margin-top:12px'>Research Approval Mode</div>", unsafe_allow_html=True)
         if "approval_choice" not in st.session_state:
             raw = str(st.query_params.get("approval") or "auto").lower()
@@ -702,7 +703,6 @@ def page_new() -> None:
         choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), horizontal=True,
                           label_visibility="collapsed", key="approval_choice")
         st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
-        files: list[Any] = _attach_files_ui(bool(media["ready"])) if choice.startswith("🔵") else []
         step = choice.startswith("🟡")
         start = st.button("Start Research  →", type="primary", use_container_width=True)
         if start:
