@@ -151,4 +151,4 @@ The offline demo composes `ResearchApplication` and existing deterministic agent
 - Live research mode is implemented (`DEEP_RESEARCH_RESEARCH_MODE=live`): web search/fetch plus optional free OpenRouter synthesis. The default remains offline.
 - Audio/video analysis (`media_analyzer`) is implemented but off by default. Enable it with `ADR_MEDIA_ENABLED=true` and `pip install -e ".[media]"`.
 - Paid APIs are not used. Model calls go through the free-only guard.
-- The frozen roadmap defines no Phase 8 scope.
+- The frozen roadmap defines no Phase 8 scope. Post-Phase-7 work (dashboard, live mode, multimodal, GraphRAG, demo-readiness) shipped without a Phase 8 contract. No Phase 8 planned at this time.
