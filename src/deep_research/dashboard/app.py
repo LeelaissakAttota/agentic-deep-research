@@ -27,7 +27,7 @@ from deep_research.core.config import Settings
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
-    build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
+    build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
@@ -149,6 +149,7 @@ a.row:hover { background:#f5ebdd; border-radius:8px; }
 .stTabs [aria-selected="true"] { background:var(--blue) !important; color:#fff !important; }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
 [data-testid="stFileUploaderDropzone"] { background:#f8ede0; border:1.5px dashed #e3b49a; }
+.ready { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:6px; font-size:.68rem; font-weight:650; background:#14532d; color:#4ade80; }
 .st-key-report h1, .st-key-report h2 { font-size:1.2rem !important; } .st-key-report h3 { font-size:1.02rem !important; }
 .lucy { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; height:400px; margin-bottom:16px; }
 .stack { position:relative; border:1px solid var(--line); background:radial-gradient(circle at 30% 20%,#fbe9da,#faf5ee 70%); border-radius:12px; overflow:hidden; min-width:0; }
@@ -621,6 +622,65 @@ def _use_example(full: str) -> None:
     st.session_state["q"] = full
 
 
+def _toggle_attach_kind(kind: str) -> None:
+    """Add or remove a New Research attach-chip kind before widgets rebuild."""
+    cur = list(st.session_state.get("attach_kinds") or [])
+    if kind in cur:
+        cur.remove(kind)
+    else:
+        cur.append(kind)
+    st.session_state.attach_kinds = cur
+
+
+_ATTACH_TYPES = {
+    "doc": ["pdf", "docx", "pptx", "txt", "md"],
+    "image": ["png", "jpg", "jpeg", "webp", "gif"],
+    "media": ["mp3", "wav", "m4a", "mp4", "webm", "mov"],
+}
+
+
+def _attach_files_ui(media_ready: bool) -> list[Any]:
+    """Pre-select chips + uploader. Returns uploaded files (possibly empty)."""
+    st.markdown("<div class='ph' style='margin-top:12px'>📎 Attach Files (optional)</div>", unsafe_allow_html=True)
+    selected = set(st.session_state.get("attach_kinds") or [])
+    c1, c2, c3 = st.columns(3)
+    c1.button("📄 Document", use_container_width=True, key="chip_doc",
+              type="primary" if "doc" in selected else "secondary",
+              on_click=_toggle_attach_kind, args=("doc",))
+    c2.button("🖼️ Image", use_container_width=True, key="chip_image",
+              type="primary" if "image" in selected else "secondary",
+              on_click=_toggle_attach_kind, args=("image",))
+    c3.button("🎵 Audio / Video", use_container_width=True, key="chip_media",
+              type="primary" if "media" in selected else "secondary",
+              disabled=not media_ready,
+              help="Install media extras to enable" if not media_ready else "Audio and video files",
+              on_click=_toggle_attach_kind, args=("media",))
+    accept: list[str] = []
+    for kind in ("doc", "image", "media"):
+        if kind in selected and (kind != "media" or media_ready):
+            accept.extend(_ATTACH_TYPES[kind])
+    files = st.file_uploader("Upload selected file types", type=accept, accept_multiple_files=True) if accept else None
+    if files:
+        rows = "".join(
+            f"<div class='row'><div class='tx'><div class='tt'>{e(f.name)}</div></div>"
+            f"<span class='ready'>Ready for analysis</span></div>" for f in files
+        )
+        st.markdown(rows, unsafe_allow_html=True)
+    return list(files or [])
+
+
+_APPROVAL_MODES = (
+    "🔵 Pre-select",
+    "🟡 Step-by-step",
+    "🟢 Auto",
+)
+_APPROVAL_HELP = {
+    "🔵 Pre-select": "Choose files and options before research starts",
+    "🟡 Step-by-step": "Approve each research step while it runs",
+    "🟢 Auto": "Run everything automatically",
+}
+
+
 def page_new() -> None:
     head("New Research", "Start a new research project. Ask a question, or link a web page or file.")
     p = prefs.load()
@@ -636,16 +696,21 @@ def page_new() -> None:
                     f"transcription): {e(media['line'])}.</div>",
                     unsafe_allow_html=True)
         web = p["default_mode"] == "live"
-        a, b = st.columns([1.4, 1], vertical_alignment="center")
-        step = a.checkbox(STEP_LABEL, value=saved_step_approval(), help=STEP_HELP + " (this run only; default from Settings)",
-                          key="run_step_approval")
-        start = b.button("Start Research  →", type="primary", use_container_width=True)
+        st.markdown("<div class='ph' style='margin-top:12px'>Research Approval Mode</div>", unsafe_allow_html=True)
+        choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), index=2, horizontal=True,
+                          label_visibility="collapsed", key="approval_choice")
+        st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
+        files: list[Any] = _attach_files_ui(bool(media["ready"])) if choice.startswith("🔵") else []
+        step = choice.startswith("🟡")
+        start = st.button("Start Research  →", type="primary", use_container_width=True)
         if start:
             if not str(q).strip():
                 st.error("Please type a research question.")
                 return
             try:
-                atts: list[dict[str, str]] = []
+                atts = [build_attachment(f.name, f.getvalue()) for f in files][:5]
+                if any(a["kind"] == "media" for a in atts) and not media["ready"]:
+                    raise ValueError(f"Audio/video analysis is not available: {media['line']}.")
                 if url.strip():
                     atts.append(attachment_from_url(url))
                     if atts[-1]["kind"] == "media" and not media["ready"]:
