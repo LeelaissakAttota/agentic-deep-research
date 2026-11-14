@@ -26,9 +26,8 @@ from deep_research.assistant.store import AssistantStore, default_db_path
 from deep_research.core.config import Settings
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
-    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, MEDIA_TYPES, page_label, media_status,
-    LOCKED_WEBSITE_HELP, LOCKED_DOCUMENT_HELP, LOCKED_IMAGE_HELP, image_extras_notice,
-    build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
+    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
+    build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
@@ -623,55 +622,30 @@ def _use_example(full: str) -> None:
 
 
 def page_new() -> None:
-    head("New Research", "Start a new research project. Ask a question, upload files, or link a web page or file.")
+    head("New Research", "Start a new research project. Ask a question, or link a web page or file.")
     p = prefs.load()
     media = media_status()
     left, right = st.columns([1.6, 1], gap="medium")
     with left, st.container(border=True):
-        t1, t2, t3 = st.tabs(["💬 Ask a Question", "⤒ Upload Files", "🔗 From URL"])
-        with t1:
-            q = st.text_area("What would you like to research?", key="q", height=120,
-                             placeholder="What would you like to research? Be specific for better results…")
-        with t2:
-            st.markdown("<div class='note'>Use the drop zone below to attach up to 5 PDF, Word (DOCX), PowerPoint (PPTX), TXT/Markdown or image files (max 20 MB each). "
-                        "They are sent with the question from the first tab. Audio/video (MP3, WAV, M4A, OGG, FLAC, MP4, WEBM, MOV, MKV) "
-                        f"is transcribed with mm:ss citations: {e(media['line'])}.</div>", unsafe_allow_html=True)
-        with t3:
-            url = st.text_input("Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
-            st.markdown("<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
-                        "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
-                        "are allowed. YouTube links are analysed as video (captions first, then local "
-                        f"transcription): {e(media['line'])}.</div>",
-                        unsafe_allow_html=True)
-        c = st.columns(2)
-        web = c[0].toggle("🔒 Web Search", value=p["default_mode"] == "live",
-                          help=LOCKED_WEBSITE_HELP + " On = live mode (free web search + models). Off = offline demo.")
-        c[1].toggle("🔒 Document Analysis", value=True, disabled=True, help=LOCKED_DOCUMENT_HELP)
-        c[0].toggle("🔒 Image Analysis", value=media["ready"], disabled=True, help=LOCKED_IMAGE_HELP)
-        c[1].toggle("Audio & Video Analysis", value=media["ready"], disabled=True,
-                    help=f"Turned on in the server settings (needs the media extra): {media['line']}")
-        notice = image_extras_notice(bool(media["ready"]))
-        if notice:
-            st.info(notice)
-        image_types = ["png", "jpg", "jpeg", "webp", "gif"] if media["ready"] else []
-        files = st.file_uploader(
-            "Upload files (optional): PDF, DOCX, PPTX, TXT, MD"
-            + (", images, audio or video" if media["ready"] else " (image upload needs media extras)"),
-            type=["pdf", "docx", "pptx", "txt", "md", *image_types, *MEDIA_TYPES],
-            accept_multiple_files=True,
-        )
+        q = st.text_area("What would you like to research?", key="q", height=120,
+                         placeholder="What would you like to research? Be specific for better results…")
+        url = st.text_input("Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
+        st.markdown("<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
+                    "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
+                    "are allowed. YouTube links are analysed as video (captions first, then local "
+                    f"transcription): {e(media['line'])}.</div>",
+                    unsafe_allow_html=True)
+        web = p["default_mode"] == "live"
         a, b = st.columns([1.4, 1], vertical_alignment="center")
         step = a.checkbox(STEP_LABEL, value=saved_step_approval(), help=STEP_HELP + " (this run only; default from Settings)",
                           key="run_step_approval")
         start = b.button("Start Research  →", type="primary", use_container_width=True)
         if start:
             if not str(q).strip():
-                st.error("Please type a research question in the first tab.")
+                st.error("Please type a research question.")
                 return
             try:
-                atts = [build_attachment(f.name, f.getvalue()) for f in (files or [])][:5]
-                if any(a["kind"] == "media" for a in atts) and not media["ready"]:
-                    raise ValueError(f"Audio/video analysis is not available: {media['line']}.")
+                atts: list[dict[str, str]] = []
                 if url.strip():
                     atts.append(attachment_from_url(url))
                     if atts[-1]["kind"] == "media" and not media["ready"]:
