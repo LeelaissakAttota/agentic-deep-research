@@ -648,14 +648,15 @@ def _attach_files_ui(media_ready: bool) -> list[Any]:
     """Single mixed-format drop zone for Pre-select. Returns uploaded files."""
     st.markdown("<div class='ph' style='margin-top:12px'>📎 Attach Files (optional)</div>", unsafe_allow_html=True)
     files = st.file_uploader(
-        "Drop PDF, Office, text, image, audio or video files (20 MB each). Mixed formats allowed.",
+        "Drop files here or click to browse.  PDF · DOCX · PPTX · TXT · MD  ·  PNG · JPG · WEBP · GIF  ·  "
+        "MP3 · WAV · MP4 · MOV · MKV.  Multiple files · 20MB each.",
         type=_ALL_UPLOAD_TYPES,
         accept_multiple_files=True,
         key="preselect_files",
     )
     names = [getattr(f, "name", "") for f in (files or [])]
     if any(_file_kind_label(n)[1] in {"Audio", "Video"} for n in names) and not media_ready:
-        st.warning("⚠️ Media extras not installed — audio/video may not be analysed")
+        st.warning("⚠️ Media extras not installed")
     if files:
         rows = "".join(
             f"<div class='row'><div class='tx'><div class='tt'>{e(_file_kind_label(f.name)[0])} {e(f.name)}"
@@ -672,10 +673,11 @@ _APPROVAL_MODES = (
     "🟢 Auto",
 )
 _APPROVAL_HELP = {
-    "🔵 Pre-select": "Choose files and options before research starts",
-    "🟡 Step-by-step": "Approve each research step while it runs",
-    "🟢 Auto": "Run everything automatically",
+    "🔵 Pre-select": "Choose your files and options before research starts. Upload documents, images, or media to include in research.",
+    "🟡 Step-by-step": "Approve each research step while it is running. You control every agent decision in real time.",
+    "🟢 Auto": "Fully autonomous. The system plans, searches, verifies and reports without interruption.",
 }
+_APPROVAL_BY_QUERY = {"pre": "🔵 Pre-select", "step": "🟡 Step-by-step", "auto": "🟢 Auto"}
 
 
 def page_new() -> None:
@@ -684,9 +686,9 @@ def page_new() -> None:
     media = media_status()
     left, right = st.columns([1.6, 1], gap="medium")
     with left, st.container(border=True):
-        q = st.text_area("What would you like to research?", key="q", height=120,
+        q = st.text_area("💬 What would you like to research?", key="q", height=120,
                          placeholder="What would you like to research? Be specific for better results…")
-        url = st.text_input("Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
+        url = st.text_input("🔗 Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
         st.markdown("<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
                     "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
                     "are allowed. YouTube links are analysed as video (captions first, then local "
@@ -694,7 +696,10 @@ def page_new() -> None:
                     unsafe_allow_html=True)
         web = p["default_mode"] == "live"
         st.markdown("<div class='ph' style='margin-top:12px'>Research Approval Mode</div>", unsafe_allow_html=True)
-        choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), index=2, horizontal=True,
+        if "approval_choice" not in st.session_state:
+            raw = str(st.query_params.get("approval") or "auto").lower()
+            st.session_state.approval_choice = _APPROVAL_BY_QUERY.get(raw, "🟢 Auto")
+        choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), horizontal=True,
                           label_visibility="collapsed", key="approval_choice")
         st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
         files: list[Any] = _attach_files_ui(bool(media["ready"])) if choice.startswith("🔵") else []
