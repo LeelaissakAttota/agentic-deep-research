@@ -56,6 +56,33 @@ def test_report_view_renders_charts(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert len(at.get("vega_lite_chart")) >= 1
 
 
+def test_report_view_renders_claims_evidence_and_empty_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    testing = pytest.importorskip("streamlit.testing.v1")
+    monkeypatch.setenv("DEEP_RESEARCH_DASHBOARD_DIR", str(tmp_path))
+    monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
+    report = {
+        "content": "",
+        "claims": [{"text": "Claim based on evidence a3668a3d-4982-5a40-b68d-a1c6a3002c09",
+                    "evidence_ids": ["a3668a3d-4982-5a40-b68d-a1c6a3002c09"], "confidence": 0.8}],
+        "evidence_gathered": ["a3668a3d-4982-5a40-b68d-a1c6a3002c09"],
+        "citations": [],
+    }
+    RunStore(tmp_path).save({"run_id": "r2", "status": "completed", "created_at": "2026-10-24T10:00:00+00:00",
+                             "params": {"objective": "Q", "mode": "offline"}, "result": {"report": report}})
+    at = testing.AppTest.from_file(str(ROOT / "src/deep_research/dashboard/app.py"), default_timeout=30)
+    at.query_params.update({"page": "researches", "run": "r2", "view": "report"})
+    at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    info = " ".join(str(getattr(x, "value", x)) for x in at.info)
+    assert "No report content available" in info or "No report content available" in text
+    assert "#### Claims" in text
+    assert "Claim based on evidence a3668a3d" in text
+    assert "#### Evidence (1)" in text
+
+
 def _verified_run(rid: str) -> dict:
     report = {**REPORT, "verification": {**REPORT["verification"], "total": 2,
                                          "counts": {"supported": 1, "contradicted": 1}}}

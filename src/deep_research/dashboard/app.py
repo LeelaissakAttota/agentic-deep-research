@@ -887,6 +887,85 @@ def _chart_frame(chart: dict[str, Any]) -> dict[str, list[Any]]:
     return {"label": chart["labels"], "value": chart["values"]}
 
 
+def _engine_claim_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """Engine claims including placeholder 'Claim based on evidence …' rows."""
+    out: list[dict[str, Any]] = []
+    for c in report.get("claims") or []:
+        if not isinstance(c, dict) or not c.get("text"):
+            continue
+        conf = c.get("confidence")
+        out.append({"text": shorten(str(c["text"]), 240), "evidence": len(c.get("evidence_ids") or []),
+                    "confidence": f"{float(conf):.0%}" if isinstance(conf, (int, float)) else "–",
+                    "label": "", "citations": []})
+    return out
+
+
+def _evidence_lines(report: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for item in report.get("evidence_gathered") or []:
+        if isinstance(item, dict):
+            text = str(item.get("text") or item.get("snippet") or item.get("id") or item.get("source") or "").strip()
+            if text:
+                out.append(shorten(text, 200))
+        else:
+            sid = str(item).strip()
+            if sid:
+                out.append(sid if len(sid) <= 16 else f"{sid[:8]}…")
+    return out
+
+
+def _render_sections(sections: list[Any]) -> None:
+    for section in sections[:12]:
+        if isinstance(section, dict):
+            heading = str(section.get("title") or section.get("heading") or "Section")
+            text = str(section.get("content") or section.get("text") or "").strip()
+            st.markdown(f"#### {heading}")
+            st.markdown(md_safe(text) if text else "*Empty section*")
+        elif isinstance(section, str) and section.strip():
+            st.markdown(md_safe(section))
+
+
+def _render_report_body(report: dict[str, Any]) -> None:
+    charts = report_charts(report)
+    body = str(report.get("content") or "").strip()
+    sections = [x for x in (report.get("sections") or []) if x]
+    if body:
+        st.markdown(md_safe(strip_section(body, "Charts") if charts else body))
+    elif not sections:
+        st.info("No report content available")
+    _render_sections(sections)
+    for chart in charts:
+        st.markdown(f"#### {e(chart['title'])}")
+        st.bar_chart(_chart_frame(chart), x="label", y="value", horizontal=True, color="#c2593a",
+                     height=60 + 28 * len(chart["values"]))
+    ver = verification_rows(report)
+    if ver["rows"]:
+        st.markdown(f"#### Fact check · support {e(ver['score'])} · {e(', '.join(ver['methods']))}")
+        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['claim'])} "
+                            f"<span class='muted'>[{e(r['cites'])}]</span></div>"
+                            f"<span class='badge {r['css']}' title='{e(r['method'])}'>{e(r['label'])}</span></div>"
+                            for r in ver["rows"][:25]), unsafe_allow_html=True)
+    cl = claims(report) or _engine_claim_rows(report)
+    if cl:
+        scored = any(c.get("label") for c in cl)
+        st.markdown("#### Claim confidence" if scored else "#### Claims")
+        if scored:
+            st.markdown("<div class='muted'>Each cited statement, scored by how many distinct sources back it and how "
+                        "credible they are (hedged wording lowers it). Heuristic, not a fact check.</div>",
+                        unsafe_allow_html=True)
+        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(c['text'])}</div>"
+                            + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
+                            + "<span class='muted' style='white-space:nowrap'>"
+                            + (f"cites {e(', '.join(f'[{n}]' for n in c['citations']))}" if c.get("citations")
+                               else f"{c['evidence']} evidence") + "</span></div>"
+                            for c in cl[:20]), unsafe_allow_html=True)
+    ev_lines = _evidence_lines(report)
+    if ev_lines:
+        st.markdown(f"#### Evidence ({len(ev_lines)})")
+        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(line)}</div></div>"
+                            for line in ev_lines[:30]), unsafe_allow_html=True)
+
+
 def report_view(run_id: str) -> None:
     run = fetch(run_id)
     st.markdown(f"<a class='btn g' target='_self' href='{link('researches')}'>← My Researches</a>", unsafe_allow_html=True)
@@ -911,34 +990,8 @@ def report_view(run_id: str) -> None:
            ("🧾", "c3", "Evidence", s["evidence"], "items gathered", False),
            ("⏱️", "c4", "Elapsed", fmt_duration(duration_seconds(run)), f"{s['calls']} calls", False)])
     left, right = st.columns([2, 1], gap="medium")
-    with left, st.container(border=True, key="report"):
-        charts = report_charts(report)
-        body = str(report.get("content", ""))
-        st.markdown(md_safe(strip_section(body, "Charts") if charts else body))
-        for chart in charts:
-            st.markdown(f"#### {e(chart['title'])}")
-            st.bar_chart(_chart_frame(chart), x="label", y="value", horizontal=True, color="#c2593a", height=60 + 28 * len(chart["values"]))
-        ver = verification_rows(report)
-        if ver["rows"]:
-            st.markdown(f"#### Fact check · support {e(ver['score'])} · {e(', '.join(ver['methods']))}")
-            st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['claim'])} "
-                                f"<span class='muted'>[{e(r['cites'])}]</span></div>"
-                                f"<span class='badge {r['css']}' title='{e(r['method'])}'>{e(r['label'])}</span></div>"
-                                for r in ver["rows"][:25]), unsafe_allow_html=True)
-        cl = claims(report)
-        if cl:
-            scored = any(c.get("label") for c in cl)
-            st.markdown("#### Claim confidence" if scored else "#### Claims")
-            if scored:
-                st.markdown("<div class='muted'>Each cited statement, scored by how many distinct sources back it and how "
-                            "credible they are (hedged wording lowers it). Heuristic, not a fact check.</div>",
-                            unsafe_allow_html=True)
-            st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(c['text'])}</div>"
-                                + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
-                                + "<span class='muted' style='white-space:nowrap'>"
-                                + (f"cites {e(', '.join(f'[{n}]' for n in c['citations']))}" if c.get("citations")
-                                   else f"{c['evidence']} evidence") + "</span></div>"
-                                for c in cl[:20]), unsafe_allow_html=True)
+    with left, st.container(border=True, key="report_body"):
+        _render_report_body(report)
     with right, st.container(border=True):
         cits(report)
         export_buttons(report, run_id)
