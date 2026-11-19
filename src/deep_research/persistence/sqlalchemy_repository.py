@@ -16,7 +16,7 @@ from deep_research.persistence.contracts import (
     PersistenceSchemaError,
     ResearchSessionSnapshot,
 )
-from deep_research.persistence.engine import create_session_engine
+from deep_research.persistence.engine import session_engine_kwargs
 from deep_research.persistence.session_rules import (
     deserialize as _deserialize,
     ensure_history_is_immutable as _ensure_history_is_immutable,
@@ -35,35 +35,72 @@ def normalize_database_url(url: str) -> str:
     return url
 
 
+# Characters that must be percent-encoded inside userinfo. A raw one of these is not a host separator.
+_UNENCODED_USERINFO = frozenset("@/?#")
+
+
+def _split_userinfo(url: str) -> tuple[str, str, str] | None:
+    """``(scheme, userinfo, remainder)``. Userinfo is everything before the last ``@``.
+
+    ``urlsplit`` stops the authority at the first ``/``, ``?`` or ``#``, so a password
+    containing one of those would be read as the host. The last ``@`` is the real separator.
+    """
+    if "://" not in url:
+        return None
+    scheme, _, rest = url.partition("://")
+    if not scheme:
+        return None
+    userinfo, separator, remainder = rest.rpartition("@")
+    if not separator:
+        return scheme, "", rest
+    return scheme, userinfo, remainder
+
+
+def userinfo_needs_encoding(url: str) -> bool:
+    """True when userinfo contains a raw ``@``, ``/``, ``?`` or ``#`` (not percent-encoded)."""
+    parts = _split_userinfo(url)
+    if parts is None:
+        return False
+    return any(char in parts[1] for char in _UNENCODED_USERINFO)
+
+
+def _host_label(scheme: str, remainder: str) -> str:
+    """Scheme and host from the part after userinfo. No user, no password, no port."""
+    remainder = remainder.split("?", 1)[0].split("#", 1)[0]
+    if not remainder:
+        return scheme
+    if remainder.startswith("["):
+        end = remainder.find("]")
+        if end == -1:
+            return scheme
+        host = remainder[1:end]
+        tail = remainder[end + 1:]
+        database = tail.split("/", 1)[1] if "/" in tail else ""
+        if not host:
+            return scheme
+        return f"{scheme}://{host}{'/' + database if database else ''}"
+    if remainder.startswith("/"):
+        return f"{scheme}://{remainder}"
+    hostport, slash, database = remainder.partition("/")
+    host = hostport.split(":", 1)[0]
+    if not host:
+        return scheme
+    return f"{scheme}://{host}{'/' + database if database else ''}"
+
+
 def safe_url(url: str) -> str:
     """Scheme and host for messages. Never the user or the password.
 
-    ``urlsplit`` keeps the last ``@`` as the end of userinfo, so a password that itself
-    contains ``@`` cannot show up in the host. SQLAlchemy's ``make_url`` splits on the
-    first ``@`` and would leak the rest. A URL that cannot be parsed is scheme-only.
+    The host is taken with ``rpartition('@')``, not ``urlsplit`` or SQLAlchemy ``make_url``.
+    A URL that cannot be parsed is scheme-only.
     """
-    from urllib.parse import urlsplit
-
-    if "://" not in url:
+    parts = _split_userinfo(url)
+    if parts is None:
         return "<invalid database url>"
-    scheme = url.split("://", 1)[0]
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname
-    except ValueError:
-        return scheme or "<invalid database url>"
-    if not parts.scheme:
-        return scheme or "<invalid database url>"
-    path = parts.path or ""
-    if host:
-        database = path.lstrip("/")
-        return f"{parts.scheme}://{host}{'/' + database if database else ''}"
-    # No host (a sqlite file URL). Refuse anything that still carries userinfo.
-    if parts.username is not None or parts.password is not None:
-        return parts.scheme
-    if path:
-        return f"{parts.scheme}://{path}"
-    return parts.scheme
+    scheme, _userinfo, remainder = parts
+    if not scheme:
+        return "<invalid database url>"
+    return _host_label(scheme, remainder)
 
 
 def _rejected_url(url: str, exc: Exception) -> PersistenceError:
@@ -114,6 +151,34 @@ def _column_types(sa: Any, *, postgresql: bool) -> tuple[Any, Any]:
     return sa.String(40), sa.Text()
 
 
+def _unencoded_userinfo_error(url: str) -> PersistenceError:
+    """Refuse a password that is not percent-encoded. The message names the rule, not the secret."""
+    return PersistenceError(
+        "Unable to initialize research persistence. The database URL userinfo contains an unencoded "
+        "'@', '/', '?' or '#'. Percent-encode the password (%40 for @, %2F for /, %3F for ?, %23 for #) "
+        f"and check ADR_DATABASE_URL. Database label: {safe_url(url)}.",
+        error_code="persistence_initialization_failed",
+        details={"exception_type": "ValueError"},
+    )
+
+
+def _missing_driver(url: str) -> PersistenceError:
+    """psycopg or SQLAlchemy is not installed. The message does not repeat the importer's text."""
+    return PersistenceError(
+        "Unable to initialize research persistence (the postgres extra is not installed; psycopg is missing). "
+        f"Database label: {safe_url(url)}.",
+        error_code="persistence_initialization_failed",
+        details={"exception_type": "ImportError"},
+    )
+
+
+def _create_engine(url: str, **kwargs: Any) -> Any:
+    """Indirection so tests can fail engine creation without installing SQLAlchemy."""
+    import sqlalchemy as sa
+
+    return sa.create_engine(url, **kwargs)
+
+
 class SQLAlchemyResearchRepository:
     """One JSON aggregate per session in ``research_sessions`` (portable SQL, no server-side JSON needed)."""
 
@@ -128,8 +193,6 @@ class SQLAlchemyResearchRepository:
         schema: str | None = None,
         application_name: str | None = None,
     ) -> None:
-        import sqlalchemy as sa
-
         self.url = normalize_database_url(url)
         self.pool_size = pool_size
         self.max_overflow = max_overflow
@@ -138,23 +201,37 @@ class SQLAlchemyResearchRepository:
         self.application_name = application_name
         # Fail fast (seconds, not minutes) when the database server is down or on the wrong port.
         self.connect_args = {"connect_timeout": CONNECT_TIMEOUT_SECONDS} if self.url.startswith("postgresql") else {}
+        if userinfo_needs_encoding(self.url):
+            # Stop before the driver. A later psycopg error would include the tail after the first special character.
+            raise _unencoded_userinfo_error(self.url) from None
         if engine is not None:
             self.engine = engine
         else:
             try:
-                self.engine = create_session_engine(
+                self.engine = _create_engine(
                     self.url,
-                    self.connect_args,
-                    pool_size=pool_size,
-                    max_overflow=max_overflow,
-                    pool_timeout=pool_timeout,
-                    schema=schema,
-                    application_name=application_name,
+                    **session_engine_kwargs(
+                        self.url,
+                        self.connect_args,
+                        pool_size=pool_size,
+                        max_overflow=max_overflow,
+                        pool_timeout=pool_timeout,
+                        schema=schema,
+                        application_name=application_name,
+                    ),
                 )
-            except Exception as exc:
-                # create_engine parses the URL itself. A password containing "@" can make that
-                # parser raise ValueError whose text includes the leftover "secret@host". Drop it.
+            except ImportError:
+                raise _missing_driver(self.url) from None
+            except ValueError as exc:
                 raise _rejected_url(self.url, exc) from None
+            except Exception as exc:
+                # ArgumentError is a SQLAlchemy URL-parse error. NoSuchModuleError means the driver is absent.
+                # Anything else is still redacted: the parser text can contain "<tail>@host".
+                if type(exc).__name__ == "NoSuchModuleError":
+                    raise _missing_driver(self.url) from None
+                raise _rejected_url(self.url, exc) from None
+        import sqlalchemy as sa
+
         saved_at_type, payload_type = _column_types(sa, postgresql=self.url.startswith("postgresql"))
         self.metadata = sa.MetaData()
         self.schema_table = sa.Table(
