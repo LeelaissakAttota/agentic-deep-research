@@ -55,7 +55,7 @@ def test_semantic_mode_indexes_runs_without_heavy_deps(tmp_path: Path, monkeypat
 
 
 def test_materialize_is_idempotent_and_handles_bad_urls(tmp_path: Path) -> None:
-    from tests.unit.test_research_intelligence import make_snapshot
+    from tests.snapshots import make_snapshot
 
     snap = make_snapshot()
     snap = snap.model_copy(update={"report_metadata": {

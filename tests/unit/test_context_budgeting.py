@@ -7,7 +7,7 @@ from deep_research.context.context_builder import (
 )
 from deep_research.memory.research_memory import SemanticResearchMemory
 from tests.unit.test_memory_long_term import _Repo
-from tests.unit.test_research_intelligence import make_snapshot
+from tests.snapshots import make_snapshot
 
 
 def test_helpers() -> None:

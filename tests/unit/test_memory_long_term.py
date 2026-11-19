@@ -3,7 +3,7 @@ from uuid import UUID
 from deep_research.memory.research_memory import MemoryQuery, SemanticResearchMemory
 from deep_research.memory.vector_store import LocalVectorStore
 from deep_research.persistence.contracts import ResearchSessionSnapshot
-from tests.unit.test_research_intelligence import make_snapshot
+from tests.snapshots import make_snapshot
 
 
 class _Repo:

@@ -24,7 +24,7 @@ from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRe
 from deep_research.persistence.sqlite_repository import SQLiteResearchRepository
 from deep_research.scale import backend_status
 from deep_research.scale.migrate import main as migrate
-from tests.unit.test_research_intelligence import make_snapshot
+from tests.snapshots import make_snapshot
 
 
 @pytest.fixture()

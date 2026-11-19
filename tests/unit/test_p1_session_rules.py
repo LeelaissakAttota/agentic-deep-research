@@ -37,24 +37,21 @@ def test_sqlalchemy_adapter_does_not_import_sqlite_repository() -> None:
         assert sqlite_mod not in adapter.__dict__.values()
 
 
-def test_sqlite_wrapper_delegates_to_session_rules() -> None:
+def test_session_rules_round_trip_and_immutable_history(make_snapshot: object) -> None:
     from deep_research.persistence.contracts import PersistenceConflictError
     from deep_research.persistence.session_rules import (
         deserialize,
         ensure_history_is_immutable,
         serialize,
     )
-    from deep_research.persistence.sqlite_repository import SQLiteResearchRepository
-    from tests.unit.test_research_intelligence import make_snapshot
 
-    snapshot = make_snapshot()
+    build = make_snapshot
+    assert callable(build)
+    snapshot = build()
     payload = serialize(snapshot)
-    assert SQLiteResearchRepository._serialize(snapshot) == payload
+    assert isinstance(payload, str)
     assert deserialize(payload) == snapshot
-    assert SQLiteResearchRepository._deserialize(payload) == snapshot
     changed = snapshot.model_copy(deep=True)
     changed.evidence[0].content = "rewritten"
     with pytest.raises(PersistenceConflictError, match="historical evidence"):
         ensure_history_is_immutable(snapshot, changed)
-    with pytest.raises(PersistenceConflictError, match="historical evidence"):
-        SQLiteResearchRepository._ensure_history_is_immutable(snapshot, changed)

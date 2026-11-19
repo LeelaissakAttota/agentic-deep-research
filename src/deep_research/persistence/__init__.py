@@ -10,11 +10,6 @@ from deep_research.persistence.contracts import (
     ResearchSessionSnapshot,
     SecretDataError,
 )
-from deep_research.persistence.session_rules import (
-    deserialize,
-    ensure_history_is_immutable,
-    serialize,
-)
 from deep_research.persistence.sqlite_repository import SQLiteResearchRepository
 
 __all__ = [
@@ -27,7 +22,4 @@ __all__ = [
     "ResearchSessionSnapshot",
     "SQLiteResearchRepository",
     "SecretDataError",
-    "deserialize",
-    "ensure_history_is_immutable",
-    "serialize",
 ]

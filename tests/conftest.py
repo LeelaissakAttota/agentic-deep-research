@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 # ADR_* scale backends (Redis, Postgres, S3, OTel, Neo4j) are off in tests; integration tests opt in with
 # ADR_TEST_* variables and pass them explicitly.
 for _name in [n for n in os.environ if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))
@@ -21,3 +23,11 @@ os.environ["DEEP_RESEARCH_SELF_IMPROVEMENT"] = "false"
 # Assistant store (profile/notes/shares): never read or write the developer's data/assistant.db.
 os.environ["DEEP_RESEARCH_ASSISTANT_DB"] = os.path.join(
     __import__("tempfile").mkdtemp(prefix="adr-test-assistant-"), "assistant.db")
+
+
+@pytest.fixture
+def make_snapshot():  # type: ignore[no-untyped-def]
+    """Factory for one valid session snapshot. Use ``make_snapshot()`` or pass ids."""
+    from tests.snapshots import make_snapshot as build_snapshot
+
+    return build_snapshot
