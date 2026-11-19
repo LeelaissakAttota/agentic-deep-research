@@ -31,13 +31,19 @@ def test_report_title_falls_back_to_request_id() -> None:
     assert report_title(ResearchState(request_id=rid)) == f"Research Report for Request {rid}"
 
 
-def test_api_report_title_contains_objective() -> None:
+def test_api_report_title_contains_objective(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
 
     from deep_research.api.main import app
 
+    token = "t" * 32
+    monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", token)
     client = TestClient(app)
-    resp = client.post("/research", json={"objective": "Summarise solid-state battery progress"})
+    resp = client.post(
+        "/research",
+        json={"objective": "Summarise solid-state battery progress"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert resp.status_code in (200, 201, 202)
     body = resp.json()
     if body.get("report"):
@@ -47,6 +53,7 @@ def test_api_report_title_contains_objective() -> None:
 def test_env_example_documents_control_token() -> None:
     text = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert "DEEP_RESEARCH_CONTROL_TOKEN=" in text
+    assert "DEEP_RESEARCH_API_HOST=127.0.0.1" in text
 
 
 def test_license_names_owner() -> None:

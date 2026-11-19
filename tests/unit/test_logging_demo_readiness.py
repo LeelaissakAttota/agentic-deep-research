@@ -86,10 +86,15 @@ def test_exception_where_names_file_function_line() -> None:
     assert where is not None and where.startswith("test_logging_demo_readiness.py:")
 
 
-def test_422_does_not_echo_submitted_value() -> None:
+def test_422_does_not_echo_submitted_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", TOKEN)
     client = TestClient(app)
     secret = "SECRET-INPUT-" + "9" * 10
-    response = client.post("/research", json={"objective": "", "unexpected": secret})
+    response = client.post(
+        "/research",
+        json={"objective": "", "unexpected": secret},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
     assert response.status_code == 422
     assert secret not in response.text
     body: dict[str, Any] = response.json()
@@ -97,8 +102,12 @@ def test_422_does_not_echo_submitted_value() -> None:
     assert any(item["loc"][-1] in {"objective", "unexpected"} for item in body["detail"])
 
 
-def test_unknown_session_returns_404() -> None:
-    response = TestClient(app).get("/research/00000000-0000-4000-8000-000000000000")
+def test_unknown_session_returns_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", TOKEN)
+    response = TestClient(app).get(
+        "/research/00000000-0000-4000-8000-000000000000",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
     assert response.status_code == 404
 
 

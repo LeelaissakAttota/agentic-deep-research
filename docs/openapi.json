@@ -95,6 +95,18 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Invalid or missing bearer token"
+                    },
+                    "503": {
+                        "description": "Bearer token is not configured"
+                    },
+                    "413": {
+                        "description": "Request body exceeds DEEP_RESEARCH_API_MAX_BODY_BYTES"
+                    },
+                    "429": {
+                        "description": "Too many concurrent research runs"
+                    },
                     "422": {
                         "description": "Validation Error",
                         "content": {
@@ -105,7 +117,12 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
             }
         },
         "/research/{session_id}": {
@@ -116,6 +133,11 @@
                 "summary": "Get Research",
                 "description": "Return a process-local research result without exposing agent internals.",
                 "operationId": "get_research_research__session_id__get",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
                 "parameters": [
                     {
                         "name": "session_id",
@@ -138,6 +160,12 @@
                                 }
                             }
                         }
+                    },
+                    "401": {
+                        "description": "Invalid or missing bearer token"
+                    },
+                    "503": {
+                        "description": "Bearer token is not configured"
                     },
                     "422": {
                         "description": "Validation Error",
@@ -174,7 +202,10 @@
                         "type": "string",
                         "enum": [
                             "pdf",
-                            "image"
+                            "image",
+                            "document",
+                            "url",
+                            "media"
                         ],
                         "title": "Kind",
                         "description": "Attachment type"
@@ -184,7 +215,7 @@
                         "maxLength": 28000000,
                         "minLength": 1,
                         "title": "Data",
-                        "description": "data:<mime>;base64,<payload>"
+                        "description": "data:<mime>;base64,<payload>, or an http(s) page URL when kind is 'url'; 'media' (audio/video) takes either"
                     },
                     "name": {
                         "anyOf": [
@@ -357,6 +388,13 @@
                     "type"
                 ],
                 "title": "ValidationError"
+            }
+        },
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "description": "Bearer token from DEEP_RESEARCH_CONTROL_TOKEN (at least 16 characters).",
+                "scheme": "bearer"
             }
         }
     }
