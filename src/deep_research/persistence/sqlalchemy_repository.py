@@ -16,7 +16,11 @@ from deep_research.persistence.contracts import (
     PersistenceSchemaError,
     ResearchSessionSnapshot,
 )
-from deep_research.persistence.sqlite_repository import SQLiteResearchRepository as _Rules
+from deep_research.persistence.session_rules import (
+    deserialize as _deserialize,
+    ensure_history_is_immutable as _ensure_history_is_immutable,
+    serialize as _serialize,
+)
 
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -98,7 +102,7 @@ class SQLAlchemyResearchRepository:
         import sqlalchemy as sa
 
         self.initialize()
-        payload = _Rules._serialize(snapshot)
+        payload = _serialize(snapshot)
         values = {"request_id": str(snapshot.request.id), "status": str(snapshot.state.status),
                   "schema_version": snapshot.schema_version, "saved_at": snapshot.saved_at.isoformat(), "payload": payload}
         key = str(snapshot.state.id)
@@ -111,7 +115,7 @@ class SQLAlchemyResearchRepository:
                 if row is None:
                     conn.execute(self.sessions.insert().values(session_id=key, **values))
                 else:
-                    _Rules._ensure_history_is_immutable(_Rules._deserialize(str(row[0])), snapshot)
+                    _ensure_history_is_immutable(_deserialize(str(row[0])), snapshot)
                     conn.execute(self.sessions.update().where(self.sessions.c.session_id == key).values(**values))
         except PersistenceError:
             raise
@@ -129,7 +133,7 @@ class SQLAlchemyResearchRepository:
             raise self._fail("Unable to load research session", "persistence_read_failed", exc) from exc
         if row is None:
             raise PersistenceNotFoundError(f"Research session not found: {session_id}", error_code="session_not_found")
-        return _Rules._deserialize(str(row[0]))
+        return _deserialize(str(row[0]))
 
     def list_sessions(self, limit: int = 100) -> list[ResearchSessionSnapshot]:
         import sqlalchemy as sa
@@ -144,7 +148,7 @@ class SQLAlchemyResearchRepository:
                                     .limit(limit)).all()
         except sa.exc.SQLAlchemyError as exc:
             raise self._fail("Unable to list research sessions", "persistence_read_failed", exc) from exc
-        return [_Rules._deserialize(str(r[0])) for r in rows]
+        return [_deserialize(str(r[0])) for r in rows]
 
     def delete_session(self, session_id: UUID) -> bool:
         import sqlalchemy as sa
