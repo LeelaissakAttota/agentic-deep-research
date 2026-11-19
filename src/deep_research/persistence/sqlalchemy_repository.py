@@ -31,14 +31,43 @@ def normalize_database_url(url: str) -> str:
 
 
 def safe_url(url: str) -> str:
-    """URL for messages: scheme and host only, never user or password."""
-    from sqlalchemy.engine import make_url
+    """Scheme and host for messages. Never the user or the password.
 
-    try:
-        parsed = make_url(url)
-    except Exception:
+    ``urlsplit`` keeps the last ``@`` as the end of userinfo, so a password that itself
+    contains ``@`` cannot show up in the host. SQLAlchemy's ``make_url`` splits on the
+    first ``@`` and would leak the rest. A URL that cannot be parsed is scheme-only.
+    """
+    from urllib.parse import urlsplit
+
+    if "://" not in url:
         return "<invalid database url>"
-    return f"{parsed.drivername}://{parsed.host or ''}{'/' + parsed.database if parsed.database else ''}"
+    scheme = url.split("://", 1)[0]
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return scheme or "<invalid database url>"
+    if not parts.scheme:
+        return scheme or "<invalid database url>"
+    path = parts.path or ""
+    if host:
+        database = path.lstrip("/")
+        return f"{parts.scheme}://{host}{'/' + database if database else ''}"
+    # No host (a sqlite file URL). Refuse anything that still carries userinfo.
+    if parts.username is not None or parts.password is not None:
+        return parts.scheme
+    if path:
+        return f"{parts.scheme}://{path}"
+    return parts.scheme
+
+
+def _rejected_url(url: str, exc: Exception) -> PersistenceError:
+    """Constructor failure whose message is safe_url only. Never the raw URL or ``str(exc)``."""
+    return PersistenceError(
+        f"Unable to initialize research persistence (database {safe_url(url)} rejected the URL; check ADR_DATABASE_URL)",
+        error_code="persistence_initialization_failed",
+        details={"exception_type": type(exc).__name__},
+    )
 
 
 class SQLAlchemyResearchRepository:
@@ -50,8 +79,15 @@ class SQLAlchemyResearchRepository:
         self.url = normalize_database_url(url)
         # Fail fast (seconds, not minutes) when the database server is down or on the wrong port.
         self.connect_args = connect_args = {"connect_timeout": CONNECT_TIMEOUT_SECONDS} if self.url.startswith("postgresql") else {}
-        self.engine = engine if engine is not None else sa.create_engine(
-            self.url, pool_pre_ping=True, future=True, connect_args=connect_args)
+        if engine is not None:
+            self.engine = engine
+        else:
+            try:
+                self.engine = sa.create_engine(self.url, pool_pre_ping=True, future=True, connect_args=connect_args)
+            except Exception as exc:
+                # create_engine parses the URL itself. A password containing "@" can make that
+                # parser raise ValueError whose text includes the leftover "secret@host". Drop it.
+                raise _rejected_url(self.url, exc) from None
         self.metadata = sa.MetaData()
         self.schema_table = sa.Table(
             "schema_metadata", self.metadata,

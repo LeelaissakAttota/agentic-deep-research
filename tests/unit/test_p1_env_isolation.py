@@ -74,6 +74,29 @@ def _script(probe: _Probe) -> str:
     ])
 
 
+def _approval_from_dotenv(directory: Path, *, pin: bool) -> str:
+    script = "\n".join([
+        "from deep_research.control.runtime import env_approval_default",
+        "print('ON' if env_approval_default() else 'OFF')",
+    ])
+    extra = {"PYTHONPATH": str(ROOT / "src")}
+    if pin:
+        extra["DEEP_RESEARCH_ENV_FILE"] = PIN
+    proc = subprocess.run(
+        [sys.executable, "-P", "-c", script],
+        cwd=directory,
+        env=minimal_env(extra),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr[-1500:]
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    assert lines, proc.stderr[-1500:]
+    return lines[-1]
+
+
 def _run_probe(directory: Path, probe: _Probe, *, pin: bool) -> str:
     extra = {"PYTHONPATH": str(ROOT / "src")}
     if pin:
@@ -121,7 +144,11 @@ def test_in_suite_env_defaults(probe: _Probe, tmp_path: Path, monkeypatch: pytes
     monkeypatch.chdir(tmp_path)
     assert probe.read() == probe.default
     assert probe.read() != probe.leaked
+    # Negative control: the fake .env would turn approval on. The pin must keep it off.
     assert env_approval_default() is False
+    if probe.name == "Settings":
+        assert _approval_from_dotenv(tmp_path, pin=True) == "OFF"
+        assert _approval_from_dotenv(tmp_path, pin=False) == "ON"
 
 
 @pytest.mark.parametrize("probe", _PROBES, ids=[probe.name for probe in _PROBES])
@@ -146,7 +173,7 @@ def test_conftest_pin_before_import() -> None:
         assert cls.model_config["env_file"] == PIN
 
     script = """
-import os, sys
+import os, shutil, sys
 from pathlib import Path
 conftest = Path(sys.argv[1])
 assert "deep_research" not in sys.modules
@@ -156,7 +183,12 @@ assert "deep_research" not in sys.modules
 pin = os.environ["DEEP_RESEARCH_ENV_FILE"]
 if os.path.exists(pin):
     raise SystemExit("pin file exists")
+assistant = os.environ.get("DEEP_RESEARCH_ASSISTANT_DB", "")
+created = str(Path(assistant).parent) if assistant else ""
+if created:
+    shutil.rmtree(created, ignore_errors=True)
 print("PIN_OK")
+print(created)
 """
     proc = subprocess.run(
         [sys.executable, "-P", "-c", script, str(CONFTEST)],
@@ -168,4 +200,8 @@ print("PIN_OK")
         check=False,
     )
     assert proc.returncode == 0, proc.stderr[-1500:]
-    assert "PIN_OK" in proc.stdout
+    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    assert "PIN_OK" in lines
+    created = lines[-1]
+    assert created != "PIN_OK"
+    assert not os.path.exists(created)
