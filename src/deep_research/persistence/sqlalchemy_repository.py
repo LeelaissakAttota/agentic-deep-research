@@ -197,7 +197,7 @@ def open_database_engine(url: str, **kwargs: Any) -> Any:
 
 
 class SQLAlchemyResearchRepository:
-    """One JSON aggregate per session in ``research_sessions`` (portable SQL, no server-side JSON needed)."""
+    """One JSON aggregate per session in ``research_sessions``. Postgres stores ``payload`` as a JSON object."""
 
     def __init__(
         self,
@@ -304,12 +304,18 @@ class SQLAlchemyResearchRepository:
         self._initialized = True
 
     def _values(self, snapshot: ResearchSessionSnapshot, payload: str) -> dict[str, Any]:
+        # A JSON string bound to JSONB is stored as a JSON string scalar. Bind the object.
+        stored: Any = payload
+        if self.url.startswith("postgresql"):
+            import json
+
+            stored = json.loads(payload)
         return {
             "request_id": str(snapshot.request.id),
             "status": str(snapshot.state.status),
             "schema_version": snapshot.schema_version,
             "saved_at": snapshot.saved_at.isoformat(),
-            "payload": payload,
+            "payload": stored,
         }
 
     def _save_locked(self, conn: Any, snapshot: ResearchSessionSnapshot) -> None:

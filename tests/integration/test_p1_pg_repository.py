@@ -87,6 +87,7 @@ def test_concurrent_first_insert() -> None:
                 thread.start()
             for thread in threads:
                 thread.join(timeout=30)
+                assert not thread.is_alive()
             failures.extend(errors)
             with engine.connect() as conn:
                 count = conn.execute(
@@ -146,9 +147,17 @@ def test_create_retrieve_update(pg_repo: tuple[object, object, object]) -> None:
     from deep_research.persistence.contracts import PersistenceConflictError
     from tests.snapshots import make_snapshot
 
-    _, _, repo = pg_repo
+    _, engine, repo = pg_repo
     snap = make_snapshot(session_id=UUID(int=21), request_id=UUID(int=22))
     repo.save_session(snap)
+    with engine.connect() as conn:  # type: ignore[attr-defined]
+        kind = conn.execute(
+            __import__("sqlalchemy").text(
+                "SELECT jsonb_typeof(payload) FROM research_sessions WHERE session_id = :sid"
+            ),
+            {"sid": str(snap.state.id)},
+        ).scalar()
+    assert kind == "object"
     assert repo.load_session(snap.state.id) == snap
     repo.save_session(snap)
     changed = snap.model_copy(deep=True)
@@ -181,7 +190,8 @@ def test_concurrent_distinct_sessions(pg_repo: tuple[object, object, object]) ->
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join()
+        thread.join(timeout=30)
+        assert not thread.is_alive()
     assert time.monotonic() - started < 30
     assert errors == []
     assert len(repo.list_sessions(limit=100)) == 20
@@ -209,7 +219,8 @@ def test_concurrent_updates(pg_repo: tuple[object, object, object]) -> None:
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join()
+        thread.join(timeout=30)
+        assert not thread.is_alive()
     assert errors == []
     final = repo.load_session(base.state.id)
     assert final in (left, right)
@@ -389,6 +400,13 @@ def test_stamp_legacy_create_all_preserves_rows() -> None:
         repo = SQLAlchemyResearchRepository(url, engine=engine)
         for snap in snaps:
             assert repo.load_session(snap.state.id) == snap
+        extra = make_snapshot(session_id=UUID(int=88), request_id=UUID(int=89))
+        repo.save_session(extra)
+        assert repo.load_session(extra.state.id) == extra
+        revised = snaps[0].model_copy(deep=True)
+        revised.state.iteration_number = 2
+        repo.save_session(revised)
+        assert repo.load_session(revised.state.id) == revised
     finally:
         if previous is None:
             os.environ.pop("ADR_ALEMBIC_SCHEMA", None)
