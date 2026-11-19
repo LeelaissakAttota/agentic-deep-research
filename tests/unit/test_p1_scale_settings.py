@@ -131,9 +131,11 @@ def test_factory_follows_env_to_sqlalchemy(monkeypatch: pytest.MonkeyPatch, tmp_
     engines = [] if real else _install_sqlalchemy_stub(monkeypatch)
     monkeypatch.setenv("ADR_DATABASE_URL", _PG_URL)
     unused = tmp_path / "not-created"
-    built = build_session_repository(unused)
-    opened = open_repository(ScaleSettings().secret("database_url"))
+    built: SQLAlchemyResearchRepository | None = None
+    opened: SQLAlchemyResearchRepository | None = None
     try:
+        built = build_session_repository(unused)
+        opened = open_repository(ScaleSettings().secret("database_url"))
         assert isinstance(built, SQLAlchemyResearchRepository)
         assert isinstance(opened, SQLAlchemyResearchRepository)
         assert type(built) is SQLAlchemyResearchRepository
@@ -148,9 +150,11 @@ def test_factory_follows_env_to_sqlalchemy(monkeypatch: pytest.MonkeyPatch, tmp_
             assert all(url.startswith("postgresql+psycopg://") and "fake.invalid" in url for url in engines)
         assert not unused.exists()
     finally:
-        if real:
-            built.engine.dispose()
-            opened.engine.dispose()
+        for repo in (built, opened):
+            engine = getattr(repo, "engine", None)
+            dispose = getattr(engine, "dispose", None)
+            if callable(dispose):
+                dispose()
 
 
 _SECRET_CASES = [
@@ -186,22 +190,47 @@ _SECRET_CASES = [
         "https://fake-user:p@ss@fake.invalid:4318/v1/traces",
         id="pw-at",
     ),
+    pytest.param(
+        "pw/slash",
+        "postgresql://fake-user:pw/slash@fake.invalid/fakedb",
+        "redis://fake-user:pw/slash@fake.invalid/0",
+        "bolt://fake-user:pw/slash@fake.invalid:7687",
+        "https://fake-user:pw/slash@fake.invalid:4318/v1/traces",
+        id="pw-slash",
+    ),
+    pytest.param(
+        "pw?query",
+        "postgresql://fake-user:pw?query@fake.invalid/fakedb",
+        "redis://fake-user:pw?query@fake.invalid/0",
+        "bolt://fake-user:pw?query@fake.invalid:7687",
+        "https://fake-user:pw?query@fake.invalid:4318/v1/traces",
+        id="pw-query",
+    ),
+    pytest.param(
+        "pw#hash",
+        "postgresql://fake-user:pw#hash@fake.invalid/fakedb",
+        "redis://fake-user:pw#hash@fake.invalid/0",
+        "bolt://fake-user:pw#hash@fake.invalid:7687",
+        "https://fake-user:pw#hash@fake.invalid:4318/v1/traces",
+        id="pw-hash",
+    ),
 ]
 
 
 def _persistence_error(monkeypatch: pytest.MonkeyPatch, database_url: str, password: str) -> PersistenceError:
-    if not _sqlalchemy_installed():
+    # Read this before installing the stub. The stub makes a later import succeed.
+    real = _sqlalchemy_installed()
+    if not real:
         _install_sqlalchemy_stub(monkeypatch, driver_error=f"driver reported {password} for {database_url}")
-        repo = SQLAlchemyResearchRepository(database_url)
-        with pytest.raises(PersistenceError) as caught:
-            repo.initialize()
-        return caught.value
-    import sqlalchemy as sa
-
     try:
         repo = SQLAlchemyResearchRepository(database_url)
     except PersistenceError as exc:
         return exc
+    if not real:
+        with pytest.raises(PersistenceError) as caught:
+            repo.initialize()
+        return caught.value
+    import sqlalchemy as sa
 
     def _boom(_bind: object) -> None:
         raise sa.exc.OperationalError("CONNECT", {}, Exception(f"driver reported {password} for {database_url}"))
@@ -244,9 +273,19 @@ def test_no_credential_leaks(
     assert "ss@" not in status
     assert "bolt://[REDACTED]@" in rendered
     assert "https://[REDACTED]@" in rendered
+    for separator in "/?#":
+        if separator in password:
+            tail = password.split(separator, 1)[1]
+            assert f"{tail}@" not in rendered and f"{tail}@" not in status
     error = _persistence_error(monkeypatch, database_url, password)
     _text_without_password(password, str(error), repr(error), error.message, json.dumps(error.details))
     assert "ss@" not in error.message
+    for separator in "/?#@":
+        if separator in password:
+            tail = password.split(separator, 1)[1]
+            assert f"{tail}@" not in error.message
+    if any(char in password for char in "/?#@"):
+        assert "Percent-encode" in error.message
     assert error.error_code == "persistence_initialization_failed"
     assert "fake.invalid" in error.message
 
@@ -259,12 +298,10 @@ def test_at_password_does_not_leak_with_real_sqlalchemy() -> None:
     from deep_research.persistence.sqlalchemy_repository import safe_url
 
     url = "postgresql://fake-user:p@ss@fake.invalid/db"
-    library_host = make_url(url).host or ""
+    make_url(url)  # the real parser; safe_url must not copy its host split
     shown = safe_url(url)
     assert shown == "postgresql://fake.invalid/db"
     assert "p@ss" not in shown and "ss@" not in shown
-    if "ss@" in library_host:
-        assert "ss@" not in shown
     scale = ScaleSettings(_env_file=None, database_url=url)  # type: ignore[call-arg]
     status = json.dumps(backend_status(scale, probe=False))
     assert "p@ss" not in status and "ss@" not in status
@@ -275,3 +312,33 @@ def test_at_password_does_not_leak_with_real_sqlalchemy() -> None:
     assert caught.value.error_code == "persistence_initialization_failed"
     assert "fake.invalid" in caught.value.message
     assert caught.value.__cause__ is None
+    assert "Percent-encode" in caught.value.message
+
+
+def test_create_engine_error_is_redacted_without_sqlalchemy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI installs only the test extra, so this must not import SQLAlchemy."""
+    def _boom(_url: str, **_kwargs: object) -> object:
+        raise ValueError("could not parse fake-secret@host")
+
+    monkeypatch.setattr("deep_research.persistence.sqlalchemy_repository._create_engine", _boom)
+    with pytest.raises(PersistenceError) as caught:
+        SQLAlchemyResearchRepository("postgresql://fake-user:fake-secret@fake.invalid/db")
+    blob = " ".join([str(caught.value), repr(caught.value), caught.value.message, json.dumps(caught.value.details)])
+    assert caught.value.__cause__ is None
+    assert "fake-secret" not in blob
+    assert caught.value.error_code == "persistence_initialization_failed"
+    assert "fake.invalid" in caught.value.message
+
+
+def test_missing_driver_error_is_redacted_without_sqlalchemy(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _boom(_url: str, **_kwargs: object) -> object:
+        raise ImportError("No module named psycopg (url fake-secret@host)")
+
+    monkeypatch.setattr("deep_research.persistence.sqlalchemy_repository._create_engine", _boom)
+    with pytest.raises(PersistenceError) as caught:
+        SQLAlchemyResearchRepository("postgresql://fake-user:fake-secret@fake.invalid/db")
+    blob = " ".join([str(caught.value), repr(caught.value), caught.value.message, json.dumps(caught.value.details)])
+    assert caught.value.__cause__ is None
+    assert "fake-secret" not in blob
+    assert "psycopg" in caught.value.message
+    assert caught.value.details.get("exception_type") == "ImportError"
