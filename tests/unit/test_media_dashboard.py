@@ -61,3 +61,11 @@ def test_tool_catalog_and_knowledge_count_media() -> None:
                                                         {"kind": "pdf", "name": "a.pdf"}]}}]
     kb = core.knowledge(runs)
     assert kb["videos"] == 1 and kb["documents"] == 1
+
+
+def test_new_research_lock_tooltips_and_image_notice() -> None:
+    assert core.LOCKED_WEBSITE_HELP == "Available in Live mode only"
+    assert "pip install agentic-deep-research[media]" in core.LOCKED_DOCUMENT_HELP
+    assert core.LOCKED_IMAGE_HELP == "Requires .[media] extras"
+    assert core.image_extras_notice(False) == "Install media extras to enable image analysis"
+    assert core.image_extras_notice(True) is None

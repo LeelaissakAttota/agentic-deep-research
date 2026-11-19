@@ -183,12 +183,13 @@ def test_dashboard_settings_toggle_saves(tmp_path: Path, monkeypatch: pytest.Mon
     assert control.manager.settings.load()["approval_mode"] is True
 
 
-def test_dashboard_new_research_checkbox_defaults_to_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dashboard_new_research_approval_mode_defaults_to_auto(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     control = _control(tmp_path / "cfg")
     control.manager.settings.update(approval_mode=True)
     at = _app(tmp_path, monkeypatch, control, "new")
-    box = next(c for c in at.checkbox if c.label == STEP_LABEL)
-    assert box.value is True and STEP_HELP in (box.help or "")
+    assert not any(getattr(c, "label", "") == STEP_LABEL for c in at.checkbox)
+    radio = next(r for r in at.radio if "🟢 Auto" in list(r.options or []))
+    assert radio.value == "🟢 Auto"
 
 
 def _envfile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Path:

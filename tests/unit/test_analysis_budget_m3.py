@@ -244,9 +244,11 @@ def test_emergency_stop_during_analysis_fails_the_run() -> None:
     assert state.status == "failed"
     assert "report" not in state.metadata
     assert llm.calls == 0
+    # The harness wraps the stop as a permanent tool/model failure. The run records
+    # the emergency stop itself and does not write a report.
     failure = state.metadata["runtime_failure"]
-    assert failure["details"]["exception_type"] == "RuntimeControlError"
-    assert "emergency stop" in failure["details"]["exception_message"].lower()
+    assert failure["failure_kind"] == "emergency_stop"
+    assert "emergency stop" in (state.error or "").lower()
     decisions = state.metadata.get("agent_decisions") or []
     assert not any(row.get("fallback_reason") == "model_budget_exhausted" for row in decisions)
 

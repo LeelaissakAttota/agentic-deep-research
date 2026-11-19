@@ -26,7 +26,7 @@ from deep_research.assistant.store import AssistantStore, default_db_path
 from deep_research.core.config import Settings
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
-    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, MEDIA_TYPES, page_label, media_status,
+    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
     build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
@@ -74,6 +74,10 @@ a { text-decoration:none !important; }
 .topbar .r { display:flex; align-items:center; gap:18px; color:var(--mut); font-size:.8rem; white-space:nowrap; flex:none; }
 .on { display:inline-block; width:8px; height:8px; border-radius:50%; background:#22c55e; margin-right:6px; box-shadow:0 0 6px #22c55e; }
 .off { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ef4444; margin-right:6px; }
+/* Streamlit toggle: keep silver chrome; inner knob/track fill only. */
+[data-testid="stToggle"] [data-baseweb="switch"] { background-color:#cbd5e1 !important; }
+[data-testid="stToggle"] [data-baseweb="switch"] > div { background-color:#ef4444 !important; }
+[data-testid="stToggle"] [data-baseweb="switch"][aria-checked="true"] > div { background-color:#22c55e !important; }
 .ico { width:30px; height:30px; border-radius:50%; background:var(--panel2); display:inline-flex; align-items:center; justify-content:center;
        color:var(--text); position:relative; font-size:.9rem; }
 .ico .n { position:absolute; top:-4px; right:-4px; background:#ef4444; color:#fff; border-radius:9px; font-size:.6rem; padding:0 5px; }
@@ -145,6 +149,7 @@ a.row:hover { background:#f5ebdd; border-radius:8px; }
 .stTabs [aria-selected="true"] { background:var(--blue) !important; color:#fff !important; }
 .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
 [data-testid="stFileUploaderDropzone"] { background:#f8ede0; border:1.5px dashed #e3b49a; }
+.ready { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:6px; font-size:.68rem; font-weight:650; background:#14532d; color:#4ade80; }
 .st-key-report h1, .st-key-report h2 { font-size:1.2rem !important; } .st-key-report h3 { font-size:1.02rem !important; }
 .lucy { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; height:400px; margin-bottom:16px; }
 .stack { position:relative; border:1px solid var(--line); background:radial-gradient(circle at 30% 20%,#fbe9da,#faf5ee 70%); border-radius:12px; overflow:hidden; min-width:0; }
@@ -617,49 +622,95 @@ def _use_example(full: str) -> None:
     st.session_state["q"] = full
 
 
+def _file_kind_label(name: str) -> tuple[str, str]:
+    """Icon + label from filename extension (UI only)."""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext in {"pdf", "docx", "pptx", "txt", "md", "markdown"}:
+        return "📄", "Document"
+    if ext in {"png", "jpg", "jpeg", "webp", "gif"}:
+        return "🖼️", "Image"
+    if ext in {"mp3", "wav", "m4a", "ogg", "flac"}:
+        return "🎵", "Audio"
+    if ext in {"mp4", "webm", "mov", "mkv"}:
+        return "🎥", "Video"
+    return "📎", "File"
+
+
+_ALL_UPLOAD_TYPES = [
+    "pdf", "docx", "pptx", "txt", "md",
+    "png", "jpg", "jpeg", "webp", "gif",
+    "mp3", "wav", "m4a", "ogg", "flac",
+    "mp4", "webm", "mov", "mkv",
+]
+
+
+def _attach_files_ui(media_ready: bool) -> list[Any]:
+    """Single mixed-format drop zone for Pre-select. Returns uploaded files."""
+    st.markdown("<div class='ph' style='margin-top:12px'>📎 Attach Files (optional)</div>", unsafe_allow_html=True)
+    files = st.file_uploader(
+        "Drop files here or click to browse.  PDF · DOCX · PPTX · TXT · MD  ·  PNG · JPG · WEBP · GIF  ·  "
+        "MP3 · WAV · MP4 · MOV · MKV.  Multiple files · 20MB each.",
+        type=_ALL_UPLOAD_TYPES,
+        accept_multiple_files=True,
+        key="preselect_files",
+    )
+    names = [getattr(f, "name", "") for f in (files or [])]
+    if any(_file_kind_label(n)[1] in {"Audio", "Video"} for n in names) and not media_ready:
+        st.warning("⚠️ Media extras not installed")
+    if files:
+        rows = "".join(
+            f"<div class='row'><div class='tx'><div class='tt'>{e(_file_kind_label(f.name)[0])} {e(f.name)}"
+            f" — {e(_file_kind_label(f.name)[1])}</div></div>"
+            f"<span class='ready'>Ready for analysis</span></div>" for f in files
+        )
+        st.markdown(rows, unsafe_allow_html=True)
+    return list(files or [])
+
+
+_APPROVAL_MODES = (
+    "🔵 Pre-select",
+    "🟡 Step-by-step",
+    "🟢 Auto",
+)
+_APPROVAL_HELP = {
+    "🔵 Pre-select": "Choose your files and options before research starts. Upload documents, images, or media to include in research.",
+    "🟡 Step-by-step": "Approve each research step while it is running. You control every agent decision in real time.",
+    "🟢 Auto": "Fully autonomous. The system plans, searches, verifies and reports without interruption.",
+}
+_APPROVAL_BY_QUERY = {"pre": "🔵 Pre-select", "step": "🟡 Step-by-step", "auto": "🟢 Auto"}
+
+
 def page_new() -> None:
-    head("New Research", "Start a new research project. Ask a question, upload files, or link a web page or file.")
+    head("New Research", "Start a new research project. Ask a question, or link a web page or file.")
     p = prefs.load()
     media = media_status()
     left, right = st.columns([1.6, 1], gap="medium")
     with left, st.container(border=True):
-        t1, t2, t3 = st.tabs(["💬 Ask a Question", "⤒ Upload Files", "🔗 From URL"])
-        with t1:
-            q = st.text_area("What would you like to research?", key="q", height=120,
-                             placeholder="What would you like to research? Be specific for better results…")
-        with t2:
-            st.markdown("<div class='note'>Use the drop zone below to attach up to 5 PDF, Word (DOCX), PowerPoint (PPTX), TXT/Markdown or image files (max 20 MB each). "
-                        "They are sent with the question from the first tab. Audio/video (MP3, WAV, M4A, OGG, FLAC, MP4, WEBM, MOV, MKV) "
-                        f"is transcribed with mm:ss citations: {e(media['line'])}.</div>", unsafe_allow_html=True)
-        with t3:
-            url = st.text_input("Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
-            st.markdown("<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
-                        "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
-                        "are allowed. YouTube links are analysed as video (captions first, then local "
-                        f"transcription): {e(media['line'])}.</div>",
-                        unsafe_allow_html=True)
-        c = st.columns(2)
-        web = c[0].toggle("Web Search", value=p["default_mode"] == "live", help="On = live mode (free web search + models). Off = offline demo.")
-        c[1].toggle("Document Analysis", value=True, disabled=True, help="Always on: PDF, DOCX, PPTX, TXT and MD files are read with page/slide citations.")
-        c[0].toggle("Image Analysis", value=True, disabled=True, help="Always on: attached images and scanned PDFs are analysed, with local OCR when installed.")
-        c[1].toggle("Audio & Video Analysis", value=media["ready"], disabled=True,
-                    help=f"Turned on in the server settings (needs the media extra): {media['line']}")
-        files = st.file_uploader("Upload files (optional): PDF, DOCX, PPTX, TXT, MD, images, audio or video",
-                                 type=["pdf", "docx", "pptx", "txt", "md", "png", "jpg", "jpeg", "webp", "gif",
-                                       *MEDIA_TYPES],
-                                 accept_multiple_files=True)
-        a, b = st.columns([1.4, 1], vertical_alignment="center")
-        step = a.checkbox(STEP_LABEL, value=saved_step_approval(), help=STEP_HELP + " (this run only; default from Settings)",
-                          key="run_step_approval")
-        start = b.button("Start Research  →", type="primary", use_container_width=True)
+        q = st.text_area("💬 What would you like to research?", key="q", height=120,
+                         placeholder="What would you like to research? Be specific for better results…")
+        url = st.text_input("🔗 Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
+        st.markdown("<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
+                    "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
+                    "are allowed. YouTube links are analysed as video (captions first, then local "
+                    f"transcription): {e(media['line'])}.</div>",
+                    unsafe_allow_html=True)
+        web = p["default_mode"] == "live"
+        files: list[Any] = _attach_files_ui(bool(media["ready"]))
+        st.markdown("<div class='ph' style='margin-top:12px'>Research Approval Mode</div>", unsafe_allow_html=True)
+        if "approval_choice" not in st.session_state:
+            raw = str(st.query_params.get("approval") or "auto").lower()
+            st.session_state.approval_choice = _APPROVAL_BY_QUERY.get(raw, "🟢 Auto")
+        choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), horizontal=True,
+                          label_visibility="collapsed", key="approval_choice")
+        st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
+        step = choice.startswith("🟡")
+        start = st.button("Start Research  →", type="primary", use_container_width=True)
         if start:
             if not str(q).strip():
-                st.error("Please type a research question in the first tab.")
+                st.error("Please type a research question.")
                 return
             try:
-                atts = [build_attachment(f.name, f.getvalue()) for f in (files or [])][:5]
-                if any(a["kind"] == "media" for a in atts) and not media["ready"]:
-                    raise ValueError(f"Audio/video analysis is not available: {media['line']}.")
+                atts = [build_attachment(f.name, f.getvalue()) for f in files]
                 if url.strip():
                     atts.append(attachment_from_url(url))
                     if atts[-1]["kind"] == "media" and not media["ready"]:
@@ -836,6 +887,85 @@ def _chart_frame(chart: dict[str, Any]) -> dict[str, list[Any]]:
     return {"label": chart["labels"], "value": chart["values"]}
 
 
+def _engine_claim_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """Engine claims including placeholder 'Claim based on evidence …' rows."""
+    out: list[dict[str, Any]] = []
+    for c in report.get("claims") or []:
+        if not isinstance(c, dict) or not c.get("text"):
+            continue
+        conf = c.get("confidence")
+        out.append({"text": shorten(str(c["text"]), 240), "evidence": len(c.get("evidence_ids") or []),
+                    "confidence": f"{float(conf):.0%}" if isinstance(conf, (int, float)) else "–",
+                    "label": "", "citations": []})
+    return out
+
+
+def _evidence_lines(report: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for item in report.get("evidence_gathered") or []:
+        if isinstance(item, dict):
+            text = str(item.get("text") or item.get("snippet") or item.get("id") or item.get("source") or "").strip()
+            if text:
+                out.append(shorten(text, 200))
+        else:
+            sid = str(item).strip()
+            if sid:
+                out.append(sid if len(sid) <= 16 else f"{sid[:8]}…")
+    return out
+
+
+def _render_sections(sections: list[Any]) -> None:
+    for section in sections[:12]:
+        if isinstance(section, dict):
+            heading = str(section.get("title") or section.get("heading") or "Section")
+            text = str(section.get("content") or section.get("text") or "").strip()
+            st.markdown(f"#### {heading}")
+            st.markdown(md_safe(text) if text else "*Empty section*")
+        elif isinstance(section, str) and section.strip():
+            st.markdown(md_safe(section))
+
+
+def _render_report_body(report: dict[str, Any]) -> None:
+    charts = report_charts(report)
+    body = str(report.get("content") or "").strip()
+    sections = [x for x in (report.get("sections") or []) if x]
+    if body:
+        st.markdown(md_safe(strip_section(body, "Charts") if charts else body))
+    elif not sections:
+        st.info("No report content available")
+    _render_sections(sections)
+    for chart in charts:
+        st.markdown(f"#### {e(chart['title'])}")
+        st.bar_chart(_chart_frame(chart), x="label", y="value", horizontal=True, color="#c2593a",
+                     height=60 + 28 * len(chart["values"]))
+    ver = verification_rows(report)
+    if ver["rows"]:
+        st.markdown(f"#### Fact check · support {e(ver['score'])} · {e(', '.join(ver['methods']))}")
+        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['claim'])} "
+                            f"<span class='muted'>[{e(r['cites'])}]</span></div>"
+                            f"<span class='badge {r['css']}' title='{e(r['method'])}'>{e(r['label'])}</span></div>"
+                            for r in ver["rows"][:25]), unsafe_allow_html=True)
+    cl = claims(report) or _engine_claim_rows(report)
+    if cl:
+        scored = any(c.get("label") for c in cl)
+        st.markdown("#### Claim confidence" if scored else "#### Claims")
+        if scored:
+            st.markdown("<div class='muted'>Each cited statement, scored by how many distinct sources back it and how "
+                        "credible they are (hedged wording lowers it). Heuristic, not a fact check.</div>",
+                        unsafe_allow_html=True)
+        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(c['text'])}</div>"
+                            + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
+                            + "<span class='muted' style='white-space:nowrap'>"
+                            + (f"cites {e(', '.join(f'[{n}]' for n in c['citations']))}" if c.get("citations")
+                               else f"{c['evidence']} evidence") + "</span></div>"
+                            for c in cl[:20]), unsafe_allow_html=True)
+    ev_lines = _evidence_lines(report)
+    if ev_lines:
+        st.markdown(f"#### Evidence ({len(ev_lines)})")
+        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(line)}</div></div>"
+                            for line in ev_lines[:30]), unsafe_allow_html=True)
+
+
 def report_view(run_id: str) -> None:
     run = fetch(run_id)
     st.markdown(f"<a class='btn g' target='_self' href='{link('researches')}'>← My Researches</a>", unsafe_allow_html=True)
@@ -860,34 +990,8 @@ def report_view(run_id: str) -> None:
            ("🧾", "c3", "Evidence", s["evidence"], "items gathered", False),
            ("⏱️", "c4", "Elapsed", fmt_duration(duration_seconds(run)), f"{s['calls']} calls", False)])
     left, right = st.columns([2, 1], gap="medium")
-    with left, st.container(border=True, key="report"):
-        charts = report_charts(report)
-        body = str(report.get("content", ""))
-        st.markdown(md_safe(strip_section(body, "Charts") if charts else body))
-        for chart in charts:
-            st.markdown(f"#### {e(chart['title'])}")
-            st.bar_chart(_chart_frame(chart), x="label", y="value", horizontal=True, color="#c2593a", height=60 + 28 * len(chart["values"]))
-        ver = verification_rows(report)
-        if ver["rows"]:
-            st.markdown(f"#### Fact check · support {e(ver['score'])} · {e(', '.join(ver['methods']))}")
-            st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['claim'])} "
-                                f"<span class='muted'>[{e(r['cites'])}]</span></div>"
-                                f"<span class='badge {r['css']}' title='{e(r['method'])}'>{e(r['label'])}</span></div>"
-                                for r in ver["rows"][:25]), unsafe_allow_html=True)
-        cl = claims(report)
-        if cl:
-            scored = any(c.get("label") for c in cl)
-            st.markdown("#### Claim confidence" if scored else "#### Claims")
-            if scored:
-                st.markdown("<div class='muted'>Each cited statement, scored by how many distinct sources back it and how "
-                            "credible they are (hedged wording lowers it). Heuristic, not a fact check.</div>",
-                            unsafe_allow_html=True)
-            st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(c['text'])}</div>"
-                                + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
-                                + "<span class='muted' style='white-space:nowrap'>"
-                                + (f"cites {e(', '.join(f'[{n}]' for n in c['citations']))}" if c.get("citations")
-                                   else f"{c['evidence']} evidence") + "</span></div>"
-                                for c in cl[:20]), unsafe_allow_html=True)
+    with left, st.container(border=True, key="report_body"):
+        _render_report_body(report)
     with right, st.container(border=True):
         cits(report)
         export_buttons(report, run_id)
