@@ -2,9 +2,10 @@ name: quality
 
 on:
   push:
-    branches: [main]
+    branches: [main, "p1/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "p1/**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
