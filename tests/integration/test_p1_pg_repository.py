@@ -276,6 +276,7 @@ def test_error_sqlstate_mapping(pg_repo: tuple[object, object, object]) -> None:
 
 
 def test_pool_limits_and_dispose() -> None:
+    _require_url()
     import sqlalchemy as sa
 
     from deep_research.persistence.sqlalchemy_repository import (
@@ -331,6 +332,7 @@ def test_connect_timeout() -> None:
 
 def test_stamp_legacy_create_all_preserves_rows() -> None:
     """A create_all database can be stamped at the baseline and still load its rows."""
+    _require_url()
     import sqlalchemy as sa
     from alembic import command
     from alembic.config import Config

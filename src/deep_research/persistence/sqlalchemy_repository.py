@@ -148,7 +148,10 @@ def _column_types(sa: Any, *, postgresql: bool) -> tuple[Any, Any]:
             pass
         else:
             return TIMESTAMP(timezone=True), JSONB()
-    return sa.String(40), sa.Text()
+    # The settings tests install a SQLAlchemy stand-in whose Text/String values are not constructors.
+    saved_at = sa.String(40) if callable(sa.String) else sa.String
+    payload = sa.Text() if callable(sa.Text) else sa.Text
+    return saved_at, payload
 
 
 def _unencoded_userinfo_error(url: str) -> PersistenceError:
