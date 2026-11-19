@@ -12,9 +12,9 @@ from typing import Any, Literal
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Any scheme; userinfo may be "user:pw", ":pw" (e.g. redis://:pw@host) or "user". Greedy up to the last "@"
-# of the authority so passwords containing "@" or ":" are removed too.
-_URL_CREDENTIALS = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s?#]*@")
+# Any scheme. Userinfo may contain "/", "?", "#" or an extra "@". The repeated group runs up to each "@",
+# and the "+" takes every group, so the last "@" before the host is the separator.
+_URL_CREDENTIALS = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)(?:[^\s@]*@)+")
 
 
 def redact_url_credentials(text: str) -> str:
