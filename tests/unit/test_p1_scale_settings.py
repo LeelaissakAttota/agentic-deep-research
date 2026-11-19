@@ -218,13 +218,15 @@ _SECRET_CASES = [
 
 
 def _persistence_error(monkeypatch: pytest.MonkeyPatch, database_url: str, password: str) -> PersistenceError:
-    if not _sqlalchemy_installed():
+    # Read this before installing the stub. The stub makes a later import succeed.
+    real = _sqlalchemy_installed()
+    if not real:
         _install_sqlalchemy_stub(monkeypatch, driver_error=f"driver reported {password} for {database_url}")
     try:
         repo = SQLAlchemyResearchRepository(database_url)
     except PersistenceError as exc:
         return exc
-    if not _sqlalchemy_installed():
+    if not real:
         with pytest.raises(PersistenceError) as caught:
             repo.initialize()
         return caught.value
