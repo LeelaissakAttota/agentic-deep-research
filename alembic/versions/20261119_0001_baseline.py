@@ -19,7 +19,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     # Database-wide. Left in place on downgrade so other schemas keep the type.
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    op.execute("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public")
     op.create_table(
         "chat",
         sa.Column("id", sa.BigInteger(), sa.Identity(always=False), nullable=False),

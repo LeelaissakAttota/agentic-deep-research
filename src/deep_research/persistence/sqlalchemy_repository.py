@@ -139,6 +139,23 @@ def _create_engine(url: str, **kwargs: Any) -> Any:
     return sa.create_engine(url, **kwargs)
 
 
+def open_database_engine(url: str, **kwargs: Any) -> Any:
+    """Open an engine. Errors are a credential-free ``PersistenceError`` and have no ``__cause__``."""
+    normalized = normalize_database_url(url)
+    if userinfo_needs_encoding(normalized):
+        raise _unencoded_userinfo_error(normalized) from None
+    try:
+        return _create_engine(normalized, **kwargs)
+    except ImportError:
+        raise _missing_driver(normalized) from None
+    except ValueError as exc:
+        raise _rejected_url(normalized, exc) from None
+    except Exception as exc:
+        if type(exc).__name__ == "NoSuchModuleError":
+            raise _missing_driver(normalized) from None
+        raise _rejected_url(normalized, exc) from None
+
+
 class SQLAlchemyResearchRepository:
     """One JSON aggregate per session in ``research_sessions`` (portable SQL, no server-side JSON needed)."""
 

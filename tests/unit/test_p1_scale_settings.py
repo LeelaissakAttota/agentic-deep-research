@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import types
 from pathlib import Path
@@ -120,6 +121,8 @@ def _sqlalchemy_installed() -> bool:
     try:
         import sqlalchemy  # noqa: F401
     except ImportError:
+        if os.environ.get("ADR_REQUIRE_PG") == "1":
+            pytest.fail("sqlalchemy is required when ADR_REQUIRE_PG=1")
         return False
     return True
 
@@ -292,7 +295,8 @@ def test_no_credential_leaks(
 
 def test_at_password_does_not_leak_with_real_sqlalchemy() -> None:
     """SQLAlchemy's make_url splits on the first '@'. safe_url and the constructor must not."""
-    pytest.importorskip("sqlalchemy")
+    if not _sqlalchemy_installed():
+        pytest.skip("sqlalchemy is not installed")
     from sqlalchemy.engine import make_url
 
     from deep_research.persistence.sqlalchemy_repository import safe_url
