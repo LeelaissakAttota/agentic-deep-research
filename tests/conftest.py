@@ -70,31 +70,35 @@ def pg_schema(request: pytest.FixtureRequest) -> object:
     import uuid
     from pathlib import Path
 
+    url = _pg_url(request.config)
+    if _require_pg(request.config):
+        for module_name in ("sqlalchemy", "alembic"):
+            try:
+                __import__(module_name)
+            except ImportError:
+                pytest.fail(f"{module_name} is required when ADR_REQUIRE_PG=1")
+    else:
+        pytest.importorskip("sqlalchemy")
+        pytest.importorskip("alembic")
+
     import sqlalchemy as sa
     from alembic import command
     from alembic.config import Config
 
-    from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+    from deep_research.persistence.sqlalchemy_repository import open_database_engine
 
-    for module_name in ("sqlalchemy", "alembic"):
-        try:
-            __import__(module_name)
-        except ImportError:
-            if _require_pg(request.config):
-                pytest.fail(f"{module_name} is required when ADR_REQUIRE_PG=1")
-            pytest.skip(f"{module_name} is not installed")
-
-    url = normalize_database_url(_pg_url(request.config))
     schema = f"adr_test_{uuid.uuid4().hex}"
-    engine = sa.create_engine(url, pool_pre_ping=True, future=True)
-    with engine.begin() as conn:
-        conn.execute(sa.text(f'CREATE SCHEMA "{schema}"'))
+    engine = None
+    admin = None
     previous = os.environ.get("ADR_ALEMBIC_SCHEMA")
-    os.environ["ADR_ALEMBIC_SCHEMA"] = schema
-    root = Path(__file__).resolve().parents[1]
-    cfg = Config(str(root / "alembic.ini"))
-    cfg.set_main_option("script_location", str(root / "alembic"))
     try:
+        engine = open_database_engine(url, pool_pre_ping=True, future=True)
+        with engine.begin() as conn:
+            conn.execute(sa.text(f'CREATE SCHEMA "{schema}"'))
+        os.environ["ADR_ALEMBIC_SCHEMA"] = schema
+        root = Path(__file__).resolve().parents[1]
+        cfg = Config(str(root / "alembic.ini"))
+        cfg.set_main_option("script_location", str(root / "alembic"))
         command.upgrade(cfg, "head")
         yield {"schema": schema, "engine": engine, "config": cfg}
     finally:
@@ -102,10 +106,12 @@ def pg_schema(request: pytest.FixtureRequest) -> object:
             os.environ.pop("ADR_ALEMBIC_SCHEMA", None)
         else:
             os.environ["ADR_ALEMBIC_SCHEMA"] = previous
-        engine.dispose()
-        admin = sa.create_engine(url, pool_pre_ping=True, future=True)
+        if engine is not None:
+            engine.dispose()
         try:
+            admin = open_database_engine(url, pool_pre_ping=True, future=True)
             with admin.begin() as conn:
                 conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         finally:
-            admin.dispose()
+            if admin is not None:
+                admin.dispose()

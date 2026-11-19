@@ -12,7 +12,9 @@ from logging.config import fileConfig
 from pathlib import Path
 
 from alembic import context
-from sqlalchemy import create_engine, pool, text
+from sqlalchemy import pool, text
+
+from deep_research.persistence.sqlalchemy_repository import open_database_engine
 
 _SCHEMA_NAME = re.compile(r"adr_[a-z0-9_]+")
 
@@ -86,7 +88,7 @@ def run_migrations_online() -> None:
     # ConfigParser treats "%" as interpolation. Escape it; do not log the URL.
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     schema = _schema_name()
-    connectable = create_engine(url, poolclass=pool.NullPool, future=True)
+    connectable = open_database_engine(url, poolclass=pool.NullPool, future=True)
     try:
         with connectable.connect() as connection:
             if schema is not None:
