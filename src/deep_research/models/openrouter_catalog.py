@@ -32,6 +32,7 @@ import httpx
 from pydantic import SecretStr
 
 from deep_research.errors.base import ModelError
+from deep_research.models.http_client import ManagedAsyncClient
 
 AUTO_MODEL_ID = "auto"
 #: Synthetic id for FreeModelGuard when the concrete model is chosen at call time.
@@ -112,10 +113,12 @@ class OpenRouterFreeModelCatalog:
         probe_count: int = 0,
         probe_timeout: float = 8.0,
         clock: Any = time.time,
+        client_manager: ManagedAsyncClient | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
-        self._client = http_client
+        self._http = client_manager or ManagedAsyncClient(client=http_client, timeout=timeout)
+        self._client = http_client  # backwards-compatible: injected client only
         self._ttl = cache_ttl_seconds
         self._timeout = timeout
         self._cache_path = Path(cache_path).expanduser() if cache_path else None
@@ -129,6 +132,10 @@ class OpenRouterFreeModelCatalog:
         self._probes: dict[str, ProbeResult] = {}
         self._selection: dict[str, str] = {}
         self._disk_checked = False
+
+    async def aclose(self) -> None:
+        """Close the client owned by this catalog (injected clients are not closed)."""
+        await self._http.aclose()
 
     @property
     def selection(self) -> dict[str, str]:
@@ -278,7 +285,7 @@ class OpenRouterFreeModelCatalog:
         if "vision" in kinds:
             content = [{"type": "text", "text": _PROBE_PROMPT}, {"type": "image_url", "image_url": {"url": _PROBE_IMAGE}}]
         payload = {"model": model_id, "messages": [{"role": "user", "content": content}], "max_tokens": 16}
-        client = self._client or httpx.AsyncClient()
+        client = self._http.get()
         start = time.monotonic()
         try:
             response = await client.post(
@@ -289,9 +296,6 @@ class OpenRouterFreeModelCatalog:
             )
         except httpx.HTTPError as exc:
             return ProbeResult(ok=False, latency_ms=_since(start), error=type(exc).__name__, kinds=kinds)
-        finally:
-            if self._client is None:
-                await client.aclose()
         latency = _since(start)
         ok = response.status_code == 200
         error: str | None = None
@@ -338,7 +342,7 @@ class OpenRouterFreeModelCatalog:
         return [m.model_id for m in candidates]
 
     async def _fetch(self) -> list[FreeModelInfo]:
-        client = self._client or httpx.AsyncClient()
+        client = self._http.get()
         try:
             response = await client.get(
                 f"{self._base_url}/models",
@@ -357,9 +361,6 @@ class OpenRouterFreeModelCatalog:
                 error_code="provider_connection_error",
                 details={"provider": "openrouter"},
             ) from exc
-        finally:
-            if self._client is None:
-                await client.aclose()
 
         if response.status_code >= 400:
             raise ModelError(

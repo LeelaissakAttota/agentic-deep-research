@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from typing import Literal
 
+from deep_research.memory.reranker import DEFAULT_RERANK_MODEL
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +32,9 @@ class RagSettings(BaseSettings):
     top_k: int = Field(default=6, ge=1, le=50)
     min_similarity: float = Field(default=0.35, ge=0.0, le=1.0)
     timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    # P2-04: optional reranking of fused candidates. Off by default (backwards compatible).
+    rerank: Literal["off", "lexical", "cross_encoder"] = Field(default="off", description="off keeps existing ranking")
+    rerank_model: str = Field(default=DEFAULT_RERANK_MODEL, min_length=1, max_length=200)
 
     model_config = SettingsConfigDict(
         env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",

@@ -128,7 +128,14 @@ class LocalIndex:
         if self._np:
             scores = self._scores_np(vector, [v for _, v in rows], k)
         else:
-            scores = sorted(((sum(a * b for a, b in zip(v, vector)), i) for i, (_, v) in enumerate(rows)), reverse=True)[:k]
+            # Exact dot-product search: keep the same score/tie order as the previous
+            # full sort while avoiding a sort of every candidate.
+            import heapq
+
+            scores = heapq.nlargest(
+                k,
+                ((sum(a * b for a, b in zip(v, vector)), i) for i, (_, v) in enumerate(rows)),
+            )
         return [(rows[i][0], float(s)) for s, i in scores]
 
     def _scores_np(self, vector: list[float], matrix: list[list[float]], k: int) -> list[tuple[float, int]]:

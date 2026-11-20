@@ -66,6 +66,12 @@ Testing is integral to the development harness. Every phase must have measurable
 - **Purpose**: Test system behavior under failure conditions (tool failures, model timeouts, invalid inputs).
 - **Method**: Unit and integration tests with mock failures.
 
+### Phase 8 (P2) Performance Benchmarking
+- **Method**: P2-01 establishes a deterministic, offline benchmark harness using stdlib `time.perf_counter` and existing fixtures/mocks. It measures retrieval paths (local vector store, RAG hybrid with fake embeddings) and one offline orchestrator path, and records **median and p95** observations in a gitignored local report.
+- **Constraints**: no live model calls, paid APIs, network access, production databases, or new mandatory dependencies; no machine-specific wall-clock pass/fail thresholds. Observations are recorded, not asserted as hard timing gates.
+- **Evidence rule**: no performance improvement may be claimed without before/after measurements from this harness. Existing Phase 0–7 regression, security, and cost policies remain authoritative.
+- **Tasks**: P2-01 defines the harness; P2-02 through P2-06 reuse it for before/after evidence where relevant. None of these tasks has been implemented.
+
 ## Test Data
 - Use fixtures for sample research questions, expected plans, and mock tool responses.
 - Avoid real API calls in unit tests; use mocks or recorded responses (VCR-style where appropriate).

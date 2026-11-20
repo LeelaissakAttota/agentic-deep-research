@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 from typing import Any
 
 from deep_research.memory.embeddings import Embedder
+from deep_research.memory.reranker import CrossEncoderReranker, LexicalReranker, Reranker
 from deep_research.rag.chunking import Chunk, chunk_report, report_hash
 from deep_research.rag.config import RagSettings
 from deep_research.rag.embedders import build_embedder, embeddings_ready
@@ -15,6 +17,42 @@ from deep_research.rag.index import ChunkIndex, open_index
 
 log = logging.getLogger(__name__)
 VECTOR_POOL = 50
+
+
+def build_reranker(settings: RagSettings, injected: Reranker | None = None) -> Reranker | None:
+    """Optional reranker for P2-04; ``off`` is the default and keeps the existing ranking."""
+    if settings.rerank == "off":
+        return None
+    if injected is not None:
+        return injected
+    if settings.rerank == "lexical":
+        return LexicalReranker()
+    try:
+        return CrossEncoderReranker(settings.rerank_model)
+    except Exception as exc:  # noqa: BLE001 - optional model/weights may be unavailable offline
+        log.warning("cross-encoder reranker unavailable (%s); using lexical fallback", type(exc).__name__)
+        return LexicalReranker()
+
+
+def _rerank_hits(reranker: Reranker, query: str, hits: list[Hit]) -> list[Hit]:
+    """Reorder candidates by reranker score; invalid output falls back to input order."""
+    if not hits:
+        return []
+    try:
+        scores = reranker.score(query, [hit.chunk.text for hit in hits])
+        if len(scores) != len(hits):
+            raise ValueError("reranker score count mismatch")
+        clean: list[float] = []
+        for score in scores:
+            value = float(score)
+            if not math.isfinite(value):
+                raise ValueError("non-finite reranker score")
+            clean.append(value)
+    except Exception as exc:  # noqa: BLE001 - a reranker failure must not corrupt retrieval
+        log.warning("reranking failed (%s); using original ranking", type(exc).__name__)
+        return hits
+    order = sorted(range(len(hits)), key=lambda i: (-clean[i], i))
+    return [hits[i] for i in order]
 
 
 @dataclass
@@ -33,11 +71,14 @@ def _terms(text: str) -> set[str]:
 
 
 class RagService:
-    def __init__(self, settings: RagSettings, embedder: Embedder, index: ChunkIndex, reason: str = "") -> None:
+    def __init__(self, settings: RagSettings, embedder: Embedder, index: ChunkIndex, reason: str = "",
+                 reranker: Reranker | None = None) -> None:
         self.settings = settings
         self.embedder = embedder
         self.index = index
         self.reason = reason
+        self.reranker = build_reranker(settings, reranker)
+        self.rerank_mode = "off" if self.reranker is None else getattr(self.reranker, "name", "custom")
         self.last_reindexed = False  # did the last index_report call (re)process the report?
 
     @property
@@ -73,8 +114,11 @@ class RagService:
         cos_of = {c.chunk_id: s for c, s in vec_hits if c.chunk_id in by_id}
         fused = rrf([rank_by(ids, bm), [c.chunk_id for c, _ in vec_hits if c.chunk_id in by_id]])
         ranked = sorted(fused.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
-        return [Hit(by_id[cid], score, bm_of.get(cid, 0.0), cos_of.get(cid),
+        hits = [Hit(by_id[cid], score, bm_of.get(cid, 0.0), cos_of.get(cid),
                     len(q & _terms(by_id[cid].text)) / len(q) if q else 0.0) for cid, score in ranked]
+        if self.reranker is None:
+            return hits
+        return _rerank_hits(self.reranker, query, hits)[:k]
 
     def supported(self, hit: Hit, min_overlap: float) -> bool:
         """Evidence gate for answering: semantically close or lexically matching, and cited."""
@@ -99,4 +143,5 @@ def status(settings: RagSettings | None = None) -> dict[str, Any]:
     settings = settings or RagSettings()
     ok, detail = embeddings_ready(settings)
     return {"enabled": settings.enabled, "embeddings_ready": ok, "embeddings": detail, "index": settings.index,
+            "rerank": settings.rerank,
             "retrieval": ("hybrid BM25 + vector (RRF)" if settings.enabled and ok else "word overlap (fallback)")}
