@@ -8,6 +8,7 @@ import httpx
 from pydantic import SecretStr
 
 from deep_research.errors.base import ModelError
+from deep_research.models.http_client import ManagedAsyncClient
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
 from deep_research.models.openrouter_catalog import (
     AUTO_GUARD_MODEL_ID,
@@ -44,7 +45,8 @@ class OpenRouterModelGateway(ModelGateway):
         cleaned = model.strip()
         self.model = AUTO_MODEL_ID if cleaned in ("", AUTO_MODEL_ID, AUTO_GUARD_MODEL_ID) else cleaned
         self._base_url = base_url.rstrip("/")
-        self._client = http_client
+        self._http = ManagedAsyncClient(client=http_client, timeout=timeout)
+        self._client = http_client  # backwards-compatible injected client
         self._timeout = timeout
         self._max_attempts = max(1, max_attempts)
         self._kind: Literal["text", "vision"] = kind
@@ -54,7 +56,13 @@ class OpenRouterModelGateway(ModelGateway):
             http_client=http_client,
             cache_ttl_seconds=catalog_ttl_seconds,
             timeout=min(timeout, 30.0),
+            client_manager=self._http,
         )
+
+    async def aclose(self) -> None:
+        """Close only the client owned by this provider/injected catalog."""
+        await self._http.aclose()
+        await self._catalog.aclose()
 
     def _details(self, **extra: Any) -> dict[str, Any]:
         details: dict[str, Any] = {"provider": "openrouter", "model": self.model}
@@ -98,7 +106,7 @@ class OpenRouterModelGateway(ModelGateway):
         }
         if "max_tokens" in request.parameters:
             payload["max_tokens"] = request.parameters["max_tokens"]
-        client = self._client or httpx.AsyncClient()
+        client = self._http.get()
         try:
             response = await client.post(
                 f"{self._base_url}/chat/completions",
@@ -118,9 +126,6 @@ class OpenRouterModelGateway(ModelGateway):
                 error_code="provider_connection_error",
                 details=self._details(model=model_id),
             ) from exc
-        finally:
-            if self._client is None:
-                await client.aclose()
 
         status = response.status_code
         if status >= 400:

@@ -125,3 +125,15 @@
 - **Date**: 2026-11-20
 - **Decision**: Persistence integration tests connect to a real PostgreSQL instance (`ADR_TEST_DATABASE_URL`), each in an isolated schema. Mock-only and in-memory substitutes do not count as persistence acceptance tests.
 - **Rationale**: Transaction, concurrency, pool and recovery behavior can only be validated against the actual database.
+
+## Phase 8 (P2) Decisions
+
+### Decision 023: Benchmark-First Performance Methodology
+- **Date**: 2026-11-20
+- **Decision**: Phase 8 (P2) begins with P2-01, a deterministic offline benchmark baseline that records median and p95 observations for retrieval and orchestrator paths using stdlib timing and existing fixtures. No performance improvement may be claimed without before/after evidence, and no machine-specific wall-clock pass/fail thresholds are permitted.
+- **Rationale**: Without a reproducible local baseline, performance changes cannot be validated; brittle timing gates would produce unreliable CI failures.
+
+### Decision 024: Secure Opt-In Metrics Design
+- **Date**: 2026-11-20
+- **Decision**: Any P2 observability output (P2-06) must be disabled by default, use optional dependencies only, and never include credentials, prompts, tool inputs, provider responses, or user content in labels or logs. Existing secret-redaction and sanitized-event conventions remain authoritative.
+- **Rationale**: Metrics are process-wide and easily exported; they must not widen the project's secret or data-exposure boundary. This decision does not alter P1 Decisions 020–022: PostgreSQL remains the sole persistence backend with forward-only migrations and real-database integration tests.

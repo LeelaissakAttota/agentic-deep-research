@@ -69,6 +69,7 @@ import httpx
 from pydantic import SecretStr
 
 from deep_research.errors.base import ModelError
+from deep_research.models.http_client import client_limits
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
 
 # ---------------------------------------------------------------------------
@@ -351,7 +352,7 @@ class NVIDIATranscriptionProvider(STTProvider):
         if self._external_client is not None:
             return self._external_client
         if self._owned_client is None:
-            self._owned_client = httpx.AsyncClient()
+            self._owned_client = httpx.AsyncClient(limits=client_limits())
         return self._owned_client
 
     # -- transcription --------------------------------------------------------
@@ -472,7 +473,7 @@ class HuggingFaceTranscriptionProvider(STTProvider):
         if self._external_client is not None:
             return self._external_client
         if self._owned_client is None:
-            self._owned_client = httpx.AsyncClient()
+            self._owned_client = httpx.AsyncClient(limits=client_limits())
         return self._owned_client
 
     # -- transcription --------------------------------------------------------

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Phase 8 (P2) roadmap amendment (2026-11-20)
+- Planning/documentation change only — no feature implementation and no P2 task has been started.
+- Approved Phase 8 (P2) contract with six registered tasks P2-01 through P2-06, all NOT STARTED: Performance Benchmark Baseline, HTTP Connection Pooling, Vector Search Optimization, RAG Reranking Integration, Parallel Model Execution, Prometheus Metrics.
+- P2-01 (deterministic offline benchmark baseline with median/p95 observations) is the proposed first task. Sequential implementation only, via the repository Pull Request workflow.
+- Documented that P2-04 (RAG reranking) is independent of P2-03 (vector search), based on the existing `(id, text)` reranker interface in `memory/reranker.py` and the un-reranked candidate fusion in `rag/service.py`.
+- Preserved all Phase 0–7 history, acceptance records and P1 PostgreSQL decisions (020–022); added benchmark-first and secure-opt-in-metrics decisions (023–024).
+
 ### P1 — Repository-wide PostgreSQL migration (2026-11-20)
 - The assistant store, lessons store and span/trace store now use PostgreSQL (same `ADR_DATABASE_URL`); their
   SQLite adapters, fixtures and connection strings were removed. Legacy path arguments are retained as stable
