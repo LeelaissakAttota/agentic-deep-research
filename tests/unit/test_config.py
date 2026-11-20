@@ -17,8 +17,10 @@ def test_settings_loaded():
     assert settings.version == "1.0.0"
     assert settings.environment == "development"
     assert settings.debug is False
-    assert settings.api_host == "0.0.0.0"
+    assert settings.api_host == "127.0.0.1"
     assert settings.api_port == 8000
+    assert settings.api_max_body_bytes == 32 * 1024 * 1024
+    assert settings.api_max_concurrent_research == 2
     assert settings.log_level == "INFO"
     assert settings.max_research_iterations == 3
     assert settings.max_tool_calls_per_iteration == 20
@@ -43,8 +45,10 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("DEEP_RESEARCH_VERSION", "1.0.0")
     monkeypatch.setenv("DEEP_RESEARCH_ENVIRONMENT", "testing")
     monkeypatch.setenv("DEEP_RESEARCH_DEBUG", "true")
-    monkeypatch.setenv("DEEP_RESEARCH_API_HOST", "127.0.0.1")
+    monkeypatch.setenv("DEEP_RESEARCH_API_HOST", "0.0.0.0")
     monkeypatch.setenv("DEEP_RESEARCH_API_PORT", "9000")
+    monkeypatch.setenv("DEEP_RESEARCH_API_MAX_BODY_BYTES", "4096")
+    monkeypatch.setenv("DEEP_RESEARCH_API_MAX_CONCURRENT_RESEARCH", "4")
     monkeypatch.setenv("DEEP_RESEARCH_LOG_LEVEL", "DEBUG")
     monkeypatch.setenv("DEEP_RESEARCH_MAX_RESEARCH_ITERATIONS", "5")
     monkeypatch.setenv("DEEP_RESEARCH_MAX_TOOL_CALLS_PER_ITERATION", "10")
@@ -69,8 +73,10 @@ def test_settings_from_env(monkeypatch):
     assert test_settings.version == "1.0.0"
     assert test_settings.environment == "testing"
     assert test_settings.debug is True
-    assert test_settings.api_host == "127.0.0.1"
+    assert test_settings.api_host == "0.0.0.0"
     assert test_settings.api_port == 9000
+    assert test_settings.api_max_body_bytes == 4096
+    assert test_settings.api_max_concurrent_research == 4
     assert test_settings.log_level == "DEBUG"
     assert test_settings.max_research_iterations == 5
     assert test_settings.max_tool_calls_per_iteration == 10
@@ -85,3 +91,15 @@ def test_settings_from_env(monkeypatch):
     assert test_settings.max_tool_retry_attempts == 1
     assert test_settings.max_model_retry_attempts == 0
     assert test_settings.emergency_stop is True
+
+
+def test_blank_api_limit_env_keeps_defaults(monkeypatch):
+    """Empty names in .env.example must not override the numeric defaults."""
+    monkeypatch.setenv("DEEP_RESEARCH_API_MAX_BODY_BYTES", "")
+    monkeypatch.setenv("DEEP_RESEARCH_API_MAX_CONCURRENT_RESEARCH", "  ")
+    from deep_research.core.config import Settings
+
+    fresh = Settings()
+    assert fresh.api_max_body_bytes == 32 * 1024 * 1024
+    assert fresh.api_max_concurrent_research == 2
+    assert fresh.api_host == "127.0.0.1"

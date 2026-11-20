@@ -1,10 +1,15 @@
 import os
 from typing import Any, Literal, cast
 
-from pydantic import field_validator, Field, SecretStr
+from pydantic import ValidationInfo, field_validator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from deep_research.runtime.contracts import RuntimeLimits
+
+#: Default POST body cap for the research API (one max-size attachment, not five).
+DEFAULT_API_MAX_BODY_BYTES = 32 * 1024 * 1024
+#: Simultaneous ``POST /research`` runs before the API returns 429.
+DEFAULT_API_MAX_CONCURRENT_RESEARCH = 2
 
 
 class Settings(BaseSettings):
@@ -17,9 +22,15 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False)
     version: str = Field(default="1.0.0")
 
-    # API
-    api_host: str = Field(default="0.0.0.0")
+    # API. Bind localhost unless the operator opts into another interface.
+    # The container image still passes ``--host 0.0.0.0``; compose publishes that port on 127.0.0.1.
+    api_host: str = Field(default="127.0.0.1")
     api_port: int = Field(default=8000)
+    # Total HTTP body accepted before the handler runs. Larger requests get 413.
+    # A blank env value keeps the default (see ``_blank_api_limit_uses_default``).
+    api_max_body_bytes: int = Field(default=DEFAULT_API_MAX_BODY_BYTES, ge=1, le=256 * 1024 * 1024)
+    # Simultaneous POST /research executions. Further submissions get 429.
+    api_max_concurrent_research: int = Field(default=DEFAULT_API_MAX_CONCURRENT_RESEARCH, ge=1, le=64)
 
     # Logging
     log_level: str = Field(default="INFO")
@@ -112,6 +123,17 @@ class Settings(BaseSettings):
     def _normalize_memory_mode(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
+    @field_validator("api_max_body_bytes", "api_max_concurrent_research", mode="before")
+    @classmethod
+    def _blank_api_limit_uses_default(cls, value: object, info: ValidationInfo) -> object:
+        # .env.example lists these names with an empty value; that must not override the default.
+        if isinstance(value, str) and not value.strip():
+            if info.field_name == "api_max_body_bytes":
+                return DEFAULT_API_MAX_BODY_BYTES
+            if info.field_name == "api_max_concurrent_research":
+                return DEFAULT_API_MAX_CONCURRENT_RESEARCH
+        return value
+
     model_config = SettingsConfigDict(
         # DEEP_RESEARCH_ENV_FILE lets tests (and ops) point at another file, or a missing one to skip .env.
         # Set DEEP_RESEARCH_DISABLE_DOTENV=1 to disable .env loading entirely.
@@ -188,6 +210,20 @@ class _LazySettings:
             super().__setattr__(name, value)
         else:
             setattr(self._get_instance(), name, value)
+
+    def __delattr__(self, name: str) -> None:
+        # Delegated fields are not in the proxy's own __dict__, so pytest.monkeypatch
+        # records NOTSET as the old value and calls delattr() on teardown. Deleting the
+        # field from the underlying model would remove it permanently; restore its
+        # declared default instead. Non-field attributes are deleted normally.
+        if name == "_instance":
+            raise AttributeError("cannot delete the lazy settings instance")
+        instance = self._get_instance()
+        field = type(instance).model_fields.get(name)
+        if field is not None:
+            setattr(instance, name, field.get_default(call_default_factory=True))
+        else:
+            delattr(instance, name)
 
 
 # Consumers treat the proxy exactly like a ``Settings`` object (it forwards every attribute), so

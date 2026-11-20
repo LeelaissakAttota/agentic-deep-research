@@ -142,3 +142,4 @@ warn_return_any = false
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
+addopts = "-W error::pytest.PytestDeprecationWarning"

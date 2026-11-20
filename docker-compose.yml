@@ -83,6 +83,19 @@ services:
       NEO4J_server_memory_pagecache_size: ${ADR_NEO4J_PAGECACHE:-256m}
     volumes: ["neo4j-data:/data"]
 
+  api:
+    # Optional research API (not started with the backends above):
+    #   docker compose --profile api up --build api
+    # Uvicorn binds 0.0.0.0 inside the container (see Dockerfile) so this published
+    # port can reach it. The host side is loopback only. Set DEEP_RESEARCH_CONTROL_TOKEN
+    # (16+ characters) or /research fails closed.
+    profiles: ["api"]
+    build: .
+    ports: ["127.0.0.1:${ADR_API_PORT:-8000}:8000"]
+    environment:
+      DEEP_RESEARCH_RESEARCH_MODE: ${DEEP_RESEARCH_RESEARCH_MODE:-offline}
+      DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:-}
+
 volumes:
   redis-data:
   postgres-data:
