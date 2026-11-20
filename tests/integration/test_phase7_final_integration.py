@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Never
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
@@ -28,7 +26,7 @@ from deep_research.demo import MAX_DEMO_SCENARIOS, run_demo_scenarios
 from deep_research.domain.research.research_task import ResearchTask
 from deep_research.domain.research_request import ResearchRequest
 from deep_research.memory.research_memory import BoundedResearchMemory
-from deep_research.persistence.sqlite_repository import SQLiteResearchRepository
+from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository
 from deep_research.runtime.contracts import RuntimeLimits
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
 from deep_research.security import find_sensitive_data_path
@@ -36,19 +34,12 @@ from deep_research.tools.tool import ToolRequest
 
 
 @pytest.fixture
-def phase7_database() -> Iterator[Path]:
-    database_path = Path("data") / "phase7-tests" / f"{uuid4()}.sqlite3"
-    yield database_path
-    for candidate in (
-        database_path,
-        database_path.with_name(f"{database_path.name}-shm"),
-        database_path.with_name(f"{database_path.name}-wal"),
-    ):
-        candidate.unlink(missing_ok=True)
+def phase7_database(postgres_repo: SQLAlchemyResearchRepository) -> SQLAlchemyResearchRepository:
+    """Isolated PostgreSQL schema per test; the database is the authoritative state store."""
+    return postgres_repo
 
 
-def _full_stack(database_path: Path) -> MasterResearchOrchestrator:
-    repository = SQLiteResearchRepository(database_path)
+def _full_stack(repository: SQLAlchemyResearchRepository) -> MasterResearchOrchestrator:
     context_builder = ResearchContextBuilder(
         BoundedResearchMemory(repository),
         ContextPolicy(max_characters=300, max_evidence=3, max_reflections=2),
@@ -88,7 +79,7 @@ def _full_stack(database_path: Path) -> MasterResearchOrchestrator:
 
 @pytest.mark.asyncio
 async def test_full_stack_offline_run_preserves_bounds_provenance_and_recovery(
-    phase7_database: Path,
+    phase7_database: SQLAlchemyResearchRepository,
 ) -> None:
     orchestrator = _full_stack(phase7_database)
     request = ResearchRequest(
@@ -100,7 +91,7 @@ async def test_full_stack_offline_run_preserves_bounds_provenance_and_recovery(
     report = state.metadata["report"]
     runtime = state.metadata["runtime"]
     repository = orchestrator.session_repository
-    assert isinstance(repository, SQLiteResearchRepository)
+    assert isinstance(repository, SQLAlchemyResearchRepository)
     recovered = _full_stack(phase7_database).recover_session(state.id)
     persisted = repository.load_session(state.id)
 
@@ -140,7 +131,9 @@ async def test_product_registry_and_demo_batch_remain_bounded() -> None:
     second = await application.submit(ResearchSubmission(objective="second objective"))
     third = await application.submit(ResearchSubmission(objective="third objective"))
 
-    assert application.get(first.session_id) is None
+    # The bounded cache evicts the first run, but PostgreSQL is authoritative: it is recovered
+    # from the database instead of being silently lost (mandatory persistence).
+    assert application.get(first.session_id) is not None
     assert application.get(second.session_id) is not None
     assert application.get(third.session_id) is not None
 

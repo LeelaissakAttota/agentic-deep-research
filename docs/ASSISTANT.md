@@ -1,8 +1,9 @@
 # Assistant features (Phase 5)
 
-Local features that work on finished reports. All state is in one SQLite file,
-`<memory_dir>/assistant.db` (default `data/assistant.db`, git-ignored; override with
-`DEEP_RESEARCH_ASSISTANT_DB`). Nothing is sent to external services except the optional
+Local features that work on finished reports. All state is stored in PostgreSQL (same
+`ADR_DATABASE_URL` as research sessions), in a schema derived from the logical store id
+`<memory_dir>/assistant.db` (default `data/assistant.db`; override with `DEEP_RESEARCH_ASSISTANT_DB`).
+No local database file is created. Nothing is sent to external services except the optional
 free-model call for chat.
 
 ## Report follow-up chat (`assistant/followup.py`)

@@ -290,9 +290,11 @@ def test_open_index_falls_back_to_local(tmp_path: Path) -> None:
     assert open_index(settings(tmp_path), "m", database_url="postgresql://x")[1] == "ADR_RAG_INDEX=local"
 
 
-def test_sqlite_is_not_pgvector(tmp_path: Path) -> None:
+def test_unreachable_postgres_is_not_pgvector() -> None:
     sa = pytest.importorskip("sqlalchemy")
-    engine = sa.create_engine(f"sqlite:///{tmp_path / 'x.db'}")
+    engine = sa.create_engine(
+        "postgresql+psycopg://u:pw@127.0.0.1:1/db", connect_args={"connect_timeout": 1}
+    )
     assert PgVectorIndex.available(engine) is False
 
 

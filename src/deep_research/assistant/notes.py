@@ -44,9 +44,11 @@ class NotesService:
     def add_note(self, run_id: str, text: str) -> dict[str, Any]:
         ts = now_iso()
         with self.store.connect() as db:
-            cur = db.execute("INSERT INTO notes (run_id, text, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            cur = db.execute("INSERT INTO notes (run_id, text, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
                              (run_id, _text(text, MAX_NOTE), ts, ts))
-            note_id = int(cur.lastrowid or 0)
+            note_row = cur.fetchone()
+            assert note_row is not None
+            note_id = int(note_row[0])
         return self.get_note(note_id)  # type: ignore[return-value]
 
     def get_note(self, note_id: int) -> dict[str, Any] | None:
@@ -77,10 +79,13 @@ class NotesService:
     # ----- reminders ---------------------------------------------------------------------
     def add_reminder(self, text: str, due: str | date | datetime, run_id: str | None = None) -> dict[str, Any]:
         with self.store.connect() as db:
-            cur = db.execute("INSERT INTO reminders (run_id, text, due, created_at) VALUES (?, ?, ?, ?)",
+            cur = db.execute("INSERT INTO reminders (run_id, text, due, created_at) VALUES (?, ?, ?, ?) RETURNING id",
                              (run_id, _text(text, MAX_REMINDER), _due(due), now_iso()))
-            rid = int(cur.lastrowid or 0)
+            reminder_row = cur.fetchone()
+            assert reminder_row is not None
+            rid = int(reminder_row[0])
             row = db.execute("SELECT * FROM reminders WHERE id = ?", (rid,)).fetchone()
+        assert row is not None
         return self._reminder(dict(row))
 
     @staticmethod

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### P1 — Repository-wide PostgreSQL migration (2026-11-20)
+- The assistant store, lessons store and span/trace store now use PostgreSQL (same `ADR_DATABASE_URL`); their
+  SQLite adapters, fixtures and connection strings were removed. Legacy path arguments are retained as stable
+  logical identifiers mapped to deterministic PostgreSQL schemas; no local database file is created.
+- `ADR_TRACE_STORE` now accepts `off | postgres | jsonl`; `sqlite` is rejected at configuration time.
+- Added real-PostgreSQL integration coverage for all four stores (CRUD, transactions, constraints, concurrency,
+  restart recovery and failure behavior) in `tests/integration/`.
+- Existing legacy SQLite files are never deleted or modified; they remain untouched under `data/`.
+
+### P1 — PostgreSQL-native persistence (2026-11-20)
+- **Breaking:** PostgreSQL is now the mandatory database backend for research sessions. `ADR_DATABASE_URL` must be set; the SQLite repository, SQLite fallback paths and in-memory persistence substitutes were removed. Startup fails closed with a credential-free error when configuration is missing or non-PostgreSQL.
+- Session checkpoints are written on every orchestrator phase (independent of long-term-memory mode); `GET /research/{id}` recovers evicted sessions from PostgreSQL.
+- PostgreSQL driver stack (`sqlalchemy`, `psycopg`) is now a core dependency; the `postgres` extra is a compatibility alias. Configurable pool size/overflow/timeout/recycle and connect timeout.
+- Schema DDL is version-controlled in `persistence/migrations.py`: forward-only, idempotent upgrades that never drop or downgrade data.
+- Added real-PostgreSQL integration tests (CRUD, restart recovery, transactions, concurrency, pool/failure handling, migrations) and CI service wiring.
+- Updated persistence documentation; unrelated local features (assistant store, lessons, span traces) are unchanged.
+
 Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus the demo-readiness fixes.
 
 ### Fixed: demo readiness (2026-11-12)

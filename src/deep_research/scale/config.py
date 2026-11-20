@@ -9,10 +9,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Any scheme; userinfo may be "user:pw", ":pw" (e.g. redis://:pw@host) or "user". Greedy up to the last "@"
+# Any scheme; userinfo may be "user:pw", ":pw" (e.g. redis://:***@host) or "user". Greedy up to the last "@"
 # of the authority so passwords containing "@" or ":" are removed too.
 _URL_CREDENTIALS = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s?#]*@")
 
@@ -26,7 +26,7 @@ State = Literal["off", "missing-dependency", "configured", "ok", "unreachable", 
 
 
 class ScaleSettings(BaseSettings):
-    """All fields empty = every backend off (SQLite, local files, in-process runs)."""
+    """PostgreSQL is the mandatory session backend; all other ADR_* backends are off by default."""
 
     # 1) Background job queue (RQ on Redis)
     redis_url: SecretStr | None = Field(default=None, description="redis://host:6379/0 enables the RQ job queue")
@@ -34,8 +34,14 @@ class ScaleSettings(BaseSettings):
     job_timeout_seconds: int = Field(default=1800, ge=30, le=86_400)
     job_poll_seconds: float = Field(default=1.0, gt=0, le=30)
 
-    # 2) Session storage (SQLAlchemy; postgresql://user:pass@host:5432/db). Unset = SQLite file.
+    # 2) Session storage: PostgreSQL is mandatory. No SQLite / in-memory fallback exists.
     database_url: SecretStr | None = Field(default=None)
+    # PostgreSQL connection pool and failure handling.
+    db_pool_size: int = Field(default=5, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=0, le=86_400)
+    db_connect_timeout_seconds: int = Field(default=10, ge=1, le=60)
 
     # 3) Artifact/object storage for saved exports. Unset bucket = local folder.
     s3_bucket: str = Field(default="", max_length=63)
@@ -50,9 +56,9 @@ class ScaleSettings(BaseSettings):
     otel_exporter: Literal["off", "console", "otlp"] = Field(default="off")
     otel_endpoint: str = Field(default="http://localhost:4318/v1/traces", max_length=300)
     otel_service_name: str = Field(default="adr", max_length=64)
-    # Local span store for the dashboard's per-run trace timeline: off | sqlite | jsonl (works with or
-    # without an exporter above; needs the tracing extra).
-    trace_store: Literal["off", "sqlite", "jsonl"] = Field(default="off")
+    # Span store for the dashboard's per-run trace timeline: off | postgres | jsonl (works with or
+    # without an exporter above; needs the tracing extra for the OpenTelemetry processor).
+    trace_store: Literal["off", "postgres", "jsonl"] = Field(default="off")
     trace_dir: str = Field(default=str(Path("data") / "traces"), max_length=500)
     # Retention: runs whose last span is older than max_age_days, and all but the newest max_runs runs, are
     # pruned at startup and then at most every prune_interval_seconds (0 disables that limit).
@@ -67,7 +73,7 @@ class ScaleSettings(BaseSettings):
     neo4j_password: SecretStr | None = Field(default=None)
 
     model_config = SettingsConfigDict(
-        env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
+        env_file=None if os.environ.get("DEEP_RESEARCH_DISABLE_DOTENV") else (os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env"),
         env_file_encoding="utf-8",
         env_prefix="ADR_",
         case_sensitive=False,
@@ -82,6 +88,30 @@ class ScaleSettings(BaseSettings):
     def secret(self, name: str) -> str:
         value = getattr(self, name)
         return value.get_secret_value().strip() if isinstance(value, SecretStr) else ""
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _validate_postgres_url(cls, value: SecretStr | None) -> SecretStr | None:
+        """Reject non-PostgreSQL URLs at configuration time (never print credentials)."""
+        if value is None:
+            return value
+        from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+
+        normalize_database_url(value.get_secret_value().strip())
+        return value
+
+    def require_database_url(self) -> str:
+        """Return the mandatory PostgreSQL URL or fail closed with a clear error."""
+        from deep_research.persistence.sqlalchemy_repository import DatabaseConfigurationError
+
+        url = self.secret("database_url")
+        if not url:
+            raise DatabaseConfigurationError(
+                "ADR_DATABASE_URL is required: PostgreSQL is the mandatory persistence backend "
+                "and there is no fallback",
+                error_code="database_not_configured",
+            )
+        return url
 
 
 def has_module(name: str) -> bool:
@@ -119,9 +149,12 @@ def backend_status(scale: ScaleSettings | None = None, *, probe: bool = False) -
     rows = [_entry("Job queue (RQ/Redis)", bool(s.secret("redis_url")), ("rq", "redis"), "queue",
                    "in-process runs", f"queue '{s.rq_queue}'")]
     db_url = s.secret("database_url")
-    is_pg = db_url.startswith(("postgres://", "postgresql"))
-    rows.append(_entry("Session database", bool(db_url), ("sqlalchemy", "psycopg") if is_pg else ("sqlalchemy",),
-                       "postgres", "SQLite file (data/research_memory.sqlite)", _db_label(db_url)))
+    db_row = _entry("Session database", bool(db_url), ("sqlalchemy", "psycopg"), "postgres",
+                    "PostgreSQL required (no fallback)", _db_label(db_url))
+    if not db_row["configured"]:
+        db_row["detail"] = "ADR_DATABASE_URL is required; PostgreSQL is the only supported backend"
+        db_row["state"] = "unreachable"
+    rows.append(db_row)
     rows.append(_entry("Artifact storage (S3/MinIO)", bool(s.s3_bucket), ("boto3",), "s3",
                        f"local folder ({s.artifacts_dir})", f"bucket '{s.s3_bucket}'"))
     otel_deps = ("opentelemetry.sdk",) + (("opentelemetry.exporter.otlp",) if s.otel_exporter == "otlp" else ())

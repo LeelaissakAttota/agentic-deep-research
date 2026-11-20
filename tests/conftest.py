@@ -8,16 +8,91 @@ from __future__ import annotations
 
 import os
 
+# Load pytest-asyncio plugin for async test support
+pytest_plugins = ["pytest_asyncio"]
+
+# Disable .env loading entirely for Settings and ScaleSettings
+os.environ["DEEP_RESEARCH_DISABLE_DOTENV"] = "1"
+
 # ADR_* scale backends (Redis, Postgres, S3, OTel, Neo4j) are off in tests; integration tests opt in with
 # ADR_TEST_* variables and pass them explicitly.
 for _name in [n for n in os.environ if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))
-              and not n.upper().startswith("ADR_TEST_") and n.upper() != "ADR_LIVE_TESTS"]:
+              and not n.upper().startswith("ADR_TEST_") and n.upper() != "ADR_LIVE_TESTS"
+              and n.upper() != "DEEP_RESEARCH_DISABLE_DOTENV"]:
     del os.environ[_name]
-os.environ["DEEP_RESEARCH_ENV_FILE"] = os.path.join(os.path.dirname(__file__), "__no_env_file__")
-# Long-term memory writes SQLite/vector files; tests opt in explicitly with a tmp dir.
+# Long-term memory writes only vector files (state lives in PostgreSQL); tests opt in with a tmp dir.
 os.environ["DEEP_RESEARCH_LONG_TERM_MEMORY"] = "off"
-# Self-improvement writes data/learning.db; tests opt in explicitly with a tmp dir.
+# Self-improvement uses the PostgreSQL store (logical id data/learning.db); tests opt in with a tmp dir.
 os.environ["DEEP_RESEARCH_SELF_IMPROVEMENT"] = "false"
-# Assistant store (profile/notes/shares): never read or write the developer's data/assistant.db.
+# Assistant store (profile/notes/shares): use an isolated logical id, never the developer's data/assistant.db.
 os.environ["DEEP_RESEARCH_ASSISTANT_DB"] = os.path.join(
     __import__("tempfile").mkdtemp(prefix="adr-test-assistant-"), "assistant.db")
+# Hermetic env pin: several config modules (Settings, GraphSettings, MediaSettings, RagSettings, ...)
+# resolve their ``env_file`` from this variable at import time. Point it at a non-existent file so a
+# developer's real .env can never leak into the test suite. Explicit ``_env_file=...`` still win.
+os.environ["DEEP_RESEARCH_ENV_FILE"] = os.path.join(os.path.dirname(__file__), "__no_env_file__")
+
+# PostgreSQL is the mandatory persistence backend. Tests opt in with ADR_TEST_DATABASE_URL; when
+# present it becomes the application URL so the whole suite exercises the same real database.
+_PG_TEST_URL = os.environ.get("ADR_TEST_DATABASE_URL", "").strip()
+if _PG_TEST_URL:
+    os.environ["ADR_DATABASE_URL"] = _PG_TEST_URL
+
+
+import pytest  # noqa: E402  (import after hermetic env setup is intentional)
+
+
+@pytest.fixture(scope="session")
+def pg_test_url() -> str:
+    """URL of the real PostgreSQL instance used by all persistence integration tests."""
+    if not _PG_TEST_URL:
+        pytest.skip("ADR_TEST_DATABASE_URL is not set (PostgreSQL integration tests)")
+    return _PG_TEST_URL
+
+
+@pytest.fixture
+def pg_schema(pg_test_url: str):
+    """Yield an isolated schema on the test database; drop only that schema afterwards."""
+    from uuid import uuid4
+
+    import sqlalchemy as sa
+
+    schema = "adr_test_" + uuid4().hex
+    bootstrap = sa.create_engine(pg_test_url)
+    try:
+        with bootstrap.begin() as conn:
+            conn.execute(sa.text(f'CREATE SCHEMA "{schema}"'))
+    finally:
+        bootstrap.dispose()
+
+    engine = sa.create_engine(pg_test_url, pool_pre_ping=True, future=True)
+
+    @sa.event.listens_for(engine, "connect")
+    def _set_search_path(dbapi_connection, _record):  # type: ignore[no-untyped-def]
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute(f'SET search_path TO "{schema}"')
+        finally:
+            cursor.close()
+
+    try:
+        yield engine, schema
+    finally:
+        engine.dispose()
+        cleanup = sa.create_engine(pg_test_url)
+        try:
+            with cleanup.begin() as conn:
+                conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        finally:
+            cleanup.dispose()
+
+
+@pytest.fixture
+def postgres_repo(pg_schema, pg_test_url: str):
+    """A PostgreSQL repository backed by a fresh, isolated schema (no file/in-memory fallback)."""
+    from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository
+
+    engine, _ = pg_schema
+    repo = SQLAlchemyResearchRepository(pg_test_url, engine=engine)
+    repo.initialize()
+    return repo

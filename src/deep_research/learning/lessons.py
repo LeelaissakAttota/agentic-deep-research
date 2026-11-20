@@ -1,4 +1,4 @@
-"""Local SQLite store for learned lessons, tool reliability stats, run scores and identity versions.
+"""PostgreSQL store for learned lessons, tool reliability stats, run scores and identity versions.
 
 Safety rules applied on every write:
 - secrets and personal data are rejected (API keys, tokens, emails, phone or card numbers);
@@ -12,15 +12,16 @@ from __future__ import annotations
 import json
 import math
 import re
-import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, Iterator, Sequence
 
 from deep_research.observability.redaction import REDACTED, redact_text
+from deep_research.persistence.pg_store import StoreConnection, store_connection
 
 MAX_LESSON_CHARS = 220
 _WORD = re.compile(r"[a-z0-9]+")
@@ -72,12 +73,12 @@ class Lesson:
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS lessons (id TEXT PRIMARY KEY, text TEXT NOT NULL, topic TEXT NOT NULL, evidence TEXT,
-  run_id TEXT, created_at REAL, confidence REAL, usage_count INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1,
-  source TEXT, last_used_at REAL);
+  run_id TEXT, created_at DOUBLE PRECISION, confidence DOUBLE PRECISION, usage_count INTEGER DEFAULT 0,
+  enabled INTEGER DEFAULT 1, source TEXT, last_used_at DOUBLE PRECISION);
 CREATE TABLE IF NOT EXISTS tool_stats (tool TEXT PRIMARY KEY, calls INTEGER, successes INTEGER,
-  total_ms REAL, last_error TEXT, updated_at REAL);
-CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, created_at REAL, objective_chars INTEGER, topic TEXT,
-  score REAL, lessons_applied INTEGER, metrics TEXT);
+  total_ms DOUBLE PRECISION, last_error TEXT, updated_at DOUBLE PRECISION);
+CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, created_at DOUBLE PRECISION, objective_chars INTEGER, topic TEXT,
+  score DOUBLE PRECISION, lessons_applied INTEGER, metrics TEXT);
 CREATE TABLE IF NOT EXISTS identity_versions (version TEXT, core_hash TEXT, first_seen REAL,
   PRIMARY KEY (version, core_hash));
 """
@@ -86,8 +87,7 @@ CREATE TABLE IF NOT EXISTS identity_versions (version TEXT, core_hash TEXT, firs
 class LessonStore:
     def __init__(self, path: str | Path, *, max_lessons: int = 50, min_confidence: float = 0.2,
                  half_life_days: float = 30.0) -> None:
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = Path(path)  # legacy logical identifier; maps to a PostgreSQL schema
         self.max_lessons = max_lessons
         self.min_confidence = min_confidence
         self.half_life_days = half_life_days
@@ -95,10 +95,10 @@ class LessonStore:
         with self._conn() as db:
             db.executescript(_SCHEMA)
 
-    def _conn(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=10)
-        db.row_factory = sqlite3.Row
-        return db
+    @contextmanager
+    def _conn(self) -> Iterator[StoreConnection]:
+        with store_connection("learning", self.path) as db:
+            yield db
 
     # ----- lessons -----------------------------------------------------------------------------
     def add(self, text: str, *, topic: str = "general", evidence: str = "", run_id: str = "",
@@ -130,10 +130,10 @@ class LessonStore:
         return lesson
 
     @staticmethod
-    def _row(row: sqlite3.Row) -> Lesson:
+    def _row(row: Any) -> Lesson:
         return Lesson(**{**dict(row), "enabled": bool(row["enabled"])})
 
-    def _get(self, db: sqlite3.Connection, lesson_id: str) -> Lesson | None:
+    def _get(self, db: StoreConnection, lesson_id: str) -> Lesson | None:
         row = db.execute("SELECT * FROM lessons WHERE id=?", (lesson_id,)).fetchone()
         return self._row(row) if row else None
 
@@ -204,9 +204,10 @@ class LessonStore:
         err = redact_text(error or "")[:200] or None
         with self._lock, self._conn() as db:
             db.execute(
-                "INSERT INTO tool_stats VALUES (?,1,?,?,?,?) ON CONFLICT(tool) DO UPDATE SET calls=calls+1, "
-                "successes=successes+excluded.successes, total_ms=total_ms+excluded.total_ms, "
-                "last_error=COALESCE(excluded.last_error, last_error), updated_at=excluded.updated_at",
+                "INSERT INTO tool_stats VALUES (?,1,?,?,?,?) ON CONFLICT(tool) DO UPDATE SET "
+                "calls=tool_stats.calls+1, successes=tool_stats.successes+excluded.successes, "
+                "total_ms=tool_stats.total_ms+excluded.total_ms, "
+                "last_error=COALESCE(excluded.last_error, tool_stats.last_error), updated_at=excluded.updated_at",
                 (tool, int(success), max(latency_ms, 0.0), err, time.time()))
 
     def tool_stats(self) -> list[dict[str, Any]]:
@@ -239,8 +240,13 @@ class LessonStore:
     def record_run(self, run_id: str, *, topic: str, score: float, lessons_applied: int,
                    metrics: dict[str, Any], objective_chars: int = 0) -> None:
         with self._lock, self._conn() as db:
-            db.execute("INSERT OR REPLACE INTO runs VALUES (?,?,?,?,?,?,?)",
-                       (run_id, time.time(), objective_chars, topic, score, lessons_applied, json.dumps(metrics)))
+            db.execute(
+                "INSERT INTO runs (run_id, created_at, objective_chars, topic, score, lessons_applied, metrics) "
+                "VALUES (?,?,?,?,?,?,?) ON CONFLICT (run_id) DO UPDATE SET created_at=excluded.created_at, "
+                "objective_chars=excluded.objective_chars, topic=excluded.topic, score=excluded.score, "
+                "lessons_applied=excluded.lessons_applied, metrics=excluded.metrics",
+                (run_id, time.time(), objective_chars, topic, score, lessons_applied, json.dumps(metrics)),
+            )
 
     def runs(self, limit: int = 200) -> list[dict[str, Any]]:
         with self._conn() as db:
@@ -250,6 +256,10 @@ class LessonStore:
     def note_identity(self, version: str, core_hash: str) -> list[dict[str, Any]]:
         """Record the identity version seen at run time; returns the identity version history."""
         with self._lock, self._conn() as db:
-            db.execute("INSERT OR IGNORE INTO identity_versions VALUES (?,?,?)", (version, core_hash, time.time()))
+            db.execute(
+                "INSERT INTO identity_versions (version, core_hash, first_seen) VALUES (?,?,?) "
+                "ON CONFLICT (version, core_hash) DO NOTHING",
+                (version, core_hash, time.time()),
+            )
             rows = db.execute("SELECT * FROM identity_versions ORDER BY first_seen").fetchall()
         return [dict(r) for r in rows]

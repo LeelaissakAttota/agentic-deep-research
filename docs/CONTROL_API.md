@@ -31,7 +31,7 @@ Every endpoint except `GET /control/health` requires `Authorization: Bearer <tok
 | `GET /share/{share_id}?token=...` | **no bearer token**: the share token alone gives read-only access to that one HTML snapshot; revoked, expired or wrong-token requests all get the same 404 |
 
 Share links: the token (32 random bytes) is returned once; only its SHA-256 hash is stored in
-`data/assistant.db` and it is compared with `hmac.compare_digest`. Unknown, wrong or revoked tokens all
+the PostgreSQL-backed assistant store (logical id `data/assistant.db`) and it is compared with `hmac.compare_digest`. Unknown, wrong or revoked tokens all
 return the same 404. The page is served with `Content-Security-Policy: default-src 'none'`, `Cache-Control:
 no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`. Share routes exist only when the
 server is started with the assistant store (`deep-research-control` does this). The server runs with

@@ -1,9 +1,10 @@
 # Scaling Agentic Deep Research (Phase 6): optional backends
 
-Every backend here is **optional and off by default**. With no `ADR_*` variables set, Agentic Deep Research behaves exactly
-as before: SQLite session storage, exports only downloaded (or saved to a local folder on request), research
-runs in the control API process, no tracing, no experiments, and a knowledge graph built locally in memory.
-Everything is free and runs locally; no paid service is needed.
+PostgreSQL is **mandatory** for research-session persistence: set `ADR_DATABASE_URL` before starting the app or
+the control API. All other backends below are optional and off by default. With no other `ADR_*` variables set,
+exports are only downloaded (or saved to a local folder on request), research runs in the control API process,
+no tracing, no experiments, and a knowledge graph built locally in memory. There is no SQLite or in-memory
+persistence fallback.
 
 The dashboard shows the real state of each backend under **Tools & Integration → Scale backends**
 (probed live, cached 60 s): `not configured` (using the default), `configured`/`connected`, or clearly
@@ -13,14 +14,14 @@ never contain passwords, keys or URLs with credentials.
 | # | Feature | Enable with | Python extra | Default without it |
 |---|---|---|---|---|
 | 1 | Background job queue (RQ on Redis) | `ADR_REDIS_URL` | `queue` | in-process runs |
-| 2 | Session database (Postgres) | `ADR_DATABASE_URL` | `postgres` | `data/research_memory.sqlite` |
+| 2 | Session database (PostgreSQL, mandatory) | `ADR_DATABASE_URL` | bundled (core dependency) | none — startup fails closed |
 | 3 | Artifact storage (MinIO / S3) | `ADR_S3_BUCKET` (+ `ADR_S3_*`) | `s3` | `data/artifacts/` folder |
-| 4 | Tracing (OpenTelemetry) | `ADR_OTEL_EXPORTER=console\|otlp`, `ADR_TRACE_STORE=sqlite\|jsonl` | `tracing` | off |
+| 4 | Tracing (OpenTelemetry) | `ADR_OTEL_EXPORTER=console\|otlp`, `ADR_TRACE_STORE=postgres\|jsonl` | `tracing` | off |
 | 5 | A/B experiments | `ADR_AB_CONFIG` | – | default prompts |
 | 6 | Knowledge graph sync (Neo4j) + GraphRAG | `ADR_NEO4J_URI`, `ADR_GRAPH_RAG`, `ADR_GRAPH_AUTO_SYNC` | `graph` | local graph only |
 | 7 | Chrome extension | load `extensions/agentic-deep-research-chrome` | – | – |
 
-Install extras as needed, e.g. `pip install -e ".[dashboard,queue,postgres,s3,tracing,graph]"`.
+Install extras as needed, e.g. `pip install -e ".[dashboard,queue,s3,tracing,graph]"`. PostgreSQL drivers (`sqlalchemy`, `psycopg`) are core dependencies; the `postgres` extra is a no-op alias for compatibility.
 
 ## Local services: docker-compose
 
@@ -105,16 +106,22 @@ status row explains why. `ADR_JOB_TIMEOUT_SECONDS` (default 1800) and `ADR_JOB_P
 
 ## 2. Postgres session storage
 
-`ADR_DATABASE_URL` switches the research-session repository (same protocol as the SQLite one, with row locks
-on Postgres) to SQLAlchemy + psycopg. `postgres://` and `postgresql://` URLs are accepted. Move data with:
+Set `ADR_DATABASE_URL` to a PostgreSQL URL (`postgres://`, `postgresql://` or `postgresql+psycopg://`; an
+`asyncpg` URL is normalized to the synchronous psycopg driver). The repository uses SQLAlchemy + psycopg,
+row-level locks and a configurable pool. Missing or non-PostgreSQL configuration fails at startup — there is
+no fallback. Pool/timeouts: `ADR_DB_POOL_SIZE`, `ADR_DB_MAX_OVERFLOW`, `ADR_DB_POOL_TIMEOUT_SECONDS`,
+`ADR_DB_POOL_RECYCLE_SECONDS`, `ADR_DB_CONNECT_TIMEOUT_SECONDS`.
+
+Schema setup is version-controlled and forward-only in `persistence/migrations.py`; it never drops data or
+downgrades. Move data between PostgreSQL databases with:
 
 ```bash
-deep-research-migrate copy --from data/research_memory.sqlite --to env    # env = ADR_DATABASE_URL
+deep-research-migrate copy --from env --to postgresql://user:password@host:5432/other_db
 deep-research-migrate export --from env --out sessions.jsonl
-deep-research-migrate import --in sessions.jsonl --to data/research_memory.sqlite
+deep-research-migrate import --in sessions.jsonl --to env
 ```
 
-The assistant database (`data/assistant.db`: chat, notes, reminders, shares) stays on SQLite.
+The assistant store (logical id `data/assistant.db`: chat, notes, reminders, shares) is PostgreSQL-backed, using the same `ADR_DATABASE_URL`.
 
 **pgvector image.** The compose Postgres is `pgvector/pgvector:0.8.7-pg16-bookworm`: the official PostgreSQL
 16.15 build plus the `vector` extension, so the existing PG16 `postgres-data` volume opens as-is (same major,
@@ -335,8 +342,8 @@ Docker, the community tarball works too (it needs Java 21).
 
 ## 11. Per-run trace timeline
 
-`ADR_TRACE_STORE=sqlite|jsonl` (default `off`, `tracing` extra) adds a local span processor that writes each
-finished span of a run to `ADR_TRACE_DIR` (default `data/traces`): one `spans.db` file, or one
+`ADR_TRACE_STORE=postgres|jsonl` (default `off`, `tracing` extra) adds a span processor that writes each
+finished span of a run to a PostgreSQL `spans` table (logical id derived from `ADR_TRACE_DIR`, default `data/traces`), or one
 `<run_id>.jsonl` per run. The control API passes its run id into the research run, so `adr.run`, `adr.agent`
 and `adr.tool` spans (including ones in child tasks and threads) are tagged `adr.run_id`. Spans outside a run
 are not stored. The store works on its own or together with `ADR_OTEL_EXPORTER=console|otlp`; with both, the
@@ -359,13 +366,14 @@ page and at the bottom of the live run view.
 | `ADR_TRACE_MAX_RUNS` | `500` | keep only the newest N runs (0 = no limit) |
 | `ADR_TRACE_PRUNE_INTERVAL_SECONDS` | `3600` | how often to re-check while running |
 
-SQLite rows of pruned runs are deleted. In JSONL mode, a run's age is its file's modification time, and the
+PostgreSQL rows of pruned runs are deleted. In JSONL mode, a run's age is its file's modification time, and the
 `<run>.jsonl` file is removed. Other files in the folder are never touched.
 
 ## Testing
 
-All features are unit-tested with fakes (fakeredis, an in-memory S3 fake, SQLite through SQLAlchemy,
-in-memory span exporter, a fake Neo4j driver, node tests for the extension). Tests against real services are
+All features are unit-tested with fakes (fakeredis, an in-memory S3 fake, an in-memory span exporter,
+a fake Neo4j driver, node tests for the extension). Persistence integration tests use a real PostgreSQL
+instance via `ADR_TEST_DATABASE_URL`; no SQLite or in-memory database substitutes are used. Tests against real services are
 skipped unless you point them at one:
 
 ```bash

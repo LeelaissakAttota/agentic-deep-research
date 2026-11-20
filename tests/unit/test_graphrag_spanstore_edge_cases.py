@@ -99,7 +99,7 @@ def test_defaults_off(monkeypatch: pytest.MonkeyPatch) -> None:
     assert spanstore.open_store() is None
 
 
-@pytest.mark.parametrize("fmt", ["sqlite", "jsonl"])
+@pytest.mark.parametrize("fmt", ["postgres", "jsonl"])
 def test_store_roundtrip_and_traversal(tmp_path: Any, fmt: str) -> None:
     st = spanstore.SpanStore(tmp_path / "t", fmt)
     row = {"run_id": "../../etc/evil", "trace_id": "t", "span_id": "s1", "parent_id": "", "name": "n",

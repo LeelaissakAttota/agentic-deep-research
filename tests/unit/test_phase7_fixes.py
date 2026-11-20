@@ -23,15 +23,15 @@ def _row(rid: str, sid: str, end_s: float) -> dict[str, Any]:
             "start_ns": int((end_s - 1) * 1e9), "end_ns": int(end_s * 1e9), "status": "UNSET", "error": "", "attrs": {}}
 
 
-def _sqlite(tmp_path: Path, **kw: Any) -> SpanStore:
-    store = SpanStore(tmp_path, "sqlite", prune_interval=0, **kw)
+def _postgres(tmp_path: Path, **kw: Any) -> SpanStore:
+    store = SpanStore(tmp_path, "postgres", prune_interval=0, **kw)
     store.write([_row("old", "a", NOW - 30 * DAY), _row("mid", "b", NOW - 2 * DAY), _row("new", "c", NOW - 60),
                  _row("new", "d", NOW - 10)])
     return store
 
 
-def test_sqlite_prune_by_age_and_count(tmp_path: Path) -> None:
-    store = _sqlite(tmp_path, max_age_days=14)
+def test_postgres_prune_by_age_and_count(tmp_path: Path) -> None:
+    store = _postgres(tmp_path, max_age_days=14)
     assert store.prune(now=NOW) == ["old"]
     assert store.load("old") == [] and len(store.load("new")) == 2 and store.load("mid")
     store.max_runs = 1
@@ -40,9 +40,9 @@ def test_sqlite_prune_by_age_and_count(tmp_path: Path) -> None:
 
 
 def test_prune_disabled_keeps_everything(tmp_path: Path) -> None:
-    store = _sqlite(tmp_path)
+    store = _postgres(tmp_path)
     assert store.prune(now=NOW) == [] and store.load("old")
-    assert SpanStore(tmp_path / "empty", "sqlite", max_runs=1).prune() == []  # no db yet
+    assert SpanStore(tmp_path / "empty", "postgres", max_runs=1).prune() == []  # no db yet
 
 
 def test_jsonl_prune_by_file_age_and_count(tmp_path: Path) -> None:
@@ -59,7 +59,7 @@ def test_jsonl_prune_by_file_age_and_count(tmp_path: Path) -> None:
 
 
 def test_periodic_prune_on_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    store = SpanStore(tmp_path, "sqlite", max_runs=1, prune_interval=3600)
+    store = SpanStore(tmp_path, "postgres", max_runs=1, prune_interval=3600)
     store.write([_row("r1", "a", time.time() - 100)])
     store.write([_row("r2", "b", time.time())])
     assert store.load("r1")  # interval not reached since the first write's prune
@@ -69,7 +69,7 @@ def test_periodic_prune_on_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 
 def test_prune_errors_never_raise(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    store = SpanStore(tmp_path, "sqlite", max_runs=1)
+    store = SpanStore(tmp_path, "postgres", max_runs=1)
 
     def boom(*a: Any, **k: Any) -> Any:
         raise OSError("disk")
@@ -92,12 +92,12 @@ def _tracing() -> Iterator[None]:
 def test_startup_prune_from_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from deep_research.scale.tracing import tracing_enabled
 
-    SpanStore(tmp_path, "sqlite").write([_row("ancient", "a", time.time() - 400 * DAY), _row("fresh", "b", time.time())])
-    monkeypatch.setenv("ADR_TRACE_STORE", "sqlite")
+    SpanStore(tmp_path, "postgres").write([_row("ancient", "a", time.time() - 400 * DAY), _row("fresh", "b", time.time())])
+    monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path))
     monkeypatch.setenv("ADR_TRACE_MAX_AGE_DAYS", "30")
     assert tracing_enabled()
-    store = SpanStore(tmp_path, "sqlite")
+    store = SpanStore(tmp_path, "postgres")
     assert store.load("ancient") == [] and store.load("fresh")
 
 
@@ -211,7 +211,7 @@ def test_failed_run_shows_trace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("DEEP_RESEARCH_DASHBOARD_DIR", str(tmp_path / "runs"))
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("DEEP_RESEARCH_ASSISTANT_DB", str(tmp_path / "assistant.db"))
-    monkeypatch.setenv("ADR_TRACE_STORE", "sqlite")
+    monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path / "traces"))
     RunStore(tmp_path / "runs").save({"run_id": "bad1", "status": "failed", "error": "boom",
                                       "created_at": "2026-10-24T10:00:00+00:00", "params": {"objective": "Tea"}})

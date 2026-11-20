@@ -1,13 +1,10 @@
-"""Phase 5 persistence, memory, context, and recovery tests."""
+"""PostgreSQL persistence, memory, context, and recovery tests."""
 
 from __future__ import annotations
 
-import sqlite3
-from collections.abc import Iterator
 from datetime import UTC, datetime
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 
@@ -36,7 +33,7 @@ from deep_research.persistence.contracts import (
     ResearchSessionSnapshot,
     SecretDataError,
 )
-from deep_research.persistence.sqlite_repository import SQLiteResearchRepository
+from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository
 from deep_research.tools.tool import ToolResult
 
 NOW = datetime(2026, 8, 13, 12, 0, tzinfo=UTC)
@@ -158,31 +155,24 @@ def make_snapshot(
 
 
 @pytest.fixture
-def repository() -> Iterator[SQLiteResearchRepository]:
-    database_path = Path("data") / "phase5-tests" / f"{uuid4()}.sqlite3"
-    instance = SQLiteResearchRepository(database_path)
-    yield instance
-    if database_path.exists():
-        database_path.unlink()
+def repository(postgres_repo: SQLAlchemyResearchRepository) -> SQLAlchemyResearchRepository:
+    return postgres_repo
 
 
-def test_sqlite_initialization_is_deterministic(repository):
+def test_postgresql_initialization_is_deterministic(repository):
     repository.initialize()
     repository.initialize()
 
-    connection = sqlite3.connect(repository.database_path)
-    try:
-        version = connection.execute(
-            "SELECT version FROM schema_metadata WHERE component = 'research_sessions'"
-        ).fetchone()
-        table = connection.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'research_sessions'"
-        ).fetchone()
-    finally:
-        connection.close()
+    import sqlalchemy as sa
 
-    assert version == (1,)
-    assert table == ("research_sessions",)
+    with repository.engine.begin() as conn:
+        version = conn.execute(
+            sa.text("SELECT version FROM schema_metadata WHERE component = 'research_sessions'")
+        ).first()
+        tables = set(conn.execute(sa.text("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")).scalars())
+
+    assert version is not None and int(version[0]) == 1
+    assert {"schema_metadata", "research_sessions"} <= tables
 
 
 def test_session_crud_and_round_trip_preserve_supported_state(repository):
@@ -205,17 +195,19 @@ def test_session_crud_and_round_trip_preserve_supported_state(repository):
 
 def test_schema_version_mismatch_fails_predictably(repository):
     repository.initialize()
-    connection = sqlite3.connect(repository.database_path)
-    try:
-        connection.execute(
-            "UPDATE schema_metadata SET version = 99 WHERE component = 'research_sessions'"
-        )
-        connection.commit()
-    finally:
-        connection.close()
+    import sqlalchemy as sa
 
-    with pytest.raises(PersistenceSchemaError, match="Unsupported SQLite"):
-        repository.initialize()
+    with repository.engine.begin() as conn:
+        conn.execute(
+            sa.text("UPDATE schema_metadata SET version = 99 WHERE component = 'research_sessions'")
+        )
+
+    # A fresh repository instance re-reads the persisted version and refuses to downgrade.
+    fresh = SQLAlchemyResearchRepository(
+        "postgresql+psycopg://x@x/x", engine=repository.engine
+    )
+    with pytest.raises(PersistenceSchemaError, match="Unsupported research schema version"):
+        fresh.initialize()
 
 
 def test_snapshot_rejects_broken_provenance():
@@ -363,7 +355,7 @@ def test_context_character_and_item_limits_are_respected(repository):
 
 
 def make_orchestrator(
-    repository: SQLiteResearchRepository | object | None = None,
+    repository: SQLAlchemyResearchRepository | object | None = None,
     context_builder: ResearchContextBuilder | None = None,
 ) -> tuple[MasterResearchOrchestrator, ResearchRequest]:
     planning = MagicMock(spec=PlanningAgent)

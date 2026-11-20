@@ -1,6 +1,6 @@
 """User profile and research preferences (saved topics, preferred/blocked sources, default depth).
 
-The profile lives in the assistant SQLite store and is applied to the per-run settings:
+The profile lives in the PostgreSQL-backed assistant store and is applied to the per-run settings:
 blocked source tools are disabled, preferred ones are always consulted by the planner,
 blocked domains are dropped from results, and the depth sets iterations and result counts.
 """
@@ -81,8 +81,10 @@ def save_profile(store: AssistantStore, profile: UserProfile | dict[str, Any]) -
 
 
 def read_profile(db_path: Path) -> UserProfile | None:
-    """Profile from an existing store file, without creating one (``None`` when absent)."""
-    if not Path(db_path).exists():
+    """Profile from an existing store, without creating one (``None`` when absent)."""
+    from deep_research.persistence.pg_store import store_has_key
+
+    if not store_has_key("assistant", db_path, PROFILE_KEY):
         return None
     return load_profile(AssistantStore(db_path))
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -28,9 +28,80 @@ from deep_research.domain.research_request import ResearchAttachment, ResearchRe
 from deep_research.context.context_builder import ResearchContextBuilder
 from deep_research.memory.factory import LongTermMemory, build_long_term_memory
 from deep_research.models.model_gateway import ModelGateway
+from deep_research.persistence.contracts import PersistenceNotFoundError, ResearchSessionRepository
 from deep_research.runtime.contracts import OperationKind
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
 from deep_research.security import find_sensitive_data_path
+
+# Canonical report key order for consistent serialization
+_REPORT_KEY_ORDER = (
+    "title",
+    "content",
+    "claims",
+    "evidence_gathered",
+    "sources_consulted",
+    "iteration_count",
+    "status",
+    "citations",
+    "agent_mode",
+)
+
+# Canonical claim key order
+_CLAIM_KEY_ORDER = ("id", "text", "evidence_ids", "confidence")
+
+# Canonical runtime usage key order
+_USAGE_KEY_ORDER = (
+    "iterations_started",
+    "tool_calls",
+    "model_calls",
+    "external_api_calls",
+    "tokens",
+    "elapsed_seconds",
+    "tool_calls_this_iteration",
+    "model_calls_this_iteration",
+)
+
+# Canonical runtime key order
+_RUNTIME_KEY_ORDER = ("usage", "event_count", "failure_count", "last_failure", "model_ids")
+
+
+def _ordered(mapping: dict[str, Any], order: tuple[str, ...]) -> dict[str, Any]:
+    """Return ``mapping`` with canonical keys first and every other key preserved.
+
+    Known keys are emitted in ``order`` for deterministic serialization; unknown keys are
+    appended in sorted order. No key is ever dropped.
+    """
+    result = {k: mapping[k] for k in order if k in mapping}
+    result.update({k: mapping[k] for k in sorted(mapping, key=str) if k not in order})
+    return result
+
+
+def _normalize_claims(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Normalize claim key order without dropping any claim field."""
+    return [_ordered(c, _CLAIM_KEY_ORDER) for c in claims]
+
+
+def _normalize_usage(usage: dict[str, Any]) -> dict[str, Any]:
+    """Normalize usage key order without dropping any counter."""
+    return _ordered(usage, _USAGE_KEY_ORDER)
+
+
+def _normalize_runtime(runtime: dict[str, Any]) -> dict[str, Any]:
+    """Normalize runtime key order while preserving every original field."""
+    result = _ordered(runtime, _RUNTIME_KEY_ORDER)
+    if isinstance(result.get("usage"), dict):
+        result["usage"] = _normalize_usage(result["usage"])
+    return result
+
+
+def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Return report with canonical key order, preserving all original keys."""
+    result = _ordered(report, _REPORT_KEY_ORDER)
+    if isinstance(result.get("claims"), list):
+        result["claims"] = _normalize_claims(result["claims"])
+    # Ensure agent_mode is present (deterministic for offline runs)
+    result.setdefault("agent_mode", "deterministic")
+    return result
 
 
 class ResearchSubmission(BaseModel):
@@ -85,13 +156,14 @@ class ResearchRunResponse(BaseModel):
 
 
 class ResearchApplication:
-    """Small in-process application boundary for submitting and reading runs."""
+    """Application boundary for submitting and reading runs with persistent session storage."""
 
     def __init__(self, settings: Settings, max_sessions: int = 100) -> None:
         if max_sessions < 1:
             raise ValueError("max_sessions must be at least 1")
         self.settings = settings
         self.max_sessions = max_sessions
+        # Bounded in-memory session cache (backward compatible); persistent storage via the repository.
         self._states: dict[UUID, ResearchState] = {}
         self._run_gateway: ModelGateway | None = None
         self._run_budget_hook: Callable[[str], None] | None = None
@@ -99,6 +171,8 @@ class ResearchApplication:
         self._memory_built = False
         self._learning: Any = None
         self._learning_run: Any = None
+        self._session_repo: ResearchSessionRepository | None = None
+        self._session_repo_built = False
 
     async def submit(
         self, submission: ResearchSubmission, *, step_gate: StepGate | None = None, run_id: str | None = None
@@ -139,11 +213,22 @@ class ResearchApplication:
         while len(self._states) > self.max_sessions:
             oldest_session_id = next(iter(self._states))
             del self._states[oldest_session_id]
+        # The orchestrator checkpoints each phase to PostgreSQL (wired in _build_orchestrator), so
+        # the database is authoritative even when long-term memory is off; a restart can recover.
         return self._response(state)
 
     def get(self, session_id: UUID) -> ResearchRunResponse | None:
+        # The in-process cache is only a short-lived read cache. PostgreSQL is authoritative: on a
+        # cache miss load from the repository. A truly missing session returns None; a database
+        # failure propagates rather than pretending persistence succeeded (fail closed).
         state = self._states.get(session_id)
-        return self._response(state) if state is not None else None
+        if state is not None:
+            return self._response(state)
+        try:
+            snapshot = self.session_repository.load_session(session_id)
+        except PersistenceNotFoundError:
+            return None
+        return self._response(snapshot.state)
 
     def _build_orchestrator(self) -> MasterResearchOrchestrator:
         limits = self.settings.runtime_limits()
@@ -191,6 +276,9 @@ class ResearchApplication:
             harness.budget.before_call(OperationKind.MODEL, operation=operation)
 
         self._run_gateway, self._run_budget_hook = gateway, charge_model_call
+        # The long-term memory (when enabled) wraps the repository to materialize report evidence
+        # and index snapshots. PostgreSQL checkpointing is mandatory regardless of memory mode:
+        # with memory off the orchestrator still receives the plain repository.
         memory = self.long_term_memory
 
         return MasterResearchOrchestrator(
@@ -204,13 +292,24 @@ class ResearchApplication:
             ),
             max_iterations=limits.max_research_iterations,
             execution_harness=harness,
-            session_repository=memory.repository if memory else None,
+            session_repository=memory.repository if memory else self.session_repository,
             context_builder=ResearchContextBuilder(memory.memory) if memory else None,
         )
 
     def _wrap_research_agent(self, agent: ResearchAgent) -> ResearchAgent:
         learning, run = self.learning, self._learning_run
         return learning.wrap(agent, run) if learning is not None and run is not None else agent
+
+    @property
+    def session_repository(self) -> ResearchSessionRepository:
+        """PostgreSQL session repository (always required; no in-memory or file fallback)."""
+        if not self._session_repo_built:
+            from deep_research.persistence.factory import build_session_repository
+
+            self._session_repo = build_session_repository()
+            self._session_repo_built = True
+        # Built above on first access (and cached on later ones), so never None here.
+        return cast(ResearchSessionRepository, self._session_repo)
 
     @property
     def learning(self) -> Any:
@@ -328,6 +427,6 @@ class ResearchApplication:
             request_id=state.request_id,
             status=state.status,
             error=state.error,
-            report=dict(report) if isinstance(report, dict) else None,
-            runtime=dict(runtime) if isinstance(runtime, dict) else None,
+            report=_normalize_report(report) if isinstance(report, dict) else None,
+            runtime=_normalize_runtime(runtime) if isinstance(runtime, dict) else None,
         )

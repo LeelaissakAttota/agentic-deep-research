@@ -263,7 +263,7 @@ def _assistant_at(path: str) -> AssistantStore:
 
 
 def assistant() -> AssistantStore:
-    """Local SQLite store for chat history, profile, notes and reminders (``data/`` is git-ignored)."""
+    """PostgreSQL-backed store for chat history, profile, notes and reminders."""
     return _assistant_at(str(default_db_path(Settings().memory_dir)))
 
 
@@ -1012,7 +1012,7 @@ def report_trace(run_id: str) -> None:
     from deep_research.scale.spanstore import load_spans, open_store, waterfall
 
     if open_store() is None:
-        st.caption("Trace timeline is off. Set TRACE_STORE=sqlite (or jsonl) in the scale settings and install the "
+        st.caption("Trace timeline is off. Set TRACE_STORE=postgres (or jsonl) in the scale settings and install the "
                    "tracing extra; spans of new runs then appear here. See docs/SCALE.md.")
         return
     rows = waterfall(load_spans(run_id))

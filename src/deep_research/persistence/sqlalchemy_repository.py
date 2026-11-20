@@ -1,7 +1,12 @@
-"""Optional SQLAlchemy adapter (PostgreSQL via psycopg) for :class:`ResearchSessionRepository`.
+"""PostgreSQL-only SQLAlchemy adapter for :class:`ResearchSessionRepository`.
 
-Same aggregate model, validation, secret rejection and immutable-history rule as the SQLite
-adapter; selected only when ``ADR_DATABASE_URL`` is set. Needs the ``postgres`` extra.
+PostgreSQL is the sole supported persistent backend. There is no SQLite or in-memory fallback:
+an invalid URL, a missing server, or an exhausted pool raises a normalized :class:`PersistenceError`.
+Credentials are never included in error messages.
+
+Uses the synchronous SQLAlchemy/psycopg stack consistent with the rest of the application. The
+repository protocol is synchronous, so asyncpg is normalized to psycopg rather than rewriting the
+whole call chain; PostgreSQL remains the only database in every case.
 """
 
 from __future__ import annotations
@@ -9,57 +14,116 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+import sqlalchemy as sa
+
 from deep_research.persistence.contracts import (
-    CURRENT_SCHEMA_VERSION,
     PersistenceError,
     PersistenceNotFoundError,
-    PersistenceSchemaError,
     ResearchSessionSnapshot,
 )
-from deep_research.persistence.sqlite_repository import SQLiteResearchRepository as _Rules
+from deep_research.persistence.migrations import migrate
+from deep_research.persistence.rules import (
+    deserialize_snapshot,
+    ensure_history_is_immutable,
+    serialize_snapshot,
+)
+
+DEFAULT_POOL_SIZE = 5
+DEFAULT_MAX_OVERFLOW = 10
+DEFAULT_POOL_TIMEOUT_SECONDS = 30.0
+DEFAULT_POOL_RECYCLE_SECONDS = 1800
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 10
+
+_ACCEPTED_PREFIXES = (
+    "postgresql+psycopg://",
+    "postgresql+asyncpg://",
+    "postgresql://",
+    "postgres://",
+)
 
 
-CONNECT_TIMEOUT_SECONDS = 10
+class DatabaseConfigurationError(PersistenceError):
+    """Raised when the mandatory PostgreSQL configuration is missing or invalid."""
 
 
 def normalize_database_url(url: str) -> str:
-    """``postgres://`` / ``postgresql://`` -> ``postgresql+psycopg://`` (psycopg 3, Windows wheels available)."""
-    for prefix in ("postgres://", "postgresql://"):
-        if url.startswith(prefix):
-            return "postgresql+psycopg://" + url[len(prefix):]
-    return url
+    """Validate and normalize a PostgreSQL URL to ``postgresql+psycopg://``.
+
+    Any other scheme (SQLite, MySQL, in-memory, file paths, ...) is rejected so the application
+    can never silently switch backends.
+    """
+    candidate = str(url).strip()
+    for prefix in _ACCEPTED_PREFIXES:
+        if candidate.startswith(prefix):
+            return "postgresql+psycopg://" + candidate[len(prefix):]
+    raise DatabaseConfigurationError(
+        "ADR_DATABASE_URL must be a PostgreSQL URL "
+        "(postgresql:// or postgresql+psycopg://); other database backends are not supported",
+        error_code="invalid_database_url",
+        details={"url": safe_url(candidate)},
+    )
 
 
 def safe_url(url: str) -> str:
-    """URL for messages: scheme and host only, never user or password."""
-    from sqlalchemy.engine import make_url
-
+    """Return a URL with credentials removed, safe for logs and exceptions."""
     try:
-        parsed = make_url(url)
+        parsed = sa.engine.make_url(url)
     except Exception:
         return "<invalid database url>"
     return f"{parsed.drivername}://{parsed.host or ''}{'/' + parsed.database if parsed.database else ''}"
 
 
 class SQLAlchemyResearchRepository:
-    """One JSON aggregate per session in ``research_sessions`` (portable SQL, no server-side JSON needed)."""
+    """One JSON aggregate per session in PostgreSQL table ``research_sessions``.
 
-    def __init__(self, url: str, *, engine: Any | None = None) -> None:
-        import sqlalchemy as sa
+    Connection pooling, timeouts and connection-failure handling are configured at construction;
+    ``initialize`` applies checked-in forward migrations inside a single transaction.
+    """
 
+    def __init__(
+        self,
+        url: str,
+        *,
+        engine: Any | None = None,
+        pool_size: int = DEFAULT_POOL_SIZE,
+        max_overflow: int = DEFAULT_MAX_OVERFLOW,
+        pool_timeout: float = DEFAULT_POOL_TIMEOUT_SECONDS,
+        pool_recycle: int = DEFAULT_POOL_RECYCLE_SECONDS,
+        connect_timeout: int = DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    ) -> None:
         self.url = normalize_database_url(url)
-        # Fail fast (seconds, not minutes) when the database server is down or on the wrong port.
-        self.connect_args = connect_args = {"connect_timeout": CONNECT_TIMEOUT_SECONDS} if self.url.startswith("postgresql") else {}
+        self.display_url = safe_url(self.url)
+        if pool_size < 1:
+            raise DatabaseConfigurationError("db_pool_size must be at least 1", error_code="invalid_pool_config")
+        if max_overflow < 0:
+            raise DatabaseConfigurationError("db_max_overflow cannot be negative", error_code="invalid_pool_config")
+        if pool_timeout <= 0:
+            raise DatabaseConfigurationError("db_pool_timeout_seconds must be positive", error_code="invalid_pool_config")
+        if pool_recycle < 0:
+            raise DatabaseConfigurationError("db_pool_recycle_seconds cannot be negative", error_code="invalid_pool_config")
+        if connect_timeout < 1:
+            raise DatabaseConfigurationError("db_connect_timeout_seconds must be at least 1", error_code="invalid_pool_config")
+
+        self.pool_size = pool_size
+        self.max_overflow = max_overflow
+        self.pool_timeout = pool_timeout
+        self.pool_recycle = pool_recycle
+        self.connect_timeout = connect_timeout
+        self.connect_args = {"connect_timeout": connect_timeout}
         self.engine = engine if engine is not None else sa.create_engine(
-            self.url, pool_pre_ping=True, future=True, connect_args=connect_args)
-        self.metadata = sa.MetaData()
-        self.schema_table = sa.Table(
-            "schema_metadata", self.metadata,
-            sa.Column("component", sa.String(64), primary_key=True),
-            sa.Column("version", sa.Integer, nullable=False),
+            self.url,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
+            pool_timeout=pool_timeout,
+            pool_recycle=pool_recycle,
+            pool_pre_ping=True,
+            future=True,
+            connect_args={"connect_timeout": connect_timeout},
         )
+        self.metadata = sa.MetaData()
         self.sessions = sa.Table(
-            "research_sessions", self.metadata,
+            "research_sessions",
+            self.metadata,
             sa.Column("session_id", sa.String(36), primary_key=True),
             sa.Column("request_id", sa.String(36), nullable=False),
             sa.Column("status", sa.String(32), nullable=False),
@@ -75,84 +139,121 @@ class SQLAlchemyResearchRepository:
     def initialize(self) -> None:
         if self._initialized:
             return
-        import sqlalchemy as sa
-
         try:
-            self.metadata.create_all(self.engine)
-            with self.engine.begin() as conn:
-                row = conn.execute(sa.select(self.schema_table.c.version)
-                                   .where(self.schema_table.c.component == "research_sessions")).first()
-                if row is None:
-                    conn.execute(self.schema_table.insert().values(component="research_sessions", version=CURRENT_SCHEMA_VERSION))
-                elif int(row[0]) != CURRENT_SCHEMA_VERSION:
-                    raise PersistenceSchemaError(f"Unsupported research schema version: {row[0]}")
+            migrate(self.engine)
         except PersistenceError:
             raise
         except sa.exc.SQLAlchemyError as exc:
-            raise self._fail(f"Unable to initialize research persistence (database {safe_url(self.url)} unreachable "
-                             "or rejected the connection; check ADR_DATABASE_URL)",
-                             "persistence_initialization_failed", exc) from exc
+            raise self._fail(
+                f"Unable to initialize PostgreSQL research persistence (database {self.display_url} "
+                "unreachable or rejected the connection; check ADR_DATABASE_URL)",
+                "persistence_initialization_failed",
+                exc,
+            ) from exc
         self._initialized = True
 
-    def save_session(self, snapshot: ResearchSessionSnapshot) -> None:
-        import sqlalchemy as sa
+    def ping(self) -> None:
+        """Health check: raise a normalized error unless PostgreSQL answers ``SELECT 1``."""
+        try:
+            with self.engine.connect() as conn:
+                conn.execute(sa.text("SELECT 1"))
+        except sa.exc.SQLAlchemyError as exc:
+            raise self._fail(
+                f"PostgreSQL database {self.display_url} is unreachable",
+                "database_unreachable",
+                exc,
+            ) from exc
 
+    def save_session(self, snapshot: ResearchSessionSnapshot) -> None:
         self.initialize()
-        payload = _Rules._serialize(snapshot)
-        values = {"request_id": str(snapshot.request.id), "status": str(snapshot.state.status),
-                  "schema_version": snapshot.schema_version, "saved_at": snapshot.saved_at.isoformat(), "payload": payload}
+        payload = serialize_snapshot(snapshot)
+        values = {
+            "request_id": str(snapshot.request.id),
+            "status": str(snapshot.state.status),
+            "schema_version": snapshot.schema_version,
+            "saved_at": snapshot.saved_at.isoformat(),
+            "payload": payload,
+        }
         key = str(snapshot.state.id)
         try:
             with self.engine.begin() as conn:
-                query = sa.select(self.sessions.c.payload).where(self.sessions.c.session_id == key)
-                if conn.dialect.name != "sqlite":
-                    query = query.with_for_update()
+                query = sa.select(self.sessions.c.payload).where(self.sessions.c.session_id == key).with_for_update()
                 row = conn.execute(query).first()
                 if row is None:
-                    conn.execute(self.sessions.insert().values(session_id=key, **values))
+                    try:
+                        # A savepoint keeps the outer transaction usable if a concurrent writer
+                        # wins the primary-key race and the INSERT raises IntegrityError.
+                        with conn.begin_nested():
+                            conn.execute(self.sessions.insert().values(session_id=key, **values))
+                    except sa.exc.IntegrityError:
+                        # Re-read under the row lock; this blocks until the concurrent insert
+                        # commits, then applies the same immutable-history check.
+                        existing = conn.execute(query).first()
+                        if existing is None:
+                            raise
+                        ensure_history_is_immutable(deserialize_snapshot(str(existing[0])), snapshot)
+                        conn.execute(self.sessions.update().where(self.sessions.c.session_id == key).values(**values))
                 else:
-                    _Rules._ensure_history_is_immutable(_Rules._deserialize(str(row[0])), snapshot)
+                    ensure_history_is_immutable(deserialize_snapshot(str(row[0])), snapshot)
                     conn.execute(self.sessions.update().where(self.sessions.c.session_id == key).values(**values))
         except PersistenceError:
             raise
         except sa.exc.SQLAlchemyError as exc:
-            raise self._fail("Unable to save research session", "persistence_write_failed", exc) from exc
+            raise self._fail(
+                f"Unable to save research session in {self.display_url}",
+                "persistence_write_failed",
+                exc,
+            ) from exc
 
     def load_session(self, session_id: UUID) -> ResearchSessionSnapshot:
-        import sqlalchemy as sa
-
         self.initialize()
         try:
             with self.engine.connect() as conn:
-                row = conn.execute(sa.select(self.sessions.c.payload).where(self.sessions.c.session_id == str(session_id))).first()
+                row = conn.execute(
+                    sa.select(self.sessions.c.payload).where(self.sessions.c.session_id == str(session_id))
+                ).first()
         except sa.exc.SQLAlchemyError as exc:
-            raise self._fail("Unable to load research session", "persistence_read_failed", exc) from exc
+            raise self._fail(
+                f"Unable to load research session from {self.display_url}",
+                "persistence_read_failed",
+                exc,
+            ) from exc
         if row is None:
             raise PersistenceNotFoundError(f"Research session not found: {session_id}", error_code="session_not_found")
-        return _Rules._deserialize(str(row[0]))
+        return deserialize_snapshot(str(row[0]))
 
     def list_sessions(self, limit: int = 100) -> list[ResearchSessionSnapshot]:
-        import sqlalchemy as sa
-
         if limit < 1:
             raise ValueError("limit must be at least 1")
         self.initialize()
         try:
             with self.engine.connect() as conn:
-                rows = conn.execute(sa.select(self.sessions.c.payload)
-                                    .order_by(self.sessions.c.saved_at.desc(), self.sessions.c.session_id.asc())
-                                    .limit(limit)).all()
+                rows = conn.execute(
+                    sa.select(self.sessions.c.payload)
+                    .order_by(self.sessions.c.saved_at.desc(), self.sessions.c.session_id.asc())
+                    .limit(limit)
+                ).all()
         except sa.exc.SQLAlchemyError as exc:
-            raise self._fail("Unable to list research sessions", "persistence_read_failed", exc) from exc
-        return [_Rules._deserialize(str(r[0])) for r in rows]
+            raise self._fail(
+                f"Unable to list research sessions from {self.display_url}",
+                "persistence_read_failed",
+                exc,
+            ) from exc
+        return [deserialize_snapshot(str(row[0])) for row in rows]
 
     def delete_session(self, session_id: UUID) -> bool:
-        import sqlalchemy as sa
-
         self.initialize()
         try:
             with self.engine.begin() as conn:
                 result = conn.execute(self.sessions.delete().where(self.sessions.c.session_id == str(session_id)))
                 return bool(result.rowcount)
         except sa.exc.SQLAlchemyError as exc:
-            raise self._fail("Unable to delete research session", "persistence_delete_failed", exc) from exc
+            raise self._fail(
+                f"Unable to delete research session from {self.display_url}",
+                "persistence_delete_failed",
+                exc,
+            ) from exc
+
+    def dispose(self) -> None:
+        """Release pooled connections (used by shutdown / tests)."""
+        self.engine.dispose()

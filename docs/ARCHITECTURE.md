@@ -78,11 +78,11 @@ If `CONTINUE` consumes the configured iteration limit, the orchestrator terminat
 
 Phase 5 preserves this dependency direction:
 
-`domain models ← persistence protocol ← SQLite adapter`
+`domain models ← persistence protocol ← PostgreSQL adapter`
 
 `persistence protocol ← bounded research memory ← context builder ← agent workflow`
 
-`ResearchSessionSnapshot` is the versioned recovery aggregate. It stores the request, active state, plans and tasks, sources, evidence, claims, task/evidence links, evaluation history, and report metadata. SQLite stores each aggregate atomically as canonical JSON and checks schema version `1` during initialization and reads. User-generated databases remain under the ignored `data/` runtime boundary.
+`ResearchSessionSnapshot` is the versioned recovery aggregate. It stores the request, active state, plans and tasks, sources, evidence, claims, task/evidence links, evaluation history, and report metadata. PostgreSQL stores each aggregate atomically as canonical JSON in `research_sessions` and checks schema version `1` during initialization and reads. The schema is managed by version-controlled, forward-only migrations; there is no SQLite or in-memory fallback, and startup fails closed when `ADR_DATABASE_URL` is missing or invalid.
 
 Durable memory queries use deterministic lexical overlap. Results are relevance ordered with stable timestamp/UUID tie-breakers, capped by explicit query limits, and return evidence together with its source, supporting claims, task IDs, request ID, and session ID. Existing evidence, source, and claim objects cannot be removed or rewritten by a later snapshot.
 
@@ -92,7 +92,7 @@ The orchestrator accepts persistence and context dependencies optionally. When c
 
 ### Phase 5 Limitations
 
-- SQLite is a synchronous local adapter, not a distributed or multi-process coordination service.
+- PostgreSQL is the sole persistence backend; concurrent writes are serialized by row locks and a bounded connection pool.
 - Retrieval is lexical rather than embedding- or model-based, so semantic matches without shared terms are not selected.
 - The context character limit is deterministic text sizing, not tokenizer-specific Phase 6 token accounting.
 - Recovery reconstructs saved state but does not automatically resume a partially completed iteration.
@@ -120,15 +120,15 @@ Phase 6 adds this optional application-layer boundary without changing the Phase
 
 The harness owns a session-scoped `RuntimeBudgetManager`, retry policies, `asyncio` timeouts, sanitized `RuntimeEvent` emission, and normalized `RuntimeControlError` failures. Each physical retry is charged as a call. `begin_iteration()` is called exactly once per research iteration, so retry exhaustion cannot advance or recursively re-enter the research loop. The smaller of the operation timeout and remaining session time bounds every asynchronous call.
 
-Planning, analysis, evaluation, and reporting calls are metered as model operations. Research-task calls are metered as tool operations; paid/network API accounting is activated explicitly in task metadata. Measurable provider `total_tokens` values are validated after responses. Budget, emergency-stop, timeout, transient, and permanent failures terminate once as `failed`, retain sanitized failure metadata, attach a runtime usage report, and remain compatible with SQLite checkpoints and recovery.
+Planning, analysis, evaluation, and reporting calls are metered as model operations. Research-task calls are metered as tool operations; paid/network API accounting is activated explicitly in task metadata. Measurable provider `total_tokens` values are validated after responses. Budget, emergency-stop, timeout, transient, and permanent failures terminate once as `failed`, retain sanitized failure metadata, attach a runtime usage report, and remain compatible with PostgreSQL checkpoints and recovery.
 
 `RoutedModelGateway` depends only on `ModelGateway` routes and the harness. It retries a route according to the model policy, then advances in declared order only for transient or timeout exhaustion. It never imports provider SDKs.
 
-The product boundary is FastAPI: `POST /research` starts a bounded deterministic run and `GET /research/{session_id}` reads the process-local terminal result. No graphical UI was defined by the repository contract. Durable product deployments can inject the existing repository and context abstractions; the default API makes no network or paid call.
+The product boundary is FastAPI: `POST /research` starts a bounded deterministic run and `GET /research/{session_id}` reads from a bounded process-local cache, falling back to PostgreSQL (the authoritative store) on a cache miss. No graphical UI was defined by the repository contract. Durable product deployments configure `ADR_DATABASE_URL`; the default API makes no network or paid call.
 
 ### Phase 6 Limitations
 
-- Process-local API lookup retains at most 100 insertion-ordered sessions; it is not a distributed job queue or multi-worker status store.
+- The process-local read cache retains at most 100 insertion-ordered sessions; PostgreSQL remains authoritative and is not a distributed job queue.
 - `asyncio` timeouts require asynchronous providers to honor cancellation; blocking SDKs need an adapter-level thread/process boundary.
 - Token enforcement is exact only when a provider reports `total_tokens`; agent calls without usage data remain request-count and time bounded.
 - Provider price catalogs and monetary cost estimation are not implemented because no authoritative pricing source is defined.
@@ -138,9 +138,9 @@ The product boundary is FastAPI: `POST /research` starts a bounded deterministic
 
 Phase 7 does not change the frozen state graph or introduce a new provider boundary. It validates the composed path:
 
-`validated request → orchestrator → bounded context → execution harness → deterministic agents/tools → report/runtime metadata → SQLite checkpoint/recovery`
+`validated request → orchestrator → bounded context → execution harness → deterministic agents/tools → report/runtime metadata → PostgreSQL checkpoint/recovery`
 
-API metadata has independent item/key/value bounds and rejects secret-like fields before orchestration. A shared data-safety helper reports only the offending structural path; SQLite uses the same helper before serialization. Tool exceptions are normalized to a stable public message plus exception type and failure category, never the raw exception message.
+API metadata has independent item/key/value bounds and rejects secret-like fields before orchestration. A shared data-safety helper reports only the offending structural path; the PostgreSQL repository uses the same helper before serialization. Tool exceptions are normalized to a stable public message plus exception type and failure category, never the raw exception message.
 
 The offline demo composes `ResearchApplication` and existing deterministic agents. Its ten-scenario maximum is separate from research-iteration, retry, fallback, and recovery bounds. GitHub Actions reproduces the repository's pytest, Ruff, and strict MyPy gates on Python 3.12.
 

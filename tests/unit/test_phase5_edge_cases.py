@@ -188,10 +188,11 @@ def test_revoke_is_idempotent_and_permanent(api: tuple[TestClient, Path]) -> Non
 def test_tokens_stored_hashed_only(api: tuple[TestClient, Path]) -> None:
     client, db = api
     sid, token = _share(client)
-    raw = db.read_bytes()
-    assert token.encode() not in raw
+    assert not db.exists()  # PostgreSQL-backed: no local database file is created
     with AssistantStore(db).connect() as conn:
+        rows = conn.execute("SELECT token_hash, html, title FROM shares").fetchall()
         row = conn.execute("SELECT token_hash FROM shares WHERE id = ?", (sid,)).fetchone()
+    assert token not in " ".join(str(value) for item in rows for value in item)
     assert row["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
 
 

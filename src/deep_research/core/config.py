@@ -1,5 +1,5 @@
 import os
-from typing import Literal
+from typing import Any, Literal, cast
 
 from pydantic import field_validator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -102,7 +102,7 @@ class Settings(BaseSettings):
     long_term_memory: Literal["auto", "semantic", "lexical", "off"] = Field(default="auto")
     memory_dir: str = Field(default="data")
     # Self-improvement: after each run a reflection step writes lessons + tool reliability stats to
-    # <memory_dir>/learning.db; the next runs retrieve relevant lessons into the planner prompt.
+    # PostgreSQL store (logical id <memory_dir>/learning.db); later runs retrieve lessons into the planner prompt.
     self_improvement: bool = Field(default=True)
     self_improvement_top_k: int = Field(default=3, ge=0, le=10)
     self_improvement_max_lessons: int = Field(default=50, ge=1, le=500)
@@ -114,7 +114,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         # DEEP_RESEARCH_ENV_FILE lets tests (and ops) point at another file, or a missing one to skip .env.
-        env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
+        # Set DEEP_RESEARCH_DISABLE_DOTENV=1 to disable .env loading entirely.
+        env_file=None if os.environ.get("DEEP_RESEARCH_DISABLE_DOTENV") else (os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         env_prefix="DEEP_RESEARCH_",
@@ -167,5 +168,28 @@ class Settings(BaseSettings):
         )
 
 
-# Global settings instance
-settings = Settings()
+# Global settings instance (lazy so the test environment's dotenv pin is respected even when this
+# module is imported before conftest finishes setting it up). The proxy preserves the old global
+# semantics: attribute reads/writes delegate to a single cached ``Settings`` instance.
+class _LazySettings:
+    def __init__(self) -> None:
+        self._instance: Settings | None = None
+
+    def _get_instance(self) -> Settings:
+        if self._instance is None:
+            self._instance = Settings()
+        return self._instance
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._get_instance(), name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "_instance":
+            super().__setattr__(name, value)
+        else:
+            setattr(self._get_instance(), name, value)
+
+
+# Consumers treat the proxy exactly like a ``Settings`` object (it forwards every attribute), so
+# expose it with that static type. The cast is a no-op at runtime and keeps lazy loading intact.
+settings: Settings = cast(Settings, _LazySettings())

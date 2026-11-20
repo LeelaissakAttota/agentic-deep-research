@@ -82,7 +82,7 @@ The agent's fixed identity, the lessons it learned from earlier runs, and the sc
 | 🎛️ | **Supervised control** | Token-protected local API to start, pause, resume and stop runs and approve, reject or retry steps, with an audit log. |
 | 📊 | **Dashboard** | Streamlit UI: Dashboard, New Research, My Researches, Knowledge Base, Sources, Tools & Integration, Identity & Learning, Settings. |
 | 📈 | **Optional scale backends** | RQ on Redis, Postgres sessions, MinIO/S3 artifacts, OpenTelemetry tracing, A/B experiments, a knowledge graph with Neo4j sync, and a Chrome MV3 extension. All off by default. |
-| 🔒 | **Safe operations** | Secret redaction in logs, 422 responses that never echo input, transactional SQLite persistence and recovery, retries, timeouts, budgets and an emergency stop. |
+| 🔒 | **Safe operations** | Secret redaction in logs, 422 responses that never echo input, transactional PostgreSQL persistence and recovery, retries, timeouts, budgets and an emergency stop. |
 
 ## 🛠️ Tech & skills used
 
@@ -97,7 +97,7 @@ The agent's fixed identity, the lessons it learned from earlier runs, and the sc
 ![FAISS](https://img.shields.io/badge/FAISS-0467DF?style=flat-square&logo=meta&logoColor=white)
 ![ChromaDB](https://img.shields.io/badge/ChromaDB-FF6F00?style=flat-square)
 ![sentence-transformers](https://img.shields.io/badge/sentence--transformers-FFD21E?style=flat-square&logo=huggingface&logoColor=black)
-![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis%20%2B%20RQ-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![MinIO](https://img.shields.io/badge/MinIO%20%2F%20S3-C72E49?style=flat-square&logo=minio&logoColor=white)
@@ -135,7 +135,7 @@ flowchart TD
     Orch -. "optional step gate" .-> Control["🎛️ Control API: approve / reject / audit"]
     Plan & Analysis & Eval --> Guard["🆓 Free-model guard + OpenRouter router"]
     Orch --> Harness["⏱️ Harness: budgets, retries, timeouts"]
-    Orch --> Store["💾 SQLite (or Postgres) session store"]
+    Orch --> Store["💾 PostgreSQL session store"]
 ```
 
 **Step by step**
@@ -219,7 +219,7 @@ See [docs/CONTROL_API.md](docs/CONTROL_API.md) for the endpoints, approval gates
 
 ### Assistant: follow-up chat, profile, notes, reminders, sharing
 
-On a report page in the dashboard: **Ask this report** (grounded Q&A with citations; unsupported questions are refused), **Notes & reminders**, and **Share** (HTML download, or a read-only link `http://127.0.0.1:8711/share/<id>?token=...` that you can revoke). **Settings → Profile & Preferences** sets saved topics, preferred/blocked sources, blocked domains and default depth (quick / standard / deep) for every new run; **Dashboard** lists upcoming reminders. Reminders are local only: nothing is emailed or pushed. Data lives in `data/assistant.db` (override with `DEEP_RESEARCH_ASSISTANT_DB`). Details: [docs/ASSISTANT.md](docs/ASSISTANT.md).
+On a report page in the dashboard: **Ask this report** (grounded Q&A with citations; unsupported questions are refused), **Notes & reminders**, and **Share** (HTML download, or a read-only link `http://127.0.0.1:8711/share/<id>?token=...` that you can revoke). **Settings → Profile & Preferences** sets saved topics, preferred/blocked sources, blocked domains and default depth (quick / standard / deep) for every new run; **Dashboard** lists upcoming reminders. Reminders are local only: nothing is emailed or pushed. Data lives in PostgreSQL (logical store id `data/assistant.db`, override with `DEEP_RESEARCH_ASSISTANT_DB`). Details: [docs/ASSISTANT.md](docs/ASSISTANT.md).
 
 ### 🧩 RAG chat, media, GraphRAG and run traces (all opt-in)
 
@@ -228,7 +228,7 @@ On a report page in the dashboard: **Ask this report** (grounded Q&A with citati
 | Hybrid RAG chat | `ADR_RAG_ENABLED=true`, `rag` extra, `deep-research rag-backfill` | BM25 + vector retrieval (local FAISS/numpy or pgvector) for "Ask this report" and the Knowledge Base, with `[n]` citations |
 | Audio / video / YouTube | `ADR_MEDIA_ENABLED=true`, `media` extra | faster-whisper transcripts or YouTube captions, keyframes captioned by a free vision model, cited by `mm:ss` |
 | GraphRAG | `ADR_GRAPH_RAG=true` (Neo4j optional via `ADR_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
-| Trace timeline | `ADR_TRACE_STORE=sqlite` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans |
+| Trace timeline | `ADR_TRACE_STORE=postgres` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans in PostgreSQL |
 
 Speed: when step-by-step approval is off, a plan's independent research tasks run concurrently (about 4x faster per iteration in live tests), and if another iteration would exhaust the time budget the report is written from the evidence already gathered. Linux/macOS: `scripts/start-dashboard.sh` starts the control API and dashboard.
 
@@ -245,7 +245,7 @@ How the agent improves itself after every run, with no human in the loop (`src/d
    source credibility, failed or slow tools, run time, the evaluator's quality scores and user feedback when present.
 2. **Reflect.** The configured LLM writes 1-3 short, reusable lessons ("for finance questions, prefer SEC filings and
    central-bank data"; "tool X timed out, lower its priority"). Without a model, deterministic rules write them.
-3. **Validate and store.** Lessons go to a local SQLite store (`data/learning.db`) with evidence, run id, timestamp,
+3. **Validate and store.** Lessons go to the PostgreSQL store (logical id `data/learning.db`) with evidence, run id, timestamp,
    confidence and usage count. Secrets and personal data are rejected, near-duplicates reinforce the existing lesson,
    a contradicting lesson lowers the old one, confidence decays when a lesson is not used, and low-confidence lessons
    are pruned under a hard cap (`DEEP_RESEARCH_SELF_IMPROVEMENT_MAX_LESSONS`, default 50).
@@ -273,7 +273,7 @@ docker run --rm -p 8000:8000 --env-file .env agentic-deep-research # e.g. live m
 
 ### 📈 Scaling (optional)
 
-Nothing changes unless you opt in: SQLite, local files and in-process runs stay the default. `docker compose up -d` starts local Redis, Postgres, MinIO and an OpenTelemetry collector (Neo4j with `--profile graph`), all on `127.0.0.1`; then set the `ADR_*` variables you want and install the matching extras (`queue`, `postgres`, `s3`, `tracing`, `graph`). Run queued research with `deep-research-worker` (SimpleWorker on Windows), move sessions with `deep-research-migrate`, compare A/B variants with `deep-research-eval --by-variant`, and load `extensions/agentic-deep-research-chrome` as an unpacked extension. Details: [docs/SCALE.md](docs/SCALE.md). Optional report RAG (hybrid BM25 + vector retrieval for the follow-up chat and Knowledge Base, pgvector or local FAISS/numpy, `deep-research rag-backfill`) is off by default: set `ADR_RAG_ENABLED=true` and install the `rag` extra; see docs/SCALE.md section 8. Audio/video analysis is likewise opt-in: `ADR_MEDIA_ENABLED=true` plus the `media` extra (section 9).
+PostgreSQL is mandatory for research-session persistence (`ADR_DATABASE_URL`); the other scale backends stay off unless you opt in. `docker compose up -d` starts local Redis, Postgres, MinIO and an OpenTelemetry collector (Neo4j with `--profile graph`), all on `127.0.0.1`; then set the `ADR_*` variables you want and install the matching extras (`queue`, `postgres`, `s3`, `tracing`, `graph`). Run queued research with `deep-research-worker` (SimpleWorker on Windows), move sessions with `deep-research-migrate`, compare A/B variants with `deep-research-eval --by-variant`, and load `extensions/agentic-deep-research-chrome` as an unpacked extension. Details: [docs/SCALE.md](docs/SCALE.md). Optional report RAG (hybrid BM25 + vector retrieval for the follow-up chat and Knowledge Base, pgvector or local FAISS/numpy, `deep-research rag-backfill`) is off by default: set `ADR_RAG_ENABLED=true` and install the `rag` extra; see docs/SCALE.md section 8. Audio/video analysis is likewise opt-in: `ADR_MEDIA_ENABLED=true` plus the `media` extra (section 9).
 
 ## 🔌 API
 
@@ -281,7 +281,7 @@ Nothing changes unless you opt in: SQLite, local files and in-process runs stay 
 | --- | --- |
 | `GET /health`, `/ready`, `/version` | Monitoring |
 | `POST /research` | Run research on an objective (at most 10,000 characters) with optional metadata and attachments |
-| `GET /research/{session_id}` | Fetch a finished result (the last 100 sessions are kept in memory) |
+| `GET /research/{session_id}` | Fetch a finished result (sessions are persisted in PostgreSQL and recovered on a cache miss) |
 
 The input rules are strict: unknown fields, secret-like metadata, null characters, oversized metadata and non-finite numbers are all rejected. The OpenAPI spec is in [docs/openapi.json](docs/openapi.json), and more examples are in [docs/API-EXAMPLES.md](docs/API-EXAMPLES.md).
 
@@ -322,7 +322,7 @@ mypy src
 | `src/deep_research/control` | supervised-control API, run manager, risk rules, secret store |
 | `src/deep_research/tools` | web search and fetch, web page reader, PDF, document, image, OCR, audio tools, registry and selector |
 | `src/deep_research/export`, `src/deep_research/cli.py` | PDF/DOCX/PPTX/JSON/Markdown/HTML report export, `deep-research` CLI |
-| `src/deep_research/assistant` | report follow-up chat, profile and preferences, notes and reminders, share links (local SQLite) |
+| `src/deep_research/assistant` | report follow-up chat, profile and preferences, notes and reminders, share links (PostgreSQL) |
 | `src/deep_research/learning` | identity, run reflection, lessons store, tool reliability stats |
 | `src/deep_research/rag`, `src/deep_research/media` | optional hybrid RAG and audio/video/YouTube analysis |
 | `src/deep_research/dashboard` | Streamlit dashboard |
@@ -338,7 +338,7 @@ mypy src
 ## 🔒 Security and limitations
 
 - Never commit `.env`, keys, runtime databases, logs or generated research. See [SECURITY.md](SECURITY.md) and [docs/SECURITY_GUIDELINES.md](docs/SECURITY_GUIDELINES.md).
-- The public `/research` API keeps results in memory in a single process. Control-API runs can use the optional Redis job queue and Postgres session storage (docs/SCALE.md); the assistant database stays on SQLite.
+- The public `/research` API keeps a bounded in-process read cache, but PostgreSQL is the authoritative session store (no fallback). Control-API runs can use the optional Redis job queue (docs/SCALE.md).
 - By default retrieval is lexical (local embeddings and hybrid RAG are opt-in via the `rag` / `memory` extras), and token limits are counted in characters.
 - Credibility and claim confidence are domain and citation heuristics. They flag weak sourcing; they do not verify facts.
 - OCR quality depends on scan quality; RapidOCR's bundled models are tuned for English and Chinese text.

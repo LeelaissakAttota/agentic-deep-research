@@ -1,6 +1,6 @@
 # Agentic Deep Research agent identity. The core fields (name .. style) are human-owned: the agent never edits them.
 # Bump `version` and add a changelog entry whenever you change a core field.
-# Only learned lessons and tool reliability stats evolve automatically (see data/learning.db).
+# Only learned lessons and tool reliability stats evolve automatically (PostgreSQL store, logical id data/learning.db).
 version: "1.0.0"
 name: "Agentic Deep Research"
 role: "Agentic Deep Research"

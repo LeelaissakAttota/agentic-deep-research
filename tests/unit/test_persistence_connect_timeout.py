@@ -1,4 +1,4 @@
-"""Unreachable ADR_DATABASE_URL must fail fast with a clear, secret-free error (run stuck 'Running' ~4 min)."""
+"""Unreachable PostgreSQL must fail fast with a clear, secret-free error, never a fallback."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ pytest.importorskip("sqlalchemy")
 
 from deep_research.persistence.contracts import PersistenceError  # noqa: E402
 from deep_research.persistence.sqlalchemy_repository import (  # noqa: E402
-    CONNECT_TIMEOUT_SECONDS,
+    DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    DatabaseConfigurationError,
     SQLAlchemyResearchRepository,
 )
 
@@ -19,7 +20,9 @@ from deep_research.persistence.sqlalchemy_repository import (  # noqa: E402
 def test_postgres_engine_gets_connect_timeout() -> None:
     pytest.importorskip("psycopg")
     repo = SQLAlchemyResearchRepository("postgresql://u:secretpw@127.0.0.1:1/db")
-    assert repo.connect_args == {"connect_timeout": CONNECT_TIMEOUT_SECONDS}
+    assert repo.connect_args == {"connect_timeout": DEFAULT_CONNECT_TIMEOUT_SECONDS}
+    assert repo.display_url == "postgresql+psycopg://127.0.0.1/db"
+    repo.dispose()
 
 
 def test_unreachable_postgres_fails_fast_without_secret() -> None:
@@ -32,12 +35,12 @@ def test_unreachable_postgres_fails_fast_without_secret() -> None:
     t = time.monotonic()
     with pytest.raises(PersistenceError) as err:
         repo.initialize()
-    assert time.monotonic() - t < CONNECT_TIMEOUT_SECONDS * 3 + 5
+    assert time.monotonic() - t < DEFAULT_CONNECT_TIMEOUT_SECONDS * 3 + 5
     msg = str(err.value)
     assert "secretpw" not in msg and "127.0.0.1" in msg and "ADR_DATABASE_URL" in msg
+    repo.dispose()
 
 
-def test_sqlite_url_has_no_connect_timeout(tmp_path) -> None:
-    repo = SQLAlchemyResearchRepository(f"sqlite:///{tmp_path / 'x.db'}")
-    assert repo.connect_args == {}
-    repo.initialize()
+def test_non_postgres_url_is_rejected_instead_of_falling_back(tmp_path) -> None:
+    with pytest.raises(DatabaseConfigurationError):
+        SQLAlchemyResearchRepository(f"sqlite:///{tmp_path / 'x.db'}")

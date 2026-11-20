@@ -114,7 +114,7 @@ The JSON shape is the same in Swagger:
 
 | What | Where |
 |---|---|
-| Run results | In memory on the server: the POST response and `GET /research/{session_id}`. They are lost when the server stops, so save them as shown above (`research-run.json`, `research-report.md`) |
+| Run results | Persisted in PostgreSQL (`ADR_DATABASE_URL`, mandatory) and available via `GET /research/{session_id}` after a restart; a bounded in-process cache speeds up live lookups. Save exports as shown above (`research-run.json`, `research-report.md`) |
 | Free-model cache (chosen models + ranking + timestamp, **no API key**) | `%LOCALAPPDATA%\deep_research\openrouter_free_models.json`, i.e. `C:\Users\<you>\AppData\Local\deep_research\` (refreshed automatically after 6h) |
 | Change or disable the cache | `DEEP_RESEARCH_OPENROUTER_MODEL_CACHE_PATH=C:\path\file.json` or `=off` |
 | Logs | The terminal running uvicorn |

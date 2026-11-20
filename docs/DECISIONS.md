@@ -108,3 +108,20 @@
 - **Date**: 2026-08-14
 - **Decision**: Package a finite `deep-research-demo`/`python -m deep_research.demo` path through the existing deterministic API application, with a maximum of ten scenarios and explicit synthetic/offline labeling.
 - **Rationale**: This demonstrates the actual product boundary, runtime report, and evidence/source identifier flow at $0 without fabricating live multimodal or provider verification.
+
+## P1 Decisions
+
+### Decision 020: PostgreSQL Is the Mandatory Persistence Backend
+- **Date**: 2026-11-20
+- **Decision**: Use PostgreSQL as the sole persistent backend for research sessions. Remove the SQLite repository and all backend-selection/fallback paths; fail closed when `ADR_DATABASE_URL` is missing or non-PostgreSQL. This supersedes Decision 009.
+- **Rationale**: Research state must be authoritative, recoverable across restarts, and safe under concurrency. A file-backed fallback cannot provide row locks, connection pooling, or shared state across processes.
+
+### Decision 021: Forward-Only Versioned Migrations Without Data Loss
+- **Date**: 2026-11-20
+- **Decision**: Keep schema versioning in `schema_metadata` but move DDL into checked-in, forward-only migrations that are idempotent and never drop, reset, or downgrade data.
+- **Rationale**: Reproducible schema setup and safe upgrades require version control; silently resetting research data is unacceptable.
+
+### Decision 022: Real PostgreSQL in Persistence Integration Tests
+- **Date**: 2026-11-20
+- **Decision**: Persistence integration tests connect to a real PostgreSQL instance (`ADR_TEST_DATABASE_URL`), each in an isolated schema. Mock-only and in-memory substitutes do not count as persistence acceptance tests.
+- **Rationale**: Transaction, concurrency, pool and recovery behavior can only be validated against the actual database.

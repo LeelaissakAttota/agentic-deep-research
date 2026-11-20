@@ -1,9 +1,10 @@
-"""Local span store for the dashboard's per-run trace timeline (``ADR_TRACE_STORE=sqlite|jsonl``).
+"""PostgreSQL span store for the dashboard's per-run trace timeline (``ADR_TRACE_STORE=postgres|jsonl``).
 
 A :class:`LocalSpanProcessor` added to the tracer provider writes every finished span that belongs to a
-research run (``adr.run_id`` attribute, set from :func:`deep_research.scale.tracing.run_context`) to
-``ADR_TRACE_DIR`` (default ``data/traces``): one SQLite file ``spans.db`` or one ``<run_id>.jsonl`` per run.
-Retention (``ADR_TRACE_MAX_AGE_DAYS``, ``ADR_TRACE_MAX_RUNS``) prunes whole runs at startup and then at most
+research run (``adr.run_id`` attribute, set from :func:`deep_research.scale.tracing.run_context`) to a
+PostgreSQL ``spans`` table (``ADR_TRACE_STORE=postgres``) or one ``<run_id>.jsonl`` per run. The legacy
+directory argument is a logical store identifier, not a database file. Retention
+(``ADR_TRACE_MAX_AGE_DAYS``, ``ADR_TRACE_MAX_RUNS``) prunes whole runs at startup and then at most
 every ``ADR_TRACE_PRUNE_INTERVAL_SECONDS`` on write. Span names, attributes and error descriptions are
 redacted again on write (:func:`deep_research.scale.tracing.safe_attributes`), so secrets
 never reach the store even if a caller set raw attributes. Errors are stored as exception type only.
@@ -14,17 +15,21 @@ from __future__ import annotations
 import json
 import logging
 import re
-import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+import sqlalchemy as sa
+
+from deep_research.persistence.pg_store import StoreConnection, store_connection
 
 log = logging.getLogger(__name__)
 RUN_ATTR = "adr.run_id"
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 _SCHEMA = ("CREATE TABLE IF NOT EXISTS spans (run_id TEXT NOT NULL, trace_id TEXT, span_id TEXT, parent_id TEXT, "
-           "name TEXT, start_ns INTEGER, end_ns INTEGER, status TEXT, error TEXT, attrs TEXT, "
+           "name TEXT, start_ns BIGINT, end_ns BIGINT, status TEXT, error TEXT, attrs TEXT, "
            "PRIMARY KEY (run_id, span_id))")
 
 
@@ -33,29 +38,27 @@ def safe_run_id(run_id: str) -> str:
 
 
 class SpanStore:
-    def __init__(self, directory: str | Path, fmt: str = "sqlite", *, max_age_days: float = 0.0, max_runs: int = 0,
+    def __init__(self, directory: str | Path, fmt: str = "postgres", *, max_age_days: float = 0.0, max_runs: int = 0,
                  prune_interval: float = 3600.0) -> None:
-        if fmt not in ("sqlite", "jsonl"):
-            raise ValueError("trace store format must be sqlite or jsonl")
-        self.dir = Path(directory)
+        if fmt not in ("postgres", "jsonl"):
+            raise ValueError("trace store format must be postgres or jsonl")
+        self.dir = Path(directory)  # legacy logical identifier, not a database file
         self.fmt = fmt
         self.max_age_days = max_age_days
         self.max_runs = max_runs
         self.prune_interval = prune_interval
         self._last_prune = 0.0
         self._lock = threading.Lock()
+        if self.fmt == "postgres":
+            with self._connect() as db:
+                db.execute(_SCHEMA)
 
     def _run_ages(self) -> dict[str, float]:
-        """Last activity (unix seconds) per stored run; keys are run ids (SQLite) or JSONL file stems."""
-        if self.fmt == "sqlite":
-            if not self.db_path.exists():
-                return {}
-            con = self._connect()
-            try:
-                return {str(r): float(e or 0) / 1e9 for r, e in
-                        con.execute("SELECT run_id, MAX(end_ns) FROM spans GROUP BY run_id").fetchall()}
-            finally:
-                con.close()
+        """Last activity (unix seconds) per stored run; keys are run ids (Postgres) or JSONL file stems."""
+        if self.fmt == "postgres":
+            with self._connect() as db:
+                rows = db.execute("SELECT run_id, MAX(end_ns) FROM spans GROUP BY run_id").fetchall()
+            return {str(r[0]): float(r[1] or 0) / 1e9 for r in rows}
         return {p.stem: p.stat().st_mtime for p in self.dir.glob("*.jsonl")} if self.dir.is_dir() else {}
 
     def prune(self, now: float | None = None) -> list[str]:
@@ -71,13 +74,9 @@ class SpanStore:
                 drop |= {r for r, t in ages.items() if now - t > self.max_age_days * 86400}
             if not drop:
                 return []
-            if self.fmt == "sqlite":
-                con = self._connect()
-                try:
-                    with con:
-                        con.executemany("DELETE FROM spans WHERE run_id = ?", [(r,) for r in sorted(drop)])
-                finally:
-                    con.close()
+            if self.fmt == "postgres":
+                with self._connect() as db:
+                    db.executemany("DELETE FROM spans WHERE run_id = ?", [(r,) for r in sorted(drop)])
             else:
                 for r in drop:
                     (self.dir / f"{r}.jsonl").unlink(missing_ok=True)
@@ -91,34 +90,38 @@ class SpanStore:
         self._last_prune = now
         try:
             return self.prune()
-        except (OSError, sqlite3.Error) as exc:
+        except (OSError, sa.exc.SQLAlchemyError) as exc:
             log.warning("span store prune failed: %s", type(exc).__name__)
             return []
 
     @property
     def db_path(self) -> Path:
+        """Legacy interface only: no local database file is used."""
         return self.dir / "spans.db"
 
-    def _connect(self) -> sqlite3.Connection:
-        self.dir.mkdir(parents=True, exist_ok=True)
-        con = sqlite3.connect(self.db_path, timeout=10)
-        con.execute(_SCHEMA)
-        return con
+    @contextmanager
+    def _connect(self) -> Iterator[StoreConnection]:
+        with store_connection("tracing", self.dir) as db:
+            yield db
 
     def write(self, rows: list[dict[str, Any]]) -> None:
         rows = [r for r in rows if r.get("run_id")]
         if not rows:
             return
         with self._lock:
-            if self.fmt == "sqlite":
-                con = self._connect()
-                try:
-                    with con:
-                        con.executemany("INSERT OR REPLACE INTO spans VALUES (?,?,?,?,?,?,?,?,?,?)", [
+            if self.fmt == "postgres":
+                with self._connect() as db:
+                    db.executemany(
+                        "INSERT INTO spans (run_id, trace_id, span_id, parent_id, name, start_ns, end_ns, status, "
+                        "error, attrs) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (run_id, span_id) DO UPDATE SET "
+                        "trace_id=excluded.trace_id, parent_id=excluded.parent_id, name=excluded.name, "
+                        "start_ns=excluded.start_ns, end_ns=excluded.end_ns, status=excluded.status, "
+                        "error=excluded.error, attrs=excluded.attrs",
+                        [
                             (r["run_id"], r["trace_id"], r["span_id"], r["parent_id"], r["name"], r["start_ns"],
-                             r["end_ns"], r["status"], r["error"], json.dumps(r["attrs"], sort_keys=True)) for r in rows])
-                finally:
-                    con.close()
+                             r["end_ns"], r["status"], r["error"], json.dumps(r["attrs"], sort_keys=True)) for r in rows
+                        ],
+                    )
             else:
                 self.dir.mkdir(parents=True, exist_ok=True)
                 for r in rows:
@@ -129,20 +132,17 @@ class SpanStore:
     def load(self, run_id: str) -> list[dict[str, Any]]:
         """Spans of one run ordered by start time (empty when none were recorded)."""
         rows: list[dict[str, Any]] = []
-        if self.fmt == "sqlite":
-            if not self.db_path.exists():
-                return []
-            con = self._connect()
-            try:
-                cur = con.execute("SELECT run_id, trace_id, span_id, parent_id, name, start_ns, end_ns, status, error, "
-                                  "attrs FROM spans WHERE run_id = ? ORDER BY start_ns", (str(run_id),))
-                for rec in cur.fetchall():
-                    keys = ("run_id", "trace_id", "span_id", "parent_id", "name", "start_ns", "end_ns", "status", "error")
-                    row = dict(zip(keys, rec[:9]))
-                    row["attrs"] = json.loads(rec[9] or "{}")
-                    rows.append(row)
-            finally:
-                con.close()
+        if self.fmt == "postgres":
+            with self._connect() as db:
+                recs = db.execute(
+                    "SELECT run_id, trace_id, span_id, parent_id, name, start_ns, end_ns, status, error, "
+                    "attrs FROM spans WHERE run_id = ? ORDER BY start_ns", (str(run_id),)
+                ).fetchall()
+            for rec in recs:
+                keys = ("run_id", "trace_id", "span_id", "parent_id", "name", "start_ns", "end_ns", "status", "error")
+                row = dict(zip(keys, rec[:9]))
+                row["attrs"] = json.loads(rec[9] or "{}")
+                rows.append(row)
             return rows
         path = self.dir / f"{safe_run_id(run_id)}.jsonl"
         if not path.exists():
@@ -220,7 +220,7 @@ def load_spans(run_id: str) -> list[dict[str, Any]]:
         return []
     try:
         return store.load(run_id)
-    except (OSError, sqlite3.Error, ValueError) as exc:
+    except (OSError, sa.exc.SQLAlchemyError, ValueError) as exc:
         log.warning("span store read failed: %s", type(exc).__name__)
         return []
 

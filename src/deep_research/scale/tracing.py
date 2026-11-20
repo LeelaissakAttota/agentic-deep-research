@@ -1,6 +1,6 @@
 """Optional OpenTelemetry tracing for runs, agents and tools (``ADR_OTEL_EXPORTER=console|otlp``).
 
-``ADR_TRACE_STORE=sqlite|jsonl`` additionally (or alone) keeps spans locally per run for the dashboard's
+``ADR_TRACE_STORE=postgres|jsonl`` additionally (or alone) keeps spans per run for the dashboard's
 trace timeline (:mod:`deep_research.scale.spanstore`); spans opened inside :func:`run_context` carry the run id.
 
 Off by default: every helper is a no-op unless tracing is enabled *and* ``opentelemetry-sdk`` is

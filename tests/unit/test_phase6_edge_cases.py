@@ -54,7 +54,11 @@ def test_defaults_everything_off(clean_env: None) -> None:
     assert build_queue(s) is None
     assert isinstance(build_artifact_store(s), LocalArtifactStore)
     assert s.otel_exporter == "off" and s.ab_config == "" and s.neo4j_uri == ""
-    assert {r["state"] for r in backend_status(s)} == {"off"}
+    rows = backend_status(s)
+    # Every optional backend is off; the mandatory session database is 'unreachable' because
+    # ADR_DATABASE_URL is absent (fail closed, no SQLite fallback).
+    assert {r["state"] for r in rows} <= {"off", "unreachable"}
+    assert [r for r in rows if r["name"] == "Session database"][0]["state"] == "unreachable"
 
 
 def test_default_import_needs_no_optional_backends() -> None:

@@ -13,7 +13,7 @@ Hiring managers often want to see an AI system that performs structured, auditab
 -------------------------
 - Orchestrator: coordinates planning → researching → analyzing → evaluating → reporting.
 - Agents: Planning, Research (deterministic tools), Analysis, Evaluation, Report.
-- Persistence: transactional SQLite-backed `ResearchSessionRepository` (process-local by default).
+- Persistence: transactional PostgreSQL-backed `ResearchSessionRepository` (`ADR_DATABASE_URL` required; no fallback).
 - Product: FastAPI endpoints `POST /research` and `GET /research/{session_id}` for submission and retrieval.
 
 4. Important Agentic AI components
@@ -81,7 +81,7 @@ curl -X POST "http://127.0.0.1:8000/research" -H "Content-Type: application/json
 14. Engineering/design decisions worth discussing
 -------------------------------------------------
 - Provider-neutral `ModelGateway` and `ExecutionHarness` to separate reliability concerns from provider SDKs.
-- Immutable evidence history and transactional SQLite snapshots for auditability.
+- Immutable evidence history and transactional PostgreSQL snapshots for auditability.
 - Validation at API boundary to reject secret-like metadata and null/oversized inputs.
 
 15. Known limitations

@@ -16,8 +16,6 @@ from deep_research.memory.embeddings import cosine
 from deep_research.memory.research_memory import BoundedResearchMemory, SemanticResearchMemory
 from deep_research.memory.vector_store import LocalVectorStore
 
-REPO_DATA = Path(__file__).resolve().parents[2] / "data" / factory.MEMORY_DB_NAME
-
 
 @pytest.fixture(autouse=True)
 def _no_heavy(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -45,7 +43,8 @@ def test_conftest_default_is_off() -> None:
 def test_factory_modes(mode: str, kind: type, tmp_path: Path) -> None:
     mem = factory.build_long_term_memory(mode, tmp_path / "nested" / "dir")
     assert mem is not None and isinstance(mem.memory, kind) and mem.mode == mode
-    assert (tmp_path / "nested" / "dir" / factory.MEMORY_DB_NAME).exists()
+    # PostgreSQL is the only persistence backend; no local database file is created.
+    assert not list((tmp_path / "nested" / "dir").glob("*.sqlite*"))
 
 
 def test_factory_off_writes_nothing(tmp_path: Path) -> None:
@@ -79,13 +78,14 @@ def test_memory_mode_case_insensitive(tmp_path: Path, monkeypatch: pytest.Monkey
         Settings()
 
 
-def test_app_auto_writes_only_under_memory_dir(tmp_path: Path) -> None:
+def test_app_persists_to_postgresql_without_local_db_files(tmp_path: Path) -> None:
     mdir = tmp_path / "mem"
-    existed = REPO_DATA.exists()
     app = ResearchApplication(Settings(long_term_memory="auto", memory_dir=str(mdir)))
-    asyncio.run(app.submit(ResearchSubmission(objective="grid battery storage")))
-    assert (mdir / factory.MEMORY_DB_NAME).exists()
-    assert REPO_DATA.exists() == existed
+    result = asyncio.run(app.submit(ResearchSubmission(objective="grid battery storage")))
+    # The session is recoverable from PostgreSQL, not from a local file.
+    assert app.get(result.session_id) is not None
+    assert not list(mdir.glob("*.sqlite*"))
+    assert not list(mdir.glob("*.db"))
 
 
 @pytest.mark.parametrize("payload", ["[]", "5", '"s"', "null", "{bad"])

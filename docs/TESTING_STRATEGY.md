@@ -33,19 +33,19 @@ Testing is integral to the development harness. Every phase must have measurable
 
 ### Research Intelligence Tests
 - **Purpose**: Validate Phase 5 persistence, recovery, memory retrieval, provenance, and bounded context construction.
-- **Method**: Standard-library SQLite databases in the gitignored `data/phase5-tests/` runtime area, deterministic timestamps/UUIDs, and injected agent doubles.
+- **Method**: Real PostgreSQL (``ADR_TEST_DATABASE_URL``) with one isolated schema per test, deterministic timestamps/UUIDs, and injected agent doubles.
 - **Network/Cost**: No network access, paid API, or model call is permitted.
 
 ### Reliability and Product Integration Tests
 - **Purpose**: Validate Phase 6 retries, timeouts, budgets, fallback routing, observable failures, terminal behavior, recovery, and API boundaries.
-- **Method**: Deterministic async fakes, injected sleepers/clocks where applicable, provider-neutral gateway doubles, local ignored SQLite files, and FastAPI's in-process test client.
+- **Method**: Deterministic async fakes, injected sleepers/clocks where applicable, provider-neutral gateway doubles, PostgreSQL-backed repositories, and FastAPI's in-process test client.
 - **Mandatory paths**: Success; transient retry success; transient exhaustion; permanent failure; timeout; tool/model/token/external-API/emergency budget exhaustion; invalid policy; eligible and ineligible model fallback; persisted failure/report recovery; bounded context/provenance retention; API validation and lookup.
 - **Network/Cost**: Mandatory tests and the default product API use fake providers/tools only and cost $0.
 
 ### Final Integration Tests
 - **Purpose**: Validate the released Phase 7 composition and its adversarial, security, performance-bound, and packaging contracts.
 - **Location**: `tests/integration/test_phase7_final_integration.py`, with regression coverage retained in `tests/unit/`.
-- **Method**: Compose deterministic agents, SQLite persistence, bounded memory/context, the execution harness, reports, recovery, and the product service in one offline workflow. Exercise malicious/oversized input, secret-like fields, credential-bearing URLs, raw exception messages, bounded registries, and bounded demo batches.
+- **Method**: Compose deterministic agents, PostgreSQL persistence, bounded memory/context, the execution harness, reports, recovery, and the product service in one offline workflow. Exercise malicious/oversized input, secret-like fields, credential-bearing URLs, raw exception messages, bounded registries, and bounded demo batches.
 - **Performance method**: Verify explicit cardinality/resource bounds in tests and record repeatable local wall-clock observations in the Phase 7 audit; do not use brittle machine-specific pass/fail timing thresholds.
 - **Network/Cost**: No live network, provider credential, paid API, or model call is permitted. Mandatory cost is $0.
 
@@ -78,6 +78,7 @@ Testing is integral to the development harness. Every phase must have measurable
 - Phase 5: persistence round trips, immutable evidence history, retrieval relevance/order/limits, context budgets, recovery, and failure boundaries are mandatory
 - Phase 6: all finite-execution controls and failure categories, routing/fallback, runtime reports, API integration, and Phase 0–5 regressions are mandatory
 - Phase 7: composed end-to-end success, adversarial input, sensitive-data rejection, failure sanitization, bounded batches, recovery, context, provenance, runtime accounting, and Phase 0–6 regressions are mandatory
+- P1: repository CRUD, restart recovery, transaction commit/rollback, concurrency, connection failure/pool handling, and migration validation run against real PostgreSQL (`tests/integration/test_postgres_persistence.py`); SQLite or in-memory substitutes are not accepted as persistence tests
 
 ## Test Execution
 - Local development: `pytest`

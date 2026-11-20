@@ -1,4 +1,4 @@
-"""Local span store + per-run trace timeline: off by default, run-id tagging, redaction, SQLite/JSONL, dashboard."""
+"""PostgreSQL span store + per-run trace timeline: off by default, run-id tagging, redaction, PG/JSONL, dashboard."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def test_off_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert row["configured"] and "jsonl span store" in row["detail"]
 
 
-@pytest.mark.parametrize("fmt", ["sqlite", "jsonl"])
+@pytest.mark.parametrize("fmt", ["postgres", "jsonl"])
 def test_store_round_trip(tmp_path: Path, fmt: str) -> None:
     store = SpanStore(tmp_path, fmt)
     store.write([_row("r1", "b", "a", 5, 9), _row("r1", "a", "", 1, 10, "adr.run"), _row("r2", "c", "", 0, 1),
@@ -70,7 +70,7 @@ def test_waterfall_rows() -> None:
 
 
 def test_spans_tagged_by_run_and_redacted(tmp_path: Path) -> None:
-    store = SpanStore(tmp_path, "sqlite")
+    store = SpanStore(tmp_path, "postgres")
     exporter = InMemorySpanExporter()
     assert configure_tracing(exporter=exporter, store=store, force=True)
     with span("outside"):
@@ -94,8 +94,10 @@ def test_spans_tagged_by_run_and_redacted(tmp_path: Path) -> None:
     assert tool["status"] == "ERROR" and tool["error"] == "TimeoutError"
     run = next(r for r in rows if r["name"] == "adr.run")
     assert next(r for r in rows if r["name"] == "adr.agent")["parent_id"] == run["span_id"]
-    dump = (tmp_path / "spans.db").read_bytes()
-    assert not any(s.encode() in dump for s in SECRETS) and b"api_key" not in dump
+    with store._connect() as db:
+        stored = " ".join(str(value) for row in db.execute("SELECT name, error, attrs FROM spans").fetchall()
+                          for value in row)
+    assert not any(s in stored for s in SECRETS) and "api_key" not in stored
     assert len(exporter.get_finished_spans()) == 4  # the collector export still gets every span
 
 
@@ -112,7 +114,7 @@ def test_full_offline_run_records_timeline(tmp_path: Path, monkeypatch: pytest.M
     from deep_research.api.research_service import ResearchApplication, ResearchSubmission
     from deep_research.core.config import Settings
 
-    monkeypatch.setenv("ADR_TRACE_STORE", "sqlite")
+    monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path))
     settings = Settings(_env_file=None, research_mode="offline", memory_dir=str(tmp_path / "mem"))
     response = asyncio.run(ResearchApplication(settings).submit(
@@ -135,7 +137,7 @@ def test_dashboard_trace_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     at.query_params.update({"page": "researches", "run": "tea1", "view": "report"})
     at.run()
     assert any("Trace timeline is off" in c.value for c in at.caption)
-    monkeypatch.setenv("ADR_TRACE_STORE", "sqlite")
+    monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path / "traces"))
     SpanStore(tmp_path / "traces").write([
         _row("tea1", "a", "", 0, 2_000_000_000, "adr.run", attrs={"adr.mode": "offline"}),

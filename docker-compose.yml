@@ -1,5 +1,6 @@
-# Optional local backends for Agentic Deep Research Phase 6 (all free, all bound to 127.0.0.1).
-# Agentic Deep Research does not need any of these: with nothing configured it uses SQLite, local files and in-process runs.
+# Local backends for Agentic Deep Research Phase 6 (all free, all bound to 127.0.0.1).
+# PostgreSQL is the mandatory session store (ADR_DATABASE_URL); all other backends are optional.
+# With nothing else configured the app uses local files and in-process runs.
 #
 #   docker compose up -d                      # redis, postgres, minio, otel-collector
 #   docker compose --profile graph up -d      # + neo4j

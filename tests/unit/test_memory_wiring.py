@@ -22,10 +22,11 @@ def test_auto_mode_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
     assert factory.resolve_memory_mode("off") == "off"
 
 
-def test_off_keeps_original_orchestrator(tmp_path: Path) -> None:
+def test_off_still_persists_to_postgresql(tmp_path: Path) -> None:
     app = ResearchApplication(_settings("off", tmp_path))
     orch = app._build_orchestrator()
-    assert orch.session_repository is None and orch.context_builder is None
+    # Memory/context are off, but PostgreSQL checkpointing is mandatory and independent of them.
+    assert orch.session_repository is not None and orch.context_builder is None
     assert not list(tmp_path.iterdir())
 
 
@@ -34,7 +35,7 @@ def test_lexical_fallback_persists_runs(tmp_path: Path) -> None:
     asyncio.run(app.submit(ResearchSubmission(objective="solar battery storage reliability")))
     mem = app.long_term_memory
     assert mem is not None and type(mem.memory) is BoundedResearchMemory
-    assert (tmp_path / factory.MEMORY_DB_NAME).exists()
+    assert not list(tmp_path.glob("*.sqlite*"))
     sessions = mem.repository.list_sessions()
     assert sessions and sessions[0].evidence
     assert mem.memory.query(MemoryQuery(objective="solar battery storage"))

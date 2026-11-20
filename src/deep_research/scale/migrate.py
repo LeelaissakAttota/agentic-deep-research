@@ -1,10 +1,11 @@
-"""``deep-research-migrate``: copy, export or import research sessions between SQLite and Postgres.
+"""``deep-research-migrate``: manage PostgreSQL research sessions safely.
 
-    deep-research-migrate copy   --from data/research_memory.sqlite --to postgresql://adr:adr@localhost:5433/adr
-    deep-research-migrate export --from data/research_memory.sqlite --out sessions.jsonl
-    deep-research-migrate import --to  postgresql://... --in sessions.jsonl
+    deep-research-migrate copy   --from env --to postgresql://host/db   # or two explicit URLs
+    deep-research-migrate export --from env --out sessions.jsonl
+    deep-research-migrate import --to env --in sessions.jsonl
 
-A target of ``env`` means ``ADR_DATABASE_URL``. Database URLs are never printed with credentials.
+A target of ``env`` means ``ADR_DATABASE_URL``. Every source/target must be a PostgreSQL URL
+(there is no SQLite or file-backed repository). Database URLs are never printed with credentials.
 Copy/import upsert by session id and keep the immutable-history rule; existing rows are not deleted.
 """
 
@@ -24,16 +25,13 @@ def _resolve(target: str) -> str:
     if target == "env":
         from deep_research.scale.config import ScaleSettings
 
-        url = ScaleSettings().secret("database_url")
-        if not url:
-            raise SystemExit("ADR_DATABASE_URL is not set")
-        return url
+        return ScaleSettings().require_database_url()
     return target
 
 
 def _label(target: str) -> str:
-    if "://" not in target:
-        return str(Path(target))
+    if target == "env":
+        return "ADR_DATABASE_URL"
     try:
         from deep_research.persistence.sqlalchemy_repository import safe_url
 
@@ -72,30 +70,32 @@ def import_sessions(dst: ResearchSessionRepository, src_file: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Copy/export/import Agentic Deep Research research sessions (SQLite <-> Postgres)")
+    parser = argparse.ArgumentParser(
+        description="Copy/export/import Agentic Deep Research research sessions (PostgreSQL only)"
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("copy")
-    c.add_argument("--from", dest="src", required=True)
-    c.add_argument("--to", dest="dst", required=True)
+    c.add_argument("--from", dest="src", required=True, help="PostgreSQL URL or 'env'")
+    c.add_argument("--to", dest="dst", required=True, help="PostgreSQL URL or 'env'")
     e = sub.add_parser("export")
-    e.add_argument("--from", dest="src", required=True)
+    e.add_argument("--from", dest="src", required=True, help="PostgreSQL URL or 'env'")
     e.add_argument("--out", required=True)
     i = sub.add_parser("import")
-    i.add_argument("--to", dest="dst", required=True)
+    i.add_argument("--to", dest="dst", required=True, help="PostgreSQL URL or 'env'")
     i.add_argument("--in", dest="infile", required=True)
     args = parser.parse_args(argv)
     if args.cmd == "copy":
         src, dst = _resolve(args.src), _resolve(args.dst)
         n = copy_sessions(open_repository(src), open_repository(dst))
-        print(f"copied {n} sessions from {_label(src)} to {_label(dst)}")
+        print(f"copied {n} sessions from {_label(args.src)} to {_label(args.dst)}")
     elif args.cmd == "export":
         src = _resolve(args.src)
         n = export_sessions(open_repository(src), Path(args.out))
-        print(f"exported {n} sessions from {_label(src)} to {Path(args.out)}")
+        print(f"exported {n} sessions from {_label(args.src)} to {Path(args.out)}")
     else:
         dst = _resolve(args.dst)
         n = import_sessions(open_repository(dst), Path(args.infile))
-        print(f"imported {n} sessions into {_label(dst)}")
+        print(f"imported {n} sessions into {_label(args.dst)}")
     return 0
 
 

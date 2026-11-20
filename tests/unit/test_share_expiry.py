@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 import warnings
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -57,12 +56,19 @@ def test_expired_shown_in_list(tmp_path: Path) -> None:
 
 def test_old_database_is_migrated(tmp_path: Path) -> None:
     db = tmp_path / "old.db"
-    con = sqlite3.connect(db)
-    con.execute("CREATE TABLE shares (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, title TEXT NOT NULL, token_hash TEXT NOT NULL,"
-                " html TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)")
-    con.execute("INSERT INTO shares VALUES ('oldshare01', 'r', 't', 'h', '<p>', '2026-01-01T00:00:00+00:00', NULL)")
-    con.commit()
-    con.close()
+    # Legacy-shaped row in the store's PostgreSQL schema (no SQLite file is involved).
+    from deep_research.persistence.pg_store import store_connection
+
+    with store_connection("assistant", db) as con:
+        con.execute("DROP TABLE IF EXISTS shares")
+        con.execute(
+            "CREATE TABLE shares (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, title TEXT NOT NULL, "
+            "token_hash TEXT NOT NULL, html TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)"
+        )
+        con.execute(
+            "INSERT INTO shares (id, run_id, title, token_hash, html, created_at, revoked_at) "
+            "VALUES ('oldshare01', 'r', 't', 'h', '<p>', '2026-01-01T00:00:00+00:00', NULL)"
+        )
     svc = ShareService(AssistantStore(db))
     assert svc.info("oldshare01")["expires_at"] is None  # type: ignore[index]
     assert svc.create("r", REPORT)[0]["expires_at"]

@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
@@ -27,7 +25,7 @@ from deep_research.errors.base import ModelError
 from deep_research.memory.research_memory import BoundedResearchMemory
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
 from deep_research.models.routed_gateway import ModelRoute, RoutedModelGateway
-from deep_research.persistence.sqlite_repository import SQLiteResearchRepository
+from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository
 from deep_research.runtime import (
     ExecutionHarness,
     FailureKind,
@@ -63,11 +61,9 @@ def limits(**overrides: object) -> RuntimeLimits:
 
 
 @pytest.fixture
-def phase6_database() -> Iterator[Path]:
-    database_path = Path("data") / "phase6-tests" / f"{uuid4()}.sqlite3"
-    yield database_path
-    if database_path.exists():
-        database_path.unlink()
+def phase6_database(postgres_repo: SQLAlchemyResearchRepository) -> SQLAlchemyResearchRepository:
+    """Isolated PostgreSQL schema per test; authoritative state survives orchestrator restarts."""
+    return postgres_repo
 
 
 @pytest.mark.asyncio
@@ -306,7 +302,7 @@ async def test_model_router_does_not_fallback_on_permanent_failure() -> None:
 
 
 def make_reliable_orchestrator(
-    database_path: Path,
+    repository: SQLAlchemyResearchRepository,
 ) -> tuple[MasterResearchOrchestrator, ResearchRequest]:
     request = ResearchRequest(id=UUID(int=5001), objective="Reliable storage research")
     evidence_id = UUID(int=5004)
@@ -347,7 +343,6 @@ def make_reliable_orchestrator(
     )
     report = MagicMock(spec=ReportAgent)
     report.generate_report = AsyncMock(return_value={"content": "report"})
-    repository = SQLiteResearchRepository(database_path)
     context_builder = ResearchContextBuilder(
         BoundedResearchMemory(repository),
         ContextPolicy(max_characters=200, max_evidence=2),
@@ -369,7 +364,7 @@ def make_reliable_orchestrator(
 
 @pytest.mark.asyncio
 async def test_orchestrator_retries_without_consuming_research_iteration_and_recovers(
-    phase6_database: Path,
+    phase6_database: SQLAlchemyResearchRepository,
 ) -> None:
     orchestrator, request = make_reliable_orchestrator(phase6_database)
 
@@ -392,7 +387,7 @@ async def test_orchestrator_retries_without_consuming_research_iteration_and_rec
 
 @pytest.mark.asyncio
 async def test_orchestrator_runtime_exhaustion_reaches_traceable_terminal_state(
-    phase6_database: Path,
+    phase6_database: SQLAlchemyResearchRepository,
 ) -> None:
     orchestrator, request = make_reliable_orchestrator(phase6_database)
     orchestrator.planning_agent.create_plan.side_effect = PermanentExecutionError("invalid")
