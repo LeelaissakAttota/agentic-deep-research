@@ -173,6 +173,11 @@ class ResearchApplication:
         self._learning_run: Any = None
         self._session_repo: ResearchSessionRepository | None = None
         self._session_repo_built = False
+        self._model_limiter: Any = None  # asyncio.Semaphore, created per run (avoids cross-loop binding)
+        from deep_research.observability.metrics import build_metrics
+        from deep_research.scale.config import ScaleSettings
+
+        self.metrics = build_metrics(ScaleSettings())
 
     async def submit(
         self, submission: ResearchSubmission, *, step_gate: StepGate | None = None, run_id: str | None = None
@@ -231,7 +236,10 @@ class ResearchApplication:
         return self._response(snapshot.state)
 
     def _build_orchestrator(self) -> MasterResearchOrchestrator:
+        import asyncio
+
         limits = self.settings.runtime_limits()
+        self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
         if self.agentic:
             # LLM tool choice runs inside one research task: leave room for its decision window
             # plus search, page reads and synthesis so the harness does not cut it off.
@@ -241,6 +249,7 @@ class ResearchApplication:
         harness = ExecutionHarness(
             limits,
             observer=InMemoryRuntimeObserver(max_events=1_000),
+            metrics=self.metrics,
         )
         gateway = self._agent_gateway()
         sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
@@ -342,7 +351,15 @@ class ResearchApplication:
         return self._memory
 
     def build_research_agent(self) -> ResearchAgent:
-        """Public accessor used by the control API to re-run a single step."""
+        """Public accessor used by the control API to re-run a single step.
+
+        Ensure a limiter exists here too: the control re-run path does not call
+        ``submit``/``_build_orchestrator``, which normally creates it (P2-05).
+        """
+        if self._model_limiter is None:
+            import asyncio
+
+            self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
         return self._build_research_agent()
 
     @property
@@ -357,9 +374,18 @@ class ResearchApplication:
         if not self.agentic:
             return None
         from deep_research.core.free_model_guard import ModelCapability
-        from deep_research.core.provider_wiring import build_provider_gateway
 
-        return build_provider_gateway(self.settings, capability=ModelCapability.TEXT_GENERATION)
+        return self._bounded_gateway(ModelCapability.TEXT_GENERATION)
+
+    def _bounded_gateway(self, capability: Any) -> ModelGateway | None:
+        """Build a provider gateway bounded by this run's shared model-call limiter (P2-05)."""
+        from deep_research.core.provider_wiring import build_provider_gateway
+        from deep_research.models.parallel import BoundedModelGateway
+
+        gateway = build_provider_gateway(self.settings, capability=capability, metrics=self.metrics)
+        if gateway is not None and self._model_limiter is not None:
+            return BoundedModelGateway(gateway, limiter=self._model_limiter)
+        return gateway
 
     def _build_research_agent(self) -> ResearchAgent:
         """Pick the research agent from ``settings.research_mode``.
@@ -372,7 +398,6 @@ class ResearchApplication:
             return DeterministicResearchAgent()
         from deep_research.core.agents.live_research_agent import LiveResearchAgent
         from deep_research.core.free_model_guard import ModelCapability
-        from deep_research.core.provider_wiring import build_provider_gateway
         from deep_research.tools.document_tool import DocumentReaderTool
         from deep_research.tools.image_tool import ImageAnalysisTool
         from deep_research.tools.pdf_tool import PdfReaderTool
@@ -382,7 +407,7 @@ class ResearchApplication:
         from deep_research.tools.registry import build_source_tools
         from deep_research.tools.web_tools import WebFetchTool, WebSearchTool
 
-        vision = build_provider_gateway(self.settings, capability=ModelCapability.VISION)
+        vision = self._bounded_gateway(ModelCapability.VISION)
         run = self._learning_run  # learned tool order/skips and identity preamble, when self-improvement is on
         sources = self.settings.enabled_source_tools()
         sources = [t for t in run.tool_order if t in sources] if run is not None else sources
@@ -394,7 +419,7 @@ class ResearchApplication:
                 tavily_api_key=self.settings.tavily_api_key,
             ),
             fetch_tool=WebFetchTool(),
-            gateway=build_provider_gateway(self.settings, capability=ModelCapability.TEXT_GENERATION),
+            gateway=self._bounded_gateway(ModelCapability.TEXT_GENERATION),
             max_results=self.settings.live_max_search_results,
             max_fetch=self.settings.live_max_fetch_pages,
             max_tokens=self.settings.max_tokens_per_call,
@@ -405,7 +430,7 @@ class ResearchApplication:
                 "web_page_reader": WebPageReaderTool(WebFetchTool(max_chars=60_000)),
                 "media_analyzer": MediaAnalysisTool(vision_gateway=vision),
                 "audio_transcription": AudioTranscriptionTool(
-                    gateway=build_provider_gateway(self.settings, capability=ModelCapability.AUDIO_TRANSCRIPTION),
+                    gateway=self._bounded_gateway(ModelCapability.AUDIO_TRANSCRIPTION),
                 ),
             },
             tool_gateway=self._run_gateway if self.settings.agent_tool_steps > 0 else None,

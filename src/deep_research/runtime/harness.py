@@ -59,10 +59,13 @@ class ExecutionHarness:
         observer: RuntimeObserver | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        metrics: Any | None = None,
     ) -> None:
         self.limits = limits or RuntimeLimits()
         self.observer = observer or InMemoryRuntimeObserver()
         self._sleeper = sleeper
+        self._monotonic = monotonic
+        self.metrics = metrics
         self.budget = RuntimeBudgetManager(self.limits, monotonic)
         self._last_failure: dict[str, Any] | None = None
         self._failure_count = 0
@@ -91,6 +94,23 @@ class ExecutionHarness:
     def _note_model_id(self, value: str | None) -> None:
         if value and value not in self._model_ids:
             self._model_ids.append(value)
+
+    def _record_operation_metrics(self, kind: OperationKind, started: float) -> None:
+        if self.metrics is None:
+            return
+        try:
+            self.metrics.increment("adr_operations_total", kind=kind.value)
+            self.metrics.observe("adr_operation_duration_seconds", self._monotonic() - started, kind=kind.value)
+        except Exception:  # metrics must never change research execution semantics
+            return
+
+    def _record_failure_metric(self, kind: OperationKind, failure_kind: FailureKind) -> None:
+        if self.metrics is None:
+            return
+        try:
+            self.metrics.increment("adr_operation_failures_total", kind=kind.value, failure_kind=failure_kind.value)
+        except Exception:  # metrics must never change research execution semantics
+            return
 
     def _charge(
         self,
@@ -233,6 +253,7 @@ class ExecutionHarness:
                 operation_kind=kind,
                 attempt=attempt,
             )
+            started = self._monotonic()
             timeout = min(policy.timeout_seconds, self.budget.remaining_seconds())
             if timeout <= 0:
                 error = RuntimeControlError(
@@ -250,6 +271,7 @@ class ExecutionHarness:
                 failure_kind = failure.failure_kind
                 retryable = failure.retryable
                 cause = failure.cause
+                self._record_failure_metric(kind, failure_kind)
             else:
                 result_failure = self._retryable_result_failure(kind, result)
                 if result_failure is None:
@@ -265,6 +287,7 @@ class ExecutionHarness:
                             attempt=attempt,
                             failure_kind=FailureKind.PERMANENT,
                         )
+                        self._record_operation_metrics(kind, started)
                         return result
                     self.emit(
                         "operation_succeeded",
@@ -272,11 +295,14 @@ class ExecutionHarness:
                         operation_kind=kind,
                         attempt=attempt,
                     )
+                    self._record_operation_metrics(kind, started)
                     return result
                 failure_kind = result_failure.failure_kind
                 retryable = result_failure.retryable
                 cause = result_failure.cause
+                self._record_failure_metric(kind, failure_kind)
 
+            self._record_operation_metrics(kind, started)
             self._note_model_id(_model_id_of(cause))
             self.emit(
                 "operation_failed",
