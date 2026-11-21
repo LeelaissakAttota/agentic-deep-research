@@ -68,6 +68,8 @@ class ScaleSettings(BaseSettings):
     # P2-06: opt-in Prometheus text metrics (no new mandatory dependency).
     metrics_enabled: bool = Field(default=False, description="opt-in operational Prometheus metrics")
     metrics_namespace: str = Field(default="adr", pattern=r"^[a-z][a-z0-9_]{0,31}$")
+    # P3-01: opt-in HTTP scrape route. Disabled by default; bearer token required; loopback only.
+    metrics_scrape_enabled: bool = Field(default=False, description="opt-in loopback bearer-protected /metrics route")
     # A/B experiments: inline JSON or a path to a JSON file (see deep_research.scale.experiments).
     ab_config: str = Field(default="", max_length=20_000)
     # Optional Neo4j sync for the knowledge graph (the local graph needs no service).

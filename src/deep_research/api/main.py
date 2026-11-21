@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -24,6 +24,7 @@ from deep_research.api.research_service import (
 from deep_research.api.error_handlers import install_error_handlers
 from deep_research.core.config import settings
 from deep_research.observability.logging import configure_logging, get_logger
+from deep_research.scale.config import ScaleSettings
 
 # Configure logging
 configure_logging()
@@ -108,7 +109,7 @@ _runs = ResearchRunSemaphore()
 
 
 def _requires_bearer(path: str) -> bool:
-    return path == "/research" or path.startswith("/research/")
+    return path == "/metrics" or path == "/research" or path.startswith("/research/")
 
 
 def _header(scope: Scope, name: bytes) -> str | None:
@@ -270,6 +271,32 @@ async def version_info() -> JSONResponse:
             "environment": settings.environment,
         },
         status_code=200,
+    )
+
+
+@app.get(
+    "/metrics",
+    tags=["monitoring"],
+    dependencies=[Depends(require_research_token)],
+    responses=_RESEARCH_RESPONSES,
+)
+async def prometheus_metrics(request: Request) -> PlainTextResponse:
+    """Opt-in Prometheus exposition of the existing P2-06 registry (P3-01).
+
+    Secure defaults: the route is disabled unless ``ADR_METRICS_SCRAPE_ENABLED``
+    is true, requires the same bearer token as ``/research`` (enforced by both
+    the route dependency and ``ResearchGuardMiddleware``), and accepts only
+    loopback clients. No new metric names or labels are introduced — the body is
+    exactly ``MetricsRegistry.render()``, which only emits allowlisted fields.
+    """
+    if not ScaleSettings().metrics_scrape_enabled:
+        raise HTTPException(status_code=404, detail="metrics endpoint is disabled")
+    client = request.client
+    if client is None or client.host not in {"127.0.0.1", "::1", "localhost"}:
+        raise HTTPException(status_code=403, detail="metrics endpoint is loopback-only")
+    return PlainTextResponse(
+        content=research_application.metrics.render(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
     )
 
 

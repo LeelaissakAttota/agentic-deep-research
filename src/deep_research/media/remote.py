@@ -35,12 +35,21 @@ def check_url(url: str, validator: UrlValidator | None = None) -> None:
         raise MediaError("Blocked a media request to a private or non-public address.", "blocked_url")
 
 
+def check_redirect_target(base: str, location: str, validator: UrlValidator | None = None) -> str:
+    """Resolve and validate a 30x ``Location`` *before* the next request is issued (P3-06)."""
+    from urllib.parse import urljoin
+
+    target = urljoin(base, location)
+    check_url(target, validator)
+    return target
+
+
 def _ydl(options: dict[str, Any], validator: UrlValidator | None = None) -> Any:
     """A YoutubeDL whose every HTTP request (extractor, captions, media) is SSRF-checked.
 
-    The request URL is checked before it is sent and the final URL after redirects is checked before any
-    body is read. Native downloaders are forced so ffmpeg never fetches URLs on its own. Remaining gap:
-    an intermediate redirect hop is requested before it can be inspected (its body is never read).
+    The request URL is checked before it is sent, every redirect hop is validated before
+    the next request is issued, and the final URL is checked before any body is read.
+    Native downloaders are forced so ffmpeg never fetches URLs on its own.
     """
 
     try:
@@ -58,6 +67,14 @@ def _ydl(options: dict[str, Any], validator: UrlValidator | None = None) -> Any:
                 response.close()
                 raise MediaError("Blocked a media redirect to a private or non-public address.", "blocked_url")
             return response
+
+        def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                             headers: Any, newurl: str) -> Any:
+            """Intercept each 30x hop before urllib issues the follow-up request."""
+            base = req.get_full_url() if hasattr(req, "get_full_url") else str(getattr(req, "url", ""))
+            check_redirect_target(str(base), str(newurl), validator)
+            parent = getattr(super(), "redirect_request", None)
+            return parent(req, fp, code, msg, headers, newurl) if callable(parent) else None
 
     base = {"quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True,
             "hls_prefer_native": True, "external_downloader": {}}
