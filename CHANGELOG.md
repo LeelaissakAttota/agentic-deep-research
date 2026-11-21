@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### P4-01 started locally (2026-11-21, final audit)
+- Added a warn-only performance regression evidence gate (`performance/regression.py`): compares P2-01/P3-02 benchmark artifacts with a relative tolerance band, emits a deterministic Markdown report, never fails a build and uses no machine-specific timing thresholds (Decision 023 preserved).
+- Final audit corrected three gaps: missing/insufficient baseline evidence now yields an explicit `inconclusive` status with a reason instead of a fabricated delta; malformed/missing/incomplete evidence is handled safely; reports explain the comparison basis and render only allowlisted environment fields (no credentials echoed). Input evidence files are never overwritten by the CLI.
+- 12 focused tests + 7 benchmark tests passed; full suite 1390 passed / 56 skipped on disposable PostgreSQL; Ruff, MyPy src + win32 (155 files), lock check and whitespace check pass. Local only — no commit or push. P4-02 … P4-05 remain proposed.
+
 ### P3 (Phase 9) implemented locally (2026-11-21)
 - All six P3 tasks implemented in order: P3-01 opt-in bearer+loopback `/metrics` route reusing the P2-06 registry; P3-02 HTTP pooling and fake-gateway concurrency scenarios added to the shared benchmark harness; P3-03 optional validated provider token accounting with byte-identical heuristic default; P3-04 opt-in checkpoint resume with fail-closed validation and restored budget; P3-05 TTL + `saved_at` token validation for the read cache; P3-06 per-hop redirect validation before the next request.
 - Focused P3 tests 51 passed; full suite 1378 passed / 56 skipped on disposable PostgreSQL; Ruff, MyPy src + win32 (154 files), lock check and whitespace check pass. OpenAPI spec regenerated.
