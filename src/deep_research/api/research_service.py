@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+import threading
+import time
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -32,6 +34,20 @@ from deep_research.persistence.contracts import PersistenceNotFoundError, Resear
 from deep_research.runtime.contracts import OperationKind
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
 from deep_research.security import find_sensitive_data_path
+
+# P3-05: bounded staleness window for the process-local read cache.
+_CACHE_TTL_SECONDS = 2.0
+
+
+class _CacheEntry(NamedTuple):
+    state: ResearchState
+    token: str | None  # authoritative saved_at; None = warmed by submit, not yet validated
+    inserted: float
+
+    def __getattr__(self, name: str) -> Any:
+        # Backward compatibility: existing callers read ResearchState fields from _states.
+        return getattr(self.state, name)
+
 
 # Canonical report key order for consistent serialization
 _REPORT_KEY_ORDER = (
@@ -115,6 +131,7 @@ class ResearchSubmission(BaseModel):
         max_length=50,
     )
     attachments: list[ResearchAttachment] = Field(default_factory=list, max_length=5)
+    resume_session_id: UUID | None = Field(default=None, description="P3-04 opt-in resume target")
 
     @field_validator("objective")
     @classmethod
@@ -164,7 +181,9 @@ class ResearchApplication:
         self.settings = settings
         self.max_sessions = max_sessions
         # Bounded in-memory session cache (backward compatible); persistent storage via the repository.
-        self._states: dict[UUID, ResearchState] = {}
+        self._states: dict[UUID, _CacheEntry] = {}
+        self._cache_ttl_seconds = _CACHE_TTL_SECONDS
+        self._cache_lock = threading.Lock()
         self._run_gateway: ModelGateway | None = None
         self._run_budget_hook: Callable[[str], None] | None = None
         self._memory: LongTermMemory | None = None
@@ -199,7 +218,10 @@ class ResearchApplication:
             async with aspan("adr.run", **{"adr.mode": self.settings.research_mode, "adr.agentic": self.agentic,
                                             "adr.objective_chars": len(request.objective),
                                             "adr.attachments": [a.kind for a in request.attachments]}) as run_span:
-                state = await orchestrator.start_research(request)
+                if submission.resume_session_id is not None and self.settings.resume_from_checkpoint:
+                    state = await orchestrator.resume_research(submission.resume_session_id)
+                else:
+                    state = await orchestrator.start_research(request)
                 run_span.set("adr.status", str(state.status))
                 run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
         report = state.metadata.get("report")
@@ -214,26 +236,68 @@ class ResearchApplication:
             state.metadata["learning"] = summary
             if isinstance(report, dict):
                 report["learning"] = summary
-        self._states[state.id] = state.model_copy(deep=True)
-        while len(self._states) > self.max_sessions:
-            oldest_session_id = next(iter(self._states))
-            del self._states[oldest_session_id]
+        with self._cache_lock:
+            self._states[state.id] = _CacheEntry(state.model_copy(deep=True), None, time.monotonic())
+            while len(self._states) > self.max_sessions:
+                oldest_session_id = next(iter(self._states))
+                del self._states[oldest_session_id]
         # The orchestrator checkpoints each phase to PostgreSQL (wired in _build_orchestrator), so
         # the database is authoritative even when long-term memory is off; a restart can recover.
         return self._response(state)
 
+    def _record_cache_event(self, outcome: str) -> None:
+        """Instrument cache decisions with the existing P2-06 allowlisted label values."""
+        try:
+            self.metrics.increment("adr_cache_events_total", outcome=outcome)
+        except Exception:  # metrics must never change lookup behaviour
+            return
+
+    def _authoritative_token(self, session_id: UUID) -> str | None:
+        """Return the authoritative saved_at token, using the cheap repository hook when present."""
+        hook = getattr(self.session_repository, "session_saved_at", None)
+        if callable(hook):
+            value = hook(session_id)
+            return value if value is None else str(value)
+        return self.session_repository.load_session(session_id).saved_at.isoformat()
+
     def get(self, session_id: UUID) -> ResearchRunResponse | None:
-        # The in-process cache is only a short-lived read cache. PostgreSQL is authoritative: on a
-        # cache miss load from the repository. A truly missing session returns None; a database
-        # failure propagates rather than pretending persistence succeeded (fail closed).
-        state = self._states.get(session_id)
-        if state is not None:
-            return self._response(state)
+        """Read with bounded coherence: fresh + token-valid entries are served from cache.
+
+        PostgreSQL remains authoritative. A stale token, expired TTL or cold cache
+        triggers a full reload; database failures propagate (fail closed). The public
+        API contract is unchanged.
+        """
+        now = time.monotonic()
+        with self._cache_lock:
+            entry = self._states.get(session_id)
+        if entry is not None and (now - entry.inserted) < self._cache_ttl_seconds:
+            try:
+                token = self._authoritative_token(session_id)
+            except Exception:
+                self._record_cache_event("error")
+                raise
+            if entry.token is not None and token == entry.token:
+                self._record_cache_event("hit")
+                return self._response(entry.state)
+            self._record_cache_event("miss")  # stale / invalidated
+        else:
+            self._record_cache_event("miss")  # cold / TTL expired
+
         try:
             snapshot = self.session_repository.load_session(session_id)
         except PersistenceNotFoundError:
+            with self._cache_lock:
+                self._states.pop(session_id, None)
             return None
-        return self._response(snapshot.state)
+        response = self._response(snapshot.state)
+        with self._cache_lock:
+            self._states[session_id] = _CacheEntry(
+                snapshot.state.model_copy(deep=True), snapshot.saved_at.isoformat(), time.monotonic()
+            )
+            while len(self._states) > self.max_sessions:
+                oldest_session_id = next(iter(self._states))
+                del self._states[oldest_session_id]
+        return response
 
     def _build_orchestrator(self) -> MasterResearchOrchestrator:
         import asyncio

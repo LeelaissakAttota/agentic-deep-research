@@ -163,6 +163,63 @@ def benchmark_orchestrator(repeats: int, warmup: int) -> dict[str, Any]:
     return result
 
 
+def benchmark_http_pooling(repeats: int, warmup: int) -> list[dict[str, Any]]:
+    """Measure a fake-transport HTTP path with a pooled vs per-call client (P3-02).
+
+    No network is used: ``httpx.MockTransport`` answers every request in process.
+    The comparison is labelled synthetic and is never asserted as a timing gate.
+    """
+    import httpx
+
+    calls = 12
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text="ok"))
+    url = "http://example.invalid/health"
+
+    async def pooled() -> None:
+        async with httpx.AsyncClient(transport=transport) as client:
+            for _ in range(calls):
+                await client.get(url)
+
+    async def per_call() -> None:
+        for _ in range(calls):
+            async with httpx.AsyncClient(transport=transport) as client:
+                await client.get(url)
+
+    metadata = {"transport": "httpx.MockTransport", "calls": calls, "synthetic": True, "network": False}
+    return [
+        measure("http_pooled", lambda: asyncio.run(pooled()), repeats=repeats, warmup=warmup, metadata=metadata),
+        measure("http_per_call", lambda: asyncio.run(per_call()), repeats=repeats, warmup=warmup, metadata=metadata),
+    ]
+
+
+def benchmark_model_parallel(repeats: int, warmup: int) -> list[dict[str, Any]]:
+    """Fold the P2-05 fake-gateway concurrency comparison into the shared harness (P3-02)."""
+    from deep_research.performance.model_parallel import run_model_concurrency_benchmark
+
+    raw = run_model_concurrency_benchmark(repeats=max(repeats, 3))
+    results: list[dict[str, Any]] = []
+    for mode in ("unbounded", "bounded"):
+        observation = raw["observations"][mode]
+        results.append({
+            "name": f"model_parallel_{mode}",
+            "repeats": raw["inputs"]["repeats"],
+            "warmup": 0,
+            "samples_ms": observation["samples_ms"],
+            "median_ms": observation["median_ms"],
+            "p95_ms": observation["p95_ms"],
+            "p95_meaningful": raw["inputs"]["repeats"] >= 20,
+            "metadata": {
+                "gateway": "in-process fake",
+                "calls": raw["inputs"]["calls"],
+                "max_concurrent": raw["inputs"]["max_concurrent"],
+                "peak_concurrency": observation["peak_concurrency"],
+                "synthetic": True,
+                "network": False,
+            },
+        })
+    return results
+
+
 def run_benchmarks(
     *,
     repeats: int = DEFAULT_REPEATS,
@@ -170,10 +227,11 @@ def run_benchmarks(
     vectors: int = DEFAULT_VECTORS,
     dimension: int = DEFAULT_DIMENSION,
 ) -> dict[str, Any]:
-    """Run all P2-01 benchmarks and return a structured, environment-tagged result."""
+    """Run all offline benchmarks (P2-01 plus the P3-02 extensions) and return a tagged result."""
     result: dict[str, Any] = {
         "schema_version": 1,
         "task": "P2-01",
+        "extended_by": "P3-02",
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "environment": {
             "python": sys.version.split()[0],
@@ -187,6 +245,8 @@ def run_benchmarks(
             benchmark_vector_retrieval(vectors, dimension, repeats, warmup),
             benchmark_rag_retrieval(vectors, dimension, repeats, warmup),
             benchmark_orchestrator(repeats, warmup),
+            *benchmark_http_pooling(repeats, warmup),
+            *benchmark_model_parallel(repeats, warmup),
         ],
     }
     return result

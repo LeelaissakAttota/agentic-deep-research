@@ -70,7 +70,7 @@ Testing is integral to the development harness. Every phase must have measurable
 - **Method**: P2-01 establishes a deterministic, offline benchmark harness using stdlib `time.perf_counter` and existing fixtures/mocks. It measures retrieval paths (local vector store, RAG hybrid with fake embeddings) and one offline orchestrator path, and records **median and p95** observations in a gitignored local report.
 - **Constraints**: no live model calls, paid APIs, network access, production databases, or new mandatory dependencies; no machine-specific wall-clock pass/fail thresholds. Observations are recorded, not asserted as hard timing gates.
 - **Evidence rule**: no performance improvement may be claimed without before/after measurements from this harness. Existing Phase 0–7 regression, security, and cost policies remain authoritative.
-- **Tasks**: P2-01 defines the harness; P2-02 through P2-06 reuse it for before/after evidence where relevant. None of these tasks has been implemented.
+- **Tasks**: P2-01 defines the harness; P2-02 through P2-06 reuse it for before/after evidence where relevant. All six tasks (P2-01 … P2-06) are COMPLETE as of 2026-11-21 with recorded evidence; the six P2 test files pass locally (44 passed in a combined run). P2-02 and P2-05 have correctness/lifecycle evidence but no main-harness timing scenario; closing that gap is proposed as P3-02 (PROPOSED — NOT APPROVED).
 
 ## Test Data
 - Use fixtures for sample research questions, expected plans, and mock tool responses.
@@ -88,7 +88,7 @@ Testing is integral to the development harness. Every phase must have measurable
 
 ## Test Execution
 - Local development: `pytest`
-- CI: `.github/workflows/quality.yml` runs pytest, Ruff, and strict MyPy on Python 3.12 for pushes and pull requests to `main`.
+- CI: `.github/workflows/quality.yml` runs the lock check, pytest (against a disposable PostgreSQL service), Ruff, and strict MyPy on both Linux and `--platform win32` for Python 3.11, 3.12 and 3.13 on pushes and pull requests to `main`.
 
 ## Test Environment
 - Isolated environments using virtualenv or similar.

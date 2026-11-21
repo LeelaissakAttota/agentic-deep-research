@@ -222,6 +222,22 @@ class SQLAlchemyResearchRepository:
             raise PersistenceNotFoundError(f"Research session not found: {session_id}", error_code="session_not_found")
         return deserialize_snapshot(str(row[0]))
 
+    def session_saved_at(self, session_id: UUID) -> str | None:
+        """Cheap change token for read-cache validation (P3-05); no payload deserialization."""
+        self.initialize()
+        try:
+            with self.engine.connect() as conn:
+                row = conn.execute(
+                    sa.select(self.sessions.c.saved_at).where(self.sessions.c.session_id == str(session_id))
+                ).first()
+        except sa.exc.SQLAlchemyError as exc:
+            raise self._fail(
+                f"Unable to read research session token from {self.display_url}",
+                "persistence_read_failed",
+                exc,
+            ) from exc
+        return str(row[0]) if row is not None else None
+
     def list_sessions(self, limit: int = 100) -> list[ResearchSessionSnapshot]:
         if limit < 1:
             raise ValueError("limit must be at least 1")

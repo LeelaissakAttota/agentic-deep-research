@@ -66,6 +66,37 @@
                 }
             }
         },
+        "/metrics": {
+            "get": {
+                "tags": [
+                    "monitoring"
+                ],
+                "summary": "Prometheus Metrics",
+                "description": "Opt-in Prometheus exposition of the existing P2-06 registry (P3-01).\n\nSecure defaults: the route is disabled unless ``ADR_METRICS_SCRAPE_ENABLED``\nis true, requires the same bearer token as ``/research`` (enforced by both\nthe route dependency and ``ResearchGuardMiddleware``), and accepts only\nloopback clients. No new metric names or labels are introduced \u2014 the body is\nexactly ``MetricsRegistry.render()``, which only emits allowlisted fields.",
+                "operationId": "prometheus_metrics_metrics_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Invalid or missing bearer token"
+                    },
+                    "503": {
+                        "description": "Bearer token is not configured"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/research": {
             "post": {
                 "tags": [
@@ -339,6 +370,19 @@
                         "type": "array",
                         "maxItems": 5,
                         "title": "Attachments"
+                    },
+                    "resume_session_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Resume Session Id",
+                        "description": "P3-04 opt-in resume target"
                     }
                 },
                 "additionalProperties": false,

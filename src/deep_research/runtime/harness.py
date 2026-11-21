@@ -80,6 +80,20 @@ class ExecutionHarness:
             self.observer.events.clear()
         self.emit("session_started")
 
+    def restore_session(self, usage: Any, runtime: dict[str, Any] | None = None) -> None:
+        """Restore accounting from a persisted checkpoint without resetting it (P3-04)."""
+        from deep_research.runtime.contracts import BudgetUsage
+
+        restored = usage if isinstance(usage, BudgetUsage) else BudgetUsage.model_validate(usage)
+        self.budget.restore(restored)
+        metadata = runtime or {}
+        failure_count = metadata.get("failure_count", 0)
+        self._failure_count = failure_count if isinstance(failure_count, int) and failure_count >= 0 else 0
+        last_failure = metadata.get("last_failure")
+        self._last_failure = dict(last_failure) if isinstance(last_failure, dict) else None
+        model_ids = metadata.get("model_ids", [])
+        self._model_ids = [str(value) for value in model_ids] if isinstance(model_ids, list) else []
+
     def begin_iteration(self) -> None:
         try:
             self.budget.begin_iteration()

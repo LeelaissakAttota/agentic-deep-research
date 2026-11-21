@@ -122,6 +122,44 @@ def test_private_caption_and_initial_urls_never_sent(monkeypatch: pytest.MonkeyP
     assert log["sent"] == []
 
 
+def test_intermediate_redirect_hop_is_validated_before_next_request() -> None:
+    target = remote.check_redirect_target("https://public.example/a", "/relative/page", public)
+    assert target == "https://public.example/relative/page"
+    with pytest.raises(MediaError) as err:
+        remote.check_redirect_target(
+            "https://public.example/a", "http://169.254.169.254/latest/meta-data", public
+        )
+    assert err.value.kind == "blocked_url"
+
+
+def test_guarded_ytdlp_validates_every_redirect_hop(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    class _BaseYoutubeDL:
+        def __init__(self, params: dict[str, Any]) -> None:
+            self.params = params
+
+        def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
+                             headers: Any, newurl: str) -> Any:
+            calls.append(newurl)
+            return None
+
+        def urlopen(self, req: Any) -> Any:
+            return _Resp(req if isinstance(req, str) else req.url)
+
+    module = types.ModuleType("yt_dlp")
+    module.YoutubeDL = _BaseYoutubeDL  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "yt_dlp", module)
+
+    ydl = remote._ydl({}, public)
+    with pytest.raises(MediaError) as err:
+        ydl.redirect_request(None, None, 302, "found", {}, "http://169.254.169.254/private")
+    assert err.value.kind == "blocked_url"
+    assert calls == []  # blocked before the base handler could follow it
+    ydl.redirect_request(None, None, 302, "found", {}, "https://public.example/ok")
+    assert calls == ["https://public.example/ok"]
+
+
 def test_default_validator_is_the_public_address_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     monkeypatch.setattr("deep_research.tools.web_tools.is_public_http_url", lambda u: seen.append(u) or False)

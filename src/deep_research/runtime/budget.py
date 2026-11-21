@@ -34,6 +34,20 @@ class RuntimeBudgetManager:
         self._paused_total = 0.0
         self._usage = BudgetUsage()
 
+    def restore(self, usage: BudgetUsage) -> None:
+        """Continue a persisted budget instead of starting a fresh one (P3-04).
+
+        ``elapsed_seconds`` is replayed so the remaining wall-clock budget is the
+        same as at the checkpoint; iterations/calls/tokens remain charged. Invalid
+        usage is rejected before any state is changed.
+        """
+        if not 0 <= usage.elapsed_seconds <= self.limits.max_research_time_seconds:
+            raise ValueError("invalid persisted research budget")
+        self._started_at = self._monotonic() - usage.elapsed_seconds
+        self._paused_at = None
+        self._paused_total = 0.0
+        self._usage = usage.model_copy(deep=True)
+
     def pause_clock(self) -> None:
         """Stop charging wall-clock (step-approval wait). Nested pauses are ignored."""
         if self._paused_at is None:

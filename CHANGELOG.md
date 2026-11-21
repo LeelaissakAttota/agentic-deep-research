@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### P3 (Phase 9) implemented locally (2026-11-21)
+- All six P3 tasks implemented in order: P3-01 opt-in bearer+loopback `/metrics` route reusing the P2-06 registry; P3-02 HTTP pooling and fake-gateway concurrency scenarios added to the shared benchmark harness; P3-03 optional validated provider token accounting with byte-identical heuristic default; P3-04 opt-in checkpoint resume with fail-closed validation and restored budget; P3-05 TTL + `saved_at` token validation for the read cache; P3-06 per-hop redirect validation before the next request.
+- Focused P3 tests 51 passed; full suite 1378 passed / 56 skipped on disposable PostgreSQL; Ruff, MyPy src + win32 (154 files), lock check and whitespace check pass. OpenAPI spec regenerated.
+- P3 is local-only: no commit, push or merge. P4 remains PROPOSED and unstarted.
+
+### P2 delivery closed (2026-11-21)
+- PR #15 merged into `main` via squash commit `d350c953edc63c445514f3143d5147197949bbb9`; clean feature commit `2bc5ba055c9ff4f9f468a860ee906501f152bf5d` contained exactly the 13 approved P2-05/P2-06 files.
+- The synthetic GitGuardian test fixture was permanently removed from reachable history by consolidating the two P2 commits into one; the fresh PR scan passes. No allowlist or bypass was used. GitGuardian and Python 3.11/3.12/3.13 CI passed before merge.
+- Full suite 1346 passed / 56 skipped; Ruff, MyPy src + win32 (154 files) and offline lock check pass. P3/P4 planning remains PROPOSED and unstarted.
+
+### Finalization: P2-05 and P2-06 (2026-11-21)
+- P2-05: `ResearchApplication.build_research_agent()` now creates the per-run limiter lazily, closing a concurrency-cap bypass on the control re-run path. Added focused tests for cancellation slot release, `wait_for` timeout slot release, env override/upper bound, bounded control re-run wiring and offline agent-gateway behaviour (13 P2-05 tests total).
+- P2-06: fixed invalid histogram exposition (buckets were cumulative at observation and re-accumulated during render); enforced monotonic counters and per-name counter/histogram types; locked `snapshot()`; made disabled registries ignore unknown names; made instrumentation exception-safe for hostile label values and failing metric objects. `adr_model_calls_total` is now incremented once per real provider attempt at `GuardedModelGateway`, with a bounded `kind="model"` label; blocked calls and health checks are not counted. Added eight focused tests (15 P2-06 tests total).
+- Verification: focused P2 tests 28 passed; related tests 71 passed / 2 skipped; full suite on a disposable PostgreSQL container **1346 passed, 56 skipped**; Ruff, MyPy `src` + `--platform win32` (154 files) and `uv lock --check --offline` all pass. No P3/P4 scope change, no commit/push/PR.
+
+### Planning: P3/P4 roadmap discovery and documentation (2026-11-21)
+- Planning and documentation only — no P3/P4 implementation, and no source, test, dependency, configuration or migration changes.
+- Independently verified P2-01 through P2-06 COMPLETE from source, tests, benchmark evidence and git history; the six P2 test files pass locally (44 passed in a combined run).
+- No approved P3 or P4 definition previously existed. Documented Phase 9 (P3, tasks P3-01 … P3-06) and Phase 10 (P4, tasks P4-01 … P4-05) as **PROPOSED — NOT APPROVED — NOT STARTED** in `internal-docs/ROADMAP.md` and `internal-docs/TASKS.md`, with dependencies, sequencing, critical path, risks, acceptance criteria and test expectations.
+- Preserved all Phase 0–7 history, P1 decisions and approved P2 scope; corrected only stale status wording in `internal-docs/ROADMAP.md`, `internal-docs/TASKS.md`, `internal-docs/PROJECT_STATUS.md` and `docs/TESTING_STRATEGY.md`.
+- Git delivery unchanged: no commit, push or PR; all edits left locally for owner review.
+
+### Phase 8 (P2) P2-05 and P2-06 (2026-11-21)
+- P2-05 Parallel Model Execution: shared `BoundedModelGateway` with a per-run semaphore and `DEEP_RESEARCH_AGENT_MAX_PARALLEL_MODEL_CALLS` (default 2); ordering, budget charging, retries and timeouts remain those of the wrapped gateway. Mock-only tests and an offline concurrency benchmark recorded.
+- P2-06 Prometheus Metrics: opt-in, dependency-free Prometheus text exposition with fixed metric names and allowlisted label values; instrumented operation calls, duration, failures and model-catalog cache hits. No scrape endpoint was added, so the API auth boundary is unchanged.
+- Both tasks include authoritative task/status doc updates. No commit or push in this phase.
+
 ### Phase 8 (P2) roadmap amendment (2026-11-20)
 - Planning/documentation change only — no feature implementation and no P2 task has been started.
 - Approved Phase 8 (P2) contract with six registered tasks P2-01 through P2-06, all NOT STARTED: Performance Benchmark Baseline, HTTP Connection Pooling, Vector Search Optimization, RAG Reranking Integration, Parallel Model Execution, Prometheus Metrics.

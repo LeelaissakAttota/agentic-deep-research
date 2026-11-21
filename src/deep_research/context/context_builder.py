@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import TypeVar
+from typing import Callable, TypeVar
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -14,6 +14,7 @@ from deep_research.memory.research_memory import MemoryQuery, MemoryRecord, Rese
 
 
 T = TypeVar("T")
+TokenCounter = Callable[[str], int]
 CHARS_PER_TOKEN = 4
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _WORD = re.compile(r"[\w]+", re.UNICODE)
@@ -126,15 +127,41 @@ class AgentContext(BaseModel):
     selection_trace: list[str] = Field(default_factory=list)
     estimated_tokens: int = Field(default=0, ge=0)
     token_budget: int | None = None
+    token_budget_exceeded: bool = False
+    token_estimate_source: str = "heuristic"
     compressed_evidence_count: int = Field(default=0, ge=0)
 
 
 class ResearchContextBuilder:
     """Selects relevant durable memory into bounded active working context."""
 
-    def __init__(self, memory: ResearchMemory, policy: ContextPolicy | None = None) -> None:
+    def __init__(
+        self,
+        memory: ResearchMemory,
+        policy: ContextPolicy | None = None,
+        *,
+        token_counter: TokenCounter | None = None,
+    ) -> None:
         self.memory = memory
         self.policy = policy or ContextPolicy()
+        self._token_counter = token_counter
+        self._token_estimate_source = "provider" if token_counter is not None else "heuristic"
+
+    def count_tokens(self, text: str) -> int:
+        """Return a validated token count, falling back to the deterministic heuristic.
+
+        An injected counter (e.g. one backed by provider usage data) must return a
+        non-negative integer in a plausible range. Anything else is discarded so a
+        malformed or hostile counter cannot widen or bypass the character budget.
+        """
+        if self._token_counter is not None:
+            try:
+                value = self._token_counter(text)
+                if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= len(text) * 4 + 16:
+                    return value
+            except Exception:  # a provider counter must never break context construction
+                pass
+        return estimate_tokens(text)
 
     def build(
         self,
@@ -202,6 +229,18 @@ class ResearchContextBuilder:
             character_count += used
             remaining -= used
 
+        full_text = "\n".join(
+            [objective]
+            + ([bounded_task] if bounded_task else [])
+            + gaps
+            + [reflection.reasoning or "" for reflection in reflections]
+            + [gap for reflection in reflections for gap in reflection.gaps]
+            + [item.content_excerpt for item in selected]
+        )
+        # Default path keeps the original character-count arithmetic byte-for-byte;
+        # only an injected provider counter switches to full-text estimation.
+        estimated = self.count_tokens(full_text) if self._token_counter is not None else estimate_tokens(" " * character_count)
+
         return AgentContext(
             session_id=state.id,
             request_id=request.id,
@@ -221,8 +260,10 @@ class ResearchContextBuilder:
             omitted_evidence_count=max(0, len(records) - len(selected)),
             text_character_count=character_count,
             selection_trace=trace,
-            estimated_tokens=(character_count + CHARS_PER_TOKEN - 1) // CHARS_PER_TOKEN,
+            estimated_tokens=estimated,
             token_budget=self.policy.max_tokens,
+            token_budget_exceeded=self.policy.max_tokens is not None and estimated > self.policy.max_tokens,
+            token_estimate_source=self._token_estimate_source,
             compressed_evidence_count=compressed,
         )
 

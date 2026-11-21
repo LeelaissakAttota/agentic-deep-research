@@ -104,6 +104,8 @@ class Settings(BaseSettings):
     agent_llm_timeout_seconds: float = Field(default=40.0, gt=0, le=120)
     # P2-05: cap concurrent model calls across parallel research tasks (1 = sequential).
     agent_max_parallel_model_calls: int = Field(default=2, ge=1, le=8)
+    # P3-04: opt-in continuation of a partially completed recovered iteration.
+    resume_from_checkpoint: bool = Field(default=False, description="opt-in resume from last checkpoint")
     agent_max_plan_tasks: int = Field(default=4, ge=1, le=8)
     agent_tool_steps: int = Field(default=3, ge=0, le=6)
     agent_decision_budget_seconds: float = Field(default=40.0, gt=0, le=120)

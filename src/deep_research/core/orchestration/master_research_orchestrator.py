@@ -26,13 +26,17 @@ from deep_research.persistence.contracts import (
     ResearchSessionRepository,
     ResearchSessionSnapshot,
 )
-from deep_research.runtime.contracts import FailureKind, RuntimeControlError
+from deep_research.runtime.contracts import BudgetUsage, FailureKind, RuntimeControlError
 from deep_research.core.orchestration.step_gate import GateOutcome, StepGate
 from deep_research.runtime.harness import ExecutionHarness
 from deep_research.tools.tool import ToolResult
 from deep_research.scale.tracing import aspan
 
 _RUN_LEVEL_KINDS = frozenset({FailureKind.EMERGENCY_STOP, FailureKind.BUDGET})
+
+
+class ResumeNotAllowedError(PersistenceError):
+    """A persisted session cannot be safely resumed (P3-04); fail closed."""
 
 
 def _run_level_control_error(exc: BaseException) -> RuntimeControlError | None:
@@ -154,9 +158,9 @@ class MasterResearchOrchestrator:
         except PersistenceError as exc:
             self._terminate_for_persistence_failure(exc)
 
-    async def _run_research_loop(self) -> None:
+    async def _run_research_loop(self, start_iteration: int = 0) -> None:
         last_iteration_seconds = 0.0
-        for iteration in range(self.max_iterations):
+        for iteration in range(max(0, start_iteration), self.max_iterations):
             if iteration > 0 and self._should_report_early(last_iteration_seconds):
                 await self._report_early()
                 break
@@ -221,6 +225,43 @@ class MasterResearchOrchestrator:
         )
         self._analysis_result = None
         self._working_context = None
+        return self.research_state
+
+    async def resume_research(self, session_id: UUID) -> ResearchState:
+        """Opt-in continuation from the last consistent checkpoint (P3-04).
+
+        The default ``start_research`` path is untouched. Validation is fail-closed:
+        terminal, in-flight or inconsistent snapshots are rejected before any agent
+        is invoked, and the persisted usage is restored so no budget is reset or
+        double-charged.
+        """
+        if self.session_repository is None:
+            raise ResumeNotAllowedError(
+                "resume requires a research session repository", error_code="persistence_not_configured"
+            )
+        snapshot = self.session_repository.load_session(session_id)
+        status = snapshot.state.status
+        if status in {"completed", "failed", "blocked"}:
+            raise ResumeNotAllowedError("terminal session cannot be resumed", error_code="resume_not_allowed")
+        if status not in {"initialized", "evaluating"}:
+            raise ResumeNotAllowedError("session is not at a consistent checkpoint", error_code="resume_not_allowed")
+        if snapshot.state.current_plan_id and not any(
+            plan.id == snapshot.state.current_plan_id for plan in snapshot.plans
+        ):
+            raise ResumeNotAllowedError("checkpoint plan is missing", error_code="resume_not_allowed")
+        runtime = snapshot.state.metadata.get("runtime")
+        if not isinstance(runtime, dict) or "usage" not in runtime:
+            raise ResumeNotAllowedError("checkpoint has no runtime usage", error_code="resume_not_allowed")
+        try:
+            usage = BudgetUsage.model_validate(runtime["usage"])
+        except Exception as exc:
+            raise ResumeNotAllowedError("checkpoint runtime usage is invalid", error_code="resume_not_allowed") from exc
+
+        state = self.recover_session(session_id)
+        if self.execution_harness is not None:
+            self.execution_harness.restore_session(usage, runtime)
+        start = 0 if state.status == "initialized" else state.iteration_number + 1
+        await self._run_research_loop(start_iteration=start)
         return self.research_state
 
     @property
