@@ -24,7 +24,7 @@ from deep_research.verification.text import (
 
 VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence")
 _SKIP_SECTIONS = {"sources", "attached files", "agent decisions", "claim verification",
-                  "contradictions and disagreements", "charts"}
+                  "contradictions and disagreements", "charts", "evidence coverage report"}
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
 _MAX_EVIDENCE_CHARS = 1800
 

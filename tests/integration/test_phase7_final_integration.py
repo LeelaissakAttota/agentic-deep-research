@@ -223,3 +223,77 @@ async def test_tool_exception_is_normalized_without_leaking_message(
         "failure_kind": "permanent",
         "retryable": False,
     }
+
+
+@pytest.mark.asyncio
+async def test_offline_orchestrator_run_publishes_evidence_coverage() -> None:
+    """P5-06: the composed offline run exposes question-level coverage without a live provider."""
+    orchestrator = MasterResearchOrchestrator(
+        planning_agent=DeterministicPlanningAgent(),
+        research_agent=DeterministicResearchAgent(),
+        analysis_agent=DeterministicAnalysisAgent(),
+        evaluation_agent=DeterministicEvaluationAgent(),
+        report_agent=DeterministicReportAgent(),
+        max_iterations=2,
+    )
+    request = ResearchRequest(
+        id=UUID(int=7200),
+        objective="Assess deterministic grid storage reliability evidence",
+    )
+
+    state = await orchestrator.start_research(request)
+    report = state.metadata["report"]
+    coverage = report["coverage"]
+
+    assert state.status == "completed"
+    assert set(coverage["question_counts"]) == {"answered", "partially_answered", "unanswered"}
+    assert len(coverage["questions"]) >= 1
+    assert sum(coverage["question_counts"].values()) == len(coverage["questions"])
+    assert isinstance(coverage["evidence_coverage"]["score"], float)
+    assert coverage["evidence_coverage"]["evidence_items"] == len(state.gathered_evidence)
+    assert "## Evidence Coverage Report" in report["content"]
+    # Existing report fields remain intact (status is captured at generation time).
+    assert report["evidence_gathered"] == [str(eid) for eid in state.gathered_evidence]
+    assert report["status"] == "reporting"
+    assert report["iteration_count"] == state.iteration_number
+
+
+@pytest.mark.asyncio
+async def test_replanning_preserves_original_objectives_in_coverage() -> None:
+    """P5-06/F-02: replanning must not discard objectives from the first plan."""
+    from deep_research.core.agents.evaluation_agent import EvaluationAgent, EvaluationResult
+
+    class ContinueThenComplete(EvaluationAgent):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def evaluate(self, state: object, plan: object, analysis_result: object, context: object = None) -> EvaluationResult:
+            self.calls += 1
+            return EvaluationResult(
+                decision="CONTINUE" if self.calls == 1 else "COMPLETE",
+                confidence=0.5,
+                reasoning="probe replanning",
+                gaps=["gap from first evaluation"] if self.calls == 1 else [],
+            )
+
+    evaluator = ContinueThenComplete()
+    orchestrator = MasterResearchOrchestrator(
+        planning_agent=DeterministicPlanningAgent(),
+        research_agent=DeterministicResearchAgent(),
+        analysis_agent=DeterministicAnalysisAgent(),
+        evaluation_agent=evaluator,
+        report_agent=DeterministicReportAgent(),
+        max_iterations=2,
+    )
+    state = await orchestrator.start_research(
+        ResearchRequest(id=UUID(int=7400), objective="Assess multi-iteration coverage preservation")
+    )
+
+    coverage = state.metadata["report"]["coverage"]
+    first_plan_objectives = {task.objective for task in orchestrator._plans[0].tasks}
+
+    assert len(orchestrator._plans) == 2
+    assert state.status == "completed"
+    assert sum(coverage["question_counts"].values()) == len(coverage["questions"])
+    assert {q["text"] for q in coverage["questions"]} >= first_plan_objectives
+    assert coverage["gaps"]

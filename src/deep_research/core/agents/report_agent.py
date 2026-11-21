@@ -2,12 +2,17 @@
 Report Agent abstraction for generating final research reports.
 """
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import Any, Dict, List
 
 from deep_research.context.context_builder import AgentContext
+from deep_research.observability.logging import get_logger
+from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.evidence.claim import Claim
 from deep_research.evidence.scoring import claim_scores, score_citations
+
+_logger = get_logger(__name__)
 
 
 class ReportAgent(ABC):
@@ -22,6 +27,8 @@ class ReportAgent(ABC):
         state: ResearchState,
         analysis_result: Dict[str, Any],
         context: AgentContext | None = None,
+        plan: ResearchPlan | None = None,
+        plans: Sequence[ResearchPlan] | None = None,
     ) -> Dict[str, Any]:
         """
         Generate a final report from the research state and analysis results.
@@ -29,6 +36,9 @@ class ReportAgent(ABC):
         Args:
             state: The final research state
             analysis_result: The results from the analysis/synthesis phase
+            context: Optional bounded working context
+            plan: Optional active research plan, used for question-level coverage
+            plans: Optional full plan history, used to preserve earlier objectives
 
         Returns:
             A dictionary representing the report, which may include:
@@ -73,6 +83,8 @@ class DeterministicReportAgent(ReportAgent):
         state: ResearchState,
         analysis_result: Dict[str, Any],
         context: AgentContext | None = None,
+        plan: ResearchPlan | None = None,
+        plans: Sequence[ResearchPlan] | None = None,
     ) -> Dict[str, Any]:
         """
         Generate a deterministic report.
@@ -106,6 +118,40 @@ class DeterministicReportAgent(ReportAgent):
             excerpts = _apply_live_findings(report, findings)
             if report.get("citations"):
                 await self._verify(report, excerpts)
+
+        # P5-06: additive, advisory coverage. A failure never breaks the base
+        # report, but it must be observable through a bounded diagnostic.
+        try:
+            from deep_research.verification.coverage import build_coverage, coverage_markdown
+
+            coverage = build_coverage(state, analysis_result, report, plan=plan, plans=plans)
+            report["coverage"] = coverage
+            objective = state.metadata.get("objective") if isinstance(state.metadata, dict) else None
+            has_question = (
+                plan is not None
+                or bool(plans)
+                or (isinstance(objective, str) and bool(objective.strip()))
+            )
+            reportable = (
+                has_question
+                or bool(coverage.get("gaps"))
+                or bool(coverage.get("unverified_claims"))
+                or bool(report.get("partial"))
+            )
+            if reportable:
+                insert_section(report, coverage_markdown(coverage))
+                coverage["markdown_inserted"] = True
+            else:
+                coverage["markdown_inserted"] = False
+        except Exception as exc:
+            # Only operation and exception type are emitted: no exception
+            # message, gap/claim text, credential or stack trace can leak.
+            error_type = type(exc).__name__
+            _logger.warning("evidence_coverage_failed", operation="evidence_coverage", error_type=error_type)
+            report["coverage_error"] = {"operation": "evidence_coverage", "error_type": error_type}
+            existing = report.get("coverage")
+            if isinstance(existing, dict):
+                existing["markdown_inserted"] = False
 
         return report
 

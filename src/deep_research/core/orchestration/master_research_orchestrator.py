@@ -789,12 +789,15 @@ class MasterResearchOrchestrator:
         self, analysis_result: Dict[str, Any], context: AgentContext | None
     ) -> Dict[str, Any]:
         async def operation() -> Dict[str, Any]:
+            # P5-06: pass every plan so original objectives from earlier
+            # iterations survive replanning; the active plan is kept as fallback.
+            plans = tuple(self._plans)
             if context is None:
                 return await self.report_agent.generate_report(
-                    self.research_state, analysis_result
+                    self.research_state, analysis_result, plan=self._plan, plans=plans
                 )
             return await self.report_agent.generate_report(
-                self.research_state, analysis_result, context=context
+                self.research_state, analysis_result, context=context, plan=self._plan, plans=plans
             )
 
         async with aspan("adr.agent", **{"adr.agent": "reporting"}):
