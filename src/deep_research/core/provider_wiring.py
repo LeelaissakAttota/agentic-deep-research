@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 from deep_research.core.config import Settings
 from deep_research.core.free_model_guard import FreeModelGuard, ModelCapability
@@ -62,6 +63,7 @@ def build_provider_gateway(
     *,
     guard: FreeModelGuard | None = None,
     capability: ModelCapability | None = ModelCapability.TEXT_GENERATION,
+    metrics: Any | None = None,
 ) -> ModelGateway | None:
     """Build a policy-guarded provider gateway from application settings.
 
@@ -132,6 +134,7 @@ def build_provider_gateway(
             provider="free_stt_router",
             capability=capability,
             guard=guard or FreeModelGuard(),
+            metrics=metrics,
         )
 
     # ----- TEXT_GENERATION / VISION: existing OpenRouter-only path -----
@@ -153,7 +156,7 @@ def build_provider_gateway(
             api_key=settings.openrouter_api_key,
             model=configured,
             base_url=settings.openrouter_base_url,
-            catalog=_shared_catalog(settings),
+            catalog=_shared_catalog(settings, metrics=metrics),
             kind=kind,  # type: ignore[arg-type]
         )
         # Guard sees auto:free (or a pinned :free id); the concrete model is chosen at call time.
@@ -164,6 +167,7 @@ def build_provider_gateway(
             provider="openrouter",
             capability=capability,
             guard=guard or FreeModelGuard(),
+            metrics=metrics,
         )
 
     # ----- all other capabilities: no live provider -----
@@ -182,7 +186,7 @@ def resolve_model_cache_path(settings: Settings) -> Path | None:
     return Path(raw).expanduser() if raw else default_cache_path()
 
 
-def _shared_catalog(settings: Settings) -> OpenRouterFreeModelCatalog:
+def _shared_catalog(settings: Settings, *, metrics: Any | None = None) -> OpenRouterFreeModelCatalog:
     """One catalog per process+config so text and vision gateways share discovery/probing."""
 
     assert settings.openrouter_api_key is not None
@@ -200,6 +204,7 @@ def _shared_catalog(settings: Settings) -> OpenRouterFreeModelCatalog:
             cache_path=path,
             probe_count=settings.openrouter_probe_count,
             probe_timeout=settings.openrouter_probe_timeout_seconds,
+            metrics=metrics,
         )
         _CATALOGS[key] = catalog
     return catalog

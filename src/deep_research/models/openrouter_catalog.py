@@ -114,6 +114,7 @@ class OpenRouterFreeModelCatalog:
         probe_timeout: float = 8.0,
         clock: Any = time.time,
         client_manager: ManagedAsyncClient | None = None,
+        metrics: Any | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -125,6 +126,7 @@ class OpenRouterFreeModelCatalog:
         self._probe_count = max(0, probe_count)
         self._probe_timeout = probe_timeout
         self._clock = clock
+        self._metrics = metrics
         self._lock = Lock()
         self._loaded_at: float = 0.0
         self._models: list[FreeModelInfo] = []
@@ -156,6 +158,14 @@ class OpenRouterFreeModelCatalog:
         with self._lock:
             self._demoted.add(model_id)
 
+    def _record_cache_event(self, outcome: str) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.increment("adr_cache_events_total", outcome=outcome)
+        except Exception:  # metrics must never change catalog behaviour
+            return
+
     async def list_models(self, *, force: bool = False) -> list[FreeModelInfo]:
         if not force and not self._disk_checked:
             self._disk_checked = True
@@ -163,7 +173,9 @@ class OpenRouterFreeModelCatalog:
         with self._lock:
             fresh = (self._clock() - self._loaded_at) < self._ttl and self._models
             if fresh and not force:
+                self._record_cache_event("hit")
                 return list(self._models)
+        self._record_cache_event("miss")
         models = await self._fetch()
         with self._lock:
             self._models = models

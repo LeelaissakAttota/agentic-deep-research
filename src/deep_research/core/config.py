@@ -102,6 +102,8 @@ class Settings(BaseSettings):
     # Every LLM decision falls back to the deterministic rule on failure.
     agent_mode: Literal["auto", "llm", "deterministic"] = Field(default="auto")
     agent_llm_timeout_seconds: float = Field(default=40.0, gt=0, le=120)
+    # P2-05: cap concurrent model calls across parallel research tasks (1 = sequential).
+    agent_max_parallel_model_calls: int = Field(default=2, ge=1, le=8)
     agent_max_plan_tasks: int = Field(default=4, ge=1, le=8)
     agent_tool_steps: int = Field(default=3, ge=0, le=6)
     agent_decision_budget_seconds: float = Field(default=40.0, gt=0, le=120)
