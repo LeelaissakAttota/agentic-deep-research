@@ -30,6 +30,7 @@ from deep_research.domain.research_request import ResearchAttachment, ResearchRe
 from deep_research.context.context_builder import ResearchContextBuilder
 from deep_research.memory.factory import LongTermMemory, build_long_term_memory
 from deep_research.models.model_gateway import ModelGateway
+from deep_research.tools.web_tools import WebFetchTool
 from deep_research.persistence.contracts import PersistenceNotFoundError, ResearchSessionRepository
 from deep_research.runtime.contracts import OperationKind
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
@@ -78,7 +79,7 @@ _USAGE_KEY_ORDER = (
 )
 
 # Canonical runtime key order
-_RUNTIME_KEY_ORDER = ("usage", "event_count", "failure_count", "last_failure", "model_ids")
+_RUNTIME_KEY_ORDER = ("usage", "event_count", "failure_count", "last_failure", "model_ids", "cost_estimate")
 
 
 def _ordered(mapping: dict[str, Any], order: tuple[str, ...]) -> dict[str, Any]:
@@ -310,10 +311,16 @@ class ResearchApplication:
             floor = self.settings.agent_decision_budget_seconds + 45.0
             if limits.max_tool_call_time_seconds < floor:
                 limits = limits.model_copy(update={"max_tool_call_time_seconds": floor})
+        cost_catalog = None
+        if self.settings.cost_estimation_enabled:
+            from deep_research.runtime.cost import load_catalog
+
+            cost_catalog = load_catalog(self.settings.cost_catalog_path)
         harness = ExecutionHarness(
             limits,
             observer=InMemoryRuntimeObserver(max_events=1_000),
             metrics=self.metrics,
+            cost_catalog=cost_catalog,
         )
         gateway = self._agent_gateway()
         sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
@@ -361,7 +368,10 @@ class ResearchApplication:
             evaluation_agent=evaluation_agent,
             report_agent=DeterministicReportAgent(
                 verifier=ClaimVerifier(gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                                       budget_hook=charge_model_call if gateway is not None else None)
+                                       budget_hook=charge_model_call if gateway is not None else None),
+                live_verify=self.settings.live_citation_verification,
+                live_verify_max_sources=self.settings.live_verify_max_sources,
+                live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,
             ),
             max_iterations=limits.max_research_iterations,
             execution_harness=harness,

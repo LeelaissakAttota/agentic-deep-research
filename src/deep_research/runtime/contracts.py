@@ -109,6 +109,19 @@ class RuntimeEvent(BaseModel):
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class CostEstimate(BaseModel):
+    """Optional, labelled monetary estimate; never authoritative (P4-02)."""
+
+    status: str  # "estimated" | "unknown"
+    reason: str = ""
+    catalog_version: str | None = None
+    catalog_as_of: str | None = None
+    currency: str | None = None
+    total: float | None = None
+    by_model: dict[str, float | None] = Field(default_factory=dict)
+    basis: str = "blended-per-million-tokens"
+
+
 class RuntimeReport(BaseModel):
     """Terminal, persistence-safe execution report."""
 
@@ -117,6 +130,7 @@ class RuntimeReport(BaseModel):
     failure_count: int = Field(default=0, ge=0)
     last_failure: dict[str, Any] | None = None
     model_ids: list[str] = Field(default_factory=list)
+    cost_estimate: CostEstimate | None = None
 
 
 @runtime_checkable

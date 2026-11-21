@@ -104,6 +104,24 @@ objective, mode, attachments and run id; workers read API keys from their own `.
 Redis. If the queue extra is missing or the URL is invalid, the control API keeps running in-process and the
 status row explains why. `ADR_JOB_TIMEOUT_SECONDS` (default 1800) and `ADR_JOB_POLL_SECONDS` tune jobs.
 
+## 1b. Multi-worker topology and HA considerations (P4-04)
+
+Research execution can be scaled horizontally by starting more than one `deep-research-worker` against the same Redis
+queue and the same PostgreSQL database (`ADR_REDIS_URL`, `ADR_RQ_QUEUE`, `ADR_DATABASE_URL`). No new dependency or
+service is required. `tests/unit/test_scale_multiworker.py` verifies that two burst workers drain one queue without
+duplicate or lost jobs using fakeredis, and provides an opt-in real-service test gated on `ADR_TEST_REDIS_URL` and
+`ADR_TEST_DATABASE_URL` (ADR 022: real PostgreSQL, isolated schemas).
+
+Honest constraints, validated rather than assumed:
+- PostgreSQL is **single-writer** here: concurrent checkpoints are serialized by row locks and a bounded pool
+  (`docs/ARCHITECTURE.md`). No read replica, partitioning or automatic failover is provided by this project; those
+  remain deployment/operator responsibilities.
+- PostgreSQL is the authoritative session store, **not** a distributed job queue or cache. The API read cache is
+  process-local with TTL + `saved_at` token validation (P3-05), so workers may briefly observe their own copy.
+- Approval-mode runs need step-by-step approvals and therefore always run in-process; they cannot be distributed.
+- Workers read API keys from their own environment/secret store, never from Redis. Mandatory validation stays
+  offline and $0; the real topology test is skipped unless service URLs are explicitly supplied.
+
 ## 2. Postgres session storage
 
 Set `ADR_DATABASE_URL` to a PostgreSQL URL (`postgres://`, `postgresql://` or `postgresql+psycopg://`; an

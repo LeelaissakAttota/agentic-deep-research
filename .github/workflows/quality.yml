@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -59,3 +60,26 @@ jobs:
         run: uv run --no-sync -- ruff check .
       - name: Run MyPy
         run: uv run --no-sync -- mypy src && uv run --no-sync -- mypy --platform win32 src
+
+  # P4-05: opt-in, non-blocking. Network access is confined to this job; the
+  # mandatory validate job above remains fully offline and $0.
+  dependency-audit:
+    if: ${{ vars.ADR_DEPENDENCY_AUDIT_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --frozen --extra test
+      - name: advisory dependency audit (network, non-blocking)
+        run: uvx --from pip-audit pip-audit --progress-spinner off || true

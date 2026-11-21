@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### P4 complete locally (2026-11-21)
+- P4-02: opt-in labelled monetary estimates (`runtime/cost.py`) with a versioned offline catalog, `unknown` on missing/ambiguous prices, no budget or routing impact.
+- P4-03: opt-in advisory live citation verification (`verification/live.py`) reusing the SSRF-guarded WebFetchTool; results stored under `live_verification` only, never rewriting evidence.
+- P4-04: two-worker queue validation (`tests/unit/test_scale_multiworker.py`) plus honest topology/HA constraints in `docs/SCALE.md`; no new mandatory infrastructure.
+- P4-05: opt-in non-blocking `dependency-audit` CI job (`continue-on-error`, gated by `ADR_DEPENDENCY_AUDIT_ENABLED` or workflow_dispatch) and production operations guidance; mandatory gates remain offline and $0.
+- 30 focused tests passed (2 optional-worker tests skipped); full suite 1408 passed / 58 skipped on disposable PostgreSQL; Ruff, MyPy src + win32 (157 files), lock and whitespace checks pass. Local only — P4-01 was separately merged via PR #17; P4-02 … P4-05 are not committed or pushed.
+
 ### P4-01 started locally (2026-11-21, final audit)
 - Added a warn-only performance regression evidence gate (`performance/regression.py`): compares P2-01/P3-02 benchmark artifacts with a relative tolerance band, emits a deterministic Markdown report, never fails a build and uses no machine-specific timing thresholds (Decision 023 preserved).
 - Final audit corrected three gaps: missing/insufficient baseline evidence now yields an explicit `inconclusive` status with a reason instead of a fabricated delta; malformed/missing/incomplete evidence is handled safely; reports explain the comparison basis and render only allowlisted environment fields (no credentials echoed). Input evidence files are never overwritten by the CLI.

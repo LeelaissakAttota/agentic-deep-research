@@ -106,6 +106,12 @@ class Settings(BaseSettings):
     agent_max_parallel_model_calls: int = Field(default=2, ge=1, le=8)
     # P3-04: opt-in continuation of a partially completed recovered iteration.
     resume_from_checkpoint: bool = Field(default=False, description="opt-in resume from last checkpoint")
+    # P4-02: opt-in advisory monetary estimate (never affects budgets or routing).
+    cost_estimation_enabled: bool = Field(default=False, description="opt-in labelled cost estimate")
+    cost_catalog_path: str = Field(default="config/price_catalog.json", max_length=500)
+    # P4-03: opt-in advisory live citation verification (network only when enabled).
+    live_citation_verification: bool = Field(default=False, description="opt-in advisory live citation check")
+    live_verify_max_sources: int = Field(default=5, ge=0, le=20)
     agent_max_plan_tasks: int = Field(default=4, ge=1, le=8)
     agent_tool_steps: int = Field(default=3, ge=0, le=6)
     agent_decision_budget_seconds: float = Field(default=40.0, gt=0, le=120)
