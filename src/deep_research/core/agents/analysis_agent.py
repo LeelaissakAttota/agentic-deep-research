@@ -3,12 +3,11 @@ Analysis/Synthesis Agent abstraction for processing research evidence.
 """
 from abc import ABC, abstractmethod
 from typing import Any, Dict
-from uuid import UUID
 
 from deep_research.context.context_builder import AgentContext
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
-from deep_research.evidence.claim import Claim
+from deep_research.evidence.claim import Claim, claim_id
 
 
 class AnalysisAgent(ABC):
@@ -62,10 +61,11 @@ class DeterministicAnalysisAgent(AnalysisAgent):
 
         # We'll create a claim for each piece of evidence we have
         claims = []
-        for i, evidence_id in enumerate(state.gathered_evidence):
+        for evidence_id in state.gathered_evidence:
+            text = f"Claim based on evidence {evidence_id}"
             claim = Claim(
-                id=UUID(int=100 + i),  # Mock claim ID
-                text=f"Claim based on evidence {evidence_id}",
+                id=claim_id(state.id, text),
+                text=text,
                 supported_by=[evidence_id],
                 confidence=0.8,
             )
@@ -73,9 +73,10 @@ class DeterministicAnalysisAgent(AnalysisAgent):
 
         # If we have no evidence, create a default claim
         if not claims:
+            text = "No evidence gathered, unable to form claims."
             claim = Claim(
-                id=UUID(int=100),
-                text="No evidence gathered, unable to form claims.",
+                id=claim_id(state.id, text),
+                text=text,
                 supported_by=[],
                 confidence=0.0,
             )

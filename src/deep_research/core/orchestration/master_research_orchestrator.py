@@ -15,7 +15,7 @@ from deep_research.core.agents.evaluation_agent import EvaluationAgent, Evaluati
 from deep_research.core.agents.llm_support import DECISIONS_KEY, record_decision
 from deep_research.core.agents.planning_agent import PlanningAgent
 from deep_research.core.agents.research_agent import ResearchAgent
-from deep_research.core.agents.report_agent import ReportAgent
+from deep_research.core.agents.report_agent import ReportAgent, section_heading
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import EvaluationRecord, ResearchState
 from deep_research.domain.research.research_task import ResearchTask
@@ -483,9 +483,15 @@ class MasterResearchOrchestrator:
         if not sources:
             return
         excerpts = _evidence_excerpts(output.get("evidence_objects"))
+        evidence_ids = _evidence_ids_by_source(output.get("evidence_objects"))
+        # The rendered heading is the section context used for stable claim ids.
+        rendered_section = section_heading({"section": task.metadata.get("section"), "objective": task.objective})
         for row in sources:
             if row["source_id"] in excerpts:
                 row["excerpt"] = excerpts[row["source_id"]]
+            # P5-04: real evidence ids travel with their source for claim mapping.
+            row["evidence_ids"] = evidence_ids.get(row["source_id"], [])
+            row["section"] = rendered_section
         findings = self.research_state.metadata.setdefault("live_findings", [])
         if isinstance(findings, list):
             findings.append(
@@ -964,6 +970,12 @@ def _source_row(source: Any) -> Optional[Dict[str, Any]]:
         return None
     title = getattr(source, "title", None) or (str(url) if url else "Attachment")
     row: Dict[str, Any] = {"source_id": str(source_id), "url": str(url) if url else None, "title": title}
+    # P5-04: provenance must survive into the report's claim-evidence mapping.
+    retrieved_at = getattr(source, "retrieved_at", None)
+    if retrieved_at is not None:
+        row["retrieved_at"] = (
+            retrieved_at.isoformat() if hasattr(retrieved_at, "isoformat") else str(retrieved_at)
+        )
     if is_attachment and isinstance(metadata, dict):
         row["kind"] = "attachment"
         row["page"] = metadata.get("page")
@@ -991,6 +1003,22 @@ def _evidence_excerpts(evidence_objects: Any) -> Dict[str, str]:
         key = str(source_id)
         joined = (out.get(key, "") + "\n" + content.strip()).strip()
         out[key] = joined[:_EXCERPT_CHARS]
+    return out
+
+
+def _evidence_ids_by_source(evidence_objects: Any) -> Dict[str, List[str]]:
+    """Source id -> the real evidence ids collected for that source (P5-04)."""
+    out: Dict[str, List[str]] = {}
+    if not isinstance(evidence_objects, list):
+        return out
+    for item in evidence_objects:
+        source_id, evidence_id = getattr(item, "source_id", None), getattr(item, "id", None)
+        if source_id is None or evidence_id is None:
+            continue
+        ids = out.setdefault(str(source_id), [])
+        value = str(evidence_id)
+        if value not in ids:
+            ids.append(value)
     return out
 
 

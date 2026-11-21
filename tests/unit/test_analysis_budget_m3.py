@@ -65,6 +65,8 @@ def _live_state() -> ResearchState:
             "source_id": source_id,
             "title": "Alpha",
             "excerpt": EXCERPT,
+            # P5-04: evidence ids are distinct from source ids.
+            "evidence_ids": [str(uuid4())],
         }],
     }]
     return state

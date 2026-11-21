@@ -153,6 +153,27 @@ class DeterministicReportAgent(ReportAgent):
             if isinstance(existing, dict):
                 existing["markdown_inserted"] = False
 
+        # P5-04: additive, advisory claim-to-evidence mapping. It reuses real
+        # identifiers/provenance already on the report; a failure never breaks
+        # the base report and never leaks claim text into diagnostics.
+        try:
+            from deep_research.verification.claim_evidence_map import (
+                build_claim_evidence_map,
+                claim_evidence_map_markdown,
+            )
+
+            mapping = build_claim_evidence_map(state, analysis_result, report)
+            report["claim_evidence_map"] = mapping
+            if mapping["summary"]["total_claims"]:
+                insert_section(report, claim_evidence_map_markdown(mapping))
+                mapping["markdown_inserted"] = True
+            else:
+                mapping["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("claim_evidence_map_failed", operation="claim_evidence_map", error_type=error_type)
+            report["claim_evidence_map_error"] = {"operation": "claim_evidence_map", "error_type": error_type}
+
         return report
 
     async def _verify(self, report: Dict[str, Any], excerpts: Dict[int, str]) -> None:
