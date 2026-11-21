@@ -221,7 +221,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 
 ## Phase 10 (P4): Advanced Capabilities and Scale-Out — PROPOSED — NOT APPROVED
 
-**Status: PROPOSED (2026-11-21). NOT APPROVED. NOT STARTED. Depends on P3 for four of five tasks. No P4 task may be implemented without separate written owner authorization.**
+**Status: P4-01 IMPLEMENTED LOCALLY, AUDITED AND VERIFIED (2026-11-21) — NOT COMMITTED / NOT PUSHED. P4-02 … P4-05 remain PROPOSED — NOT STARTED.** Final audit: 12 focused tests, full suite 1390 passed / 56 skipped, all gates green; explicit inconclusive status for missing evidence, safe malformed-input handling, comparison-basis reporting and allowlisted environment fields. Owner authorization covered starting P4; no P4 delivery has been made to GitHub.
 
 **Origin and approval status.** No approved P4 definition exists. Same evidence as P3 (`docs/DECISIONS.md:31-32`; no ADR/commit/task/status definition). This section is a separate **PROPOSED — NOT APPROVED** roadmap contract, not an amendment to any approved scope. P4 is the proposed successor to P3 (Phase 10 under the P-designation).
 
@@ -233,7 +233,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 
 ### Proposed tasks (all PROPOSED — NOT STARTED — NOT APPROVED)
 
-#### P4-01 — Performance Regression Evidence Gate
+#### P4-01 — Performance Regression Evidence Gate (IMPLEMENTED LOCALLY — NOT COMMITTED)
 1. **Task ID:** P4-01
 2. **Task name:** Performance Regression Evidence Gate
 3. **Objective:** detect sustained performance regressions from recorded benchmark observations without introducing brittle timing gates.
