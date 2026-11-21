@@ -61,8 +61,12 @@ class DeterministicReportAgent(ReportAgent):
     sources it cites and a "Claim verification" section is added.
     """
 
-    def __init__(self, verifier: Any | None = None) -> None:
+    def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
+                 live_verify_max_sources: int = 5, live_fetcher: Any | None = None) -> None:
         self.verifier = verifier
+        self.live_verify = live_verify
+        self.live_verify_max_sources = live_verify_max_sources
+        self.live_fetcher = live_fetcher
 
     async def generate_report(
         self,
@@ -115,6 +119,13 @@ class DeterministicReportAgent(ReportAgent):
         report["verification"] = result
         conflicts = find_contradictions(claims, result)
         report["contradictions"] = conflicts
+        if self.live_verify and self.live_fetcher is not None:
+            from deep_research.verification.live import live_verify
+
+            report["live_verification"] = await live_verify(
+                report, excerpts, fetcher=self.live_fetcher,
+                max_sources=self.live_verify_max_sources,
+            )
         insert_section(report, verification_markdown(result))
         insert_section(report, contradictions_markdown(conflicts, claim_count=len(claims)))
         from deep_research.verification.charts import build_charts, charts_markdown

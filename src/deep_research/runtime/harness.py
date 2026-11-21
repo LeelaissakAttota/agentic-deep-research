@@ -60,12 +60,14 @@ class ExecutionHarness:
         monotonic: Callable[[], float] = time.monotonic,
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
         metrics: Any | None = None,
+        cost_catalog: Any | None = None,
     ) -> None:
         self.limits = limits or RuntimeLimits()
         self.observer = observer or InMemoryRuntimeObserver()
         self._sleeper = sleeper
         self._monotonic = monotonic
         self.metrics = metrics
+        self._cost_catalog = cost_catalog
         self.budget = RuntimeBudgetManager(self.limits, monotonic)
         self._last_failure: dict[str, Any] | None = None
         self._failure_count = 0
@@ -223,12 +225,19 @@ class ExecutionHarness:
             if isinstance(self.observer, InMemoryRuntimeObserver)
             else []
         )
+        usage = self.budget.snapshot()
+        cost_estimate = None
+        if self._cost_catalog is not None:
+            from deep_research.runtime.cost import estimate
+
+            cost_estimate = estimate(usage, list(self._model_ids), self._cost_catalog)
         return RuntimeReport(
-            usage=self.budget.snapshot(),
+            usage=usage,
             event_count=len(events),
             failure_count=self._failure_count,
             last_failure=dict(self._last_failure) if self._last_failure else None,
             model_ids=list(self._model_ids),
+            cost_estimate=cost_estimate,
         )
 
     async def _execute(

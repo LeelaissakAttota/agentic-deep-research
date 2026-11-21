@@ -221,7 +221,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 
 ## Phase 10 (P4): Advanced Capabilities and Scale-Out — PROPOSED — NOT APPROVED
 
-**Status: P4-01 IMPLEMENTED LOCALLY, AUDITED AND VERIFIED (2026-11-21) — NOT COMMITTED / NOT PUSHED. P4-02 … P4-05 remain PROPOSED — NOT STARTED.** Final audit: 12 focused tests, full suite 1390 passed / 56 skipped, all gates green; explicit inconclusive status for missing evidence, safe malformed-input handling, comparison-basis reporting and allowlisted environment fields. Owner authorization covered starting P4; no P4 delivery has been made to GitHub.
+**Status: ALL FIVE P4 TASKS IMPLEMENTED LOCALLY AND VERIFIED (2026-11-21) — NOT COMMITTED / NOT PUSHED.** P4-01 audited (12 focused tests, full suite 1390 passed / 56 skipped). P4-02 opt-in labelled cost estimates; P4-03 advisory live citation verification; P4-04 two-worker/HA validation and documentation; P4-05 opt-in non-blocking CI dependency audit. Combined verification: 30 focused tests passed (2 optional-worker tests skipped), full suite **1408 passed / 58 skipped** on disposable PostgreSQL; Ruff, MyPy src + win32 (157 files), lock and whitespace checks green. Owner authorization covered completing P4; no P4-02 … P4-05 delivery has been made to GitHub.
 
 **Origin and approval status.** No approved P4 definition exists. Same evidence as P3 (`docs/DECISIONS.md:31-32`; no ADR/commit/task/status definition). This section is a separate **PROPOSED — NOT APPROVED** roadmap contract, not an amendment to any approved scope. P4 is the proposed successor to P3 (Phase 10 under the P-designation).
 
@@ -246,7 +246,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 10. **Required tests:** synthetic-regression detection tests; noise/no-false-fail tests; report-format tests; full quality gates.
 11. **Expected outcome:** regressions become visible as evidence without destabilising CI.
 
-#### P4-02 — Monetary Cost and Usage Accounting (opt-in)
+#### P4-02 — Monetary Cost and Usage Accounting (opt-in) — IMPLEMENTED LOCALLY
 1. **Task ID:** P4-02
 2. **Task name:** Monetary Cost and Usage Accounting (opt-in)
 3. **Objective:** add an optional, labelled monetary estimate alongside existing call/token usage accounting.
@@ -259,7 +259,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 10. **Required tests:** catalog parsing/validation; cost math; missing-price and malformed-catalog fallbacks; full quality gates.
 11. **Expected outcome:** optional, honest cost visibility without changing the free-model-only cost boundary.
 
-#### P4-03 — Live Citation and Source Verification (opt-in)
+#### P4-03 — Live Citation and Source Verification (opt-in) — IMPLEMENTED LOCALLY
 1. **Task ID:** P4-03
 2. **Task name:** Live Citation and Source Verification (opt-in)
 3. **Objective:** optionally re-check cited sources against live content while keeping the deterministic heuristic judge authoritative by default.
@@ -272,7 +272,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 10. **Required tests:** offline fake-fetch tests; opt-in live tests skipped by default; SSRF regression tests; citation contract regressions.
 11. **Expected outcome:** a safe, opt-in verification signal for cited claims.
 
-#### P4-04 — Horizontal Scale-Out and PostgreSQL HA Validation
+#### P4-04 — Horizontal Scale-Out and PostgreSQL HA Validation — IMPLEMENTED LOCALLY
 1. **Task ID:** P4-04
 2. **Task name:** Horizontal Scale-Out and PostgreSQL HA Validation
 3. **Objective:** validate a multi-worker deployment topology and document database high-availability considerations using existing optional backends.
@@ -285,7 +285,7 @@ All six P3 tasks depend only on already-complete P1/P2 work; **there are no inte
 10. **Required tests:** multi-worker integration test; real-PostgreSQL persistence/concurrency tests; queue tests; full quality gates.
 11. **Expected outcome:** a tested, honestly documented scale-out path instead of aspirational claims.
 
-#### P4-05 — Dependency Vulnerability Scanning and Production Operations Hardening
+#### P4-05 — Dependency Vulnerability Scanning and Production Operations Hardening — IMPLEMENTED LOCALLY
 1. **Task ID:** P4-05
 2. **Task name:** Dependency Vulnerability Scanning and Production Operations Hardening
 3. **Objective:** add non-blocking dependency vulnerability scanning and document production secret/admission controls.
