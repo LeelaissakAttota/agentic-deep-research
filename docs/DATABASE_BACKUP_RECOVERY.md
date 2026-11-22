@@ -44,29 +44,56 @@ python -c "from deep_research.persistence.factory import open_repository; from d
 
 ## Verification evidence
 
-- Offline unit coverage: `tests/unit/test_backup_recovery.py` — production guard,
-  credential-free argv/results, bounded execution, fail-closed schema mismatch,
-  and a logical backup → restore → state-comparison round-trip with a fake repo.
-- Disposable PostgreSQL round-trip **EXECUTED 2026-11-22**: a fresh
-  `pgvector/pgvector:0.8.7-pg16-bookworm` container was started on loopback port
-  15433 with a locally generated, non-committed password, using container name
-  `adr-p7-04-pg` (no existing container was touched). Two versioned sessions were
-  seeded into database `adr_test`, exported with `backup_sessions`, and restored
-  into a second disposable database `adr_restore` with `restore_sessions`.
-  Result: `P7-04_LIVE_VALIDATION_PASSED seeded=2 exported=2 restored=2
-  state_match=True schema_mismatch_rejected=True`. A `stored_schema_version=99`
-  restore was rejected with `RestoreSchemaMismatch`. The container was removed
-  afterwards. No production database was accessed.
-- Full-cluster physical backup/restore against a disposable PG16 instance is an
-  operator procedure documented above; the command builders are unit-tested,
-  but no physical restore is claimed unless separately recorded.
+Four distinct levels are recorded; they are **not** interchangeable.
+
+1. **Unit tests** — `tests/unit/test_backup_recovery.py`: production guard,
+   credential-free argv/results, bounded execution, POSIX path rendering for
+   container exec, fail-closed schema mismatch, and a fake-repository logical
+   backup → restore → state-comparison round-trip.
+2. **Disposable single-database logical round-trip (2026-11-22)** — one PG16
+   container, two databases (`adr_test` → `adr_restore`), application-level
+   `backup_sessions`/`restore_sessions` JSONL. Result: seeded 2, exported 2,
+   restored 2, state matched, schema mismatch rejected. This was **not** a
+   cross-instance restore.
+3. **Cross-instance logical restore with real PostgreSQL utilities
+   (2026-11-22, EXECUTED)** — two independent `pgvector/pgvector:0.8.7-pg16`
+   containers on a temporary private network, each with its own container ID,
+   anonymous data volume, port and randomly generated credentials. Source
+   container `adr-restore-source-457b3adc`
+   (`af6ec605a362…`), destination `adr-restore-destination-457b3adc`
+   (`debff4fcecb…`), both PostgreSQL **16.15**. Two application sessions with
+   nested JSON metadata and typed agent messages were seeded via
+   `ResearchSessionRepository`. `BackupPlan` + `run_dump` executed real
+   `pg_dump --format=custom` inside the source container; `run_restore` executed
+   real `pg_restore --clean --if-exists` inside the destination container.
+   Results: dump exit 0, restore exit 0, backup **3,977 bytes**,
+   SHA-256 `210f0a89c40c38745baef6d81620aa934f9a331793ddb7b0b6e6650b7dd996d4`.
+   Row counts: source 2 / destination 2; `schema_metadata` version 1 on both;
+   all session IDs and full `ResearchSessionSnapshot` payloads matched; every
+   restored payload parsed through the application model. Negative tests:
+   incompatible schema version rejected; a corrupted archive restored into a
+   third throwaway database was rejected (exit 1, "not a valid archive"); source
+   and restored destination were unchanged afterwards. Temporary containers,
+   volumes and network were removed; `adr-test-postgres` remained healthy.
+   Evidence: `internal-docs/backup-restore-evidence/`.
+4. **Physical / WAL / point-in-time recovery** — **NOT VALIDATED**. A
+   custom-format `pg_dump`/`pg_restore` into a separate instance is a logical
+   restore, not physical-cluster recovery or PITR.
+
+A cross-platform fix was required: `build_dump_command` and
+`build_restore_command` now render file paths with `.as_posix()` so a Windows
+host can pass POSIX paths to `pg_dump`/`pg_restore` inside a container. The
+final validation ran without any harness path workaround.
 
 ## Limitations (do not overstate)
 
-- The logical layer covers `research_sessions` only. Auxiliary hashed schemas,
-  RAG/vector data and MinIO artifacts need the physical layer.
-- `copy`/`import` upsert by session id and never delete rows; a restore into a
-  database that still holds the old rows may leave stale sessions. Reset the
-  disposable target first.
+- This test proves cross-instance **logical** restore of `research_sessions`
+  and `schema_metadata`. It does not prove physical WAL restore, PITR, or
+  production disaster recovery.
+- Auxiliary hashed schemas, RAG/vector data and MinIO artifacts were not seeded
+  or compared; they are outside the tested scope.
+- `copy`/`import` upsert by session id and never delete rows; restoring into a
+  database that still holds old rows may leave stale rows. Reset the disposable
+  target first.
 - Backups can contain research content; store them with the same care as the
   database itself and never commit them (the `data/` tree is gitignored).

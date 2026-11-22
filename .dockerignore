@@ -21,3 +21,8 @@ docs
 *.patch
 *.db
 *.sqlite*
+data/
+logs/
+dashboard_runs/
+learning-live.json
+*.log

@@ -246,3 +246,29 @@ Capability totals move from 23/40 COMPLETE to **26/40 COMPLETE (65%)**, with 13 
 **Quality evidence (executed):** focused new/regression batch 54 passed; full suite on a disposable PostgreSQL 16.15 container **1580 passed / 58 skipped / 0 failed**; Ruff clean; MyPy strict `src` clean (173 files); `git diff --check` clean; `docker compose config` exit 0 with locally generated placeholder passwords; live P7-04 round-trip `seeded=2 exported=2 restored=2 state_match=True schema_mismatch_rejected=True`, container removed. One newly introduced failure (README test-count guard) was found by the first full run and fixed; the second full run is clean. No credential, token, paid API or live network provider was used in mandatory tests.
 
 **Final status:** `PARTIAL_IMPLEMENTATION_WITH_EXPLICIT_BLOCKERS` overall (four PARTIAL tasks and seven NOT_STARTED tasks remain). The file group implemented in this batch is itself `IMPLEMENTATION_COMPLETE_PENDING_OWNER_REVIEW`: all of its focused tests, the full suite and all quality gates pass; the residual limitations are documented per task above.
+
+## 2026-11-22 Addendum — Docker Image Build and Runtime Smoke (local, uncommitted)
+
+**Baseline:** `main` at `85041af765920dcf07fde48d99bb8b380485c08d`, clean tree. The pre-existing `adr-test-postgres` container was not touched.
+
+**Changes:** `Dockerfile` now uses a digest-pinned `python:3.13-slim` base and installs from the checked-in `uv.lock` with pinned `uv==0.11.33` (`uv sync --frozen --no-dev --no-editable`), keeping the existing non-root user, port, healthcheck and uvicorn entry point. `.dockerignore` additionally excludes `data/`, `logs/`, `dashboard_runs/`, `learning-live.json` and `*.log`. `docs/DEPLOYMENT.md` records the executed evidence.
+
+**Build:** `docker build --tag agentic-deep-research:main-85041af … .` exited **0**. Image ID / digest `sha256:5af5e12ffc1d96639d955b5cd56230606d51cfb3526f42af5cea53e3db3e5d77`, size 466,452,390 bytes, source label `85041af765920dcf07fde48d99bb8b380485c08d`, runtime user `appuser` (uid 10001), port `8000/tcp`. Only warning: pip-as-root during build.
+
+**Smoke:** temporary container `adr-docker-smoke` returned `/health` 200 `{"status":"ok"}`, `/ready` 200, `/version` 200; Docker HEALTHCHECK reached `healthy`; `docker exec id` confirmed uid 10001; logs showed clean startup. The temporary container was removed; no other container or volume was modified.
+
+**Status effect:** the previous P7-01/P7-02 limitation "no successful Docker image build" is now closed by evidence. No container image vulnerability scan and no physical-cluster restore have been performed; those remain explicit Phase 2/3 work. No commit, push, PR, registry publish or release was made for these changes.
+
+## 2026-11-22 Addendum — Phase 2 Vulnerability Scans (local, uncommitted)
+
+**Scanners:** `pip-audit` 2.10.1 (via `uvx`, locked runtime requirements exported from `uv.lock`, dev excluded), Trivy 0.76.2 (`aquasec/trivy:latest`, DB refreshed 10:04:15Z and 10:15:27Z), Docker Scout CLI 1.25.0 (cross-check). Full machine-readable reports are in `internal-docs/security-scans/`.
+
+**Dependency scan:** 32 locked runtime dependencies, zero known vulnerabilities in both initial and final scans.
+
+**Initial image scan:** `agentic-deep-research:main-85041af` had 1 Critical (`uv 0.11.33`, `GHSA-hq85-5cpj-mr62`, fixed in 0.13.4), 56 High, 107 Medium, 86 Low, 7 Unknown (Trivy); Docker Scout reported 117 total findings.
+
+**Remediation:** `Dockerfile` pin changed to `uv==0.13.4` only; `uv lock --check` passed; no application dependency or lockfile change. One rebuild produced `agentic-deep-research:main-85041af-secfix1`, ID/digest `sha256:cb83619c5562731e18db22446ce953fda4a9b54487b486d6e0b9f5d5cc9fa61e`; health smoke returned 200 as uid 10001.
+
+**Final image scan:** 0 Critical in both scanners. Trivy: 56 High, 105 Medium, 88 Low, 7 Unknown; Docker Scout: 109 total. Remaining High findings are Debian OS packages (mostly without fixed versions) plus Python build-layer artifacts not present in the final runtime venv. No safe complete fix is available: the pinned base digest is already the latest `python:3.13-slim`, and a single-package apt pin would not resolve the other unfixed High findings.
+
+**Status:** `VULNERABILITIES_REMAIN_UNRESOLVED`. The Critical issue was remediated; High OS-package findings remain as an explicit blocker. No physical-cluster PostgreSQL restore was attempted in this phase.

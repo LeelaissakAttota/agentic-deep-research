@@ -110,7 +110,7 @@ def build_dump_command(plan: BackupPlan) -> list[str]:
     host, port, user, database = plan.connection_parts()
     args = ["pg_dump", "--format=custom", "--no-owner", "--no-privileges",
             "--host", host, "--port", str(port), "--dbname", database,
-            "--file", str(plan.output_path)]
+            "--file", plan.output_path.as_posix()]
     if user:
         args.extend(["--username", user])
     return [*plan.command_prefix, *args]
@@ -120,7 +120,7 @@ def build_restore_command(plan: BackupPlan, dump_path: Path) -> list[str]:
     """Build a shell-free ``pg_restore`` argv against an explicitly allowed target."""
     host, port, user, database = plan.connection_parts()
     args = ["pg_restore", "--clean", "--if-exists", "--no-owner", "--no-privileges",
-            "--host", host, "--port", str(port), "--dbname", database, str(dump_path)]
+            "--host", host, "--port", str(port), "--dbname", database, dump_path.as_posix()]
     if user:
         args.extend(["--username", user])
     return [*plan.command_prefix, *args]

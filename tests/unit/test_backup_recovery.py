@@ -74,6 +74,17 @@ def test_commands_and_results_never_carry_credentials() -> None:
     assert plan.password_env() == {"PGPASSWORD": "fake-local-pass"}
 
 
+def test_commands_use_posix_paths_for_container_exec() -> None:
+    plan = _plan(output_path=Path("/tmp/adr_phase3.dump"),
+                 command_prefix=("docker", "exec", "adr-pg"))
+    dump = build_dump_command(plan)
+    restore = build_restore_command(plan, Path("/tmp/adr_phase3.dump"))
+    assert "/tmp/adr_phase3.dump" in dump
+    assert "/tmp/adr_phase3.dump" in restore
+    assert "\\tmp\\adr_phase3.dump" not in "".join(dump)
+    assert "\\tmp\\adr_phase3.dump" not in "".join(restore)
+
+
 def test_dump_execution_is_bounded_and_sanitized() -> None:
     seen: dict[str, object] = {}
 

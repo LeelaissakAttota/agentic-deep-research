@@ -136,3 +136,18 @@ data/vector_store/
 docs/*.mp4
 learning-live.json
 .env.bak*
+
+# Private internal documentation and local evidence (never commit).
+# internal-docs/PROJECT_STATUS.md, ROADMAP.md and TASKS.md are intentionally
+# tracked; everything listed below stays local-only (evidence contains local
+# paths and operational data and is not part of the public project).
+/internal-docs/GIT_WORKFLOW.md
+/internal-docs/PHASE7_ACCEPTANCE_AUDIT.md
+/internal-docs/PROJECT_RULES.md
+/internal-docs/REPORT.md
+/internal-docs/RESUME.md
+/internal-docs/FINAL_PROJECT_AND_DEPLOYMENT_AUDIT.md
+/internal-docs/backup-restore-evidence/
+/internal-docs/security-scans/
+/internal-docs/old-scripts/
+/internal-docs/screenshots-old/

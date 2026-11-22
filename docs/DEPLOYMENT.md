@@ -21,11 +21,12 @@ Every published port is bound to loopback. The container's uvicorn binds
 it on all host interfaces. All third-party images are pinned by tag *and*
 digest. Named volumes: `postgres-data`, `redis-data`, `minio-data`, `neo4j-data`.
 
-The image (`Dockerfile`) uses `python:3.13-slim`, installs the project with
-`pip install .`, runs as non-root `appuser` (uid 10001), disables bytecode and
-pip caches, excludes secrets/tests/docs via `.dockerignore`, and has a
-`/health` Docker HEALTHCHECK. `api` additionally sets `no-new-privileges`,
-drops all Linux capabilities and caps processes at 256 (P7-02).
+The image (`Dockerfile`) uses a digest-pinned `python:3.13-slim` base, installs
+the project from the checked-in `uv.lock` with pinned `uv`, runs as non-root
+`appuser` (uid 10001), and has a `/health` Docker HEALTHCHECK. `.dockerignore`
+excludes source control, virtualenvs, caches, tests, docs, local secrets and
+runtime artifacts. `api` additionally sets `no-new-privileges`, drops all Linux
+capabilities and caps processes at 256 (P7-02).
 
 ## 2. Prerequisites
 
@@ -34,9 +35,9 @@ drops all Linux capabilities and caps processes at 256 (P7-02).
   (`ADR_NEO4J_PASSWORD` only with `--profile graph`). Never commit them.
 - `DEEP_RESEARCH_CONTROL_TOKEN` with **at least 16 characters** for the API;
   research requests fail closed without it.
-- No network credentials are needed for offline mode. `pip install .` resolves
-  from PyPI; in a fully air-gapped environment pre-populate a wheel cache or
-  install from the checked-in `uv.lock` before building.
+- No network credentials are needed for offline runtime. The image build does
+  require package-index access to resolve `uv.lock`; in a fully air-gapped
+  environment pre-populate a wheel cache or mirror before building.
 
 ## 3. Reproducible clean-environment deployment
 
@@ -72,26 +73,63 @@ curl -H "Authorization: Bearer $env:DEEP_RESEARCH_CONTROL_TOKEN" \
 docker compose --profile api down
 ```
 
-## 4. Validation record (executed in this implementation batch)
+## 4. Validation record (executed 2026-11-22)
 
-- `docker compose config` with locally generated placeholder passwords: **pass**
-  (see audit report for the exact command and exit status).
-- Static topology contract tests: `tests/unit/test_deployment_architecture.py`
-  assert loopback publishing, profile gating, pinned images, non-root runtime,
-  healthcheck and the P7-02 hardening fields.
-- A full `docker build` requires PyPI access because `pip install .` resolves
-  dependencies; it is therefore **not** claimed as an offline validation here.
-  The layering and non-root runtime are verified by source assertions instead.
+- `docker compose config` with locally generated placeholder passwords: **pass**.
+- Static topology contract tests (`tests/unit/test_deployment_architecture.py`):
+  loopback publishing, profile gating, pinned images, non-root runtime,
+  healthcheck and the P7-02 hardening fields all pass.
+- **Image build: PASS.** Source commit `85041af765920dcf07fde48d99bb8b380485c08d`.
+  Exact command:
+  `docker build --tag agentic-deep-research:main-85041af --label org.opencontainers.image.revision=85041af765920dcf07fde48d99bb8b380485c08d --label org.opencontainers.image.source=https://github.com/LeelaissakAttota/agentic-deep-research --label org.opencontainers.image.version=85041af --label org.opencontainers.image.title="Agentic Deep Research" --label org.opencontainers.image.description="Reproducible API image built from uv.lock" .`
+  Exit code **0**. Image ID / manifest digest
+  `sha256:5af5e12ffc1d96639d955b5cd56230606d51cfb3526f42af5cea53e3db3e5d77`;
+  created `2026-11-22T09:40:38Z`; size **466,452,390 bytes**. Runtime user
+  `appuser` (uid 10001), exposed port `8000/tcp`, source-commit label verified.
+  Only build warning: pip-as-root during dependency installation (expected in a
+  single build stage; the runtime user is non-root).
+- **Runtime smoke: PASS.** Temporary container `adr-docker-smoke` published on
+  `127.0.0.1:18080`; `GET /health` → `200 {"status":"ok"}`, `GET /ready` → `200
+  {"status":"ready"}`, `GET /version` → `200`; Docker HEALTHCHECK reached
+  `healthy`; `docker exec id` → `uid=10001(appuser)`; uvicorn logs showed clean
+  startup with no errors. The temporary container was stopped and removed; the
+  pre-existing `adr-test-postgres` container was untouched.
 
 ## 5. Known limitations (honest, not blockers)
 
-- The base image `python:3.13-slim` is tag-pinned but not digest-pinned, while
-  Compose third-party images are digest-pinned. World-reproducible builds would
-  require pinning the base digest and using `uv.lock` inside the image; that is
-  a deliberate follow-up, not silently assumed here.
+- The image build requires package-index access; reproducibility comes from the
+  digest-pinned base and `uv.lock`, not from an offline build. A mirror or wheel
+  cache is required for air-gapped builds.
+- Scans were executed (see §6). The Critical build-tool issue found in the first
+  image was fixed by a rebuild, but High OS-package findings remain unresolved;
+  the image is **not** claimed to be vulnerability-free.
+- No physical-cluster PostgreSQL restore has been validated; the separately
+  documented logical disposable-database round-trip is not a physical restore.
 - Compose is a loopback/local-development topology. Fronting it with a reverse
   proxy, TLS and external secret management is an operator responsibility.
 - PostgreSQL is single-writer; `docs/SCALE.md` records the tested two-worker
   topology and its constraints.
 - `/ready` reports dependency configuration state without changing its public
   contract, so an operator cannot rely on it as a liveness-only signal.
+
+## 6. Security scan evidence (executed 2026-11-22)
+
+- `pip-audit` 2.10.1 scanned the 32 locked runtime dependencies exported from
+  `uv.lock` (dev excluded, transitive included): **0 known vulnerabilities** in
+  both the initial and final scans.
+- The initial image `agentic-deep-research:main-85041af`
+  (`sha256:5af5e12f…`) had one Critical finding: `uv 0.11.33`,
+  `GHSA-hq85-5cpj-mr62` (fixed in 0.13.4). The Dockerfile pin was raised to
+  `uv==0.13.4` with no lockfile change; `uv lock --check` passed.
+- One controlled rebuild produced `agentic-deep-research:main-85041af-secfix1`,
+  image ID / digest
+  `sha256:cb83619c5562731e18db22446ce953fda4a9b54487b486d6e0b9f5d5cc9fa61e`
+  (443,518,452 bytes, created `2026-11-22T10:12:41Z`). Health smoke on the
+  rebuilt image returned `200 {"status":"ok"}` as uid 10001.
+- Final scans (Trivy 0.76.2, Docker Scout CLI 1.25.0): **0 Critical** in both.
+  Trivy still reports 56 High, 105 Medium, 88 Low and 7 Unknown; Docker Scout
+  reports 109 total findings. The remaining High findings are overwhelmingly
+  Debian OS packages without a fixed version in the pinned base; Trivy's
+  Python-package findings for setuptools/msgpack/urllib3 2.7.0 are not present
+  in the final runtime filesystem (the venv has urllib3 2.8.0, the fixed
+  version). Full evidence and triage: `internal-docs/security-scans/README.md`.
