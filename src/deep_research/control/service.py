@@ -48,6 +48,9 @@ class ControlGate:
         return not self._run.approval_mode
 
     async def before(self, kind: str, name: str, inputs: dict[str, Any]) -> GateOutcome:
+        # P8-06: the API's cancel endpoint flips the run's CancellationToken;
+        # honor it at every gate boundary before any further step executes.
+        self._run.check_cancellation()
         step, decision = await asyncio.to_thread(self._run.gate, kind, name, inputs)
         if decision.approved:
             self._run.step_started(step)

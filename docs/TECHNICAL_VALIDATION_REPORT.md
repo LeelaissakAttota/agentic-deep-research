@@ -469,3 +469,18 @@ Local-only evidence directories are ignored by local Git configuration and are
 Raw Trivy/pip-audit reports and personal-path-bearing evidence remain local-only
 under `internal-docs/security-scans/` and `internal-docs/backup-restore-evidence/`.
 No commit or push was performed for this addendum.
+
+## 15. Final implementation closeout addendum (2026-11-22)
+
+| Check | Verified result |
+|---|---|
+| Full test suite (all P5–P8 tasks implemented) | **1732 collected, 1674 passed, 58 skipped, 0 failed** on a disposable PostgreSQL 16.15 container |
+| Ruff | All checks passed |
+| MyPy strict `src` | Success — 178 source files, both default and `--platform win32` |
+| `git diff --check` | Clean |
+| P5–P8 task register | All 28 authoritative IDs IMPLEMENTED AND TESTED (see `internal-docs/TASKS.md`) |
+| Container alternatives | Optional distroless image evaluated: 2 Critical / 119 High vs default slim 0 Critical / 56 High — **not adopted**; default image unchanged |
+| PITR | Opt-in WAL/PITR helper + mock-only tests; live WAL replay remains an operator procedure, not a validated claim |
+| Security additions | Scoped API tokens, cooperative run cancellation, opt-in hard cost cap, search reliability and provider fallback/isolation layers — all opt-in and covered by focused offline tests |
+
+No live provider, paid API, credential or external network call was used in mandatory validation. Residual limitations are documented rather than claimed as closed: 56 High container findings have no upstream fix on the pinned current base image, live WAL replay is operator-only, and the new safety/quality layers are opt-in.

@@ -1,19 +1,22 @@
-"""Opt-in, labelled monetary cost estimates (P4-02).
+"""Opt-in monetary cost estimates (P4-02) and hard budget pre-reservation (P8-06).
 
-Estimates are advisory only: they never affect budgets, routing or execution, use
-no network, and are `unknown` rather than fabricated when pricing evidence is
-missing. The repository has no authoritative pricing source, so the shipped
-catalog is versioned but empty until an operator supplies prices.
+``PriceCatalog``/``estimate`` stay advisory: they never affect budgets, routing or
+execution, use no network, and are `unknown` rather than fabricated when pricing
+evidence is missing. Separately, the opt-in ``CostBudget`` enforces a configured
+monetary cap by pre-reserving an explicit worst-case amount and failing closed
+when it would be exceeded. The shipped catalog is versioned but empty until an
+operator supplies prices.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from deep_research.runtime.contracts import BudgetUsage, CostEstimate
+from deep_research.runtime.contracts import BudgetUsage, CostEstimate, FailureKind, RuntimeControlError
 
 
 class PriceCatalog(BaseModel):
@@ -65,3 +68,67 @@ def estimate(usage: BudgetUsage, model_ids: list[str],
         status="estimated", catalog_version=catalog.version, catalog_as_of=catalog.as_of,
         currency=catalog.currency, total=total, by_model=by_model,
     )
+
+
+class CostBudgetExceeded(RuntimeControlError):
+    """A pre-reservation would exceed the configured monetary cap."""
+
+    def __init__(self, reserved: float, requested: float, cap: float, *, operation: str) -> None:
+        self.reserved_usd = reserved
+        self.requested_usd = requested
+        self.cap_usd = cap
+        super().__init__(
+            f"Cost budget exceeded: reserving {requested:.6f} USD (total {reserved + requested:.6f} USD) "
+            f"would exceed the {cap:.6f} USD cap",
+            failure_kind=FailureKind.BUDGET,
+            operation=operation,
+            details={"reserved_usd": reserved, "requested_usd": requested, "cap_usd": cap},
+        )
+
+
+class CostBudget:
+    """Bounded, opt-in monetary budget with pre-reservation.
+
+    Enforcement is driven entirely by the caller (``research_service`` checks the
+    configured cap before this class is used). No network, IO or hidden pricing:
+    costs come only from an operator-supplied :class:`PriceCatalog`.
+    """
+
+    def __init__(self, cap_usd: float, *, catalog: PriceCatalog | None = None) -> None:
+        if not math.isfinite(cap_usd) or cap_usd <= 0:
+            raise ValueError("cost cap must be a finite positive number of USD")
+        self.cap_usd = float(cap_usd)
+        self.catalog = catalog
+        self.reserved_usd = 0.0
+
+    def cost_for_tokens(self, tokens: int, model_id: str | None) -> float | None:
+        """USD cost for ``tokens`` at ``model_id``; None when pricing evidence is missing."""
+        if tokens < 0:
+            raise ValueError("tokens cannot be negative")
+        if model_id is None or self.catalog is None:
+            return None
+        rate = self.catalog.prices_per_million_tokens.get(model_id)
+        if rate is None:
+            return None
+        return round(tokens / 1_000_000.0 * rate, 6)
+
+    def would_exceed(self, cost_usd: float) -> bool:
+        """True when reserving ``cost_usd`` would breach the cap."""
+        if not math.isfinite(cost_usd) or cost_usd < 0:
+            raise ValueError("cost must be a finite non-negative number of USD")
+        return self.reserved_usd + cost_usd > self.cap_usd + 1e-12
+
+    def reserve(self, cost_usd: float, *, operation: str = "cost.reserve") -> float:
+        """Pre-reserve ``cost_usd``; raise :class:`CostBudgetExceeded` when the cap would be exceeded."""
+        if self.would_exceed(cost_usd):
+            raise CostBudgetExceeded(self.reserved_usd, float(cost_usd), self.cap_usd, operation=operation)
+        self.reserved_usd += float(cost_usd)
+        return self.reserved_usd
+
+    def snapshot(self) -> dict[str, float]:
+        """Sanitized budget state (no catalog contents or credentials)."""
+        return {
+            "cap_usd": self.cap_usd,
+            "reserved_usd": self.reserved_usd,
+            "remaining_usd": max(0.0, self.cap_usd - self.reserved_usd),
+        }

@@ -1,9 +1,12 @@
 """
 Planning Agent abstraction for decomposing research requests into tasks.
 """
+import hashlib
+import json
 import re
 from abc import ABC, abstractmethod
-from typing import Iterable
+from dataclasses import dataclass
+from typing import Any, Iterable
 from uuid import UUID
 
 from deep_research.context.context_builder import AgentContext
@@ -11,6 +14,50 @@ from deep_research.domain.research_request import ATTACHMENT_TOOLS, ResearchRequ
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.domain.research.research_task import ResearchTask
+
+#: P8-01: every planned task carries this bounded, deterministic contract.
+SUBTASK_CONTRACT_KEY = "subtask_contract"
+_MAX_SCOPE_CHARS = 300
+
+
+@dataclass(frozen=True)
+class SubTaskContract:
+    """Stable id, explicit scope and tool budget for one sub-task."""
+
+    task_id: str
+    scope: str
+    tool_budget: int
+    assigned_tool: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "task_id": self.task_id,
+            "scope": self.scope,
+            "tool_budget": self.tool_budget,
+            "assigned_tool": self.assigned_tool,
+        }
+
+
+def build_subtask_contract(task: ResearchTask, *, tool_budget: int = 1) -> SubTaskContract:
+    """Derive a content-addressed contract; no clock, UUID or environment input."""
+    if tool_budget < 1:
+        raise ValueError("tool_budget must be at least 1")
+    raw_scope = task.metadata.get("scope") or task.metadata.get("focus") or task.objective or task.description
+    scope = " ".join(str(raw_scope).split())[:_MAX_SCOPE_CHARS]
+    payload = "\x1f".join((
+        task.objective,
+        task.description,
+        str(task.assigned_tool or ""),
+        json.dumps(task.tool_input or {}, sort_keys=True, default=str),
+        scope,
+    ))
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
+    return SubTaskContract(
+        task_id=f"subtask-{digest}",
+        scope=scope,
+        tool_budget=tool_budget,
+        assigned_tool=task.assigned_tool,
+    )
 
 
 class PlanningAgent(ABC):
@@ -50,13 +97,16 @@ class DeterministicPlanningAgent(PlanningAgent):
     """
 
     def __init__(self, source_tools: Iterable[str] = (), preferred: Iterable[str] = (),
-                 saved_topics: Iterable[str] = (), *, max_tasks: int = 4) -> None:
+                 saved_topics: Iterable[str] = (), *, max_tasks: int = 4, tool_budget: int = 1) -> None:
         if max_tasks < 1:
             raise ValueError("max_tasks must be at least 1")
+        if tool_budget < 1:
+            raise ValueError("tool_budget must be at least 1")
         self.source_tools = [t for t in source_tools if t in SOURCE_ROUTES]
         self.preferred = [t for t in preferred if t in self.source_tools]
         self.saved_topics = [t for t in saved_topics if t.strip()]
         self.max_tasks = max_tasks
+        self.tool_budget = tool_budget
 
     async def create_plan(
         self,
@@ -100,8 +150,13 @@ class DeterministicPlanningAgent(PlanningAgent):
             tasks=tasks,
         )
 
+        contracts: list[dict[str, Any]] = []
         for task in plan.tasks:
             task.plan_id = plan.id
+            contract = build_subtask_contract(task, tool_budget=self.tool_budget).as_dict()
+            task.metadata[SUBTASK_CONTRACT_KEY] = contract
+            contracts.append(contract)
+        plan.metadata["subtask_contracts"] = contracts
 
         return plan
 

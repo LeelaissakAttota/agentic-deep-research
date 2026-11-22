@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import threading
@@ -194,6 +195,69 @@ def test_pause_resume_stop(ctl: tuple[TestClient, DeepResearchControl]) -> None:
     assert final["status"] == "stopped"
     logs = client.get(f"/control/runs/{rid}/logs", headers=H).json()["logs"]
     assert any("stop requested" in x["message"] for x in logs)
+
+
+# --- cancellation (P8-06) -------------------------------------------------------
+
+
+def test_cancel_endpoint_cancels_running_run(
+    ctl: tuple[TestClient, DeepResearchControl], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, control = ctl
+    started, release = threading.Event(), threading.Event()
+
+    def blocking_worker(run: ControlRun) -> dict[str, Any]:
+        started.set()
+        release.wait(timeout=5)
+        return {"status": "completed"}
+
+    monkeypatch.setattr(control.manager, "_worker", blocking_worker)
+    run = client.post("/control/runs", json={"params": {"objective": "x"}}, headers=H).json()
+    rid = run["run_id"]
+    assert started.wait(2)
+    resp = client.post(f"/control/runs/{rid}/cancel", headers=H)
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "canceling"
+    assert control.manager.get(rid).token.cancelled is True
+    assert client.post(f"/control/runs/{rid}/cancel", headers=H).status_code == 200  # idempotent
+    release.set()
+    final = _wait(client, rid, lambda r: r["status"] == "canceled")
+    assert final["status"] == "canceled"
+    logs = client.get(f"/control/runs/{rid}/logs", headers=H).json()["logs"]
+    assert any("cancel requested" in x["message"] for x in logs)
+
+
+def test_cancel_requires_bearer_token(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, _ = ctl
+    assert client.post("/control/runs/missing/cancel").status_code == 401
+
+
+def test_cancel_invalid_run_id_404(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, _ = ctl
+    assert client.post("/control/runs/does-not-exist/cancel", headers=H).status_code == 404
+
+
+def test_cancel_terminal_run_409(ctl: tuple[TestClient, DeepResearchControl]) -> None:
+    client, _ = ctl
+    run = client.post("/control/runs", json={"params": {"objective": "solar panels"}}, headers=H).json()
+    rid = run["run_id"]
+    _wait(client, rid, _done)
+    resp = client.post(f"/control/runs/{rid}/cancel", headers=H)
+    assert resp.status_code == 409
+    assert "finished" in resp.json()["detail"]
+
+
+def test_control_api_scoped_token(ctl: tuple[TestClient, DeepResearchControl], monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = ctl
+    read_only = "ctrl-read-only-token-01"
+    admin = "ctrl-admin-scoped-01"
+    monkeypatch.setenv("DEEP_RESEARCH_API_TOKENS", json.dumps({read_only: ["research:read"], admin: ["control:admin"]}))
+    denied = client.get("/control/runs", headers={"Authorization": f"Bearer {read_only}"})
+    assert denied.status_code == 403
+    allowed = client.get("/control/runs", headers={"Authorization": f"Bearer {admin}"})
+    assert allowed.status_code == 200
+    # legacy admin token (the fixture's token) keeps full access
+    assert client.get("/control/runs", headers=H).status_code == 200
 
 
 def test_keys_masked_write_only_and_reloaded(ctl: tuple[TestClient, DeepResearchControl], tmp_path: Path) -> None:

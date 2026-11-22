@@ -3,9 +3,7 @@ FastAPI application for the deep research assistant.
 """
 from __future__ import annotations
 
-import hmac
 import json
-import os
 import threading
 import time
 from typing import Any, Callable
@@ -25,15 +23,14 @@ from deep_research.api.error_handlers import install_error_handlers
 from deep_research.core.config import settings
 from deep_research.observability.logging import configure_logging, get_logger
 from deep_research.scale.config import ScaleSettings
+from deep_research.security import api_tokens
 
 # Configure logging
 configure_logging()
 logger = get_logger(__name__)
 
-# Same minimum as control/api.py: a missing or shorter token never authorizes a call.
-_MIN_TOKEN_CHARS = 16
-_TOKEN_ENV = "DEEP_RESEARCH_CONTROL_TOKEN"
-_AUTH_DETAIL = "invalid or missing bearer token"
+# The legacy single token keeps full admin scope; scoped tokens are additive (P7-05).
+_AUTH_DETAIL = api_tokens.AUTH_DETAIL
 _UNCONFIGURED_DETAIL = "research API bearer token is not configured"
 
 _bearer_scheme = HTTPBearer(
@@ -43,25 +40,28 @@ _bearer_scheme = HTTPBearer(
 )
 
 
-def research_auth_failure(authorization: str | None) -> HTTPException | None:
-    """Return an HTTP error, or None when the bearer token matches.
+def _required_scope(path: str, method: str) -> str:
+    """Map a protected route to its minimum scope (P7-05)."""
+    if path == "/metrics" or path.startswith("/research/"):
+        return api_tokens.SCOPE_READ
+    return api_tokens.SCOPE_SUBMIT  # POST /research
 
-    Mirrors ``control/api.py`` (``Bearer `` prefix, ``hmac.compare_digest``).
-    Fail closed when ``DEEP_RESEARCH_CONTROL_TOKEN`` is missing or shorter than 16
-    characters: the control API refuses to start in that case, and this process
-    keeps ``/health`` up but will not run research.
+
+def research_auth_failure(
+    authorization: str | None, required_scope: str = api_tokens.SCOPE_SUBMIT
+) -> HTTPException | None:
+    """Return an HTTP error, or None when the bearer token grants ``required_scope``.
+
+    The legacy ``DEEP_RESEARCH_CONTROL_TOKEN`` keeps full admin scope (byte-identical
+    ``hmac.compare_digest`` check). Optional ``DEEP_RESEARCH_API_TOKENS`` grants only
+    the listed scopes: a recognized token without the required scope gets 403, an
+    unknown token 401, and an unconfigured server 503 (fail closed, /health stays up).
     """
-    configured = os.environ.get(_TOKEN_ENV, "")
-    if len(configured) < _MIN_TOKEN_CHARS:
-        return HTTPException(status_code=503, detail=_UNCONFIGURED_DETAIL)
-    supplied = (authorization or "").removeprefix("Bearer ").strip().encode()
-    if (
-        not authorization
-        or not authorization.startswith("Bearer ")
-        or not hmac.compare_digest(supplied, configured.encode())
-    ):
-        return HTTPException(status_code=401, detail=_AUTH_DETAIL)
-    return None
+    result = api_tokens.authorize(authorization, required_scope)
+    if isinstance(result, api_tokens.Authorized):
+        return None
+    detail = _UNCONFIGURED_DETAIL if result.status_code == 503 else result.detail
+    return HTTPException(status_code=result.status_code, detail=detail)
 
 
 def require_research_token(
@@ -69,7 +69,9 @@ def require_research_token(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> None:
     """Dependency that publishes the OpenAPI bearer scheme and checks the header."""
-    failure = research_auth_failure(request.headers.get("authorization"))
+    failure = research_auth_failure(
+        request.headers.get("authorization"), _required_scope(request.url.path, request.method)
+    )
     if failure is not None:
         raise failure
     # ``credentials`` is what adds bearerAuth to the spec. The header check above is authoritative
@@ -296,7 +298,9 @@ class ResearchGuardMiddleware:
         if not isinstance(path, str):
             path = ""
         if _requires_bearer(path):
-            failure = research_auth_failure(_header(scope, b"authorization"))
+            method = scope.get("method", "")
+            method = method if isinstance(method, str) else ""
+            failure = research_auth_failure(_header(scope, b"authorization"), _required_scope(path, method))
             if failure is not None:
                 logger.warning("research_auth_rejected", route=path, status_code=failure.status_code)
                 await _send_json(send, failure.status_code, str(failure.detail))

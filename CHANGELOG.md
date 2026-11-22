@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### All remaining P5–P8 tasks implemented (2026-11-22)
+- `P8-06`: cooperative run cancellation via `POST /control/runs/{id}/cancel` and an opt-in hard monetary cap with pre-reservation (`CostBudget`, `cost_hard_cap_usd`); advisory estimates unchanged.
+- `P7-05`: multiple scoped API tokens (`DEEP_RESEARCH_API_TOKENS`) with `research:submit`, `research:read`, `control:admin` scopes; the legacy single-token path remains byte-identical.
+- `P6-01`: `tools/reliability.py` — normalized search errors, bounded deterministic retries, response validation; failures never fabricate evidence.
+- `P6-04`/`P6-06`: `models/provider_recovery.py` — ordered fallback chain with recorded redacted reasons and per-provider isolation; additive `routed_gateway.py` wiring.
+- `P5-03`: advisory contradiction section preserving both sides with evidence IDs; `P8-01`: bounded sub-task contracts; `P8-05`: opt-in gap-triggered adaptive iterations with budget blockers and observable events.
+- `P6-02`: opt-in keyless SEC EDGAR `sec_filings` connector with a concrete question-driven justification; `P7-01`: clean-environment rebuild evidence; `P7-02`: evaluated optional distroless image (not adopted — worse scan results); PITR helper added.
+- Full suite after integration: **1732 collected, 1674 passed, 58 skipped** on disposable PostgreSQL 16.15; Ruff clean, MyPy strict `src` clean (178 files) on both default and win32 platforms.
+- All 28 authoritative P5–P8 task IDs are now IMPLEMENTED AND TESTED. Residual limitations (56 High image findings with no upstream fix, operator-only live WAL replay, opt-in safety layers) are documented in `internal-docs/TASKS.md`.
+
 ### Delivery and readiness closeout (2026-11-22)
 - Recorded that PR #19 (merge commit `85041af`) merged `feature/p4-remaining` into `main`; the five pushed-only P5–P8 tasks (P5-06, P5-04, P8-04, P5-07, P6-08) are now MERGED. Trackers (`internal-docs/TASKS.md`, `internal-docs/PROJECT_STATUS.md`) updated; stale "not merged" wording superseded.
 - Reconciled README test counts to the authoritative run: 1639 collected / 1581 passed / 58 skipped (commit `f3fa547`); earlier 1638/1580/58 retained as a labelled historical row.

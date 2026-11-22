@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .risk import RiskLevel, classify_step
+from deep_research.core.orchestration.supervisor import CancellationToken
 from deep_research.observability.redaction import redact_text, redact_value
 
 MAX_LOG_LINES = 2000
@@ -38,6 +39,8 @@ class RunStatus(StrEnum):
     WAITING_APPROVAL = "waiting_approval"
     STOPPING = "stopping"
     STOPPED = "stopped"
+    CANCELING = "canceling"
+    CANCELED = "canceled"
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -252,6 +255,9 @@ class ControlRun:
         self._cond = threading.Condition()
         self._paused = False
         self._stopped = False
+        self._cancelled = False
+        #: P8-06: cooperative cancellation surface shared with the supervisor layer.
+        self.token = CancellationToken()
         self._decisions: dict[str, GateResult] = {}
 
     # ----- logging -------------------------------------------------------------
@@ -306,11 +312,41 @@ class ControlRun:
             self._cond.notify_all()
         self.log("stop requested by operator", level="warning")
 
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled
+
+    def check_cancellation(self) -> None:
+        """Honor the run's cancellation token at a control boundary (P8-06)."""
+        self.token.check()
+
+    def cancel(self) -> None:
+        """Request cooperative cancellation via the shared cancellation token.
+
+        A terminal run cannot be cancelled (the API maps this to HTTP 409). The
+        existing cooperative stop signal is also set so a worker blocked in a
+        gate or queue poll unwinds promptly; ``finish`` records CANCELED.
+        """
+        with self._cond:
+            if self.status in _TERMINAL:
+                raise ValueError("run is finished")
+            if self._cancelled:
+                return
+            self._cancelled = True
+            self._stopped = True
+            self._paused = False
+            self.status = RunStatus.CANCELING
+            self.token.cancel()
+            self._cond.notify_all()
+        self.log("cancel requested by operator", level="warning")
+
     def finish(self, *, result: Any = None, error: str | None = None) -> None:
         with self._cond:
             self.result = result
             self.error = error
-            if self._stopped:
+            if self._cancelled:
+                self.status = RunStatus.CANCELED
+            elif self._stopped:
                 self.status = RunStatus.STOPPED
             elif error:
                 self.status = RunStatus.FAILED
@@ -464,7 +500,7 @@ class ControlRun:
         return data
 
 
-_TERMINAL = frozenset({RunStatus.STOPPED, RunStatus.COMPLETED, RunStatus.FAILED})
+_TERMINAL = frozenset({RunStatus.STOPPED, RunStatus.CANCELED, RunStatus.COMPLETED, RunStatus.FAILED})
 
 Worker = Callable[[ControlRun], Any]
 Rerunner = Callable[[ControlRun, Step, dict[str, Any]], tuple[bool, Any, str | None]]

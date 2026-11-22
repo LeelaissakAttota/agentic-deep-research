@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1
+# OPTIONAL alternative to Dockerfile (P7-01/P7-02). NOT the default build.
+#
+# Why this differs from the suggested "build a venv in python:3.13-slim and copy
+# it" recipe: gcr.io/distroless/python3-debian12 ships CPython 3.11.2 (verified
+# via `docker run --entrypoint /usr/bin/python3 ... --version`). A venv built
+# with 3.13 has 3.13 symlinks and 3.13 ABI wheels and cannot run there. We
+# therefore build a flat, lockfile-pinned dependency tree with the matching
+# Python 3.11 on Debian bookworm and put it on PYTHONPATH in the runtime stage.
+# Both stages are digest-pinned; no shell, package manager or compiler is in
+# the final image. See docs/DEPLOYMENT.md for build/smoke status and caveats.
+#
+# VERIFIED 2026-11-22: build and HTTP smoke passed, BUT a same-day Trivy scan
+# found 2 Critical + 119 High vs 0 Critical + 56 High for the default slim
+# image (distroless Debian 12 ships an older CPython 3.11.2 and zlib). This
+# alternative is therefore NOT recommended for production; the default
+# Dockerfile remains the supported build.
+FROM python:3.11-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39 AS build
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    UV_LINK_MODE=copy
+
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md LICENSE ./
+RUN pip install --no-cache-dir uv==0.13.4 \
+    && uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file /tmp/requirements.txt \
+    && uv pip install --no-cache --target /deps -r /tmp/requirements.txt
+COPY src ./src
+
+FROM gcr.io/distroless/python3-debian12:nonroot@sha256:7d1042ce588ab97019fe95c24ffca7bc5a82ccdac572511d5e09bda4435c89c5 AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/deps:/app/src \
+    DEEP_RESEARCH_RESEARCH_MODE=offline
+
+WORKDIR /app
+COPY --from=build /deps /deps
+COPY --from=build /app/src /app/src
+COPY --from=build /app/pyproject.toml /app/pyproject.toml
+COPY --from=build /app/README.md /app/README.md
+COPY --from=build /app/LICENSE /app/LICENSE
+
+# The distroless `nonroot` image already uses uid/gid 65532; restate it for clarity.
+USER 65532:65532
+EXPOSE 8000
+
+# Distroless has no shell: HEALTHCHECK must be in exec form.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["/usr/bin/python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+
+ENTRYPOINT ["/usr/bin/python3", "-m", "uvicorn"]
+CMD ["deep_research.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

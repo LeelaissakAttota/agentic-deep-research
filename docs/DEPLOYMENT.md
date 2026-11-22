@@ -167,3 +167,125 @@ docker compose --profile api down
     vendored `pip/_vendor` tree, which the application does not import.
   - No finding was suppressed to improve the score. The image is **not** claimed
     to be vulnerability-free.
+
+## 8. Clean-environment rebuild validation (recorded digest as evidence)
+
+The supported artifact is still the image built from the default `Dockerfile`.
+Its recorded evidence anchor (unchanged by this pass) is:
+
+| Field | Value |
+| --- | --- |
+| Tag | `agentic-deep-research:master-f3fa547` |
+| Image ID / manifest digest | `sha256:b5f29934a1e4c3a7361d3941700bc49faa502df7422f09fb7c52e16f98e85d43` |
+| Size / created | 443,513,536 bytes / `2026-11-22T13:19:38Z` |
+| Source commit | `f3fa547` (see §7 for the full build/smoke/scan record) |
+
+On 2026-11-22 the locally cached image was re-inspected and its ID **still
+matched** the recorded digest above; `docker compose config -q` with locally
+generated placeholder passwords exited **0**. No git write operation or clone
+was performed in this pass.
+
+Operator procedure to reproduce from a genuinely clean checkout (operator-run;
+not executed here, so byte-for-byte equality is **not** claimed for a fresh
+checkout):
+
+```bash
+# 1. Fresh checkout at the recorded revision, with no .venv, build/ or caches.
+git clone <repo-url> adr-clean && cd adr-clean && git checkout f3fa547
+# 2. Confirm the lockfile has not drifted.
+uv lock --check
+# 3. Rebuild with the same command, labels and base digest as §7.
+docker build --tag agentic-deep-research:clean-rebuild \
+  --label org.opencontainers.image.revision=f3fa547 .
+# 4. Compare identity and re-smoke.
+docker image inspect agentic-deep-research:clean-rebuild --format '{{.Id}}'
+#    expected: sha256:b5f29934a1e4c3a7361d3941700bc49faa502df7422f09fb7c52e16f98e85d43
+docker run --rm --publish 127.0.0.1:18084:8000 \
+  --env DEEP_RESEARCH_CONTROL_TOKEN='<locally-generated>' \
+  agentic-deep-research:clean-rebuild
+curl http://127.0.0.1:18084/health   # 200 {"status":"ok"}
+```
+
+Acceptance for that operator run: `uv lock --check` passes, build exits 0, the
+image ID equals the recorded digest, and `/health` returns 200 as uid 10001.
+A differing digest must be investigated (base-image digest, lockfile or source
+drift) rather than silently accepted.
+
+## 9. Optional distroless alternative — built and smoked, NOT adopted
+
+`Dockerfile.distroless` is an **optional** alternative that must be selected
+explicitly (`docker build --file Dockerfile.distroless ...`). The default
+`Dockerfile` was left **unchanged**. This is a real, verified build, not a
+proposal — but the verification result is that it is **worse** for CVEs, so it
+is not recommended.
+
+Deviation from the initially suggested recipe: `gcr.io/distroless/python3-debian12`
+ships CPython **3.11.2** (verified by running `/usr/bin/python3 --version` in the
+image). Copying a Python 3.13 venv would break its symlinks and compiled
+wheels. The file therefore builds a flat, `uv.lock`-pinned dependency tree with
+`python:3.11-slim-bookworm` and puts it on `PYTHONPATH` in the runtime stage.
+Both stages are digest-pinned:
+
+- build: `python:3.11-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39`
+- runtime: `gcr.io/distroless/python3-debian12:nonroot@sha256:7d1042ce588ab97019fe95c24ffca7bc5a82ccdac572511d5e09bda4435c89c5`
+
+Executed 2026-11-22:
+
+- **Build: PASS (exit 0).** Exact command:
+  `docker build --file Dockerfile.distroless --tag agentic-deep-research:distroless-trial .`
+  Image ID / manifest digest
+  `sha256:8f4a3c05c64e7428852f448dbefda62cbbdd4e7577b8af9a2dccd23f2415961e`,
+  179,459,102 bytes, created `2026-11-22T16:09:56Z`, `Config.User=65532:65532`,
+  entrypoint `["/usr/bin/python3","-m","uvicorn"]`. No shell, apt or compiler
+  in the runtime stage; healthcheck uses exec-form Python, not `curl`.
+- **Runtime smoke: PASS.** Temporary container `adr-distroless-smoke` published
+  on `127.0.0.1:18083`; Docker HEALTHCHECK reached `healthy`; `/health` → 200
+  `{"status":"ok"}`, `/ready` → 200 `{"status":"ready"}`, `/version` → 200.
+  Uvicorn logs showed clean startup. The container was stopped and removed;
+  `adr-test-postgres` remained untouched and healthy.
+- **Trivy scan (same cached Trivy image/DB, same session, same command for both
+  images: `--severity CRITICAL,HIGH --scanners vuln`):**
+  - default slim `agentic-deep-research:master-f3fa547`: **0 Critical, 56 High**
+    (51 Debian OS + 5 build-layer Python findings; see §7).
+  - distroless trial: **2 Critical, 119 High**. Criticals:
+    `CVE-2025-7458` in `libsqlite3-0` 3.40.1-2+deb12u2 (affected, no fixed
+    version) and `CVE-2023-45853` in `zlib1g` 1:1.2.13.dfsg-1
+    (`will_not_fix`). The High set is dominated by the older Debian 12 CPython
+    3.11.2 runtime.
+
+**Decision:** keep the default slim image as the supported build. Distroless
+remains in the tree as an optional, documented experiment for operators who
+need a shell-free runtime, but it is **not** a security improvement here and
+must not be described as vulnerability-free. No finding was suppressed in
+either scan.
+
+## 10. Risk acceptance for remaining findings (compensating controls)
+
+The 56 High findings in the default image are **accepted with controls**, not
+remediated: 51 Debian OS-package findings have no upstream fixed version in the
+pinned base, and the 5 Python build-layer findings are not present in the final
+runtime filesystem (§6–§7). Compensating controls actually in place:
+
+- **Non-root runtime:** `appuser` uid 10001 (`Dockerfile`), 65532:65532 in the
+  optional distroless file. No password/secret is baked into either image.
+- **Least privilege:** Compose `api` sets `cap_drop: [ALL]` and
+  `no-new-privileges:true`; `pids_limit: 256`; uvicorn binds an unprivileged
+  container port.
+- **Exposure:** all published ports bind `127.0.0.1`; no service is published on
+  a public interface. Do not change that without a reverse proxy, TLS and
+  external secret management.
+- **Read-only rootfs where possible:** operators may add
+  `read_only: true` plus a `tmpfs` for `/tmp` to the `api` service in
+  `docker-compose.yml` for deployments that do not write under `/app`
+  (verified by the runtime smoke tests, which wrote no application files).
+  This is a documented option, not a claimed change to the tested topology.
+- **Egress restriction:** the app runs `DEEP_RESEARCH_RESEARCH_MODE=offline` by
+  default; live mode is opt-in. Restrict container egress to the required
+  backends and the specific public APIs actually used; apply Docker network
+  policies/firewall rules at the host.
+- **Monitoring/review:** re-scan on every base-image or lockfile change
+  (`pip-audit`, Trivy, Docker Scout) and review the recorded digests in §4/§7
+  before promoting an image. This acceptance is time-bounded by the next base
+  image or dependency refresh, not permanent.
+
+This is a risk-acceptance entry, **not** a claim of zero vulnerabilities.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hmac
 import json
 import re
 import time
@@ -14,6 +13,7 @@ from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from deep_research.api.error_handlers import install_error_handlers
+from deep_research.security import api_tokens
 
 from .runtime import RunManager
 from .run_overrides import parse_run_overrides
@@ -87,14 +87,15 @@ def build_control_app(  # noqa: C901 - flat route table
     artifacts: Any | None = None,
     clips: Any | None = None,
 ) -> FastAPI:
-    if len(admin_token) < 16:
+    if len(admin_token) < api_tokens.MIN_TOKEN_CHARS:
         raise ValueError("control admin token must be at least 16 characters")
-    expected = admin_token.encode()
 
     def require_token(authorization: str | None = Header(default=None)) -> None:
-        supplied = (authorization or "").removeprefix("Bearer ").strip().encode()
-        if not authorization or not authorization.startswith("Bearer ") or not hmac.compare_digest(supplied, expected):
-            raise HTTPException(status_code=401, detail="invalid or missing bearer token")
+        # The admin token keeps the legacy full-scope path; scoped tokens from
+        # DEEP_RESEARCH_API_TOKENS may also grant control:admin.
+        result = api_tokens.authorize(authorization, api_tokens.SCOPE_ADMIN, single_token=admin_token)
+        if isinstance(result, api_tokens.AuthFailure):
+            raise HTTPException(status_code=result.status_code, detail=result.detail)
 
     app = FastAPI(title=f"{title} control API", docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(app)
@@ -174,6 +175,11 @@ def build_control_app(  # noqa: C901 - flat route table
     @app.post("/control/runs/{run_id}/stop", dependencies=auth)
     def stop(run_id: str) -> dict[str, Any]:
         return _lifecycle(run_id, "stop")
+
+    @app.post("/control/runs/{run_id}/cancel", dependencies=auth)
+    def cancel(run_id: str) -> dict[str, Any]:
+        """Cooperatively cancel a run via its cancellation token (P8-06)."""
+        return _lifecycle(run_id, "cancel")
 
     def _decide(run_id: str, step_id: str, action: str, body: DecisionBody, who: str) -> dict[str, Any]:
         run = run_or_404(run_id)

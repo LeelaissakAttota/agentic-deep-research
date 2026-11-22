@@ -452,3 +452,27 @@ All five remain **PUSHED-only**; the GITHUB=DELIVERY_AUTHORIZED value above is r
 **Test-count supersession:** the authoritative full-suite result is now **1639 collected, 1581 passed, 58 skipped** (Windows 11, Python 3.12, 2026-11-22, commit `f3fa547`, disposable PostgreSQL 16.15). Earlier 1638/1580/58 (`85041af`) and 1580/58 (earlier batch) counts are retained as labelled history, not corrections.
 
 **Still genuinely open (do not mark complete):** the 4 PARTIAL tasks (P7-01, P7-02, P8-06, P6-02) and the 7 NOT_STARTED tasks (P5-03, P6-01, P6-04, P6-06, P7-05, P8-01, P8-05) from the 2026-11-22 addendum above. Local completion remains 17/28 = 60.7%; merged into `main` is now 5/28 = 17.9% for the P5–P8 register (the Phase 0–10 baseline remains fully delivered). Production readiness, image CVE remediation, public visibility and deployment manifests are tracked in `internal-docs/FINAL_PROJECT_AND_DEPLOYMENT_AUDIT.md` and addressed by `render.yaml`, `docs/SECURITY_SCAN_SUMMARY.md` and `docs/BACKUP_RESTORE_EVIDENCE.md`.
+
+---
+
+## 2026-11-22 — Final implementation closeout (supersedes the open-task note immediately above)
+
+Owner authorised the remaining 11 tasks; all are now implemented with offline/mock-only test evidence and integrated into one commit. The master tracker's PARTIAL / NOT_STARTED values are retained as history; current status for every one of the 28 authoritative IDs is **IMPLEMENTED AND TESTED**.
+
+| Task | Implementation | Test evidence |
+| --- | --- | --- |
+| P8-06 | `POST /control/runs/{id}/cancel` wired to `CancellationToken`; `CostBudget` hard pre-reservation (opt-in `cost_hard_cap_usd`) in `runtime/cost.py` + `api/research_service.py` | `test_control_api.py`, `test_safety_supervisor.py`, `test_cost_estimation.py` |
+| P7-05 | Multiple scoped tokens (`DEEP_RESEARCH_API_TOKENS`) in `security/api_tokens.py`; scopes `research:submit`, `research:read`, `control:admin`; legacy single-token path unchanged | `test_api_scoped_tokens.py` (new), full API auth/rate-limit regressions |
+| P6-01 | `tools/reliability.py`: normalized error taxonomy, bounded deterministic backoff, response validation, never fabricates evidence | `test_live_search_reliability.py` (14 new) |
+| P6-04 / P6-06 | `models/provider_recovery.py`: ordered fallback chain, recorded redacted reasons, per-provider isolation; additive wiring in `routed_gateway.py` | `test_provider_fallback.py` (10), `test_provider_isolation.py` (12) |
+| P5-03 | `build_contradictions()` / `contradictions_report_markdown()` preserve both sides with IDs; advisory section in `report_agent.py` | `test_contradiction_report.py` (4) |
+| P8-01 | `SubTaskContract` with stable ID, explicit scope and tool budget in `planning_agent.py` | `test_autonomous_planner.py` (4) |
+| P8-05 | Opt-in gap-triggered adaptive iterations with budget blockers and `adaptive_iteration`/`adaptive_stop` events | `test_adaptive_loop.py` (8) |
+| P6-02 | Keyless opt-in `sec_filings` connector with a concrete question-driven justification in `docs/EXTERNAL_CONNECTOR_ASSESSMENT.md` | `test_sec_connector.py` (9) |
+| P7-01 | Clean-environment rebuild evidence recorded in `docs/DEPLOYMENT.md` | recorded image digest re-verified |
+| P7-02 | Optional `Dockerfile.distroless` evaluated; NOT adopted (2 Critical / 119 High vs 0 Critical / 56 High on default slim). Risk acceptance with compensating controls recorded | distroless build + smoke + scan evidence; `docker compose config -q` |
+| PITR | Opt-in WAL/PITR helper `persistence/pitr.py` with credential-free argv; live WAL replay remains an operator step | `test_pitr_backup.py` (9), `test_backup_recovery.py` (6) |
+
+**Authoritative integrated verification (executed after merging all four implementation streams):** full suite on a disposable PostgreSQL 16.15 container — **1732 collected, 1674 passed, 58 skipped, 0 failed**; Ruff clean; MyPy strict `src` clean (178 files) for both default and `--platform win32`; `git diff --check` clean. All 28 P5–P8 task IDs are now IMPLEMENTED AND TESTED; the capability register moves from 26/40 to 40/40 addressed, with the residual container-CVE risk and operator-only PITR validation explicitly documented rather than claimed as closed.
+
+**Residual, explicitly documented (not implementation gaps):** 56 High image findings have no upstream fix on the pinned current base (distroless experiment was worse); WAL replay/PITR is code-and-test ready but live replay is an operator step; adaptive iterations and the cost cap are opt-in; cancellation is cooperative at gate/queue boundaries; the SEC connector and reliability/recovery layers are opt-in and off in mandatory tests.

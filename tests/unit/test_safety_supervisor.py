@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import MagicMock
 from uuid import UUID
 
@@ -92,3 +93,25 @@ def test_permission_error_is_a_project_error() -> None:
     error = ToolPermissionDenied(AgentRole.PLANNER, "web_search")
     assert isinstance(error, DeepResearchError)
     assert "planner" in str(error)
+
+
+def test_control_run_cancel_wires_the_supervisor_token(tmp_path: Path) -> None:
+    from deep_research.control.runtime import AuditLog, ControlRun, RunStatus
+
+    run = ControlRun(
+        "r", {}, settings={"approval_mode": False, "auto_approve_low_risk": False},
+        audit=AuditLog(tmp_path / "a.jsonl"),
+    )
+    run.check_cancellation()
+    run.cancel()
+    run.cancel()  # idempotent while non-terminal
+    assert run.cancelled is True
+    assert run.token.cancelled is True
+    assert run.status is RunStatus.CANCELING
+    with pytest.raises(RuntimeControlError) as exc:
+        run.check_cancellation()
+    assert exc.value.failure_kind is FailureKind.EMERGENCY_STOP
+    run.finish()
+    assert run.status is RunStatus.CANCELED
+    with pytest.raises(ValueError):  # terminal run cannot be cancelled again
+        run.cancel()

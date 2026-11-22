@@ -7,7 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from typing import Any, NamedTuple, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -204,6 +204,10 @@ class ResearchApplication:
         self, submission: ResearchSubmission, *, step_gate: StepGate | None = None, run_id: str | None = None
     ) -> ResearchRunResponse:
         """Run one research. ``run_id`` (the control run id) tags every span for the local trace timeline."""
+        # P8-06: opt-in hard monetary cap. No-op by default; keeps the response schema.
+        cost_rejection = self._cost_cap_rejection()
+        if cost_rejection is not None:
+            return cost_rejection
         learning = self.learning
         sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
         self._learning_run = learning.before_run(submission.objective, sources) if learning else None
@@ -246,6 +250,39 @@ class ResearchApplication:
         # The orchestrator checkpoints each phase to PostgreSQL (wired in _build_orchestrator), so
         # the database is authoritative even when long-term memory is off; a restart can recover.
         return self._response(state)
+
+    def _cost_cap_rejection(self) -> ResearchRunResponse | None:
+        """Pre-reserve the worst-case cost and reject when it breaches the cap (P8-06).
+
+        Returns a normal ``ResearchRunResponse`` with ``status="failed"`` so the
+        public schema is unchanged (matching how orchestrator failures surface).
+        ``cost_hard_cap_usd=0`` (default) makes this a no-op. Pricing is never
+        fabricated: without a known model price there is nothing to reserve and
+        enforcement is skipped, just as the advisory estimate stays ``unknown``.
+        """
+        cap = self.settings.cost_hard_cap_usd
+        if cap <= 0 or not self.agentic:
+            return None  # disabled, or a deterministic run that makes no billable model calls
+        from deep_research.runtime.cost import CostBudget, CostBudgetExceeded, load_catalog
+
+        budget = CostBudget(cap, catalog=load_catalog(self.settings.cost_catalog_path))
+        model_ids = [
+            model
+            for model in (self.settings.openrouter_model, self.settings.openrouter_vision_model)
+            if isinstance(model, str) and model.strip() and model != "auto"
+        ]
+        worst: float | None = None
+        for model in model_ids:
+            cost = budget.cost_for_tokens(self.settings.max_tokens_total, model)
+            if cost is not None and (worst is None or cost > worst):
+                worst = cost
+        if worst is None:
+            return None
+        try:
+            budget.reserve(worst, operation="research.submit")
+        except CostBudgetExceeded as exc:
+            return ResearchRunResponse(session_id=uuid4(), request_id=uuid4(), status="failed", error=exc.message)
+        return None
 
     def _record_cache_event(self, outcome: str) -> None:
         """Instrument cache decisions with the existing P2-06 allowlisted label values."""

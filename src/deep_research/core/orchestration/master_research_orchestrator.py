@@ -1,7 +1,7 @@
 """Master Research Orchestrator for coordinating the research workflow."""
 
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -32,7 +32,7 @@ from deep_research.persistence.contracts import (
     ResearchSessionRepository,
     ResearchSessionSnapshot,
 )
-from deep_research.runtime.contracts import BudgetUsage, FailureKind, RuntimeControlError
+from deep_research.runtime.contracts import BudgetUsage, FailureKind, RuntimeControlError, RuntimeLimits
 from deep_research.core.orchestration.parallel import (
     DEFAULT_MAX_PARALLEL_TASKS,
     BoundedTaskExecutor,
@@ -68,6 +68,33 @@ def _task_failure_message(exc: BaseException) -> str:
     return text[:500]
 
 
+def _adaptive_budget_blocker(
+    *,
+    usage: BudgetUsage,
+    limits: RuntimeLimits,
+    remaining_seconds: float,
+    last_iteration_seconds: float,
+    report_reserve_seconds: float,
+) -> str | None:
+    """P8-05: reason why an extra iteration cannot fit, or ``None`` when it can.
+
+    Pure and offline: iteration, cost (call/token) and wall-clock budgets are
+    checked independently. The harness remains the authoritative enforcer.
+    """
+    if usage.iterations_started >= limits.max_research_iterations:
+        return "iteration budget exhausted"
+    if (
+        usage.tool_calls >= limits.max_tool_calls_total
+        or usage.model_calls >= limits.max_model_calls_total
+        or usage.tokens >= limits.max_tokens_total
+    ):
+        return "cost budget exhausted"
+    needed = max(0.0, last_iteration_seconds) * 1.25 + max(0.0, report_reserve_seconds)
+    if remaining_seconds <= needed:
+        return "time budget insufficient for a report"
+    return None
+
+
 class MasterResearchOrchestrator:
     """
     Orchestrates a bounded research state graph using specialized agents.
@@ -100,11 +127,14 @@ class MasterResearchOrchestrator:
         step_gate: StepGate | None = None,
         max_parallel_tasks: int = DEFAULT_MAX_PARALLEL_TASKS,
         supervisor: SafetySupervisor | None = None,
+        adaptive_extra_iterations: int = 0,
     ):
         if max_iterations < 1:
             raise ValueError("max_iterations must be at least 1")
         if max_parallel_tasks < 1:
             raise ValueError("max_parallel_tasks must be at least 1")
+        if adaptive_extra_iterations < 0:
+            raise ValueError("adaptive_extra_iterations must be at least 0")
 
         self.max_parallel_tasks = max_parallel_tasks
         # P8-06: optional named supervisor; None keeps the legacy behaviour.
@@ -115,6 +145,8 @@ class MasterResearchOrchestrator:
         self.evaluation_agent = evaluation_agent
         self.report_agent = report_agent
         self.max_iterations = max_iterations
+        # P8-05: opt-in bounded gap-triggered iterations. Zero keeps the legacy loop.
+        self.adaptive_extra_iterations = adaptive_extra_iterations
         self.session_repository = session_repository
         self.context_builder = context_builder
         self.execution_harness = execution_harness
@@ -189,6 +221,41 @@ class MasterResearchOrchestrator:
                 iteration=iteration + 1,
             )
 
+    async def _run_tracked_iteration(self, iteration: int) -> float | None:
+        """Execute one iteration with the existing control/persistence handling.
+
+        Returns elapsed seconds, or ``None`` when a run-level failure ended the
+        run. Shared by the regular and the P8-05 adaptive loop so both obey the
+        same harness, supervisor, checkpoint and report rules.
+        """
+        started = time.monotonic()
+        self.research_state.iteration_number = iteration
+        try:
+            if self.execution_harness is not None:
+                self.execution_harness.begin_iteration()
+            await self._execute_iteration()
+            # P8-06: assert the harness's own accounting after each
+            # iteration; this never replaces or relaxes harness limits.
+            self._supervisor_check(iteration, after_iteration=True)
+            self._attach_runtime_report()
+            self._persist_checkpoint()
+        except RuntimeControlError as exc:
+            control = _run_level_control_error(exc) or exc
+            if (
+                control.failure_kind is not FailureKind.EMERGENCY_STOP
+                and self.research_state.gathered_evidence
+            ):
+                await self._write_partial_report(control)
+            else:
+                self._terminate_for_runtime_failure(control)
+            self._attach_runtime_report()
+            self._checkpoint_after_runtime_failure()
+            return None
+        except PersistenceError as exc:
+            self._terminate_for_persistence_failure(exc)
+            return None
+        return time.monotonic() - started
+
     async def _run_research_loop(self, start_iteration: int = 0) -> None:
         last_iteration_seconds = 0.0
         for iteration in range(max(0, start_iteration), self.max_iterations):
@@ -196,35 +263,14 @@ class MasterResearchOrchestrator:
             if iteration > 0 and self._should_report_early(last_iteration_seconds):
                 await self._report_early()
                 break
-            started = time.monotonic()
-            self.research_state.iteration_number = iteration
-            try:
-                if self.execution_harness is not None:
-                    self.execution_harness.begin_iteration()
-                await self._execute_iteration()
-                # P8-06: assert the harness's own accounting after each
-                # iteration; this never replaces or relaxes harness limits.
-                self._supervisor_check(iteration, after_iteration=True)
-                self._attach_runtime_report()
-                self._persist_checkpoint()
-            except RuntimeControlError as exc:
-                control = _run_level_control_error(exc) or exc
-                if (
-                    control.failure_kind is not FailureKind.EMERGENCY_STOP
-                    and self.research_state.gathered_evidence
-                ):
-                    await self._write_partial_report(control)
-                else:
-                    self._terminate_for_runtime_failure(control)
-                self._attach_runtime_report()
-                self._checkpoint_after_runtime_failure()
+            elapsed = await self._run_tracked_iteration(iteration)
+            if elapsed is None:
                 break
-            except PersistenceError as exc:
-                self._terminate_for_persistence_failure(exc)
-                break
-            last_iteration_seconds = time.monotonic() - started
+            last_iteration_seconds = elapsed
             if self._is_terminal_state():
                 break
+        if not self._is_terminal_state():
+            await self._run_adaptive_iterations(last_iteration_seconds)
         if not self._is_terminal_state():
             self._handle_max_iterations_exceeded()
             self._attach_runtime_report()
@@ -232,6 +278,83 @@ class MasterResearchOrchestrator:
                 self._persist_checkpoint()
             except PersistenceError as exc:
                 self._terminate_for_persistence_failure(exc)
+
+    def _adaptive_budget_reason(self, last_iteration_seconds: float) -> str | None:
+        """Use the harness's own snapshot; with no harness only the extra cap applies."""
+        harness = self.execution_harness
+        if harness is None:
+            return None
+        return _adaptive_budget_blocker(
+            usage=harness.budget.snapshot(),
+            limits=harness.limits,
+            remaining_seconds=harness.budget.remaining_seconds(),
+            last_iteration_seconds=last_iteration_seconds,
+            report_reserve_seconds=self.REPORT_RESERVE_SECONDS,
+        )
+
+    def _record_adaptive_event(self, event: Dict[str, Any]) -> None:
+        """Emit an observable, bounded reason for adaptive loop decisions."""
+        entries = self.research_state.metadata.setdefault("adaptive_iterations", [])
+        if isinstance(entries, list):
+            entries.append(event)
+            if len(entries) > 20:
+                del entries[:-20]
+        self._trace([dict(event)])
+        if self.execution_harness is not None and event.get("event") == "adaptive_iteration":
+            self.execution_harness.emit("adaptive_iteration", metadata={
+                "iteration": event["iteration"],
+                "reason": event["reason"],
+                "gap_count": event["gap_count"],
+            })
+
+    def _record_adaptive_iteration(self, iteration: int, reason: str, gaps: Sequence[str]) -> None:
+        self._record_adaptive_event({
+            "event": "adaptive_iteration",
+            "iteration": iteration,
+            "reason": reason,
+            "gap_count": len(gaps),
+            "gaps": [str(gap)[:200] for gap in gaps[:5]],
+        })
+
+    def _record_adaptive_stop(self, reason: str, gap_count: int) -> None:
+        self._record_adaptive_event({
+            "event": "adaptive_stop",
+            "reason": reason,
+            "gap_count": gap_count,
+        })
+
+    async def _run_adaptive_iterations(self, last_iteration_seconds: float) -> None:
+        """P8-05: only a CONTINUE verdict with remaining gaps may extend the loop."""
+        if self.adaptive_extra_iterations <= 0 or self.research_state.status != "evaluating":
+            return
+        if self.research_state.evaluation_result != "CONTINUE" or self._is_terminal_state():
+            return
+        elapsed = last_iteration_seconds
+        for _ in range(self.adaptive_extra_iterations):
+            gaps = [
+                gap.strip()
+                for gap in self.research_state.last_evaluation_gaps
+                if isinstance(gap, str) and gap.strip()
+            ]
+            if not gaps or self.research_state.status != "evaluating" or self._is_terminal_state():
+                break
+            blocked = self._adaptive_budget_reason(elapsed)
+            if blocked is not None:
+                self._record_adaptive_stop(blocked, len(gaps))
+                break
+            iteration = self.research_state.iteration_number + 1
+            self._record_adaptive_iteration(
+                iteration,
+                f"evaluation gaps remain after {self.max_iterations} iterations",
+                gaps,
+            )
+            self._supervisor_check(iteration)
+            taken = await self._run_tracked_iteration(iteration)
+            if taken is None:
+                break
+            elapsed = taken
+            if self._is_terminal_state():
+                break
 
     def _checkpoint_after_runtime_failure(self) -> None:
         try:

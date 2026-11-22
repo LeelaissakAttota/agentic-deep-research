@@ -142,6 +142,36 @@ SOURCE_TOOLS: Dict[str, tuple[str, str]] = {
 }
 SOURCE_TOOL_IDS: tuple[str, ...] = tuple(SOURCE_TOOLS)
 
+# ---------------------------------------------------------------------------
+# Opt-in external research connectors (P6-02; OFF by default)
+# ---------------------------------------------------------------------------
+
+#: Connector id -> (source type label, question that justifies the integration).
+#: These are keyless and never registered unless a caller explicitly opts in.
+CONNECTOR_TOOLS: Dict[str, tuple[str, str]] = {
+    "sec_filings": ("structured_data", "Compare recent filings for two companies (SEC EDGAR, keyless)"),
+}
+CONNECTOR_TOOL_IDS: tuple[str, ...] = tuple(CONNECTOR_TOOLS)
+
+
+def parse_connector_tools(value: str | None) -> List[str]:
+    """``None``/empty/``none``/``off`` -> no connectors; ``all`` or a comma list -> opt-in ids."""
+    text = (value if value is not None else "").strip().lower()
+    if text in ("", "none", "off"):
+        return []
+    if text == "all":
+        return list(CONNECTOR_TOOL_IDS)
+    return [t for t in dict.fromkeys(p.strip() for p in text.split(",")) if t in CONNECTOR_TOOLS]
+
+
+def build_connector_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
+    """Instantiate only the explicitly opted-in connectors (none by default)."""
+    from deep_research.tools.sec_connector import SEC_CONNECTOR_ID, EnabledSecFilingsConnectorTool
+
+    if enabled and SEC_CONNECTOR_ID in enabled:
+        return {SEC_CONNECTOR_ID: EnabledSecFilingsConnectorTool()}
+    return {}
+
 
 def parse_source_tools(value: str | None) -> List[str]:
     """``"all"``/empty-default -> every source tool; ``"none"``/``""`` -> none; else a comma list (unknown ids dropped)."""
@@ -173,8 +203,12 @@ def build_source_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
     return {tool_id: classes[tool_id]() for tool_id in wanted if tool_id in classes}
 
 
-def default_registry(enabled_sources: List[str] | None = None) -> ToolRegistry:
-    """Registry with the real multimodal tools plus the enabled public-source tools."""
+def default_registry(enabled_sources: List[str] | None = None, *,
+                     connectors: List[str] | None = None) -> ToolRegistry:
+    """Registry with real tools, enabled public-source tools and opted-in connectors.
+
+    ``connectors`` defaults to ``None`` (no external connectors registered).
+    """
     # Offline/test registry only. Production wiring: research_service.py
     from deep_research.tools.image_tool import ImageAnalysisTool
     from deep_research.tools.pdf_tool import PdfReaderTool
@@ -183,5 +217,7 @@ def default_registry(enabled_sources: List[str] | None = None) -> ToolRegistry:
     for cls in (PdfReaderTool, ImageAnalysisTool):
         registry.register(cls)
     for tool in build_source_tools(enabled_sources).values():
+        registry.register(type(tool))
+    for tool in build_connector_tools(connectors).values():
         registry.register(type(tool))
     return registry

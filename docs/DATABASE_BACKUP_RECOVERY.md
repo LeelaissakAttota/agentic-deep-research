@@ -11,6 +11,7 @@ by tests or by this procedure.
 | --- | --- | --- | --- |
 | Logical (verified automatically) | `backup_sessions` / `restore_sessions` → versioned JSONL via `deep-research-migrate` | `research_sessions` aggregate (state, plans, sources, evidence, claims, report metadata) | Disposable-DB round-trip and state comparison |
 | Physical (operator procedure) | `pg_dump --format=custom` / `pg_restore --clean --if-exists` | Whole cluster, including auxiliary hashed schemas | Full disaster recovery |
+| Physical/WAL PITR (**opt-in helper; NOT live-validated**) | `persistence/pitr.py` → `pg_basebackup` argv, WAL `archive_command`, recovery settings | Whole cluster replayed to a chosen timestamp | Operator-run point-in-time recovery only |
 
 The logical layer reuses `ResearchSessionSnapshot.model_validate_json`, so a
 snapshot with an incompatible `schema_version` is rejected fail-closed. The
@@ -76,16 +77,69 @@ Four distinct levels are recorded; they are **not** interchangeable.
    and restored destination were unchanged afterwards. Temporary containers,
    volumes and network were removed; `adr-test-postgres` remained healthy.
    Evidence: `internal-docs/backup-restore-evidence/`.
-4. **Physical / WAL / point-in-time recovery** — **NOT VALIDATED**. A
+4. **Physical / WAL / point-in-time recovery — NOT VALIDATED LIVE.** A
    custom-format `pg_dump`/`pg_restore` into a separate instance is a logical
-   restore, not physical-cluster recovery or PITR.
+   restore, not physical-cluster recovery or PITR. An opt-in helper module and
+   offline unit tests now exist (below), but no real WAL archive has been
+   replayed and no PostgreSQL server has been started in recovery in any test.
+   Full live PITR validation remains an **operator step**.
 
 A cross-platform fix was required: `build_dump_command` and
 `build_restore_command` now render file paths with `.as_posix()` so a Windows
 host can pass POSIX paths to `pg_dump`/`pg_restore` inside a container. The
 final validation ran without any harness path workaround.
 
-## Limitations (do not overstate)
+## Physical / WAL / point-in-time recovery helper (opt-in, offline-only validation)
+
+`src/deep_research/persistence/pitr.py` is an **opt-in** helper for operators who
+run their own PostgreSQL cluster and want a documented WAL-archiving/PITR path.
+It does not connect to a database at import time and changes nothing about the
+logical backup procedure above.
+
+| Function | Purpose |
+| --- | --- |
+| `PitrPlan` | Validated target: PostgreSQL URL, absolute/bounded/shell-safe `archive_dir` and `data_dir`, optional timezone-aware `recovery_target_time`, timeout, optional `command_prefix` |
+| `wal_archive_command(plan)` | Renders the PostgreSQL `archive_command` value (`test ! -f '<archive>/%f' && cp '%p' '<archive>/%f'`), with no credentials or shell metacharacters |
+| `build_basebackup_command(plan)` | Shell-free `pg_basebackup --format=plain --wal-method=stream --no-password ...` argv with POSIX paths (works with a `docker exec` prefix) |
+| `recovery_settings` / `render_recovery_config` | `restore_command`, canonical `recovery_target_time`, `recovery_target_action=promote`, `recovery_target_timeline=latest` as PostgreSQL config lines |
+| `write_recovery_files(plan, base_dir=..., overwrite=False)` | Writes `postgresql.auto.conf` and `recovery.signal` into an already-prepared, stopped data directory; refuses to overwrite by default |
+| `run_basebackup` / `run_pitr_sequence` | Bounded execution with an injectable runner, returning only `returncode` and `command` (never a URL, path or password) |
+
+Fail-closed guards: loopback target unless `allow_nonlocal=True`; **every**
+restore/preparation helper requires `acknowledge_destructive=True` (generating
+an `archive_command` does not); absolute, bounded, shell-safe paths; distinct
+archive/data directories; timezone-aware ISO-8601 recovery time; no password in
+argv, generated config, child environment passed to callers, results or logs
+(the password is set only as `PGPASSWORD` in the child process).
+
+Operator procedure (documented for a disposable instance; **not executed here**):
+
+```bash
+# 1. Enable continuous archiving on the SOURCE server (operator config, no secrets in argv):
+#    wal_level = replica
+#    archive_mode = on
+#    archive_command = <output of wal_archive_command(plan)>
+# 2. Take a base backup into a separate data directory:
+python -c "from deep_research.persistence.pitr import ...; print(build_basebackup_command(plan))"
+# 3. Stop the target server, write recovery.signal + postgresql.auto.conf:
+python -c "from deep_research.persistence.pitr import ...; print(write_recovery_files(plan, base_dir=Path('/prepared/pgdata')))"
+# 4. Start PostgreSQL on the prepared directory; it replays WAL to the target
+#    time and promotes. Verify row counts/session payloads before use.
+```
+
+**Validated here:** `tests/unit/test_pitr_backup.py` (9 tests, mocks/`tmp_path`
+only) covers the production/non-loopback guard, acknowledgement guard, path and
+time validation, credential-free POSIX argv and config, bounded sanitized
+execution, and the recovery-file write/no-overwrite behaviour. `ruff check` and
+`mypy --strict` pass on the module.
+
+**NOT validated:** no real base backup was taken, no WAL segment was archived or
+replayed, no PostgreSQL server was stopped/started, and no recovery target was
+reached. The helper does not start the server, does not verify archived WAL
+continuity, and does not prove production disaster recovery. It is a safe,
+credential-free way to *build* the operator commands — not evidence that PITR
+works in this environment. The pre-existing `adr-test-postgres` container was
+not modified or deleted.
 
 - This test proves cross-instance **logical** restore of `research_sessions`
   and `schema_metadata`. It does not prove physical WAL restore, PITR, or
@@ -95,5 +149,7 @@ final validation ran without any harness path workaround.
 - `copy`/`import` upsert by session id and never delete rows; restoring into a
   database that still holds old rows may leave stale rows. Reset the disposable
   target first.
+- The PITR helper is opt-in and offline-tested only; see the section above for
+  the explicit list of what is not validated.
 - Backups can contain research content; store them with the same care as the
   database itself and never commit them (the `data/` tree is gitignored).

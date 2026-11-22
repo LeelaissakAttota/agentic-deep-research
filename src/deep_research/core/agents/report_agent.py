@@ -307,6 +307,28 @@ class DeterministicReportAgent(ReportAgent):
             _logger.warning("critic_failed", operation="critic", error_type=error_type)
             report["critic_error"] = {"operation": "critic", "error_type": error_type}
 
+        # P5-03: additive, advisory contradiction detection. Every conflict
+        # keeps both conflicting claims and their evidence ids; nothing is
+        # merged or rewritten. The live-verification path already renders a
+        # contradiction section, so this one is skipped there to avoid a
+        # duplicate. Failures never block the base report.
+        try:
+            from deep_research.verification.contradictions import (
+                build_contradictions,
+                contradictions_report_markdown,
+            )
+
+            conflicts = build_contradictions(report)
+            report["contradiction_advisory"] = conflicts
+            insert = bool(conflicts["summary"]["conflict_count"]) and "contradictions" not in report
+            if insert:
+                insert_section(report, contradictions_report_markdown(conflicts))
+            conflicts["markdown_inserted"] = insert
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("contradiction_detection_failed", operation="contradictions", error_type=error_type)
+            report["contradiction_advisory_error"] = {"operation": "contradictions", "error_type": error_type}
+
         return report
 
     async def _verify(self, report: Dict[str, Any], excerpts: Dict[int, str]) -> None:

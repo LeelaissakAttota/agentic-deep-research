@@ -127,6 +127,10 @@ class Settings(BaseSettings):
     # P4-02: opt-in advisory monetary estimate (never affects budgets or routing).
     cost_estimation_enabled: bool = Field(default=False, description="opt-in labelled cost estimate")
     cost_catalog_path: str = Field(default="config/price_catalog.json", max_length=500)
+    # P8-06: opt-in HARD monetary cap in USD. 0 disables enforcement entirely
+    # (default, backward compatible); a positive value pre-reserves a worst-case
+    # cost at submission and rejects the run before it would exceed the cap.
+    cost_hard_cap_usd: float = Field(default=0.0, ge=0, le=1_000_000)
     # P4-03: opt-in advisory live citation verification (network only when enabled).
     live_citation_verification: bool = Field(default=False, description="opt-in advisory live citation check")
     live_verify_max_sources: int = Field(default=5, ge=0, le=20)
@@ -150,6 +154,12 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_memory_mode(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("cost_hard_cap_usd", mode="before")
+    @classmethod
+    def _blank_cost_cap_uses_default(cls, value: object) -> object:
+        # A shared .env may list the key with an empty value; keep the disabled default.
+        return 0.0 if isinstance(value, str) and not value.strip() else value
 
     @field_validator(
         "api_max_body_bytes",
