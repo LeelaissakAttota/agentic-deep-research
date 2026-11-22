@@ -1,0 +1,45 @@
+# Render Blueprint — Agentic Deep Research (public portfolio demo)
+# Docs: https://render.com/docs/blueprint-spec
+#
+# This manifest deliberately makes the public demo SAFE BY DEFAULT:
+#   - the local, git-ignored .env (live mode + provider key) is never loaded;
+#   - research stays offline, so external API spend is always zero;
+#   - the operator token and database URL are injected as secrets, never committed;
+#   - per-client rate limiting is enabled on top of the built-in concurrency cap.
+#
+# Provision a free PostgreSQL instance outside Render (e.g. Neon free tier) and
+# set ADR_DATABASE_URL in the Render dashboard as a secret environment variable.
+
+services:
+  - type: web
+    name: agentic-deep-research
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Hardening: ignore any local .env, keep the offline deterministic path.
+      - key: DEEP_RESEARCH_DISABLE_DOTENV
+        value: "1"
+      - key: DEEP_RESEARCH_RESEARCH_MODE
+        value: offline
+      - key: DEEP_RESEARCH_DEBUG
+        value: "false"
+      - key: DEEP_RESEARCH_LOG_FORMAT
+        value: text
+      # Container listens on all interfaces; Render maps the public port.
+      - key: DEEP_RESEARCH_API_HOST
+        value: 0.0.0.0
+      - key: DEEP_RESEARCH_API_PORT
+        value: "8000"
+      # Abuse protection in addition to the 2-run concurrency semaphore.
+      - key: DEEP_RESEARCH_API_RATE_LIMIT_PER_CLIENT
+        value: "60"
+      - key: DEEP_RESEARCH_API_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      # Secrets: set these in the Render dashboard (sync: false = not in repo).
+      - key: DEEP_RESEARCH_CONTROL_TOKEN
+        sync: false
+      - key: ADR_DATABASE_URL
+        sync: false

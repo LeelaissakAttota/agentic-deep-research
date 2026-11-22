@@ -50,10 +50,25 @@ deep-research-demo
 Or run the FastAPI server and exercise the API:
 
 ```powershell
+# One-time setup in every terminal (replace placeholders with locally generated values):
+$env:ADR_DATABASE_URL = "postgresql://adr:<password>@127.0.0.1:5433/adr"
+$env:DEEP_RESEARCH_CONTROL_TOKEN = "<locally-generated-token-16-plus-chars>"
+$env:DEEP_RESEARCH_RESEARCH_MODE = "offline"
+$env:DEEP_RESEARCH_DISABLE_DOTENV = "1"   # never load the local, live-mode .env
+
 uvicorn deep_research.api.main:app --host 127.0.0.1 --port 8000
 # In another terminal (use examples/sample_request.json):
-curl -X POST "http://127.0.0.1:8000/research" -H "Content-Type: application/json" -d @examples/sample_request.json
+curl -X POST "http://127.0.0.1:8000/research" `
+  -H "Content-Type: application/json" `
+  -H "Authorization: Bearer $env:DEEP_RESEARCH_CONTROL_TOKEN" `
+  -d @examples/sample_request.json
 ```
+
+`POST /research` (and `GET /research/{session_id}`) require the bearer token and
+a running PostgreSQL instance: without a token the API answers **401** (or **503**
+when no token is configured at all). Always use the token variable — never print
+its value on screen or in a video. The authoritative command reference is
+[PROJECT_DEMO_GUIDE.md](PROJECT_DEMO_GUIDE.md).
 
 9. POST /research demonstration
 -------------------------------

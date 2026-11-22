@@ -133,3 +133,37 @@ docker compose --profile api down
   Python-package findings for setuptools/msgpack/urllib3 2.7.0 are not present
   in the final runtime filesystem (the venv has urllib3 2.8.0, the fixed
   version). Full evidence and triage: `internal-docs/security-scans/README.md`.
+
+## 7. Master-task rebuild and rescan (2026-11-22, commit `f3fa547`)
+
+- Full `docker build ... .` (not merely `--check`) completed with exit 0. New image
+  `agentic-deep-research:master-f3fa547`, image ID / manifest digest
+  `sha256:b5f29934a1e4c3a7361d3941700bc49faa502df7422f09fb7c52e16f98e85d43`,
+  443,513,536 bytes, created `2026-11-22T13:19:38Z`, runtime user `appuser`
+  (uid 10001), CMD `/app/.venv/bin/uvicorn ... --host 0.0.0.0 --port 8000`.
+  The base remains digest-pinned to the current upstream `python:3.13-slim`
+  index digest. Image content inspection found no `.env`, database, log or
+  local evidence files under `/app` (only `.venv`, `LICENSE`, `README.md`,
+  `build`, `pyproject.toml`, `src`, `uv.lock`).
+- Isolated runtime validation on `127.0.0.1:18082` in offline mode with a dummy
+  token: container reached `healthy`; `/health` → 200 `{"status":"ok"}`,
+  `/ready` → 200 `{"status":"ready"}`, `/version` → 200 with app name/version/
+  environment; `docker stop` returned 0 and container exit code was 0. `/ready`
+  still returns 200 when PostgreSQL is unconfigured (known limitation, logged).
+- Fresh scans: pip-audit 2.10.1 over 32 locked runtime dependencies → **0 known
+  vulnerabilities**. Trivy 0.76.2 with a freshly downloaded DB → **0 Critical,
+  56 High, 105 Medium, 88 Low, 7 Unknown**. No finding was fixed in this pass:
+  no application dependency, lockfile, Dockerfile or base-image change was made.
+- Triage of all 56 High findings:
+  - **51 Debian OS-package findings (22 packages) — NO FIX AVAILABLE.**
+    `apt-cache policy` inside the image showed Candidate == Installed for all 22
+    packages, and `docker buildx imagetools inspect python:3.13-slim` showed the
+    pinned digest is still the current upstream digest. No official patched
+    package is available.
+  - **5 Python build-layer findings (setuptools 70.3.0; msgpack 1.1.2 ×2;
+    urllib3 2.7.0 ×2) — NOT AFFECTED at runtime.** The application venv contains
+    only urllib3 2.8.0 (the fixed version); no setuptools/msgpack dist-info
+    exists in the final filesystem, and the older copies live only under pip's
+    vendored `pip/_vendor` tree, which the application does not import.
+  - No finding was suppressed to improve the score. The image is **not** claimed
+    to be vulnerability-free.

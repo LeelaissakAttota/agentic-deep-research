@@ -451,3 +451,21 @@ into a single "all green" statement.
 
 Local-only evidence directories are ignored by local Git configuration and are
 **not** represented as published GitHub artifacts.
+
+## 14. Master-task verification addendum (2026-11-22, commit `f3fa547`)
+
+| Check | Verified result |
+|---|---|
+| Full Docker build | PASS — image `sha256:b5f29934a1e4c3a7361d3941700bc49faa502df7422f09fb7c52e16f98e85d43`, 443,513,536 bytes; base digest unchanged and still current upstream |
+| Container runtime | PASS — healthy; `/health`, `/ready`, `/version` all HTTP 200; graceful stop exit code 0 |
+| pip-audit 2.10.1 (32 locked runtime dependencies) | 0 vulnerabilities |
+| Trivy 0.76.2 (fresh DB) | 0 Critical / 56 High / 105 Medium / 88 Low / 7 Unknown |
+| 56 High triage | 51 NO FIX AVAILABLE (22 Debian packages, apt Candidate == Installed, base digest current); 5 NOT AFFECTED (Python build-layer artifacts absent from the runtime venv) |
+| Authoritative test run (disposable PostgreSQL 16.15) | 1581 passed, 58 skipped (1639 collected) |
+| README test counts | Corrected to 1639/1581/58; prior 1638/1580/58 retained as a labelled historical row |
+| GitHub visibility | PRIVATE (authenticated `gh repo view`); anonymous API access 404; recommendation provided, no visibility change made |
+| Local-only files | 5,659 ignored files preserved; no deletion, move or upload |
+
+Raw Trivy/pip-audit reports and personal-path-bearing evidence remain local-only
+under `internal-docs/security-scans/` and `internal-docs/backup-restore-evidence/`.
+No commit or push was performed for this addendum.

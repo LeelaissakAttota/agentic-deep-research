@@ -41,7 +41,7 @@ Phase 8 (P2) — Performance and Scalability (APPROVED; **P2 DELIVERY CLOSED 202
 - [x] Live research mode (web search/fetch + free LLM synthesis), offline by default
 - [x] PDF and image tools with optional free vision descriptions; attachments in research submissions
 - [x] Python 3.13 support, CI matrix 3.11–3.13, TestClient deprecation removed, Dockerfile
-- Note: `pyproject.toml` author is still the placeholder `Principal Agentic AI Engineer <engineer@example.com>`
+- Note: `pyproject.toml` author is `Attota Leelaissak` (version `1.1.0`); the former placeholder note was stale and has been corrected.
 
 ## Phase 8 (P2) Status
 
@@ -272,3 +272,17 @@ Capability totals move from 23/40 COMPLETE to **26/40 COMPLETE (65%)**, with 13 
 **Final image scan:** 0 Critical in both scanners. Trivy: 56 High, 105 Medium, 88 Low, 7 Unknown; Docker Scout: 109 total. Remaining High findings are Debian OS packages (mostly without fixed versions) plus Python build-layer artifacts not present in the final runtime venv. No safe complete fix is available: the pinned base digest is already the latest `python:3.13-slim`, and a single-package apt pin would not resolve the other unfixed High findings.
 
 **Status:** `VULNERABILITIES_REMAIN_UNRESOLVED`. The Critical issue was remediated; High OS-package findings remain as an explicit blocker. No physical-cluster PostgreSQL restore was attempted in this phase.
+
+## 2026-11-22 Addendum — Delivery, configuration and documentation closeout
+
+**Git delivery:** the five P5–P8 tasks previously recorded as pushed-only are **MERGED into `main`** via PR #19 (merge commit `85041af`); `f3fa547` (`main` = `origin/main`) is the synchronization commit. The stale "not merged / no PR" statements above are superseded; see `internal-docs/TASKS.md` → "Final delivery reconciliation (2026-11-22)".
+
+**Authoritative test result:** **1639 collected, 1581 passed, 58 skipped** (commit `f3fa547`, disposable PostgreSQL 16.15). README was reconciled to those numbers; 1638/1580/58 is retained as a labelled historical row.
+
+**Local security configuration:** the git-ignored local `.env` now uses `RESEARCH_MODE=offline`, binds `127.0.0.1`, carries a generated ≥16-character `DEEP_RESEARCH_CONTROL_TOKEN`, and enables `DEEP_RESEARCH_API_RATE_LIMIT_PER_CLIENT=60` (60 s window). The provider key remains in the ignored file but is no longer active in offline mode. Public deployment must additionally set `DEEP_RESEARCH_DISABLE_DOTENV=1` so that file is never loaded.
+
+**Deployment manifest:** `render.yaml` was added — free Docker web service, offline/no-dotenv defaults, health check `/health`, per-client rate limiting, and `DEEP_RESEARCH_CONTROL_TOKEN` / `ADR_DATABASE_URL` injected as secrets (`sync: false`).
+
+**Documentation corrections:** `docs/DEMO.md` and `docs/API-EXAMPLES.md` curl examples now include the bearer header and database prerequisite (previously returned 401). Sanitized public evidence summaries were added as `docs/SECURITY_SCAN_SUMMARY.md` and `docs/BACKUP_RESTORE_EVIDENCE.md`; raw local-path-bearing evidence remains local-only. The stale `pyproject.toml` placeholder note above is corrected.
+
+**Not fixed (explicit, do not claim otherwise):** 4 PARTIAL and 7 NOT_STARTED P5–P8 tasks remain; 56 High image findings have no available fix (51 OS packages at current base digest, 5 build-layer artifacts absent from the runtime venv); physical/WAL/PITR restore is not validated; `/ready` intentionally returns 200 by contract (`test_readiness_snapshot.py`) and the rate-limit code default intentionally remains 0 (`test_environment_configuration.py`) — both are hardened at the deployment/config layer instead.

@@ -432,3 +432,23 @@ All five remain **PUSHED-only**; the GITHUB=DELIVERY_AUTHORIZED value above is r
 **Counts after this batch (28 authoritative IDs).** COMPLETE_AND_PUSHED: 5 (unchanged). COMPLETE_AND_TESTED_LOCALLY: **12** = the 5 new tasks above plus the 7 pre-existing working-tree implementations present at baseline (P5-01 source credibility, P5-02 citation verification, P5-05 quality evaluation, P6-03 freshness, P6-05 source dedup — Group A; P7-03 environment configuration, P7-06 readiness snapshot — Group B). PARTIAL: 4 (P7-01, P7-02, P8-06, P6-02). BLOCKED: **0** (P6-07 and P8-07 design decisions resolved by this batch's explicit scope). NOT_STARTED: 7 (P5-03, P6-01, P6-04, P6-06, P7-05, P8-01, P8-05). Local completion = 17/28 = **60.7%**; pushed-only delivery remains 5/28 = 17.9%; merged into `main` = 0/28.
 
 **Verification (actually executed 2026-11-22):** focused new/regression batch 54 passed; full suite against a disposable PostgreSQL 16.15 container **1580 passed, 58 skipped** (0 failures); Ruff clean; MyPy strict `src` clean (173 files); `git diff --check` clean; `docker compose config` exit 0. The pre-existing Group A/B tests are included in that full-suite result. No live model, paid API or external credential was used.
+
+---
+
+## 2026-11-22 — Final delivery reconciliation (supersedes all "PUSHED-only / not merged" wording above)
+
+**Authoritative Git evidence:** `85041af765920dcf07fde48d99bb8b380485c08d` is the merge commit "Merge pull request #19 from LeelaissakAttota/feature/p4-remaining"; `f3fa547f4ea683776aac034c09b767797e0e3023` (`main`, `origin/main`, `origin/HEAD`) is the subsequent synchronization commit and is identical to the remote. The feature branch `feature/p4-remaining` (`8b12fd7`) was merged into `main` via that PR.
+
+**Supersession:** the five tasks previously recorded as `COMPLETE_AND_PUSHED` / `GITHUB=PUSHED` in the master tracking table above are now **COMPLETE_AND_MERGED into `main`**. The master table's `GITHUB` column value `PUSHED` is retained as history; the current value for all five rows is `MERGED` (PR #19, merge commit `85041af`).
+
+| Task | Delivery commit | Current GitHub status |
+| --- | --- | --- |
+| P5-06 Evidence Coverage Report | `ded49d4` | MERGED into `main` (PR #19) |
+| P5-04 Claim–Evidence Mapping | `29873ce` | MERGED into `main` (PR #19) |
+| P6-08 Per-Client Rate Limiting | `099006d` | MERGED into `main` (PR #19) |
+| P8-04 Research Critic & Counter-Arguments | `f53273c` | MERGED into `main` (PR #19) |
+| P5-07 Hallucination Detection | `f53273c` | MERGED into `main` (PR #19) |
+
+**Test-count supersession:** the authoritative full-suite result is now **1639 collected, 1581 passed, 58 skipped** (Windows 11, Python 3.12, 2026-11-22, commit `f3fa547`, disposable PostgreSQL 16.15). Earlier 1638/1580/58 (`85041af`) and 1580/58 (earlier batch) counts are retained as labelled history, not corrections.
+
+**Still genuinely open (do not mark complete):** the 4 PARTIAL tasks (P7-01, P7-02, P8-06, P6-02) and the 7 NOT_STARTED tasks (P5-03, P6-01, P6-04, P6-06, P7-05, P8-01, P8-05) from the 2026-11-22 addendum above. Local completion remains 17/28 = 60.7%; merged into `main` is now 5/28 = 17.9% for the P5–P8 register (the Phase 0–10 baseline remains fully delivered). Production readiness, image CVE remediation, public visibility and deployment manifests are tracked in `internal-docs/FINAL_PROJECT_AND_DEPLOYMENT_AUDIT.md` and addressed by `render.yaml`, `docs/SECURITY_SCAN_SUMMARY.md` and `docs/BACKUP_RESTORE_EVIDENCE.md`.

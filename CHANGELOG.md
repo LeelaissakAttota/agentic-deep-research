@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Delivery and readiness closeout (2026-11-22)
+- Recorded that PR #19 (merge commit `85041af`) merged `feature/p4-remaining` into `main`; the five pushed-only P5–P8 tasks (P5-06, P5-04, P8-04, P5-07, P6-08) are now MERGED. Trackers (`internal-docs/TASKS.md`, `internal-docs/PROJECT_STATUS.md`) updated; stale "not merged" wording superseded.
+- Reconciled README test counts to the authoritative run: 1639 collected / 1581 passed / 58 skipped (commit `f3fa547`); earlier 1638/1580/58 retained as a labelled historical row.
+- Hardened the local, git-ignored `.env`: offline research mode, loopback bind, generated control token, per-client rate limiting enabled (60 req / 60 s). Deployment hardening lives in the new `render.yaml` blueprint (no dotenv, offline defaults, secrets injected, health check `/health`).
+- Fixed `docs/DEMO.md` and `docs/API-EXAMPLES.md` curl examples to include the bearer token and PostgreSQL prerequisite (they previously returned 401).
+- Added sanitized public evidence summaries `docs/SECURITY_SCAN_SUMMARY.md` (0 Critical, 56 High with triage; no claim of a vulnerability-free image) and `docs/BACKUP_RESTORE_EVIDENCE.md` (logical round-trip only; physical/PITR not validated).
+- Corrected the stale `pyproject.toml` author note in `internal-docs/PROJECT_STATUS.md`.
+
 ### P4 complete locally (2026-11-21)
 - P4-02: opt-in labelled monetary estimates (`runtime/cost.py`) with a versioned offline catalog, `unknown` on missing/ambiguous prices, no budget or routing impact.
 - P4-03: opt-in advisory live citation verification (`verification/live.py`) reusing the SSRF-guarded WebFetchTool; results stored under `live_verification` only, never rewriting evidence.

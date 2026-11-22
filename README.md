@@ -309,7 +309,8 @@ mypy src
 
 | Run | Result |
 | --- | --- |
-| Latest disposable-PostgreSQL full run (Windows 11, Python 3.12, 2026-11-22) | 1638 tests collected: **1580 passed**, 58 skipped (PostgreSQL 16.15 in a disposable container) |
+| Latest disposable-PostgreSQL full run (Windows 11, Python 3.12, 2026-11-22, commit `f3fa547`) | 1639 tests collected: **1581 passed**, 58 skipped (PostgreSQL 16.15 in a disposable container) |
+| Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped |
 | Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
 | Local run (Windows 11, Python 3.12, all extras, Docker Postgres/Redis/MinIO/Neo4j up), 2026-11-12 | 1298 tests: **1287 passed**, 11 skipped |
 | Minimal install (`.[test]`, like CI) | 1194 passed, 50 skipped |
