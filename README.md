@@ -4,10 +4,11 @@
 
 **An agentic research engine that plans, searches, reads PDFs, images, audio and video, writes cited reports, checks its own work, and learns from every run. It uses free models only.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=fix/demo-readiness-2026-11-12&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
-[![Release](https://img.shields.io/badge/Release-v1.1.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.1.0)
-![Tests](https://img.shields.io/badge/Tests-1287%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.2.0)
+![Tests](https://img.shields.io/badge/Tests-1674%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
+![P5–P8](https://img.shields.io/badge/P5--P8-28%2F28%20tasks-1F883D?style=for-the-badge&logo=checkmarx&logoColor=white)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
 
@@ -97,7 +98,6 @@ The agent's fixed identity, the lessons it learned from earlier runs, and the sc
 ![FAISS](https://img.shields.io/badge/FAISS-0467DF?style=flat-square&logo=meta&logoColor=white)
 ![ChromaDB](https://img.shields.io/badge/ChromaDB-FF6F00?style=flat-square)
 ![sentence-transformers](https://img.shields.io/badge/sentence--transformers-FFD21E?style=flat-square&logo=huggingface&logoColor=black)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis%20%2B%20RQ-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![MinIO](https://img.shields.io/badge/MinIO%20%2F%20S3-C72E49?style=flat-square&logo=minio&logoColor=white)

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] — 2026-11-22
+
+Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repository visibility is public; `render.yaml` provides a safe-by-default deployment blueprint.
+
+- Added cooperative run cancellation, opt-in hard monetary cap, scoped API tokens, live-search reliability, provider fallback/isolation, contradiction reporting, bounded sub-task contracts, adaptive iterations, an opt-in SEC connector and an opt-in WAL/PITR helper.
+- Full suite: 1732 collected, 1674 passed, 58 skipped on a disposable PostgreSQL 16.15 instance; Ruff clean; MyPy strict clean (178 files, both default and win32).
+- Honest residuals: 56 High image findings have no upstream fix (the evaluated distroless alternative was worse); live WAL replay is an operator step; safety/quality layers are opt-in.
+
 ## [Unreleased]
 
 ### All remaining P5–P8 tasks implemented (2026-11-22)
