@@ -17,7 +17,7 @@ Short alternative: **Agentic Deep Research Engine (Python/FastAPI/PostgreSQL)**
 ### 3 concise bullets
 - Built a provider-neutral Python research engine with bounded agent orchestration, evidence-linked reporting, and PostgreSQL-backed session persistence.
 - Implemented deterministic offline workflows with runtime budgets, bounded retries, typed agent messages, and reproducible Docker packaging.
-- Validated with 1,580 passing tests, a reproducible non-root container build, and a cross-instance PostgreSQL backup/restore test.
+- Validated with 1,674 passing tests, a reproducible non-root container build, and a cross-instance PostgreSQL backup/restore test.
 
 ### 5 stronger technical bullets
 - Designed a state-graph orchestrator with terminal decisions, bounded iteration, checkpoint/recovery, and deterministic task-result aggregation under explicit concurrency limits.
@@ -31,7 +31,7 @@ Short alternative: **Agentic Deep Research Engine (Python/FastAPI/PostgreSQL)**
 - Built bounded agentic research workflows with planning, tool execution, evaluation, evidence provenance, and cited report generation.
 - Implemented runtime budgets, retries, timeouts, cancellation controls, typed inter-agent messages, and PostgreSQL checkpoint/recovery.
 - Reproducible Docker build with pinned base image, locked dependencies, non-root runtime, health checks, and loopback-only networking.
-- Verified with 1,580 passing tests, security scanning, and cross-instance PostgreSQL backup/restore validation.
+- Verified with 1,674 passing tests, security scanning, and cross-instance PostgreSQL backup/restore validation.
 
 ### Agentic AI-focused version
 - Built an orchestrated multi-agent research system with a strict state graph, bounded CONTINUE/COMPLETE/BLOCKED/FAILED decisions, replanning from evidence gaps, and checkpoint-based session reconstruction.
@@ -82,11 +82,11 @@ Bounded, evidence-first agentic research orchestration with FastAPI, PostgreSQL 
 
 | Metric | Verified value |
 |---|---|
-| Full suite (earlier baseline) | 1,580 passed, 58 skipped, 0 failed |
+| Full suite (final integrated run) | 1,674 passed, 58 skipped, 0 failed |
 | Locked runtime dependencies scanned | 32; 0 known vulnerabilities |
 | Critical vulnerabilities after rebuild | 0 in both Trivy and Docker Scout |
 | High findings after rebuild | 56 (Trivy), 14 (Scout) — unresolved |
-| Final image | non-root uid 10001; 443,518,452 bytes |
+| Final image | non-root uid 10001; 443,513,536 bytes |
 | Cross-instance restore | 2 sessions, exact payload and schema match |
 | Backup integrity | 3,977 bytes, SHA-256 `210f0a89c40c38745baef6d81620aa934f9a331793ddb7b0b6e6650b7dd996d4` |
 | Delivery | PR #19 merged into `main` at `85041af765920dcf07fde48d99bb8b380485c08d` |

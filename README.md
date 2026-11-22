@@ -12,7 +12,7 @@
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
 
-[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md)
+[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🎤 Interview guide](docs/INTERVIEW_GUIDE.md) · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md)
 
 </div>
 
@@ -170,10 +170,18 @@ python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\Activate
 python -m pip install -e ".[test,dashboard]"   # add ,export,ocr for report exports and local OCR
 cp .env.example .env          # optional; offline mode needs no keys
 
+# Research submissions require PostgreSQL and a locally generated bearer token (16+ chars).
+export ADR_DATABASE_URL="postgresql://adr:<password>@127.0.0.1:5433/adr"
+export DEEP_RESEARCH_CONTROL_TOKEN="<locally-generated-token-16-plus-chars>"
+export DEEP_RESEARCH_DISABLE_DOTENV=1   # never let a local .env switch to live mode
+
 deep-research-demo            # offline, deterministic demo (JSON output)
 uvicorn deep_research.api.main:app --host 127.0.0.1 --port 8000
 # open http://127.0.0.1:8000/docs
-curl -X POST http://127.0.0.1:8000/research -H "Content-Type: application/json" -d @examples/sample_request.json
+curl -X POST http://127.0.0.1:8000/research \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $DEEP_RESEARCH_CONTROL_TOKEN" \
+  -d @examples/sample_request.json
 
 # Dashboard: control API on :8711 + Streamlit UI on :8502 (Windows: scripts\start-dashboard.ps1)
 scripts/start-dashboard.sh    # then open http://127.0.0.1:8502

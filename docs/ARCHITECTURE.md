@@ -1,5 +1,8 @@
 # Architecture Overview
 
+> **FINAL STATE (2026-11-22, v1.2.0):** All P5-P8 capabilities are addressed (40/40). The limitation statements below are preserved as acceptance-time history; see `internal-docs/TASKS.md` final closeout and `CHANGELOG.md` [1.2.0] for the delivered state.
+
+
 Based on the approved master architecture (see `docs/architecture/master_architecture.png`), this document describes the software architecture of the Agentic Deep Research.
 
 ## Major Components

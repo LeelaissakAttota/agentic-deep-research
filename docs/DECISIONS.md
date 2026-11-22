@@ -29,7 +29,7 @@
 - **Rationale**: Allows flexibility in model choice and prevents vendor lock-in.
 
 ## Future Phases
-[TBD]
+_No further phases are planned; the P5-P8 register is complete as of v1.2.0._
 
 ## Phase 4 Decisions
 

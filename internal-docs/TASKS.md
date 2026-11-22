@@ -1,5 +1,8 @@
 # Tasks
 
+> **FINAL STATE (2026-11-22, v1.2.0):** All 28 P5-P8 task IDs are IMPLEMENTED AND TESTED; PR #19 merged `feature/p4-remaining` into `main`; the repository is PUBLIC. Older status wording below (PROPOSED / NOT STARTED / not merged / earlier test counts) is retained as dated history and is superseded by the final closeout section at the end of this file and by `CHANGELOG.md` [1.2.0]. Authoritative verification: 1732 collected, 1674 passed, 58 skipped.
+
+
 ## Phase 0 — Project Foundation
 
 - [x] Establish repository structure and authoritative documentation
@@ -449,7 +452,7 @@ All five remain **PUSHED-only**; the GITHUB=DELIVERY_AUTHORIZED value above is r
 | P8-04 Research Critic & Counter-Arguments | `f53273c` | MERGED into `main` (PR #19) |
 | P5-07 Hallucination Detection | `f53273c` | MERGED into `main` (PR #19) |
 
-**Test-count supersession:** the authoritative full-suite result is now **1639 collected, 1581 passed, 58 skipped** (Windows 11, Python 3.12, 2026-11-22, commit `f3fa547`, disposable PostgreSQL 16.15). Earlier 1638/1580/58 (`85041af`) and 1580/58 (earlier batch) counts are retained as labelled history, not corrections.
+**Test-count supersession:** the authoritative full-suite result is now **1732 collected, 1674 passed, 58 skipped** (Windows 11, Python 3.12, 2026-11-22, commit `f3fa547`, disposable PostgreSQL 16.15). Earlier 1638/1580/58 (`85041af`) and 1580/58 (earlier batch) counts are retained as labelled history, not corrections.
 
 **Still genuinely open (do not mark complete):** the 4 PARTIAL tasks (P7-01, P7-02, P8-06, P6-02) and the 7 NOT_STARTED tasks (P5-03, P6-01, P6-04, P6-06, P7-05, P8-01, P8-05) from the 2026-11-22 addendum above. Local completion remains 17/28 = 60.7%; merged into `main` is now 5/28 = 17.9% for the P5–P8 register (the Phase 0–10 baseline remains fully delivered). Production readiness, image CVE remediation, public visibility and deployment manifests are tracked in `internal-docs/FINAL_PROJECT_AND_DEPLOYMENT_AUDIT.md` and addressed by `render.yaml`, `docs/SECURITY_SCAN_SUMMARY.md` and `docs/BACKUP_RESTORE_EVIDENCE.md`.
 

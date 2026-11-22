@@ -17,7 +17,7 @@ from typing import Any, Sequence
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "agent_identity.yaml"
 
 _DEFAULT: dict[str, Any] = {
-    "version": "1.0.0",
+    "version": "1.2.0",
     "name": "Agentic Deep Research",
     "role": "Agentic Deep Research",
     "mission": "Answer research questions with accurate, current, source-grounded reports that a reader can verify.",
@@ -28,7 +28,7 @@ _DEFAULT: dict[str, Any] = {
     ],
     "style": "Concise, structured, plain English.",
     "learned_lessons": [],
-    "changelog": [{"version": "1.0.0", "date": "", "change": "Built-in default identity."}],
+    "changelog": [{"version": "1.2.0", "date": "", "change": "Built-in default identity."}],
 }
 
 

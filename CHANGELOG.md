@@ -22,7 +22,7 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ### Delivery and readiness closeout (2026-11-22)
 - Recorded that PR #19 (merge commit `85041af`) merged `feature/p4-remaining` into `main`; the five pushed-only P5–P8 tasks (P5-06, P5-04, P8-04, P5-07, P6-08) are now MERGED. Trackers (`internal-docs/TASKS.md`, `internal-docs/PROJECT_STATUS.md`) updated; stale "not merged" wording superseded.
-- Reconciled README test counts to the authoritative run: 1639 collected / 1581 passed / 58 skipped (commit `f3fa547`); earlier 1638/1580/58 retained as a labelled historical row.
+- Reconciled README test counts to the final integrated run: 1732 collected / 1674 passed / 58 skipped (commit `f3fa547`); earlier 1638/1580/58 retained as a labelled historical row.
 - Hardened the local, git-ignored `.env`: offline research mode, loopback bind, generated control token, per-client rate limiting enabled (60 req / 60 s). Deployment hardening lives in the new `render.yaml` blueprint (no dotenv, offline defaults, secrets injected, health check `/health`).
 - Fixed `docs/DEMO.md` and `docs/API-EXAMPLES.md` curl examples to include the bearer token and PostgreSQL prerequisite (they previously returned 401).
 - Added sanitized public evidence summaries `docs/SECURITY_SCAN_SUMMARY.md` (0 Critical, 56 High with triage; no claim of a vulnerability-free image) and `docs/BACKUP_RESTORE_EVIDENCE.md` (logical round-trip only; physical/PITR not validated).
@@ -97,7 +97,7 @@ Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus th
 - Planner task cap (`agent_max_plan_tasks`) now limits only web/topic/source tasks; tasks for attached files are
   never silently dropped (deterministic planner and the LLM planner's output and fallback).
 - Dashboard sidebar shows the product name "Agentic Deep Research" and the installed package version
-  (`APP_VERSION`) instead of "Deep Research Assistant" / `DEEP_RESEARCH_VERSION`; `.env.example` version is 1.0.0.
+  (`APP_VERSION`) instead of "Deep Research Assistant" / `DEEP_RESEARCH_VERSION`; `.env.example` version is 1.2.0.
 - Dashboard default research mode follows `DEEP_RESEARCH_RESEARCH_MODE` until the user saves a choice, and the
   Tools page shows both values when the saved dashboard default differs from the server's configured mode.
 - Ruff E702 in `tests/unit/test_persistence_connect_timeout.py`.

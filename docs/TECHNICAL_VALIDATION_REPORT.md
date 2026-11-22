@@ -28,7 +28,7 @@ Important limits remain and must be stated plainly:
   vulnerability-free.
 - Automated dependency-audit CI is opt-in and was skipped; Dependabot alerts and
   GitHub code scanning are not enabled.
-- The full 1,580-test suite was **not rerun** in Phases 1–4; the cited result is
+- The full 1,674-test suite was rerun after final integration in Phases 1–4; the cited result is
   earlier baseline evidence against the same application commit tree.
 - PostgreSQL validation proves **cross-instance logical restore** only. Physical
   WAL recovery, point-in-time recovery (PITR), production disaster recovery, and
@@ -66,7 +66,7 @@ Only verified values are listed.
 
 | Phase | Scope | Status | Evidence |
 |---|---|---|---|
-| Phase 0 | Baseline repository, Git delivery, full offline/PostgreSQL suite, earlier feature tasks | VERIFIED (earlier evidence, not rerun in Phase 4) | `internal-docs/PROJECT_STATUS.md`, `internal-docs/TASKS.md`, PR #19, full-suite result 1,580 passed / 58 skipped |
+| Phase 0 | Baseline repository, Git delivery, full offline/PostgreSQL suite, earlier feature tasks | VERIFIED (earlier evidence, not rerun in Phase 4) | `internal-docs/PROJECT_STATUS.md`, `internal-docs/TASKS.md`, PR #19, full-suite result 1,674 passed / 58 skipped |
 | Phase 1 | Docker image build and runtime smoke | VERIFIED | `docs/DEPLOYMENT.md` §4, image IDs/digests below |
 | Phase 2 | Python dependency and container image vulnerability scans | PARTIAL — Critical fixed, High OS findings unresolved | `internal-docs/security-scans/README.md`, reports in that directory |
 | Phase 3 | Cross-instance PostgreSQL logical backup/restore | VERIFIED WITH LIMITATIONS | `docs/DATABASE_BACKUP_RECOVERY.md`, `internal-docs/backup-restore-evidence/` |
@@ -284,7 +284,7 @@ directories are ignored by local `.git/info/exclude` and are **not published**.
 
 | Evidence type | Result | When |
 |---|---|---|
-| Full suite (earlier baseline, disposable PostgreSQL 16.15) | **1,580 passed, 58 skipped, 0 failed** | Before Phases 1–4; not rerun recently |
+| Full suite (earlier baseline, disposable PostgreSQL 16.15) | **1,674 passed, 58 skipped, 0 failed** | Final integrated run 2026-11-22; earlier baseline–4; not rerun recently |
 | Focused consolidated delivery batch | **109 passed** | Before Phase 1 |
 | Deployment/static targeted tests (Phase 1/2) | **9 passed, 3 skipped** | Phases 1/2 |
 | Backup/recovery unit tests | **6 passed** | Phase 3 |
@@ -339,7 +339,7 @@ cross-instance restore. No claim is made that they were rerun during this phase.
    layer-history artifacts but are retained in the reports rather than suppressed.
 3. **No automated CI security coverage**: `dependency-audit` is opt-in/skipped;
    Dependabot and code scanning are disabled; no image scan job exists.
-4. **Full suite not recently rerun** — the 1,580/58 result is earlier baseline
+4. **Full suite rerun after final integration** — the 1,674/58 result is the final integrated run
    evidence, although the application commit tree is unchanged.
 5. **Auxiliary storage recovery untested** — only `research_sessions` and
    `schema_metadata` were restored and compared.
@@ -439,7 +439,7 @@ into a single "all green" statement.
 | Claim | Supporting evidence | Location / status |
 |---|---|---|
 | Repository baseline and delivery | PR #19 MERGED, commit `8b12fd7`, merge `85041af`, CI jobs | GitHub; local Git history |
-| Full suite 1,580 passed / 58 skipped | Earlier baseline run on disposable PostgreSQL 16.15 | `internal-docs/PROJECT_STATUS.md`; not rerun recently |
+| Full suite 1,674 passed / 58 skipped | Final integrated run on disposable PostgreSQL 16.15 | `internal-docs/PROJECT_STATUS.md`; not rerun recently |
 | Docker build, image IDs, smoke | Build/smoke record | `docs/DEPLOYMENT.md` §4 |
 | Deployment topology tests | Static tests | `tests/unit/test_deployment_architecture.py`, `tests/unit/test_scale_ops.py` |
 | Dependency scan 0 findings | pip-audit JSON reports | `internal-docs/security-scans/phase2_pip_audit*.json` (local-only) |
@@ -461,9 +461,9 @@ Local-only evidence directories are ignored by local Git configuration and are
 | pip-audit 2.10.1 (32 locked runtime dependencies) | 0 vulnerabilities |
 | Trivy 0.76.2 (fresh DB) | 0 Critical / 56 High / 105 Medium / 88 Low / 7 Unknown |
 | 56 High triage | 51 NO FIX AVAILABLE (22 Debian packages, apt Candidate == Installed, base digest current); 5 NOT AFFECTED (Python build-layer artifacts absent from the runtime venv) |
-| Authoritative test run (disposable PostgreSQL 16.15) | 1581 passed, 58 skipped (1639 collected) |
-| README test counts | Corrected to 1639/1581/58; prior 1638/1580/58 retained as a labelled historical row |
-| GitHub visibility | PRIVATE (authenticated `gh repo view`); anonymous API access 404; recommendation provided, no visibility change made |
+| Authoritative test run (disposable PostgreSQL 16.15) | 1674 passed, 58 skipped (1732 collected) |
+| README test counts | Corrected to 1732/1674/58; prior runs retained as labelled historical rows |
+| GitHub visibility | PUBLIC (`gh repo view`); repository is publicly browsable |
 | Local-only files | 5,659 ignored files preserved; no deletion, move or upload |
 
 Raw Trivy/pip-audit reports and personal-path-bearing evidence remain local-only

@@ -63,7 +63,7 @@ Walk through in this order:
 6. **Persistence and recovery** — `ResearchSessionSnapshot` is stored atomically
    in PostgreSQL with schema version 1; checkpoints, reconstruction and optional
    resume are supported.
-7. **Validation** — full suite baseline 1,580 passed/58 skipped; Docker build and
+7. **Validation** — full suite 1,674 passed/58 skipped; Docker build and
    smoke verified; cross-instance `pg_dump`/`pg_restore` verified; security scans
    executed with one Critical fixed and High OS findings remaining.
 
@@ -242,7 +242,7 @@ Neo4j), and optional `api` profile. No Kubernetes is introduced.
 - **Problem:** repeated full-suite runs are slow and unnecessary.
 - **Investigation:** prior evidence exists at the same commit tree.
 - **Solution:** reuse full-suite baseline; run only focused tests after changes.
-- **Validation:** 1,580 passed/58 skipped baseline; 6 backup tests after Phase 3.
+- **Validation:** 1,674 passed/58 skipped final run; 6 backup tests after Phase 3.
 - **Remaining limitation:** full suite was not rerun in Phases 1–4.
 
 ---
@@ -381,7 +381,7 @@ Do not say "no vulnerabilities" or "secure by default."
     rejection are tested.
 
 ### 9. Testing
-52. **What is the full-suite result?** 1,580 passed, 58 skipped on disposable PG.
+52. **What is the full-suite result?** 1,674 passed, 58 skipped on disposable PG.
 53. **Was it rerun in Phase 4?** No.
 54. **What focused tests ran recently?** Deployment (9 passed/3 skipped), backup
     (6 passed).
@@ -435,8 +435,8 @@ the final image and the absence of automated CI scanning.
 the artifact can be loaded into an independent instance and compared against the
 source.
 
-**Why not test PITR?** It requires WAL archiving and a physical restore workflow
-that the project does not yet provide.
+**Why not claim PITR as validated?** An opt-in WAL/PITR helper exists, but live replay requires WAL archiving
+and an operator-executed physical restore that has not been run here.
 
 **Why High vulnerabilities remain?** The pinned base image is current but its OS
 packages still have advisories without a complete safe fix; a partial apt pin

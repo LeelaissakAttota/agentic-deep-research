@@ -216,7 +216,7 @@ is not."
 |---|---|
 | `/health` | `{"status":"ok"}` with HTTP 200 |
 | `/ready` | `{"status":"ready"}` with HTTP 200 |
-| `/version` | `{"app_name":"Agentic Deep Research","version":"1.0.0","environment":"development"}` |
+| `/version` | `{"app_name":"Agentic Deep Research","version":"1.2.0","environment":"development"}` |
 | `deep-research-demo` | JSON array of 2 `ResearchRunResponse` objects with `status: "completed"`, random `session_id`/`request_id`, 9 claims, 9 evidence IDs, 3 source IDs, and `runtime.usage` (example: 1 iteration, 3 tool calls, 4 model calls, 0 external API calls, 0 tokens) |
 | POST `/research` | HTTP 200 `ResearchRunResponse` with terminal `status` and IDs |
 | GET `/research/{id}` | Same terminal response as POST |

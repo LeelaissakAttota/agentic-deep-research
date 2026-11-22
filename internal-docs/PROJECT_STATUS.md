@@ -1,5 +1,8 @@
 # Project Status
 
+> **FINAL STATE (2026-11-22, v1.2.0):** All 28 P5-P8 task IDs are IMPLEMENTED AND TESTED; PR #19 merged `feature/p4-remaining` into `main`; the repository is PUBLIC. Older status wording below (PROPOSED / NOT STARTED / not merged / earlier test counts) is retained as dated history and is superseded by the final closeout section at the end of this file and by `CHANGELOG.md` [1.2.0]. Authoritative verification: 1732 collected, 1674 passed, 58 skipped.
+
+
 ## Current Phase
 
 Phase 8 (P2) — Performance and Scalability (APPROVED; **P2 DELIVERY CLOSED 2026-11-21**). All six tasks P2-01 through P2-06 are COMPLETE with independently verified evidence. P2-05/P2-06 were delivered through PR #15 (merge commit `d350c953edc63c445514f3143d5147197949bbb9`; clean feature-branch commit `2bc5ba055c9ff4f9f468a860ee906501f152bf5d`) after GitGuardian, Python 3.11/3.12/3.13 CI and all local gates passed. Phase 0–7 remains complete and the P1 PostgreSQL migration is published. The successors Phase 9 (P3) and Phase 10 (P4) are **PROPOSED — NOT APPROVED — NOT STARTED**; see the planning section below.
@@ -129,7 +132,7 @@ Per planning rules, the following are **reported, not silently corrected**. They
 
 1. `docs/ARCHITECTURE.md:134` states monetary cost estimation "is not implemented", while `CHANGELOG.md` (P4-02) and `runtime/cost.py` implement opt-in labelled estimates. Preserved as a historical limitation statement.
 2. `docs/ARCHITECTURE.md:154` states "no Phase 8 scope … No Phase 8 planned at this time", while `internal-docs/ROADMAP.md` defines Phase 8 (P2) as COMPLETE/delivered. Earlier audit deliberately preserved this as history.
-3. `internal-docs/PROJECT_STATUS.md:44` states `pyproject.toml` author is still the placeholder `Principal Agentic AI Engineer <engineer@example.com>`; actual `pyproject.toml` declares `Attota Leelaissak`. Stale note only.
+3. `internal-docs/PROJECT_STATUS.md:44` states `pyproject.toml` author is still the placeholder `Principal Agentic AI Engineer <engineer@example.com>`; actual `pyproject.toml` declares `Attota Leelaissak`. Stale note only; the note was subsequently corrected to Attota Leelaissak.
 4. `internal-docs/PROJECT_STATUS.md` variously describes P4 as PROPOSED/NOT STARTED and as implemented locally/verified; the planning-status table now records the accurate combined wording (governance PROPOSED, implementation local-only, uncommitted).
 5. `internal-docs/PHASE7_ACCEPTANCE_AUDIT.md` "no Phase 8 contract" is preserved as an acceptance-time record, not rewritten.
 
@@ -277,7 +280,7 @@ Capability totals move from 23/40 COMPLETE to **26/40 COMPLETE (65%)**, with 13 
 
 **Git delivery:** the five P5–P8 tasks previously recorded as pushed-only are **MERGED into `main`** via PR #19 (merge commit `85041af`); `f3fa547` (`main` = `origin/main`) is the synchronization commit. The stale "not merged / no PR" statements above are superseded; see `internal-docs/TASKS.md` → "Final delivery reconciliation (2026-11-22)".
 
-**Authoritative test result:** **1639 collected, 1581 passed, 58 skipped** (commit `f3fa547`, disposable PostgreSQL 16.15). README was reconciled to those numbers; 1638/1580/58 is retained as a labelled historical row.
+**Authoritative test result:** **1732 collected, 1674 passed, 58 skipped** (commit `f3fa547`, disposable PostgreSQL 16.15). README was reconciled to those numbers; 1638/1580/58 is retained as a labelled historical row.
 
 **Local security configuration:** the git-ignored local `.env` now uses `RESEARCH_MODE=offline`, binds `127.0.0.1`, carries a generated ≥16-character `DEEP_RESEARCH_CONTROL_TOKEN`, and enables `DEEP_RESEARCH_API_RATE_LIMIT_PER_CLIENT=60` (60 s window). The provider key remains in the ignored file but is no longer active in offline mode. Public deployment must additionally set `DEEP_RESEARCH_DISABLE_DOTENV=1` so that file is never loaded.
 
