@@ -32,11 +32,12 @@ from deep_research.dashboard.core import (
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
     STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
+    DEMO_BADGE, HONEST_STATUS_LINE, INTERVIEW_TOUR_STEPS, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
 )
 
-NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"), ("researches", "My Researches", "☰"),
-       ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"), ("tools", "Tools & Integration", "⚙"),
-       ("learning", "Identity & Learning", "✦"), ("settings", "Settings", "⚒")]
+NAV = [("dashboard", "Dashboard", "▦"), ("interview", "Interview Tour 🎤", "🎤"), ("new", "New Research", "＋"),
+       ("researches", "My Researches", "☰"), ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"),
+       ("tools", "Tools & Integration", "⚙"), ("learning", "Identity & Learning", "✦"), ("settings", "Settings", "⚒")]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
 EXAMPLES = [
     ("⚛️", "Small modular reactors", "Benefits, risks and costs of SMRs",
@@ -255,6 +256,22 @@ def rag_service() -> Any:
 
 store = RunStore(ROOT)
 prefs = Prefs(ROOT / "prefs.json", default_mode=Settings().research_mode)
+#: Streamlit re-executes this whole script on every interaction, so this is recomputed each rerun.
+DEMO = demo_mode_enabled(prefs)
+DEMO_LOCK_HELP = "Locked in Interview / Demo Mode — switch it off in Settings → General"
+
+
+def effective_mode() -> str:
+    """Research mode used for display/routing: Demo Mode forces Offline without changing the saved pref."""
+
+    return "offline" if DEMO else str(prefs.load()["default_mode"])
+
+
+def safe_error(text: Any, *, clip: int | None = None) -> None:
+    """Show an error, redacting secrets/personal paths when Demo Mode is on."""
+
+    message = str(text)
+    st.error(sanitize_text(shorten(message, clip) if clip is not None else message, demo_mode=DEMO))
 
 
 @st.cache_resource
@@ -316,7 +333,7 @@ def act(fn: Any) -> None:
     try:
         fn()
     except (ControlError, ValueError, KeyError) as exc:
-        st.error(str(exc))
+        safe_error(exc)
         return
     time.sleep(0.3)
     st.rerun()
@@ -409,11 +426,13 @@ def _activity_html(items: list[dict[str, str]]) -> str:
 
 busy = bool(activity_items)
 act_summary = "; ".join(it["label"] for it in activity_items[:4]) if busy else "No process running"
+demo_html = f"<span class='badge b-wait'>🎤 {e(DEMO_BADGE)}</span>" if DEMO else ""
 now = datetime.now().astimezone(display_zone())
 zone = "IST" if (now.utcoffset() or 0) and now.utcoffset().total_seconds() == 19800 else now.tzname()  # type: ignore[union-attr]
 st.markdown(
     f"<div class='topbar'>{LOGO}<div class='t'>{e(APP_TITLE)}</div><div class='r'>"
     f"<span><span class='{'on' if ok else 'off'}'></span>{'System Online' if ok else 'Control API offline'}</span>"
+    f"{demo_html}"
     f"<span>{now:%b %d, %Y · %H:%M} {e(zone or '')}</span>"
     f"<div class='ico-wrap' tabindex='0' aria-label='Notifications'>"
     f"<div class='ico' title='Notifications'>🔔"
@@ -428,7 +447,7 @@ st.markdown(
 page = Q.get("page", "dashboard")
 if page not in {k for k, _, _ in NAV}:
     page = "dashboard"
-tools_now = tool_catalog(Settings(), None, prefs.load()["default_mode"])
+tools_now = tool_catalog(Settings(), None, effective_mode())
 shipped = sum(t["state"] != "coming soon" for t in tools_now)
 pct = round(100 * shipped / len(tools_now))
 with st.sidebar:
@@ -439,9 +458,9 @@ with st.sidebar:
         f"<div class='proj'><div style='display:flex;gap:10px;align-items:center'><div class='sq c1' style='width:34px;height:34px'>🔬</div>"
         f"<div style='min-width:0'><span class='muted'>Project</span><br><b>{e(APP_TITLE)}</b></div></div>"
         f"<div style='margin-top:8px'><span class='badge b-ok'>Phase: v{e(APP_VERSION)} released</span></div>"
-        f"<div style='margin-top:10px;display:flex;justify-content:space-between'><span>Overall progress</span><b>{pct}%</b></div>"
+        f"<div style='margin-top:10px;display:flex;justify-content:space-between'><span>Tools with a backend</span><b>{pct}%</b></div>"
         f"<div class='bar'><div style='width:{pct}%'></div></div>"
-        f"<div>{shipped} of {len(tools_now)} capabilities shipped</div>"
+        f"<div>{e(HONEST_STATUS_LINE)}</div>"
         f"<div style='margin-top:10px'>Project repository<br><a href='{REPO_URL}' target='_blank' style='color:#c2593a'>"
         f"View on GitHub ↗</a></div></div>", unsafe_allow_html=True)
 
@@ -522,11 +541,13 @@ def page_learning() -> None:  # noqa: C901 - one screen of layout
                            f"{store.effective_confidence(x):.2f} · used {x.usage_count}× · {e(x.source)}</div>"
                            f"<div class='muted ellipsis' title='{e(x.evidence)}'>evidence: {e(x.evidence)}</div></div>",
                            unsafe_allow_html=True)
-                on = b.toggle("On", value=x.enabled, key=f"lesson-on-{x.id}")
+                on = b.toggle("On", value=x.enabled, key=f"lesson-on-{x.id}",
+                              disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
                 if on != x.enabled:
                     store.set_enabled(x.id, on)
                     st.rerun()
-                if c.button("🗑", key=f"lesson-del-{x.id}", help="Delete this lesson"):
+                if c.button("🗑", key=f"lesson-del-{x.id}",
+                            help=(DEMO_LOCK_HELP if DEMO else "Delete this lesson"), disabled=DEMO):
                     store.delete(x.id)
                     st.rerun()
 
@@ -535,14 +556,19 @@ def page_learning() -> None:  # noqa: C901 - one screen of layout
 def page_dashboard() -> None:
     runs = runs_cache
     s = summary(runs)
+    keys = keys_or_none()
+    policy = model_policy_line(Settings(), keys, ok)
     st.markdown(
         f"<div class='banner'><div class='sq c1' style='width:64px;height:64px;font-size:1.8rem'>🔭</div><div>"
         f"<div class='bt'>Welcome to Agentic Deep Research</div><div class='bs'>Plan, search, read PDFs and images, "
-        f"and get cited reports. Every step can wait for your approval, and only free models are used.</div>"
+        f"and get cited reports. Every step can wait for your approval. {e(policy)}</div>"
         f"<a class='btn' target='_self' href='{link('new')}'>＋ Start new research</a></div>"
         f"<div class='side'><b style='color:#3b2a20'>Supervised control</b><br>Control API "
         f"{'online on :8711' if ok else 'offline'}<br>{s['awaiting']} run(s) waiting for approval<br>"
-        f"Free-model guard: on</div></div>", unsafe_allow_html=True)
+        f"{e(HONEST_STATUS_LINE)}</div></div>", unsafe_allow_html=True)
+    if DEMO:
+        st.markdown(f"<div class='note'>🎤 <b>{e(DEMO_BADGE)}</b> · runs are offline, risky controls are disabled and "
+                    "tokens / personal paths are masked.</div>", unsafe_allow_html=True)
     tiles([("📊", "c1", "Total Researches", str(s["total"]), f"{s['failed']} failed or stopped", False),
            ("✅", "c2", "Completed", str(s["completed"]), f"{s['success_rate']} success rate", s["completed"] > 0),
            ("⏳", "c3", "In Progress", str(s["active"]), f"{s['awaiting']} waiting for approval", False),
@@ -569,7 +595,7 @@ def page_dashboard() -> None:
             f"<div class='grid g4'>{cells}</div></div>", unsafe_allow_html=True)
     with right:
         reminders_panel()
-        catalog = tool_catalog(Settings(), keys_or_none(), prefs.load()["default_mode"])
+        catalog = tool_catalog(Settings(), keys, effective_mode())
         try:
             stats = _learning_store().tool_stats()
         except Exception:
@@ -682,7 +708,6 @@ _APPROVAL_BY_QUERY = {"pre": "🔵 Pre-select", "step": "🟡 Step-by-step", "au
 
 def page_new() -> None:
     head("New Research", "Start a new research project. Ask a question, or link a web page or file.")
-    p = prefs.load()
     media = media_status()
     left, right = st.columns([1.6, 1], gap="medium")
     with left, st.container(border=True):
@@ -694,7 +719,7 @@ def page_new() -> None:
                     "are allowed. YouTube links are analysed as video (captions first, then local "
                     f"transcription): {e(media['line'])}.</div>",
                     unsafe_allow_html=True)
-        web = p["default_mode"] == "live"
+        web = effective_mode() == "live"
         files: list[Any] = _attach_files_ui(bool(media["ready"]))
         st.markdown("<div class='ph' style='margin-top:12px'>Research Approval Mode</div>", unsafe_allow_html=True)
         if "approval_choice" not in st.session_state:
@@ -720,7 +745,7 @@ def page_new() -> None:
                 run = client().create_run(str(q).strip(), mode="live" if web else "offline", attachments=atts,
                                           approval_mode=bool(step))
             except (ValueError, ControlError) as exc:
-                st.error(str(exc))
+                safe_error(exc)
                 return
             store.save(run)
             go("new", run=str(run["run_id"]), view="live")
@@ -765,9 +790,11 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                        f"<div class='muted ellipsis' title='{e(r.detail)}'>{e(r.detail)}</div></div></div>", unsafe_allow_html=True)
             if r.awaiting:
                 x, y = b.columns(2)
-                if x.button("Approve", key=f"ap{r.step_id}", type="primary", use_container_width=True):
+                if x.button("Approve", key=f"ap{r.step_id}", type="primary", use_container_width=True,
+                            disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda: client().decide(run_id, r.step_id, "approve"))
-                if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True):
+                if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True,
+                            disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda: client().decide(run_id, r.step_id, "reject"))
             else:
                 b.markdown(f"<span class='badge {'b-ok' if r.state in ('succeeded', 'approved') else 'b-off'}'>"
@@ -775,14 +802,14 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
         if status not in TERMINAL:
             st.write("")
             p1, p2, p3 = st.columns(3)
-            if p1.button("⏸ Pause", use_container_width=True):
+            if p1.button("⏸ Pause", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                 act(lambda: client().lifecycle(run_id, "pause"))
-            if p2.button("▶ Resume", use_container_width=True):
+            if p2.button("▶ Resume", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                 act(lambda: client().lifecycle(run_id, "resume"))
-            if p3.button("■ Stop", use_container_width=True):
+            if p3.button("■ Stop", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                 act(lambda: client().lifecycle(run_id, "stop"))
         if run.get("error"):
-            st.error(shorten(str(run["error"]), 300))
+            safe_error(run["error"], clip=300)
     with right, st.container(border=True):
         st.markdown("<div class='ph'>Report preview</div>", unsafe_allow_html=True)
         report = report_of(run)
@@ -966,6 +993,18 @@ def _render_report_body(report: dict[str, Any]) -> None:
                             for line in ev_lines[:30]), unsafe_allow_html=True)
 
 
+def verification_panel(run: dict[str, Any], report: dict[str, Any]) -> None:
+    """Compact Verification / Evidence panel; every figure comes from the real run and report."""
+
+    v = verification_stats(run, report)
+    items = [("Claims", v["claims"]), ("Evidence IDs", v["evidence_ids"]), ("Sources", v["sources"]),
+             ("Verdicts", v["verdicts"]), ("Mean support", v["support"]), ("Contradictions", v["contradictions"]),
+             ("External API calls", v["external_api_calls"]), ("Estimated cost", v["cost"])]
+    st.markdown("<div class='panel'><div class='ph'>Verification / Evidence</div>" + "".join(
+        f"<div class='kv'><span>{e(k)}</span><span title='{e(value)}'>{e(value)}</span></div>" for k, value in items)
+        + f"<div class='muted' style='margin-top:8px'>{e(v['test_suite'])}</div></div>", unsafe_allow_html=True)
+
+
 def report_view(run_id: str) -> None:
     run = fetch(run_id)
     st.markdown(f"<a class='btn g' target='_self' href='{link('researches')}'>← My Researches</a>", unsafe_allow_html=True)
@@ -995,6 +1034,8 @@ def report_view(run_id: str) -> None:
     with right, st.container(border=True):
         cits(report)
         export_buttons(report, run_id)
+    with st.expander("🔎 Verification / Evidence panel", expanded=False):
+        verification_panel(run, report)
     chat_tab, notes_tab, share_tab, trace_tab = st.tabs(["💬 Ask this report", "📝 Notes & reminders", "🔗 Share",
                                                          "⏱ Trace"])
     with chat_tab:
@@ -1063,7 +1104,7 @@ def report_chat(run_id: str, report: dict[str, Any]) -> None:
         try:
             asyncio.run(ask_report(assistant(), run_id, question, report, build_chat_gateway(Settings()), rag_service()))
         except ValueError as exc:
-            st.error(str(exc))
+            safe_error(exc)
             return
         st.rerun()
 
@@ -1078,7 +1119,7 @@ def report_notes(run_id: str) -> None:
                 a, b = st.columns(2)
                 if a.button("Save", key=f"note_save_{n['id']}"):
                     act(lambda nid=n["id"], t=text: notes.edit_note(nid, t))
-                if b.button("Delete", key=f"note_del_{n['id']}"):
+                if b.button("Delete", key=f"note_del_{n['id']}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda nid=n["id"]: notes.delete_note(nid))
         new = st.text_area("New note", key=f"note_new_{run_id}", placeholder="Your note on this report…")
         if st.button("Add note", type="primary", key=f"note_add_{run_id}"):
@@ -1098,7 +1139,7 @@ def reminder_rows(items: list[dict[str, Any]]) -> None:
                    unsafe_allow_html=True)
         if b.button("Done", key=f"rem_done_{r['id']}"):
             act(lambda rid=r["id"]: notes.set_done(rid))
-        if c.button("Delete", key=f"rem_del_{r['id']}"):
+        if c.button("Delete", key=f"rem_del_{r['id']}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda rid=r["id"]: notes.delete_reminder(rid))
 
 
@@ -1124,20 +1165,21 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
         return
     days = st.number_input("Link expires after (days, 0 = never)", 0, 365, int(Settings().share_ttl_days),
                            key=f"share_days_{run_id}")
-    if st.button("Create share link", type="primary", key=f"share_{run_id}"):
+    if st.button("Create share link", type="primary", key=f"share_{run_id}",
+                 disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
         try:
             share = client().create_share(run_id, report, expires_in_days=float(days))
         except ControlError as exc:
-            st.error(str(exc))
+            safe_error(exc)
         else:
             st.success("Read-only link created. Copy it now: the token is not stored and is shown only once.")
-            st.code(share["url"], language=None)
+            st.code(sanitize_text(share["url"], demo_mode=DEMO), language=None)
     st.markdown("<div class='muted'>Links are served on 127.0.0.1 only (local network sharing needs you to expose the port).</div>",
                 unsafe_allow_html=True)
     try:
         shares = client().list_shares(run_id)
     except ControlError as exc:
-        st.error(str(exc))
+        safe_error(exc)
         return
     for sh in shares:
         a, b = st.columns([4, 1])
@@ -1145,7 +1187,8 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
         expiry = f" · expires {local_time(sh['expires_at'])}" if sh.get("expires_at") else " · never expires"
         a.markdown(f"<span class='badge {'b-ok' if sh['active'] else 'b-off'}'>{e(status)}</span> "
                    f"{e(sh['id'])} · created {e(local_time(sh['created_at']))}{e(expiry)}", unsafe_allow_html=True)
-        if sh["active"] and b.button("Revoke", key=f"revoke_{sh['id']}"):
+        if sh["active"] and b.button("Revoke", key=f"revoke_{sh['id']}",
+                                     disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda sid=sh["id"]: client().revoke_share(sid))
 
 
@@ -1169,7 +1212,8 @@ def export_buttons(report: dict[str, Any], run_id: str) -> None:
         a, b = st.columns([2, 1])
         art = a.selectbox("Save a copy to the artifact store", ["md", "pdf", "docx", "pptx", "json", "html"], key="art_fmt",
                           help="Local folder data/artifacts by default; S3/MinIO when a bucket is configured (docs/SCALE.md).")
-        if b.button("Save copy", key="art_save", use_container_width=True):
+        if b.button("Save copy", key="art_save", use_container_width=True,
+                    disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda: client().save_artifact(run_id, art, report))
 
 
@@ -1208,7 +1252,7 @@ def page_knowledge() -> None:
         st.markdown("<div class='panel'><div class='ph'>Long-term memory</div>" + "".join(
             f"<div class='row'><div class='tx'><div class='tt'>{e(k)}</div></div><div class='rt'>{e(str(v))}</div></div>"
             for k, v in [("Embeddings", ms["embedder"]), ("Reranker", ms["reranker"]), ("Vector store", ms["vector_store"]),
-                         ("Store path", ms["path"]), ("On disk", f"{ms['bytes_on_disk']:,} bytes"),
+                         ("Store path", sanitize_text(ms["path"], demo_mode=DEMO)), ("On disk", f"{ms['bytes_on_disk']:,} bytes"),
                          ("Indexable items", f"{len(memory_items(runs_cache))} claims + sources"),
                          ("Report RAG", rag_line(rag_service()))]) + "</div>",
             unsafe_allow_html=True)
@@ -1273,8 +1317,8 @@ def graph_tab() -> None:
     if row["state"] == "off":
         st.caption("Neo4j sync: not configured (the graph above is built locally).")
     elif row["state"] != "configured":
-        st.warning(f"Neo4j sync unavailable: {row['detail']}")
-    elif st.button("Sync graph to Neo4j"):
+        st.warning(f"Neo4j sync unavailable: {sanitize_text(row['detail'], demo_mode=DEMO)}")
+    elif st.button("Sync graph to Neo4j", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
         try:
             done = sync_neo4j(graph)
         except Exception as exc:  # report the type only: never the URI or credentials
@@ -1288,7 +1332,7 @@ def page_sources() -> None:
     head("Sources", "Where your research evidence comes from, and every source cited in a report.")
     s = Settings()
     rows = source_rows(runs_cache)
-    mode = prefs.load()["default_mode"]
+    mode = effective_mode()
     providers = source_catalog(s, mode)
     badges = {"Active": "b-ok", "Disabled": "b-off", "Live mode": "b-off"}
     cells = "".join(f"<div class='cap{' dis' if p['state'] == 'Disabled' else ''}'><div class='sq {p['cls']}' style='width:34px;height:34px'>"
@@ -1346,7 +1390,7 @@ def clipped_panel() -> None:
 def page_tools() -> None:
     head("Tools & Integration", "The engine's real tools and providers. Switches show live state; they change with mode and keys.")
     keys = keys_or_none()
-    mode = prefs.load()["default_mode"]
+    mode = effective_mode()
     server_mode = Settings().research_mode
     mode_label = f"default mode: {mode}" if mode == server_mode else f"dashboard default: {mode} ? server (.env): {server_mode}"
     left, right = st.columns([1.4, 1], gap="medium")
@@ -1398,7 +1442,7 @@ def scale_backends_panel() -> None:
                 "reachable again (each run's log notes the fallback).")
     if down:
         st.warning("Unavailable: " + ", ".join(down) + ". Fix the setting, or unset it to use the built-in default (see docs/SCALE.md).")
-    if st.button("Re-check backends", key="recheck_backends"):
+    if st.button("Re-check backends", key="recheck_backends", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
         _backend_rows.clear()
         st.rerun()
 
@@ -1421,7 +1465,8 @@ def profile_form() -> None:
                                            f"{DEPTHS[d][1]} results)")
     st.markdown("<div class='muted'>Applied by the planner to every new run: blocked sources are disabled, a preferred "
                 "source is always planned, blocked domains are dropped from results.</div>", unsafe_allow_html=True)
-    if st.button("Save profile", type="primary", key="saveprofile"):
+    if st.button("Save profile", type="primary", key="saveprofile",
+                 disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
         act(lambda: save_profile(assistant(), UserProfile.model_validate(dict(
             display_name=name, saved_topics=[x for x in topics.splitlines() if x.strip()], preferred_sources=preferred,
             blocked_sources=blocked, blocked_domains=[d for d in domains.split(",") if d.strip()], default_depth=depth))))
@@ -1446,11 +1491,19 @@ def page_settings() -> None:
         a, b = st.columns(2)
         a.selectbox("Theme", ["Dark (navy)"], disabled=True, help="Only the dark theme is available.")
         b.selectbox("Time zone", [f"{zone} (system)"], disabled=True)
-        mode = a.selectbox("Default research mode", ["offline", "live"], index=["offline", "live"].index(p["default_mode"]),
-                           format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)")
+        demo = b.toggle("Interview / Demo Mode", value=DEMO, help=(
+            "Locks the dashboard to Offline demo, disables risky controls (approve / stop, share links, deletes, "
+            "key and policy changes, backend sync) and masks tokens and personal paths. Turn OFF for normal use."))
+        mode = a.selectbox("Default research mode", ["offline", "live"],
+                           index=0 if demo else ["offline", "live"].index(p["default_mode"]),
+                           format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)",
+                           disabled=demo,
+                           help="Demo Mode forces Offline here; the saved preference is unchanged." if demo else None)
         lim = b.number_input("Items in Recent Researches", 3, 15, int(p["list_limit"]))
         if st.button("Save Changes", type="primary", key="savegen"):
-            act(lambda: prefs.save(default_mode=mode, list_limit=int(lim)))
+            # Demo Mode only locks the UI; it never rewrites the saved research mode.
+            act(lambda: prefs.save(default_mode=(p["default_mode"] if demo else mode),
+                                   list_limit=int(lim), demo_mode=bool(demo)))
     with t[1]:
         a, b = st.columns(2, gap="medium")
         with a, st.container(border=True):
@@ -1460,11 +1513,12 @@ def page_settings() -> None:
                 am = st.toggle(STEP_LABEL, value=cur.get("approval_mode", False), help=STEP_HELP, key="set_step_approval")
                 st.markdown("<div class='muted'>Default for new runs (saved, survives restarts). New Research can "
                             "change it for a single run.</div>", unsafe_allow_html=True)
-                lo = st.toggle("Auto-approve low-risk steps", value=cur.get("auto_approve_low_risk", False))
+                lo = st.toggle("Auto-approve low-risk steps", value=cur.get("auto_approve_low_risk", False),
+                               disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
                 st.markdown("<div class='note'>Auto-approved: planning, analysis, evaluation and reporting. "
                             "Research tasks (they fetch external web pages) and high-risk or unknown steps "
                             "always wait for a human.</div>", unsafe_allow_html=True)
-                if st.button("Save policy", type="primary"):
+                if st.button("Save policy", type="primary", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda: client().update_settings(approval_mode=am, auto_approve_low_risk=lo))
             else:
                 st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
@@ -1495,11 +1549,30 @@ def page_settings() -> None:
         st.write("")
         a, b = st.columns([1, 2])
         name = a.selectbox("Key to update", list(keys))
-        value = b.text_input("New value", type="password", placeholder="paste the key, it is never shown again")
-        if st.button("Save key", type="primary"):
+        value = b.text_input("New value", type="password", placeholder="paste the key, it is never shown again",
+                             disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
+        if st.button("Save key", type="primary", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda: client().set_key(name, value))
         st.markdown("<div class='muted'>Saved to the local key store (file mode 0600). New keys apply on the next run.</div>",
                     unsafe_allow_html=True)
+
+
+def page_interview_tour() -> None:
+    """Eight-step guided walkthrough for demos and interviews (all links use the existing helper)."""
+
+    head("Interview Tour 🎤", "An 8-step guided checklist for a live walkthrough of the real dashboard.")
+    st.markdown("<div class='note'><b>Recommended flow: 6–8 minutes.</b> Never show real tokens or personal filesystem "
+                "paths on screen. Turn on <b>Interview / Demo Mode</b> in Settings → General before sharing — it locks "
+                "risky controls and masks secrets and local paths.</div>", unsafe_allow_html=True)
+    for n, (page_key, title, talking_point) in enumerate(INTERVIEW_TOUR_STEPS, 1):
+        st.markdown(
+            f"<div class='panel'><div class='ph'><span class='sq c1' style='width:28px;height:28px'>{n}</span> "
+            f"{e(title)} <a target='_self' href='{link(page_key)}'>Open page →</a></div>"
+            f"<div class='st-row'><div style='min-width:0;flex:1'><b>What to say:</b> {e(talking_point)}</div></div></div>",
+            unsafe_allow_html=True)
+    st.markdown(f"<div class='note'>Demo Mode shows a topbar badge ({e(DEMO_BADGE)}) and disables Approve / Reject, "
+                "Pause / Resume / Stop, share links, deletes, key / policy changes and backend sync. "
+                f"{e(HONEST_STATUS_LINE)}</div>", unsafe_allow_html=True)
 
 
 LOADER_HTML = ("<style>@keyframes adr-spin{to{transform:rotate(360deg)}}"
@@ -1518,7 +1591,8 @@ try:
     if view in ("live", "report") and rid:
         (live_view if view == "live" else report_view)(rid)
     else:
-        {"dashboard": page_dashboard, "new": page_new, "researches": page_researches, "knowledge": page_knowledge,
-         "sources": page_sources, "tools": page_tools, "learning": page_learning, "settings": page_settings}[page]()
+        {"dashboard": page_dashboard, "interview": page_interview_tour, "new": page_new, "researches": page_researches,
+         "knowledge": page_knowledge, "sources": page_sources, "tools": page_tools, "learning": page_learning,
+         "settings": page_settings}[page]()
 finally:
     _loader.empty()

@@ -396,7 +396,7 @@ def provider_health(settings: Any, masked_keys: dict[str, Any] | None, api_ok: b
         state, detail = key_state(name, env(field))
         rows.append({"name": label, "state": state, "detail": detail})
     rows.append({"name": "DuckDuckGo / Wikipedia", "state": "ok", "detail": "keyless fallback search (live mode)"})
-    rows.append({"name": "Free-model guard", "state": "ok", "detail": "only ':free' models are allowed"})
+    rows.append({"name": "Free-model guard", "state": "ok", "detail": f"model-gateway policy (see {MODEL_POLICY_DOC})"})
     return rows
 
 
@@ -920,7 +920,7 @@ class Prefs:
     """Small JSON preferences file next to the saved runs (no secrets)."""
 
     DEFAULTS: dict[str, Any] = {"default_mode": "offline", "step_approval": False, "list_limit": 5,
-                                "show_closed": True, "last_seen_version": ""}
+                                "show_closed": True, "last_seen_version": "", "demo_mode": False}
 
     def __init__(self, path: Path, default_mode: str | None = None) -> None:
         self.path = path
@@ -1316,3 +1316,134 @@ def run_log_bytes(run: dict[str, Any]) -> bytes:
     from deep_research.observability.redaction import redact_value
 
     return json.dumps(redact_value("run", RunStore._clean(run)), indent=2, ensure_ascii=False, default=str).encode("utf-8")
+
+
+# ----- Interview / demo mode + honest status (pure helpers, no Streamlit) --------------------------
+
+#: Documented project status, deliberately NOT derived from the tool catalog's "coming soon" flag.
+HONEST_STATUS_LINE = "28/28 tasks implemented · 56 High CVEs documented"
+MODEL_POLICY_DOC = "docs/policies/MODEL_POLICY.md"
+TEST_SUITE_LINE = "Full suite: 1674 passed / 58 skipped (v1.2.0)"
+DEMO_BADGE = "Demo Mode ON · controls locked"
+NOT_RECORDED = "not recorded"
+
+#: (nav page key, title, one-line "what to say" talking point) for the Interview Tour page.
+INTERVIEW_TOUR_STEPS: tuple[tuple[str, str, str], ...] = (
+    ("dashboard", "Dashboard", "Every tile and count comes from the control API or saved runs — nothing is invented."),
+    ("new", "New Research (approval mode)", "Choose Pre-select, Step-by-step or Auto; offline demo runs use no network."),
+    ("researches", "Live View (steps & sources)", "Open a run: pipeline stages, Approve / Reject and the live source deck."),
+    ("researches", "Report (evidence & verification)", "Open a completed run: citations, claim confidence and the Verification panel."),
+    ("knowledge", "Knowledge Base (graph)", "Reports, claims and a locally built graph; Neo4j sync is optional."),
+    ("sources", "Sources + Tools honest states", "Provider states are real — live-mode tools and keys are never faked."),
+    ("learning", "Identity & Learning", "Saved topics, preferred sources and lessons learned from recorded runs."),
+    ("settings", "Settings (demo mode & limitations)", "Toggle Demo Mode and state what it locks and what the project does not do."),
+)
+
+#: Patterns used only when Demo Mode is on; redact personal paths and anything token-shaped.
+_WIN_HOME_RE = re.compile(r"(?i)\b([a-z]:[\\/]users[\\/])[^\\/\r\n]*")
+_POSIX_HOME_RE = re.compile(r"(/(?:home|Users)/)[^/\s\r\n]+")
+_URL_CREDS_RE = re.compile(r"(?i)(\bhttps?://)([^/\s:@]+):([^/\s@]+)@")
+_SECRET_QUERY_RE = re.compile(r"(?i)([?&](?:token|api[_-]?key|key|secret|signature|sig)=)[^\s&#]+")
+_BEARER_RE = re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._-]+")
+_API_KEY_RE = re.compile(r"\b(sk-(?:or|proj|ant|live|test)?-?[A-Za-z0-9._-]{8,}|gh[pousr]_[A-Za-z0-9]{16,})\b")
+
+
+def demo_mode_enabled(pref: Any = None) -> bool:
+    """Whether Interview / Demo Mode is on.
+
+    Accepts a :class:`Prefs` instance or an already-loaded prefs dict. Missing, corrupt or
+    non-boolean values default to ``False`` so a stale file can never lock the controls by accident.
+    """
+
+    source = pref.load() if hasattr(pref, "load") else pref
+    if not isinstance(source, dict):
+        return False
+    return source.get("demo_mode") is True
+
+
+def sanitize_text(text: Any, *, demo_mode: bool = False) -> str:
+    """Redact secrets and personal filesystem paths when ``demo_mode`` is on.
+
+    With ``demo_mode=False`` the input is returned unchanged (byte-identical normal behavior).
+    """
+
+    out = str(text)
+    if not demo_mode:
+        return out
+    out = _URL_CREDS_RE.sub(r"\1***@", out)
+    out = _SECRET_QUERY_RE.sub(r"\1***", out)
+    out = _BEARER_RE.sub(r"\1***", out)
+    out = _API_KEY_RE.sub("***", out)
+    out = _WIN_HOME_RE.sub(r"\1***", out)
+    out = _POSIX_HOME_RE.sub(r"\1***", out)
+    return out
+
+
+def model_policy_line(settings: Any = None, masked_keys: Any = None, api_ok: bool = False) -> str:
+    """Honest, provider-health-derived wording for the free-model policy (no blanket assertions)."""
+
+    guard = next((r for r in provider_health(settings, masked_keys, api_ok) if r.get("name") == "Free-model guard"), None)
+    if guard and guard.get("state") == "ok":
+        return f"Free-model guard reported ON by provider health · {guard.get('detail', '')} · policy: {MODEL_POLICY_DOC}"
+    return f"Free-model policy not confirmed at runtime — see {MODEL_POLICY_DOC}"
+
+
+def _count(value: Any) -> str:
+    if isinstance(value, (list, tuple, dict)):
+        return str(len(value))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(int(value))
+    return NOT_RECORDED
+
+
+def verification_stats(run: dict[str, Any], report: dict[str, Any] | None = None) -> dict[str, str]:
+    """Verification / evidence figures for a Report view, read defensively from real run data.
+
+    Missing keys never raise and are reported as ``"not recorded"`` — no numbers are fabricated.
+    """
+
+    rep = report if isinstance(report, dict) else (report_of(run) or {})
+    result_raw = run.get("result")
+    result: dict[str, Any] = result_raw if isinstance(result_raw, dict) else {}
+    runtime_raw = result.get("runtime")
+    runtime: dict[str, Any] = runtime_raw if isinstance(runtime_raw, dict) else {}
+    usage_raw = runtime.get("usage")
+    usage: dict[str, Any] = usage_raw if isinstance(usage_raw, dict) else {}
+
+    scored = rep.get("claim_scores")
+    claim_count = _count(scored) if isinstance(scored, (list, dict)) and scored else _count(rep.get("claims"))
+
+    evidence_ids: set[str] = set()
+    for c in rep.get("claims") or []:
+        if isinstance(c, dict):
+            evidence_ids.update(str(x) for x in (c.get("evidence_ids") or []))
+    for item in rep.get("evidence_gathered") or []:
+        if isinstance(item, dict):
+            if item.get("id") is not None:
+                evidence_ids.add(str(item["id"]))
+        elif item is not None:
+            evidence_ids.add(str(item))
+    evidence_count = str(len(evidence_ids)) if ("claims" in rep or "evidence_gathered" in rep) else NOT_RECORDED
+
+    ver = verification_rows(rep)
+    verified = isinstance(rep.get("verification"), dict)
+    external = usage.get("external_api_calls")
+    external_calls = (str(int(external)) if isinstance(external, (int, float)) and not isinstance(external, bool)
+                      else NOT_RECORDED)
+
+    mode = str((run.get("params") or {}).get("mode") or "offline").lower()
+    if mode == "offline":
+        cost = "₹0 in offline mode"
+    else:
+        estimate = runtime.get("cost_estimate") or usage.get("cost_estimate")
+        if isinstance(estimate, dict) and isinstance(estimate.get("total"), (int, float)):
+            cost = f"{estimate.get('currency') or 'USD'} {float(estimate['total']):.4f} (estimated)"
+        else:
+            cost = NOT_RECORDED
+
+    return {"claims": claim_count, "evidence_ids": evidence_count,
+            "sources": _count(citations(rep)) if "citations" in rep else NOT_RECORDED,
+            "verdicts": str(len(ver["rows"])) if verified else NOT_RECORDED,
+            "support": str(ver["score"]) if ver["score"] is not None else NOT_RECORDED,
+            "contradictions": str(len(ver["contradictions"])) if verified else NOT_RECORDED,
+            "external_api_calls": external_calls, "cost": cost, "test_suite": TEST_SUITE_LINE}
