@@ -32,10 +32,10 @@ from deep_research.dashboard.core import (
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
     STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
-    DEMO_BADGE, HONEST_STATUS_LINE, INTERVIEW_TOUR_STEPS, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
+    DEMO_BADGE, HONEST_STATUS_LINE, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
 )
 
-NAV = [("dashboard", "Dashboard", "▦"), ("interview", "Interview Tour 🎤", "🎤"), ("new", "New Research", "＋"),
+NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"),
        ("researches", "My Researches", "☰"), ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"),
        ("tools", "Tools & Integration", "⚙"), ("learning", "Identity & Learning", "✦"), ("settings", "Settings", "⚒")]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
@@ -1557,24 +1557,6 @@ def page_settings() -> None:
                     unsafe_allow_html=True)
 
 
-def page_interview_tour() -> None:
-    """Eight-step guided walkthrough for demos and interviews (all links use the existing helper)."""
-
-    head("Interview Tour 🎤", "An 8-step guided checklist for a live walkthrough of the real dashboard.")
-    st.markdown("<div class='note'><b>Recommended flow: 6–8 minutes.</b> Never show real tokens or personal filesystem "
-                "paths on screen. Turn on <b>Interview / Demo Mode</b> in Settings → General before sharing — it locks "
-                "risky controls and masks secrets and local paths.</div>", unsafe_allow_html=True)
-    for n, (page_key, title, talking_point) in enumerate(INTERVIEW_TOUR_STEPS, 1):
-        st.markdown(
-            f"<div class='panel'><div class='ph'><span class='sq c1' style='width:28px;height:28px'>{n}</span> "
-            f"{e(title)} <a target='_self' href='{link(page_key)}'>Open page →</a></div>"
-            f"<div class='st-row'><div style='min-width:0;flex:1'><b>What to say:</b> {e(talking_point)}</div></div></div>",
-            unsafe_allow_html=True)
-    st.markdown(f"<div class='note'>Demo Mode shows a topbar badge ({e(DEMO_BADGE)}) and disables Approve / Reject, "
-                "Pause / Resume / Stop, share links, deletes, key / policy changes and backend sync. "
-                f"{e(HONEST_STATUS_LINE)}</div>", unsafe_allow_html=True)
-
-
 LOADER_HTML = ("<style>@keyframes adr-spin{to{transform:rotate(360deg)}}"
                ".adr-loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;"
                "z-index:9999;pointer-events:none}"
@@ -1591,7 +1573,7 @@ try:
     if view in ("live", "report") and rid:
         (live_view if view == "live" else report_view)(rid)
     else:
-        {"dashboard": page_dashboard, "interview": page_interview_tour, "new": page_new, "researches": page_researches,
+        {"dashboard": page_dashboard, "new": page_new, "researches": page_researches,
          "knowledge": page_knowledge, "sources": page_sources, "tools": page_tools, "learning": page_learning,
          "settings": page_settings}[page]()
 finally:

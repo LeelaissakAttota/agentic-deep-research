@@ -1327,18 +1327,6 @@ TEST_SUITE_LINE = "Full suite: 1674 passed / 58 skipped (v1.2.0)"
 DEMO_BADGE = "Demo Mode ON · controls locked"
 NOT_RECORDED = "not recorded"
 
-#: (nav page key, title, one-line "what to say" talking point) for the Interview Tour page.
-INTERVIEW_TOUR_STEPS: tuple[tuple[str, str, str], ...] = (
-    ("dashboard", "Dashboard", "Every tile and count comes from the control API or saved runs — nothing is invented."),
-    ("new", "New Research (approval mode)", "Choose Pre-select, Step-by-step or Auto; offline demo runs use no network."),
-    ("researches", "Live View (steps & sources)", "Open a run: pipeline stages, Approve / Reject and the live source deck."),
-    ("researches", "Report (evidence & verification)", "Open a completed run: citations, claim confidence and the Verification panel."),
-    ("knowledge", "Knowledge Base (graph)", "Reports, claims and a locally built graph; Neo4j sync is optional."),
-    ("sources", "Sources + Tools honest states", "Provider states are real — live-mode tools and keys are never faked."),
-    ("learning", "Identity & Learning", "Saved topics, preferred sources and lessons learned from recorded runs."),
-    ("settings", "Settings (demo mode & limitations)", "Toggle Demo Mode and state what it locks and what the project does not do."),
-)
-
 #: Patterns used only when Demo Mode is on; redact personal paths and anything token-shaped.
 _WIN_HOME_RE = re.compile(r"(?i)\b([a-z]:[\\/]users[\\/])[^\\/\r\n]*")
 _POSIX_HOME_RE = re.compile(r"(/(?:home|Users)/)[^/\s\r\n]+")

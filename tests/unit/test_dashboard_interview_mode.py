@@ -15,7 +15,6 @@ from deep_research.dashboard import core
 from deep_research.dashboard.core import (
     DEMO_BADGE,
     HONEST_STATUS_LINE,
-    INTERVIEW_TOUR_STEPS,
     MODEL_POLICY_DOC,
     NOT_RECORDED,
     TEST_SUITE_LINE,
@@ -110,17 +109,6 @@ def test_honest_status_line() -> None:
         assert stale not in src, stale
 
 
-# ----- Interview Tour structure -------------------------------------------------------------------
-
-def test_interview_tour_steps_structure() -> None:
-    assert len(INTERVIEW_TOUR_STEPS) == 8
-    assert all(page and title.strip() and point.strip() for page, title, point in INTERVIEW_TOUR_STEPS)
-    titles = [title for _, title, _ in INTERVIEW_TOUR_STEPS]
-    for expected in ("Dashboard", "New Research", "Live View", "Report", "Knowledge Base", "Sources + Tools",
-                     "Identity & Learning", "Settings"):
-        assert any(expected in title for title in titles), expected
-
-
 # ----- Verification / Evidence panel data ---------------------------------------------------------
 
 def test_verification_stats_is_defensive_on_empty_data() -> None:
@@ -165,10 +153,9 @@ def test_verification_stats_never_raises_on_junk() -> None:
 
 # ----- app wiring (static) ------------------------------------------------------------------------
 
-def test_app_wires_demo_mode_tour_and_verification() -> None:
+def test_app_wires_demo_mode_and_verification() -> None:
     src = Path(APP).read_text(encoding="utf-8")
-    assert "Interview Tour 🎤" in src and '"interview": page_interview_tour' in src
-    assert "page_interview_tour" in src and "Recommended flow: 6–8 minutes" in src
+    assert "Interview Tour" not in src and "page_interview_tour" not in src
     assert "Interview / Demo Mode" in src and "DEMO_BADGE" in src
     assert "Verification / Evidence" in src and "verification_stats" in src
     assert src.count("disabled=DEMO") >= 10
@@ -177,22 +164,6 @@ def test_app_wires_demo_mode_tour_and_verification() -> None:
 
 
 # ----- AppTest smoke (offline) --------------------------------------------------------------------
-
-def test_interview_tour_page_renders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    testing = pytest.importorskip("streamlit.testing.v1")
-    from tests.unit.test_dashboard_assistant import _setup
-
-    _setup(tmp_path, monkeypatch)
-    at = testing.AppTest.from_file(APP, default_timeout=60)
-    at.query_params["page"] = "interview"
-    at.run()
-    assert not at.exception, [err.value for err in at.exception]
-    text = " ".join(m.value for m in at.markdown)
-    assert "Interview Tour" in text and "Recommended flow: 6–8 minutes" in text
-    for _, title, _ in INTERVIEW_TOUR_STEPS:
-        # Titles are HTML-escaped by the page's e() helper before rendering.
-        assert title.replace("&", "&amp;") in text, title
-
 
 def test_demo_mode_badge_and_settings_toggle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     testing = pytest.importorskip("streamlit.testing.v1")

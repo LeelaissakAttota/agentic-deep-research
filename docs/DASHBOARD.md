@@ -12,7 +12,6 @@ The script creates a control token for the session if `DEEP_RESEARCH_CONTROL_TOK
 | Page | What it does |
 |---|---|
 | Dashboard | Welcome banner, four stat tiles (total, completed, in progress, average completion time), recent researches, upcoming reminders, tool usage, source types and the honest status line |
-| Interview Tour 🎤 | Eight-step guided checklist (6–8 minutes) linking to each relevant page, with talking points and a reminder never to show real tokens or personal paths |
 | New Research | Ask a Question / Upload Files (PDF, DOCX, PPTX, TXT, MD, images) / From URL (any public web page, read as a cited source in live mode, or a direct PDF/document/image link; every hop is SSRF-checked), research approval mode (Pre-select / Step-by-step / Auto) and the default mode from **Settings → General → Default research mode**. Starting a run opens the live run view with Approve / Reject, Pause / Resume / Stop |
 | My Researches | Searchable, filterable list with tags and status; opens the report (Markdown, per-claim confidence, numbered citations with credibility badges, PDF / DOCX / PPTX / JSON / Markdown download) or the live run. The report page has a **Verification / Evidence** panel (claims, evidence IDs, sources, verdicts, external API calls, estimated cost), **Ask this report** (grounded follow-up chat), **Notes & reminders** and **Share** (static HTML, revocable read-only link with an expiry in days, 0 = never; the list shows active/revoked/expired and the expiry time) tabs |
 | Knowledge Base | Reports, claims and uploaded files from all runs |
@@ -37,10 +36,6 @@ Settings → General → **Interview / Demo Mode** is for screen shares and inte
 - A **Demo Mode ON · controls locked** badge appears in the topbar and on the Dashboard.
 
 With Demo Mode off the dashboard behaves exactly as before. Turn it off again in Settings → General for normal use.
-
-## Interview Tour 🎤
-
-The **Interview Tour 🎤** nav page is an 8-step checklist (recommended flow: 6–8 minutes): Dashboard, New Research (approval mode), Live View (steps/sources), Report (evidence/verification panel), Knowledge Base (graph), Sources + Tools honest states, Identity & Learning, and Settings (Demo Mode on/off and limitations). Each step has a talking point and a link to the relevant page. Do not show real tokens or personal filesystem paths while presenting.
 
 ## Verification / Evidence panel and honest status wording
 
