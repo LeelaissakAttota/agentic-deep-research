@@ -78,7 +78,7 @@ class DeterministicReportAgent(ReportAgent):
         self.live_verify_max_sources = live_verify_max_sources
         self.live_fetcher = live_fetcher
 
-    async def generate_report(
+    async def generate_report(  # noqa: C901 - sequential additive advisory sections, each fail-safe
         self,
         state: ResearchState,
         analysis_result: Dict[str, Any],
@@ -173,6 +173,42 @@ class DeterministicReportAgent(ReportAgent):
             error_type = type(exc).__name__
             _logger.warning("claim_evidence_map_failed", operation="claim_evidence_map", error_type=error_type)
             report["claim_evidence_map_error"] = {"operation": "claim_evidence_map", "error_type": error_type}
+
+        # P5-07: additive, advisory grounding check. It reads the artifacts
+        # above and never modifies them; every report claim receives one of the
+        # documented grounding statuses. Failures stay bounded and non-blocking.
+        try:
+            from deep_research.verification.grounding_guard import build_grounding, grounding_markdown
+
+            grounding = build_grounding(report, state)
+            report["grounding"] = grounding
+            if grounding["summary"]["claims_total"]:
+                insert_section(report, grounding_markdown(grounding))
+                grounding["markdown_inserted"] = True
+            else:
+                grounding["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("grounding_guard_failed", operation="grounding_guard", error_type=error_type)
+            report["grounding_error"] = {"operation": "grounding_guard", "error_type": error_type}
+
+        # P8-04: additive, advisory-only criticism. It reads the artifacts above
+        # and never modifies them; a failure never blocks report generation and
+        # never leaks claim text, source text or exception messages into logs.
+        try:
+            from deep_research.verification.critic import build_critic, critic_markdown
+
+            critic = build_critic(report)
+            report["critic"] = critic
+            if critic["summary"]["claims_reviewed"]:
+                insert_section(report, critic_markdown(critic))
+                critic["markdown_inserted"] = True
+            else:
+                critic["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("critic_failed", operation="critic", error_type=error_type)
+            report["critic_error"] = {"operation": "critic", "error_type": error_type}
 
         return report
 
