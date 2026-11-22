@@ -119,6 +119,103 @@ class DeterministicReportAgent(ReportAgent):
             if report.get("citations"):
                 await self._verify(report, excerpts)
 
+        # P5-02: additive, advisory citation verification. It reuses the
+        # verification verdicts and numbered citations already on the report;
+        # a missing or irrelevant citation is reported, never silently accepted.
+        try:
+            from deep_research.verification.citation_verification import (
+                build_citation_verification,
+                citation_verification_markdown,
+            )
+
+            citation_check = build_citation_verification(report)
+            report["citation_verification"] = citation_check
+            if citation_check["summary"]["claims_checked"]:
+                insert_section(report, citation_verification_markdown(citation_check))
+                citation_check["markdown_inserted"] = True
+            else:
+                citation_check["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("citation_verification_failed", operation="citation_verification", error_type=error_type)
+            report["citation_verification_error"] = {"operation": "citation_verification", "error_type": error_type}
+
+        # P5-01: additive, advisory source-credibility signals. Every signal is
+        # traceable to a retrieved citation field; no numeric score is invented
+        # and a domain tier alone is never sufficient.
+        try:
+            from deep_research.verification.source_credibility import (
+                build_source_credibility,
+                source_credibility_markdown,
+            )
+
+            credibility = build_source_credibility(report)
+            report["source_credibility"] = credibility
+            if credibility["summary"]["sources_reviewed"]:
+                insert_section(report, source_credibility_markdown(credibility))
+                credibility["markdown_inserted"] = True
+            else:
+                credibility["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("source_credibility_failed", operation="source_credibility", error_type=error_type)
+            report["source_credibility_error"] = {"operation": "source_credibility", "error_type": error_type}
+
+        # P5-05: additive, advisory quality evaluation. Emits separate,
+        # assertable dimensions with a documented rubric; no overall score.
+        try:
+            from deep_research.verification.quality_evaluation import (
+                build_quality_evaluation,
+                quality_evaluation_markdown,
+            )
+
+            quality = build_quality_evaluation(report)
+            report["quality_evaluation"] = quality
+            has_data = any(level != "unknown" for level in quality["summary"].values())
+            if has_data:
+                insert_section(report, quality_evaluation_markdown(quality))
+                quality["markdown_inserted"] = True
+            else:
+                quality["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("quality_evaluation_failed", operation="quality_evaluation", error_type=error_type)
+            report["quality_evaluation_error"] = {"operation": "quality_evaluation", "error_type": error_type}
+
+        # P6-03: additive, advisory freshness check. Uses a deterministic
+        # offline reference time; undated and stale sources are labelled.
+        try:
+            from deep_research.verification.freshness import build_freshness, freshness_markdown
+
+            freshness = build_freshness(report)
+            report["freshness"] = freshness
+            if freshness["summary"]["sources_reviewed"]:
+                insert_section(report, freshness_markdown(freshness))
+                freshness["markdown_inserted"] = True
+            else:
+                freshness["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("freshness_check_failed", operation="freshness", error_type=error_type)
+            report["freshness_error"] = {"operation": "freshness", "error_type": error_type}
+
+        # P6-05: additive, advisory source deduplication. Groups repeated
+        # sources by stable fingerprint; contradictions are preserved.
+        try:
+            from deep_research.verification.source_dedup import build_source_dedup, source_dedup_markdown
+
+            dedup = build_source_dedup(report)
+            report["source_dedup"] = dedup
+            if dedup["summary"]["citations_reviewed"]:
+                insert_section(report, source_dedup_markdown(dedup))
+                dedup["markdown_inserted"] = True
+            else:
+                dedup["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("source_dedup_failed", operation="source_dedup", error_type=error_type)
+            report["source_dedup_error"] = {"operation": "source_dedup", "error_type": error_type}
+
         # P5-06: additive, advisory coverage. A failure never breaks the base
         # report, but it must be observable through a bounded diagnostic.
         try:

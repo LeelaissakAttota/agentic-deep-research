@@ -1,8 +1,7 @@
 """Master Research Orchestrator for coordinating the research workflow."""
 
-import asyncio
 import time
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -16,6 +15,13 @@ from deep_research.core.agents.llm_support import DECISIONS_KEY, record_decision
 from deep_research.core.agents.planning_agent import PlanningAgent
 from deep_research.core.agents.research_agent import ResearchAgent
 from deep_research.core.agents.report_agent import ReportAgent, section_heading
+from deep_research.domain.research.agent_message import (
+    AgentRole,
+    MessageBudgetExceeded,
+    MessageKind,
+    add_message,
+    build_message,
+)
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import EvaluationRecord, ResearchState
 from deep_research.domain.research.research_task import ResearchTask
@@ -27,7 +33,13 @@ from deep_research.persistence.contracts import (
     ResearchSessionSnapshot,
 )
 from deep_research.runtime.contracts import BudgetUsage, FailureKind, RuntimeControlError
+from deep_research.core.orchestration.parallel import (
+    DEFAULT_MAX_PARALLEL_TASKS,
+    BoundedTaskExecutor,
+    aggregate_task_evidence,
+)
 from deep_research.core.orchestration.step_gate import GateOutcome, StepGate
+from deep_research.core.orchestration.supervisor import SafetySupervisor, ToolPermissionDenied
 from deep_research.runtime.harness import ExecutionHarness
 from deep_research.tools.tool import ToolResult
 from deep_research.scale.tracing import aspan
@@ -86,10 +98,17 @@ class MasterResearchOrchestrator:
         context_builder: ResearchContextBuilder | None = None,
         execution_harness: ExecutionHarness | None = None,
         step_gate: StepGate | None = None,
+        max_parallel_tasks: int = DEFAULT_MAX_PARALLEL_TASKS,
+        supervisor: SafetySupervisor | None = None,
     ):
         if max_iterations < 1:
             raise ValueError("max_iterations must be at least 1")
+        if max_parallel_tasks < 1:
+            raise ValueError("max_parallel_tasks must be at least 1")
 
+        self.max_parallel_tasks = max_parallel_tasks
+        # P8-06: optional named supervisor; None keeps the legacy behaviour.
+        self.supervisor = supervisor
         self.planning_agent = planning_agent
         self.research_agent = research_agent
         self.analysis_agent = analysis_agent
@@ -158,9 +177,22 @@ class MasterResearchOrchestrator:
         except PersistenceError as exc:
             self._terminate_for_persistence_failure(exc)
 
+    def _supervisor_check(self, iteration: int, *, after_iteration: bool = False) -> None:
+        """P8-06: check cancellation and, after work, harness accounting."""
+        if self.supervisor is None:
+            return
+        self.supervisor.check_cancellation()
+        if after_iteration and self.execution_harness is not None:
+            self.supervisor.assert_limits(
+                self.execution_harness.budget.snapshot(),
+                self.execution_harness.budget.limits,
+                iteration=iteration + 1,
+            )
+
     async def _run_research_loop(self, start_iteration: int = 0) -> None:
         last_iteration_seconds = 0.0
         for iteration in range(max(0, start_iteration), self.max_iterations):
+            self._supervisor_check(iteration)
             if iteration > 0 and self._should_report_early(last_iteration_seconds):
                 await self._report_early()
                 break
@@ -170,6 +202,9 @@ class MasterResearchOrchestrator:
                 if self.execution_harness is not None:
                     self.execution_harness.begin_iteration()
                 await self._execute_iteration()
+                # P8-06: assert the harness's own accounting after each
+                # iteration; this never replaces or relaxes harness limits.
+                self._supervisor_check(iteration, after_iteration=True)
                 self._attach_runtime_report()
                 self._persist_checkpoint()
             except RuntimeControlError as exc:
@@ -317,18 +352,45 @@ class MasterResearchOrchestrator:
         # Note: We assume that the research phase does not change the plan itself.
 
     def _merge_task_results(self, tasks: List[ResearchTask]) -> None:
-        """Copy finished tasks into session state. Safe to call more than once."""
-        for task in tasks:
-            if task.status == "completed":
-                self._extend_unique(self.research_state.completed_task_ids, [task.id])
-                if task.evidence_gathered:
-                    self._extend_unique(self.research_state.gathered_evidence, task.evidence_gathered)
-                if task.sources_consulted:
-                    self._extend_unique(self.research_state.consulted_sources, task.sources_consulted)
-            elif task.status == "failed":
-                self._extend_unique(self.research_state.failed_task_ids, [task.id])
-                if task.error:
-                    self.research_state.error = task.error
+        """Copy finished tasks into session state. Safe to call more than once.
+
+        P8-03: aggregation is deterministic (plan order, first-seen de-dup) and
+        each parallel task's evidence stays attributed via ``TaskEvidence``.
+        """
+        aggregate = aggregate_task_evidence(tasks)
+        self._extend_unique(self.research_state.completed_task_ids, list(aggregate.completed_task_ids))
+        self._extend_unique(self.research_state.gathered_evidence, list(aggregate.evidence_ids))
+        self._extend_unique(self.research_state.consulted_sources, list(aggregate.source_ids))
+        self._extend_unique(self.research_state.failed_task_ids, list(aggregate.failed_task_ids))
+        if aggregate.error:
+            self.research_state.error = aggregate.error
+
+    def _tool_permitted(self, task: ResearchTask) -> bool:
+        """P8-06: enforce per-agent tool permissions when a supervisor is configured."""
+        if self.supervisor is None or not task.assigned_tool:
+            return True
+        try:
+            self.supervisor.check_tool_permission(AgentRole.RESEARCHER, task.assigned_tool)
+        except ToolPermissionDenied as exc:
+            task.status = "failed"
+            task.error = exc.message[:500]
+            return False
+        return True
+
+    def _task_factories(
+        self, prepared: list[tuple[ResearchTask, Any, GateOutcome | None]]
+    ) -> List[Callable[[], Awaitable[ToolResult]]]:
+        """P8-03: defer coroutine creation until a bounded executor grants a slot."""
+        factories: List[Callable[[], Awaitable[ToolResult]]] = []
+        for task, context, _ in prepared:
+            def make_factory(
+                current: ResearchTask = task, ctx: Any = context
+            ) -> Callable[[], Awaitable[ToolResult]]:
+                async def invoke() -> ToolResult:
+                    return await self._invoke_research_agent(current, ctx)
+                return invoke
+            factories.append(make_factory())
+        return factories
 
     async def _execute_research_tasks(self, tasks: List[ResearchTask]) -> List[ResearchTask]:
         """
@@ -352,11 +414,14 @@ class MasterResearchOrchestrator:
                     task.status = "failed"
                     task.error = "rejected by operator"
                     continue
+                if not self._tool_permitted(task):
+                    continue
                 self._inject_attachment_context(task)
                 prepared.append((task, self._build_context(task.objective), outcome))
+            # P8-03: a per-run task cap complements the bounded model gateway.
+            factories = self._task_factories(prepared)
             try:
-                results = await asyncio.gather(*(self._invoke_research_agent(t, c) for t, c, _ in prepared),
-                                               return_exceptions=True)
+                results = await BoundedTaskExecutor(self.max_parallel_tasks).run(factories, return_exceptions=True)
             finally:
                 for task in rest:
                     task.metadata.pop("attachment_context", None)
@@ -397,6 +462,8 @@ class MasterResearchOrchestrator:
         if outcome is not None and not outcome.approved:
             task.status = "failed"
             task.error = "rejected by operator"
+            return
+        if not self._tool_permitted(task):
             return
         self._inject_attachment_context(task)
         try:
@@ -524,6 +591,19 @@ class MasterResearchOrchestrator:
             await self._gate_after(outcome, ok=False, error=str(exc))
             raise
         await self._gate_after(outcome, ok=True)
+        # P8-07: make the researcher -> analyst evidence handoff explicit.
+        self._record_handoff(
+            sender=AgentRole.RESEARCHER,
+            recipient=AgentRole.ANALYST,
+            kind=MessageKind.EVIDENCE_HANDOFF,
+            scope=str(self._plan.id),
+            summary="Research results handed to analysis",
+            payload={
+                "completed_tasks": len(self.research_state.completed_task_ids),
+                "evidence_count": len(self.research_state.gathered_evidence),
+                "source_count": len(self.research_state.consulted_sources),
+            },
+        )
 
     async def _evaluation_phase(self) -> EvaluationResult:
         assert self._plan is not None, "No plan available for evaluation phase"
@@ -558,6 +638,19 @@ class MasterResearchOrchestrator:
             )
         )
 
+        # P8-07: a CONTINUE verdict with gaps is now an explicit, bounded
+        # evaluator -> planner handoff rather than an implicit state read.
+        if evaluation_result.decision == "CONTINUE" and evaluation_result.gaps:
+            self._record_handoff(
+                sender=AgentRole.EVALUATOR,
+                recipient=AgentRole.PLANNER,
+                kind=MessageKind.GAP_HANDOFF,
+                scope=f"iteration-{self.research_state.iteration_number}",
+                summary="Evidence gaps handed to the planner for replanning",
+                payload={"gaps": list(evaluation_result.gaps[:8]),
+                         "confidence": evaluation_result.confidence},
+            )
+
         if evaluation_result.decision == "COMPLETE":
             self._transition_to("reporting")
             await self._reporting_phase()
@@ -585,6 +678,17 @@ class MasterResearchOrchestrator:
             if isinstance(report.get("content"), str) and report.get("citations") is not None:
                 report["content"] = report["content"] + "\n\n" + _decision_markdown(decisions)
         self._mark_partial_report(report)
+        self._record_handoff(
+            sender=AgentRole.REPORTER,
+            recipient=AgentRole.SUPERVISOR,
+            kind=MessageKind.RESULT,
+            scope=str(self._plan.id) if self._plan is not None else "report",
+            summary="Final report handed to the supervisor",
+            payload={
+                "terminal_status": self.research_state.status,
+                "sections": len(report.get("sections", [])) if isinstance(report, dict) else 0,
+            },
+        )
         self.research_state.metadata["report"] = report
         if self.research_state.error:  # a task failed earlier but the run recovered
             self.research_state.metadata["last_task_error"] = self.research_state.error
@@ -652,6 +756,34 @@ class MasterResearchOrchestrator:
     ) -> None:
         if self.step_gate is not None and outcome is not None:
             await self.step_gate.after(outcome, ok=ok, output=output, error=error)
+
+    def _record_handoff(
+        self,
+        *,
+        sender: AgentRole,
+        recipient: AgentRole,
+        kind: MessageKind,
+        scope: str,
+        summary: str,
+        payload: Dict[str, Any] | None = None,
+        evidence_ids: List[str] | None = None,
+    ) -> None:
+        """Record a bounded typed handoff (P8-07); a logging failure never breaks the run."""
+        try:
+            add_message(
+                self.research_state,
+                build_message(
+                    sender=sender,
+                    recipient=recipient,
+                    kind=kind,
+                    scope=scope,
+                    summary=summary,
+                    payload=payload,
+                    evidence_ids=evidence_ids,
+                ),
+            )
+        except (ValueError, TypeError, MessageBudgetExceeded) as exc:
+            self._trace([{"event": "handoff_record_failed", "error_type": type(exc).__name__}])
 
     def _trace(self, events: List[Dict[str, Any]]) -> None:
         """Hand real progress events (plan tasks, queries, sources, verdicts) to an optional gate ``trace``."""

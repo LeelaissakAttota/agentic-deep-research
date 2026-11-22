@@ -363,8 +363,15 @@ async def ready_check() -> JSONResponse:
     In Phase 1, we consider the application ready if the configuration is loaded.
     """
     logger.debug("Readiness check requested")
-    # In a more complete implementation, we would check dependencies (e.g., database, external services).
-    # For Phase 1, we assume that if the configuration is loaded, we are ready.
+    # P7-06: evaluate dependency state for observability without changing the
+    # public /ready contract or exposing configuration values.
+    from deep_research.observability.readiness import readiness_snapshot
+
+    snapshot = readiness_snapshot()
+    if not snapshot["ready"]:
+        logger.warning("readiness_dependencies_unavailable",
+                       checks=[c["name"] for c in snapshot["checks"] if not c["ready"]],
+                       status_code=200)
     return JSONResponse(content={"status": "ready"}, status_code=200)
 
 

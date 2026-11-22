@@ -115,6 +115,13 @@ class Settings(BaseSettings):
     agent_llm_timeout_seconds: float = Field(default=40.0, gt=0, le=120)
     # P2-05: cap concurrent model calls across parallel research tasks (1 = sequential).
     agent_max_parallel_model_calls: int = Field(default=2, ge=1, le=8)
+    # P8-03: cap concurrent research tasks per run (1 = sequential). Complements,
+    # never replaces, the P2-05 model-call cap and the runtime tool budgets.
+    agent_max_parallel_research_tasks: int = Field(default=4, ge=1, le=16)
+    # P8-06: opt-in per-agent tool permissions and cooperative cancellation.
+    agent_supervisor_enabled: bool = Field(default=False, description="opt-in supervisor safety controls")
+    # P6-07: opt-in descriptor-only MCP compatibility (no server, no transport).
+    mcp_descriptors_enabled: bool = Field(default=False, description="opt-in MCP-shaped tool descriptors")
     # P3-04: opt-in continuation of a partially completed recovered iteration.
     resume_from_checkpoint: bool = Field(default=False, description="opt-in resume from last checkpoint")
     # P4-02: opt-in advisory monetary estimate (never affects budgets or routing).

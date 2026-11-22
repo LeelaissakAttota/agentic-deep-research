@@ -93,3 +93,13 @@ Testing is integral to the development harness. Every phase must have measurable
 ## Test Environment
 - Isolated environments using virtualenv or similar.
 - Test doubles (mocks, fakes) for external dependencies (web search APIs, file systems, etc.).
+
+## Proposed P5–P8 Testing Addendum (2026-11-21 — planning only)
+
+This addendum is a planning note; it does not authorise or add implementation. Full task definitions are in `internal-docs/ROADMAP.md`.
+
+- P5: grounding-status fixtures for every report claim (P5-07); citation↔evidence-ID join tests; supporting/opposing evidence assertions; deterministic coverage/gap-report tests; no fabricated evidence in any offline fixture.
+- P6: fake-provider error and timeout tests; opt-in MCP compatibility tests with zero default network (P6-07); per-client rate-limit threshold and disabled-default tests (P6-08); near-duplicate determinism tests.
+- P7: disposable-PostgreSQL backup → restore → compare-state verification for any future backup task; `/ready` dependency-probe tests; secret-scan and `.env.example` completeness checks; existing auth/413/429/SSRF regressions remain mandatory.
+- P8: typed agent-message handoff and bound enforcement tests (P8-07); critic advisory-only/no-rewrite tests; explicit task-concurrency cap and shared-evidence integrity tests; budget/iteration/emergency-stop assertions.
+- All proposed P5–P8 mandatory tests remain deterministic, offline and $0; live/paid paths remain opt-in. No test in this addendum has been written or executed by the audit.

@@ -331,6 +331,160 @@ P4-01 depends on P3-02; P4-02 on P3-01 + P3-03; P4-03 on P3-01 + P3-06; P4-04 on
 
 **Risks:** auth-boundary regression (P3-01); dependency creep (P3-03); duplicate charges (P3-04); cache semantics change (P3-05); media regression (P3-06); noisy performance comparisons (P4-01); stale pricing data (P4-02); opt-in network cost and unverified claims (P4-03); infrastructure complexity (P4-04); false security assurance (P4-05).
 
+---
+
+## Post-P4 Planning Proposals — P5–P8 — PROPOSED — NOT APPROVED FOR IMPLEMENTATION
+
+**Status: PROPOSED — NOT APPROVED FOR IMPLEMENTATION.** Every task in P5, P6, P7 and P8 below is a planning candidate only. None is approved, started or completed. These tasks are not mandatory final architecture. No implementation, dependency change, infrastructure creation or deployment was performed when this roadmap addition was recorded (2026-11-21).
+
+**Phase-numbering note (read before using these labels).** The frozen roadmap already contains "Phase 5 — Research Intelligence" (context/memory), "Phase 6 — Reliability and Product Integration", "Phase 7 — Final Integration" and "Phase 8 (P2) — Performance and Scalability". Under the project's P-designation (P2 = Phase 8, P3 = Phase 9, P4 = Phase 10), the four new proposal sets are the successors to P4 and are mapped as **P5 = Phase 11, P6 = Phase 12, P7 = Phase 13, P8 = Phase 14**. The P5–P8 labels follow the owner's proposal wording; the Phase 11–14 numbers are the project-convention equivalents. They are distinct from, and do not amend, the frozen Phase 5/6/7/8 history.
+
+**P4 status at time of writing (not falsely declared complete).** P4 (Phase 10) remains governed as **PROPOSED — NOT APPROVED**. Its five tasks were implemented locally and verified, but are NOT committed, NOT pushed and NOT merged. No P5–P8 task may begin until P4 governance/delivery is resolved and separate written owner approval exists. P5–P8 are therefore BLOCKED on that approval in addition to being PROPOSED.
+
+**Boundaries inherited from all prior phases.** Mandatory validation stays deterministic, offline and $0; no new mandatory dependency; no live paid API call in mandatory tests; no change to Decisions 017–024; no modification to Phase 0–7 behaviour or P1 PostgreSQL guarantees. All agent loops must be bounded and observable; no agent may bypass existing security, authentication, SSRF protection, execution controls or tool permissions. Autonomy is never unlimited.
+
+**Status legend:** COMPLETE / IN PROGRESS / NOT STARTED / BLOCKED / PROPOSED / APPROVED, as defined in `internal-docs/TASKS.md`. All P5–P8 tasks are PROPOSED / NOT STARTED.
+
+### Phase 11 (P5) — Research Intelligence & Quality — PROPOSED — NOT APPROVED FOR IMPLEMENTATION
+
+**Objective.** Improve research quality by validating claims, sources, evidence, citations, uncertainty and report completeness. The system must distinguish supported, weakly supported, contradicted, unverified and insufficiently evidenced claims.
+
+#### P5-01 — Source Credibility Assessment
+- **Scope:** Evaluate sources with transparent, inspectable criteria (source type, publication metadata, author information, primary-source status and other verifiable signals). Never invent a credibility score and never treat a domain name alone as proof of trustworthiness.
+- **Acceptance criteria:** every credibility signal is traceable to a retrieved source field; no numeric score is emitted without a documented, inspectable rubric; a domain-only signal is never sufficient by itself; tests cover missing metadata and domain-only inputs.
+- **Dependencies / tests:** existing source contracts (`evidence/source.py`) and P4-03 advisory live verification if enabled; credibility unit tests + full quality gates.
+
+#### P5-02 — Citation Verification
+- **Scope:** Check that each cited source exists in retrieved evidence and is relevant to the claim it supports.
+- **Acceptance criteria:** every verified report claim references an evidence record; a citation with no matching evidence record is reported as unverified, never silently accepted; relevance is checked against claim text; a deterministic offline path exists.
+- **Dependencies / tests:** `evidence/citation.py`, `evidence/claim.py`, P4-03 (optional live re-check); citation/claim tests + full gates.
+
+#### P5-03 — Contradiction Detection
+- **Scope:** Identify conflicting evidence and preserve both sides instead of forcing false agreement.
+- **Acceptance criteria:** a detected conflict records both conflicting evidence records with identifiers; no side is silently dropped to force consensus; contradiction status is visible in the report; deterministic fixture tests cover a two-sided conflict.
+- **Dependencies / tests:** `verification/contradictions.py`, `evidence/evidence.py`; contradiction tests + full gates.
+
+#### P5-04 — Claim-to-Evidence Mapping
+- **Scope:** Map key report claims to supporting or opposing evidence.
+- **Acceptance criteria:** every key claim has an explicit supporting, opposing or "insufficient evidence" mapping; mappings reference stable evidence/source identifiers; unmapped key claims are reported explicitly; output is machine-readable and testable.
+- **Dependencies / tests:** `evidence/claim.py`, `evidence/evidence.py`, `evidence/source.py`; mapping tests + full gates.
+
+#### P5-05 — Research Quality Evaluation
+- **Scope:** Evaluate report completeness, evidence strength, source diversity, unsupported claims and reasoning quality.
+- **Acceptance criteria:** evaluation emits separate, individually assertable dimensions; unsupported claims are counted and listed; the rubric is documented and deterministic for offline fixtures; no vague "quality score" without defined inputs.
+- **Dependencies / tests:** `evaluation/offline_eval.py`, `evidence/scoring.py`; evaluation tests + full gates.
+
+#### P5-06 — Evidence Coverage Report
+- **Scope:** Identify research questions left unanswered, missing evidence and coverage limitations.
+- **Acceptance criteria:** each original research question is marked answered / partially answered / unanswered; missing evidence is explicitly identified; the report is generated offline from existing state; no gap is silently omitted.
+- **Dependencies / tests:** research state/plan contracts (`domain/research/`), `evidence/` contracts; coverage tests + full gates.
+
+### Phase 12 (P6) — Real-World Intelligence & Integration — PROPOSED — NOT APPROVED FOR IMPLEMENTATION
+
+**Objective.** Improve access to real-world information and the reliability of external research providers.
+
+#### P6-01 — Live Search Reliability
+- **Scope:** Improve reliability, error handling and validation of existing live-search capabilities.
+- **Acceptance criteria:** provider errors are normalized and surfaced, never returned as fabricated evidence; retries are bounded; malformed responses are validated before use; offline default remains unchanged; network tests are opt-in and skipped by default.
+- **Dependencies / tests:** live research agents, `tools/web_tools.py`, existing SSRF guard; fake-provider error tests + full gates.
+
+#### P6-02 — External Research Connectors
+- **Scope:** Assess and selectively integrate relevant external APIs, research databases, news sources and data services. Do not add connectors merely to increase the integration count.
+- **Acceptance criteria:** each connector has a documented, question-driven justification; reuses an existing tool/registry contract; is opt-in where it requires network or credentials; no mandatory dependency added; SSRF/auth boundaries respected.
+- **Dependencies / tests:** `tools/registry.py`, `tools/definition.py`; integration tests for each added connector + full gates.
+
+#### P6-03 — Data Freshness & Timestamp Validation
+- **Scope:** Identify stale, outdated, undated or time-sensitive evidence.
+- **Acceptance criteria:** evidence without a usable timestamp is flagged explicitly; age is computed against a documented reference time; stale/time-sensitive evidence is labelled, not silently trusted; deterministic offline fixtures cover undated and stale cases.
+- **Dependencies / tests:** `evidence/evidence.py`, `evidence/source.py`; freshness tests + full gates.
+
+#### P6-04 — Provider Fallback & Recovery
+- **Scope:** Support controlled fallback when an external provider is unavailable.
+- **Acceptance criteria:** fallback order is explicit and deterministic; a failed provider yields a recorded reason, not invented evidence; fallback respects existing model/provider routing contracts; bounded retries and budget semantics are unchanged.
+- **Dependencies / tests:** `models/routed_gateway.py`, runtime harness; fake-provider fallback tests + full gates.
+
+#### P6-05 — Source Deduplication
+- **Scope:** Detect repeated articles, duplicate content and overlapping evidence.
+- **Acceptance criteria:** duplicate evidence is detected deterministically where possible (stable URL/content fingerprint); duplicates are grouped with representative retained; overlap is reported, not silently merged across contradicting sources; identical inputs yield identical grouping.
+- **Dependencies / tests:** `evidence/evidence.py`, `tools/source_common.py`; dedup fixture tests + full gates.
+
+#### P6-06 — Provider Failure Isolation
+- **Scope:** Prevent a failure in one external provider from unnecessarily terminating the entire research process.
+- **Acceptance criteria:** a single provider failure is contained and recorded; remaining providers/sources continue; partial results are marked as partial; no failure produces fabricated evidence; the run's terminal state reflects the degradation honestly.
+- **Dependencies / tests:** orchestrator, runtime harness, provider gateways; fault-injection tests + full gates.
+
+### Phase 13 (P7) — Production Readiness & Deployment — PROPOSED — NOT APPROVED FOR IMPLEMENTATION
+
+**Objective.** Make the system reproducible, deployable, secure, maintainable and operationally observable. Avoid introducing Kubernetes or other heavy infrastructure unless the existing architecture and actual requirements justify it.
+
+#### P7-01 — Deployment Architecture & Reproducibility
+- **Scope:** Document and validate a reproducible application deployment process.
+- **Acceptance criteria:** a deployment can be reproduced using documented instructions; the documented topology matches existing Docker/compose files; steps are validated in a clean environment; no new mandatory infrastructure is required.
+- **Dependencies / tests:** `Dockerfile`, `docker-compose.yml`, `deploy/`; documentation review + clean-environment validation + full gates.
+
+#### P7-02 — Container & Runtime Hardening
+- **Scope:** Evaluate existing container configuration and improve security only where necessary.
+- **Acceptance criteria:** changes are limited to identified, evidenced gaps; non-root runtime and minimal surface are preserved/improved; no breaking change to local development; container build/tests pass.
+- **Dependencies / tests:** `Dockerfile`, `docker-compose.yml`; container build/scan review + full gates.
+
+#### P7-03 — Environment & Secret Management
+- **Scope:** Ensure credentials, API keys and environment configuration are managed safely.
+- **Acceptance criteria:** no secret is committed or logged; `.env.example` documents all required keys without real values; secret loading is fail-closed where required; existing secret conventions are reused; tracked-secret scan passes.
+- **Dependencies / tests:** `core/config.py`, `scale/config.py`, `.env.example`, `SECURITY.md`; secret-scan and config tests + full gates.
+
+#### P7-04 — Database Backup & Recovery
+- **Scope:** Verify backup, restore and recovery procedures for PostgreSQL.
+- **Acceptance criteria:** a documented backup/restore procedure is executed successfully against a disposable database; restored state matches the pre-backup state; recovery is fail-closed on schema mismatch; no production database is touched.
+- **Dependencies / tests:** `persistence/` migrations and store; disposable-PostgreSQL integration test + full gates.
+
+#### P7-05 — API Security & Access Controls
+- **Scope:** Evaluate authentication, permissions, rate limits, request validation and protected endpoints.
+- **Acceptance criteria:** protected endpoints reject unauthenticated requests (401/403); request validation is enforced; rate-limit/permission behaviour is documented and tested; security changes do not break the public API contract; auth tests pass.
+- **Dependencies / tests:** `api/main.py`, control API, security modules; auth/validation tests + full gates.
+
+#### P7-06 — Health Monitoring & Operational Readiness
+- **Scope:** Verify health checks, readiness, logging, metrics, failure visibility and recovery procedures.
+- **Acceptance criteria:** health/readiness endpoints report accurate state; metrics are credential/content-free; failures are visible in logs/metrics without leaking secrets; opt-in exposure preserves the API auth boundary; operational runbook matches tested behaviour.
+- **Dependencies / tests:** `api/main.py`, `observability/`, P2-06/P3-01 metrics work; health/metrics/security tests + full gates.
+
+### Phase 14 (P8) — Advanced Autonomous Research & Multi-Agent Intelligence — PROPOSED — NOT APPROVED FOR IMPLEMENTATION
+
+**Objective.** Build a controlled research orchestration capability where specialized agents collaborate, critique evidence and adapt the research plan within defined limits. Autonomy must never be unlimited; all loops bounded and observable; no agent may bypass existing security, authentication, SSRF protection, execution controls or tool permissions.
+
+#### P8-01 — Autonomous Research Planner
+- **Scope:** Convert research questions into structured sub-tasks and research objectives.
+- **Acceptance criteria:** output conforms to existing plan/task contracts; sub-tasks are bounded in count; planning is deterministic for offline fixtures; no unbounded decomposition; tests cover empty and oversized questions.
+- **Dependencies / tests:** `domain/research/`, planning agent; planner tests + full gates.
+
+#### P8-02 — Specialist Agent Coordination
+- **Scope:** Delegate bounded tasks to specialist agents based on research requirements.
+- **Acceptance criteria:** each delegation has an explicit scope and tool budget; agents reuse existing agent contracts; no agent gains privileges beyond the caller; delegation is traceable; coordinator tests + full gates.
+- **Dependencies / tests:** `core/agents/`, orchestrator; coordination tests + full gates.
+
+#### P8-03 — Parallel Research Orchestration
+- **Scope:** Coordinate independent research tasks with bounded concurrency and shared evidence.
+- **Acceptance criteria:** concurrency respects an explicit cap; shared evidence has no duplicate or lost writes; bounded execution preserves ordering/accountability semantics; reuses existing bounded parallel gateway; tests cover cap and result integrity.
+- **Dependencies / tests:** `models/parallel.py`, orchestrator, P2-05 bounded gateway; concurrency tests + full gates.
+
+#### P8-04 — Critic & Counter-Argument Engine
+- **Scope:** Challenge conclusions, identify weaknesses and explore opposing evidence.
+- **Acceptance criteria:** critiques cite specific evidence records; opposing evidence is preserved, not overwritten; output is advisory and does not silently rewrite the report; deterministic fixture tests cover a challenged conclusion.
+- **Dependencies / tests:** `verification/contradictions.py`, evaluation agent; critic tests + full gates.
+
+#### P8-05 — Adaptive Research Loop
+- **Scope:** Allow additional research only when critical evidence gaps remain.
+- **Acceptance criteria:** additional iterations are triggered only by explicitly identified gaps; iteration, tool, cost and wall-clock bounds are enforced; every extra loop is observable; no unbounded self-iteration; tests cover gap-triggered and no-gap cases.
+- **Dependencies / tests:** orchestrator, runtime harness/budget; loop-bound tests + full gates.
+
+#### P8-06 — Supervisor, Budget & Safety Control
+- **Scope:** Control iteration count, cost, execution time, tool permissions, cancellation and research completion.
+- **Acceptance criteria:** configured iteration/cost/time limits are never exceeded; tool permissions are enforced per agent; cancellation is honoured; completion is explicit; no agent bypasses auth, SSRF or execution controls; tests assert every limit and a cancellation path.
+- **Dependencies / tests:** runtime harness/budget, control API, security modules; supervisor/safety tests + full gates.
+
+### P5–P8 Dependency and Sequencing Note (proposed)
+
+All P5–P8 tasks are BLOCKED on: (1) resolution of P4 governance/delivery, and (2) separate written owner approval. No inter-phase implementation order is authorised; the dependency relationships above are for planning only. Parallel task implementation remains unauthorised unless the owner explicitly changes that rule. When approval is granted, a recommended dependency-aware order will be recorded here from evidence, not assumed now.
+
 ## Schedule
 - August 11: Phase 0 + Phase 1 target
 - August 12: Phase 2 target
@@ -341,3 +495,196 @@ P4-01 depends on P3-02; P4-02 on P3-01 + P3-03; P4-03 on P3-01 + P3-06; P4-04 on
 - August 17: Final testing, stabilization, demo preparation and resume/GitHub release.
 
 *Note: Schedule may be adjusted based on progress; core architectural quality will not be compromised for speed.*
+
+---
+
+## P5–P8 Capability Audit & Detailed Task Register (2026-11-21)
+
+**Status: PROPOSED — NOT APPROVED FOR IMPLEMENTATION.** This section is a capability-level refinement of the earlier "Post-P4 Planning Proposals — P5–P8" block in this file. It does **not** duplicate or replace that register: task IDs `P5-01`…`P8-06` remain the canonical identifiers. This section (a) audits every requested capability against source code, (b) records which capabilities are **already implemented** and are therefore *not* new tasks, and (c) defines only the genuinely new tasks using the current task standard. All work remains BLOCKED on P4 governance/delivery and separate written owner approval. No application code was changed by this audit.
+
+**Classification legend (capabilities):** COMPLETE = implemented, wired into the application workflow and covered by tests · PARTIAL = some functionality exists but required behaviour is missing · MISSING = not implemented · BLOCKED = cannot proceed until a named dependency/decision is resolved · NOT APPLICABLE = not applicable to this architecture.
+**Status legend (tasks):** NOT_STARTED · AUDIT_COMPLETE · READY_FOR_IMPLEMENTATION · BLOCKED · COMPLETED.
+
+### P5 — Research Intelligence & Quality — capability audit (9 capabilities)
+
+| # | Capability | Classification | Linked task / source evidence |
+| --- | --- | --- | --- |
+| P5-C1 | Advanced research planning | COMPLETE | Existing `P8-01`; `core/agents/planning_agent.py::DeterministicPlanningAgent` (L42–180), `LlmPlanningAgent` (`llm_agents.py:79`), `test_plan_task_cap.py` (5 tests). Bounded, contract-conforming, deterministic. |
+| P5-C2 | Multi-source information retrieval | COMPLETE | `tools/registry.py:134-173` (7 keyless source tools), `core/agents/live_research_agent.py`, `test_source_tools_integration.py`. |
+| P5-C3 | Evidence collection and traceability | COMPLETE | `evidence/{evidence,claim,citation,source}.py`, `persistence/contracts.py:131`, `test_research_intelligence.py` (14 tests). Stable UUID/uuid5 IDs, immutable history. |
+| P5-C4 | Source credibility evaluation | PARTIAL | `P5-01`; `evidence/scoring.py:68-104 credibility()` — domain-tier heuristic with invented scores; no content/cross-reference signals. |
+| P5-C5 | Fact verification and cross-validation | COMPLETE | `P5-02`/`P5-03`; `verification/fact_check.py:70-172`, `verification/contradictions.py:51-101`; `test_fact_verification.py` (8), `test_contradictions.py` (4). |
+| P5-C6 | Citation accuracy | PARTIAL | `P5-02`; `report_agent.py:112-136`, `verification/live.py:30-73`. Existence/relevance checked via excerpt numbers; no validated citation↔evidence-ID join; live re-check opt-in. |
+| P5-C7 | Research quality scoring | PARTIAL | `P5-05`; `llm_agents.py:210-306`, `evaluation/offline_eval.py:40-184`, `learning/reflection.py:69-79`. Three separate systems, no unified report artifact. |
+| P5-C8 | Hallucination detection and mitigation | PARTIAL | No dedicated task. Grounding safeguards exist (`LiveResearchAgent` never-fabricate fallback, `ClaimVerifier` verdicts, free-model guard) but no named detector/metric. → **new task P5-07**. |
+| P5-C9 | Structured research reports | COMPLETE | `core/agents/report_agent.py`, `export/`, advisory verification/contradiction sections, `test_report_charts.py`. |
+
+**P5 totals:** 9 capabilities — COMPLETE 5, PARTIAL 4, MISSING 0, BLOCKED 0, N/A 0.
+
+#### New P5 task
+
+**P5-07 — Hallucination Detection & Mitigation**
+1. **Task ID:** P5-07
+2. **Task name:** Hallucination Detection & Mitigation
+3. **Description:** Add an explicit, deterministic grounding check that flags report claims whose supporting evidence is absent, weakly overlapping, or contradicted, and records the mitigation applied (hedge, flag, or drop). Reuse existing verification verdicts; do not build a separate judge.
+4. **Expected outcome:** every report claim carries a machine-readable grounding status; unsupported claims are explicitly flagged in the report; no claim is silently invented; default path stays offline and $0.
+5. **Relevant files/modules:** `src/deep_research/verification/fact_check.py`, `src/deep_research/verification/text.py`, `src/deep_research/core/agents/report_agent.py`, `tests/unit/test_hallucination_guard.py`.
+6. **Dependencies:** P5-02 (citation verification) and existing `ClaimVerifier`; no new dependency.
+7. **Acceptance criteria:** 100% of report claims carry one of {supported, weakly_supported, contradicted, unverified, insufficient_evidence}; unsupported fixtures are flagged in deterministic tests; no network or paid call in the mandatory path; no existing report field is removed.
+8. **Required tests:** grounded / unsupported / contradicted fixture tests; report-section test; no-fabrication regression; full pytest + Ruff + MyPy gates.
+9. **Priority:** High.
+10. **Initial status:** AUDIT_COMPLETE (approval/P4 governance outstanding).
+11. **Capability link:** P5-C8.
+
+### P6 — Real-World Integrations — capability audit (10 capabilities)
+
+| # | Capability | Classification | Linked task / source evidence |
+| --- | --- | --- | --- |
+| P6-C1 | Search provider integrations | COMPLETE | `P6-01`; `tools/web_tools.py:309-388` fallback chain (Tavily → DDG → Wikipedia), `test_live_research.py:91-201`. |
+| P6-C2 | Web content extraction | COMPLETE | `tools/web_tools.py:566-614 WebFetchTool`, SSRF + redirect-hop validation, `test_web_page_tool.py`. |
+| P6-C3 | Document and PDF ingestion | COMPLETE | `tools/pdf_tool.py`, `tools/document_tool.py`, `tools/ocr.py`, `test_pdf_tool` coverage in `test_multimodal_tools.py`. |
+| P6-C4 | External API integrations | PARTIAL | `P6-02`; 7 keyless connectors + Tavily + opt-in model providers; no dedicated DB/news/structured-data service connector. |
+| P6-C5 | MCP-compatible tool integrations | MISSING | No MCP server or protocol implementation found in `src/` (verified by source search). `ToolRegistry`/`Tool` contracts are MCP-*shaped* only. → **new task P6-07**. |
+| P6-C6 | Data normalization | PARTIAL | `evidence/evidence.py`, `tools/source_common.py`, `tools/selector.py::Modality`; normalization is per-tool, no unified stage. |
+| P6-C7 | Retry and timeout handling | COMPLETE | `P6-01`; `runtime/harness.py:243-360`, `tools/source_common.py:94-109`, bounded deterministic retry. |
+| P6-C8 | Rate limiting | PARTIAL | `api/main.py:81-108 ResearchRunSemaphore` (429) + body cap (413) + `source_common` backoff; no per-client/per-token RPS limit. → **new task P6-08**. |
+| P6-C9 | Caching | COMPLETE | `api/research_service.py:161-166` bounded read cache, P3-05 coherence, P2-06 catalog cache, `test_cache_coherence.py`. |
+| P6-C10 | Integration failure recovery | COMPLETE | `P6-04`/`P6-06`; `models/routed_gateway.py:39-98`, orchestrator per-task isolation (`master_research_orchestrator.py:358-392`). |
+
+**P6 totals:** 10 capabilities — COMPLETE 6, PARTIAL 3, MISSING 1, BLOCKED 0, N/A 0.
+
+#### New P6 tasks
+
+**P6-07 — MCP-Compatible Tool Integration (evaluate then, if justified, implement)**
+1. **Task ID:** P6-07
+2. **Task name:** MCP-Compatible Tool Integration
+3. **Description:** Evaluate whether an MCP-compatible adapter adds interview/portfolio value; if justified, expose the existing typed `Tool` contracts through a thin, opt-in tool-descriptor adapter. Do **not** create a new tool ecosystem or add a mandatory MCP dependency.
+4. **Expected outcome:** a documented decision plus, if approved, an opt-in adapter; default offline path unchanged; no external calls in mandatory tests.
+5. **Relevant files/modules:** `src/deep_research/tools/definition.py`, `src/deep_research/tools/registry.py`, `src/deep_research/tools/selector.py`, `docs/ARCHITECTURE.md`, `tests/unit/test_mcp_compatibility.py`.
+6. **Dependencies:** existing tool registry; owner decision on MCP scope.
+7. **Acceptance criteria:** opt-in and default-off; no new mandatory dependency; descriptors derived deterministically from registered tools; all existing tool/registry tests remain green; zero live MCP calls in mandatory suite.
+8. **Required tests:** descriptor parity tests, opt-in/default-off tests, full gates.
+9. **Priority:** Medium.
+10. **Initial status:** BLOCKED (design decision + owner approval).
+11. **Capability link:** P6-C5.
+
+**P6-08 — Per-Client Request Rate Limiting**
+1. **Task ID:** P6-08
+2. **Task name:** Per-Client Request Rate Limiting
+3. **Description:** Add optional per-token/per-client request-rate limiting alongside the existing global concurrency semaphore and request-body cap.
+4. **Expected outcome:** authenticated clients are limited independently; excess requests receive 429; default behaviour unchanged.
+5. **Relevant files/modules:** `src/deep_research/api/main.py`, `src/deep_research/core/config.py`, `tests/unit/test_api_rate_limit.py`.
+6. **Dependencies:** P7-05 auth boundary; existing `ResearchRunSemaphore`.
+7. **Acceptance criteria:** configured rate enforced in tests; distinct clients tracked; no new dependency; public OpenAPI contract unchanged; existing auth tests green.
+8. **Required tests:** rate-limit threshold, per-client isolation, disabled-default, full gates.
+9. **Priority:** Low.
+10. **Initial status:** AUDIT_COMPLETE.
+11. **Capability link:** P6-C8.
+
+### P7 — Production Deployment & Reliability — capability audit (11 capabilities)
+
+| # | Capability | Classification | Linked task / source evidence |
+| --- | --- | --- | --- |
+| P7-C1 | Configuration management | COMPLETE | `core/config.py`, `scale/config.py`, `test_config.py`, `test_settings_shared_env.py`. |
+| P7-C2 | Secrets management | PARTIAL | `P7-03`; `control/secrets_store.py`, `observability/redaction.py`, `security/data_safety.py`; `.env.example` missing one flag, no tracked-secret scan job. |
+| P7-C3 | Logging and observability | PARTIAL | `P7-06`; `observability/{logging,redaction,metrics}.py`, opt-in `/metrics`; no SLO/alerting/runbook. |
+| P7-C4 | Error handling | COMPLETE | `api/error_handlers.py`, `errors/base.py`, `runtime/harness.py` normalized failures; `test_api.py`. |
+| P7-C5 | Execution monitoring | PARTIAL | `P7-06`; audit log (`control/runtime.py:190`), metrics, `backend_status(probe=True)`; `/ready` is a stub with no dependency check. |
+| P7-C6 | Persistent task state | COMPLETE | `persistence/*`, PostgreSQL-only `ResearchSessionSnapshot`, `test_postgres_persistence.py`. |
+| P7-C7 | Checkpoint and recovery mechanisms | COMPLETE | `master_research_orchestrator.py` `recover_session`/`resume_research`/`_persist_checkpoint`, P3-04, `test_resume_checkpoint.py`. |
+| P7-C8 | Security and input validation | COMPLETE | `P7-05`; bearer auth, 413/429, `extra="forbid"`, secret rejection, SSRF, `test_research_api_auth.py`. |
+| P7-C9 | Performance optimization | COMPLETE | P2 vector/RAG tuning, bounded parallelism, `performance/benchmark.py`, P4-01 regression gate. |
+| P7-C10 | Deployment readiness | PARTIAL | `P7-01`; `Dockerfile`, `docker-compose.yml`, `quality.yml`; no clean-environment runbook; compose is loopback/local-dev. |
+| P7-C11 | CI/CD and automated testing | COMPLETE | `.github/workflows/quality.yml`, Python 3.11–3.13 matrix, `uv.lock`, opt-in P4-05 dependency audit. |
+
+**P7 totals:** 11 capabilities — COMPLETE 7, PARTIAL 4, MISSING 0, BLOCKED 0, N/A 0. *(No new P7 task: all gaps are already represented by P7-01/03/04/06.)*
+
+### P8 — Autonomous Multi-Agent Research — capability audit (10 capabilities)
+
+| # | Capability | Classification | Linked task / source evidence |
+| --- | --- | --- | --- |
+| P8-C1 | Supervisor and worker agent architecture | PARTIAL | `P8-06`; orchestrator acts as supervisor with five injected role agents; no named supervisor component or per-agent permission matrix. |
+| P8-C2 | Dynamic task decomposition | COMPLETE | `P8-01`; `planning_agent.py` bounded `create_plan` + gap-driven replan, `test_plan_task_cap.py`. |
+| P8-C3 | Agent-to-agent communication | PARTIAL | Implicit only: shared `ResearchState`, `EvaluationResult.gaps`, decision log. No typed message/recipient contract. → **new task P8-07**. |
+| P8-C4 | Parallel research execution | PARTIAL | `P8-03`; `master_research_orchestrator.py:333-392` `asyncio.gather` + bounded model gateway; no explicit task-concurrency semaphore. |
+| P8-C5 | Agent coordination | PARTIAL | `P8-02`; orchestrator delegation + `step_gate.py`/`ControlGate`; no named specialist registry or per-delegation tool budget. |
+| P8-C6 | Research review and critique | PARTIAL | `P8-04`; advisory contradictions/verdicts, no dedicated critic or critique-driven replan. |
+| P8-C7 | Iterative refinement | COMPLETE | `P8-05`; bounded CONTINUE→planning loop, `test_orchestrator.py:206-271`. |
+| P8-C8 | Human approval checkpoints | COMPLETE | `step_gate.py`, `control/service.py:39-78`, `control/api.py`, `test_step_approval.py`. |
+| P8-C9 | Agent failure recovery | COMPLETE | `master_research_orchestrator.py` per-task isolation + partial reports, `test_parallel_research_tasks.py`. |
+| P8-C10 | Final report synthesis | COMPLETE | `core/agents/report_agent.py`, `export/`, `test_report_charts.py`. |
+
+**P8 totals:** 10 capabilities — COMPLETE 5, PARTIAL 5, MISSING 0, BLOCKED 0, N/A 0.
+
+#### New P8 task
+
+**P8-07 — Explicit Agent-to-Agent Communication Contract**
+1. **Task ID:** P8-07
+2. **Task name:** Explicit Agent-to-Agent Communication Contract
+3. **Description:** Introduce a typed inter-agent message envelope (sender, recipient, scope, payload) carried on `ResearchState`, so critique/gaps from evaluation and critic are explicitly addressed to planner/research agents instead of being read from loose state fields.
+4. **Expected outcome:** critique and gap handoffs are typed, bounded and traceable; default run output is unchanged.
+5. **Relevant files/modules:** `src/deep_research/domain/research/research_state.py`, `src/deep_research/core/orchestration/master_research_orchestrator.py`, `src/deep_research/core/agents/*`, `tests/unit/test_agent_communication.py`.
+6. **Dependencies:** P8-04 (critic), P8-05 (adaptive loop), P5-04 (evidence mapping).
+7. **Acceptance criteria:** messages carry sender/recipient/scope; message count bounded; additive fields only; default-path report is unchanged; full gates green.
+8. **Required tests:** typed handoff, bound enforcement, trace test, regression against existing orchestrator tests.
+9. **Priority:** Medium.
+10. **Initial status:** BLOCKED (depends on P8-04 and owner approval).
+11. **Capability link:** P8-C3.
+
+### Consolidated capability counts
+
+| Phase | Total | COMPLETE | PARTIAL | MISSING | BLOCKED | N/A |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| P5 | 9 | 5 | 4 | 0 | 0 | 0 |
+| P6 | 10 | 6 | 3 | 1 | 0 | 0 |
+| P7 | 11 | 7 | 4 | 0 | 0 | 0 |
+| P8 | 10 | 5 | 5 | 0 | 0 | 0 |
+| **Total** | **40** | **23** | **16** | **1** | **0** | **0** |
+
+Registered tasks: 24 prior (`P5-01`…`P8-06`) + 4 new (`P5-07`, `P6-07`, `P6-08`, `P8-07`) = **28**. All are PROPOSED / NOT APPROVED; 23 capabilities are already implemented and are explicitly **not** re-planned as tasks. *(2026-11-22: five of these 28 are COMPLETE_AND_PUSHED per the delivery reconciliation section below; this 2026-11-21 status is retained as history.)*
+
+---
+
+## Delivery Audit Addendum and Implementation Roadmap (2026-11-21)
+
+**P4 delivery correction (historical P4 text above is preserved unchanged).** An independent Git audit found that all five P4 tasks are already **MERGED** to `origin/main`: P4-01 via commit `c6b9d95` (PR #17), and P4-02…P4-05 via squash commit `7fd4746` (PR #18). The local feature commits `ec26d3a` + `e40c101` produce a tree byte-identical to `origin/main` (`git diff origin/main HEAD` is empty). Earlier statements that P4 was "not committed / not pushed / not merged" are therefore stale and are superseded by this dated addendum. Implementation and focused tests are VERIFIED (30 passed, 2 skipped). Governance remains **UNDER_REVIEW**, not APPROVED: no formal approval artifact or acceptance record exists, and live GitHub PR/CI verification was unavailable (HTTP 404 for the repository). See `internal-docs/TASKS.md` → "P4 Delivery & Governance Audit".
+
+**Implementation roadmap.** The owner-approved implementation order for the next five tasks is fixed and must not be reordered without approval: **P5-06 → P5-04 → P8-04 → P5-07 → P6-08**. The canonical master tracking table — with prompt, audit, implementation, test, review and GitHub status columns — is maintained in `internal-docs/TASKS.md` → "P5–P8 Master Implementation Tracker". This roadmap document defines task scope and acceptance criteria; it does **not** duplicate the tracker. No P5–P8 implementation has begun; the next action is owner review and authorization of P5-06 only. *(2026-11-22 supersession: five tasks are now COMPLETE_AND_PUSHED; see the delivery reconciliation section below. This 2026-11-21 statement is retained as history.)*
+
+**P5-06 implementation status update (2026-11-21 — dated, historical statement above preserved):** owner authorization was given and P5-06 was implemented and focused-tested. The additive `report["coverage"]` structure contains `questions`, `question_counts`, `evidence_coverage` (reusing `offline_eval._coverage()`), `missing_evidence`, `gaps`, `limitations` and `unverified_claims` (reusing `ClaimVerifier` verdicts). The Markdown section is inserted with the existing `insert_section` helper before `## Sources`. No existing report field was removed or renamed; no new scoring system or dependency was added. Status is recorded in `internal-docs/TASKS.md`; P5-06 remains NOT_REVIEWED and NOT_COMMITTED pending owner review and separate GitHub-delivery authorization. Tasks P5-04, P8-04, P5-07 and P6-08 remain pending and untouched. *(2026-11-22 supersession: all five tasks have since been implemented, tested, committed and pushed to `feature/p4-remaining`; see the delivery reconciliation section below. Retained as history.)*
+
+**Post-review correction note (2026-11-21, dated addition to the paragraph above):** the final source review's findings were corrected within P5-06 scope; questions are now aggregated across all plans with evidence-corroborated status, advisory failures emit a sanitized diagnostic, Markdown sections are non-redundant, gaps are de-duplicated on full normalized text, and zero-score reports are explained. P5-06 remains pending owner acceptance and uncommitted.
+
+## P5–P8 Delivery Reconciliation (2026-11-22 — dated; historical statements above preserved)
+
+The 2026-11-21 statements "No P5–P8 implementation has begun", "Tasks P5-04, P8-04, P5-07 and P6-08 remain pending and untouched" and "All are PROPOSED / NOT APPROVED" are superseded by verified Git evidence for the five tasks below. Task scope, acceptance criteria, dependencies and the owner-fixed order **P5-06 → P5-04 → P8-04 → P5-07 → P6-08** are unchanged; only delivery status is reconciled.
+
+| Task | Status | Commit | Test evidence | DISTINCTION |
+| --- | --- | --- | --- | --- |
+| P5-06 Evidence Coverage Report | COMPLETE_AND_PUSHED | `ded49d40cc7565c373ebf018d277380d26b19d0` | 29 focused passed, 1 skipped, 1 DB-dependent BLOCKED | Implemented, tested, committed, pushed to `feature/p4-remaining`; **NOT** merged into `main`; no PR |
+| P5-04 Claim–Evidence Mapping | COMPLETE_AND_PUSHED | `29873ce395b2634fa66ae7d9c7c9f345f58450eb` | 15 focused passed | Same distinction |
+| P6-08 Per-Client Request Rate Limiting | COMPLETE_AND_PUSHED | `099006dff322519a53b2dda0a7e87ed1909116d7` | 22 dedicated + 3 config passed; gates green | Same distinction |
+| P8-04 Critic & Counter-Arguments | COMPLETE_AND_PUSHED | `f53273cab0005ef1549ca56e94d5515df9850a1c` | 16 focused passed | Same distinction |
+| P5-07 Hallucination Detection | COMPLETE_AND_PUSHED | `f53273cab0005ef1549ca56e94d5515df9850a1c` | 16 focused passed; 32 dedicated + 75 combined regression passed | Same distinction |
+
+Local HEAD, `origin/feature/p4-remaining` and the live remote all equal `f53273cab0005ef1549ca56e94d5515df9850a1c` (0 ahead / 0 behind). None of the four commits is an ancestor of `origin/main` (`7fd4746`), and no PR refs exist for them. Database-dependent tests remain **BLOCKED** because `ADR_DATABASE_URL` / `ADR_TEST_DATABASE_URL` are not configured; no claim of a full-suite pass is made. `P6-07` and `P8-07` remain **BLOCKED** pending owner design decisions. Canonical per-task status is in `internal-docs/TASKS.md` → "P5–P8 Master Implementation Tracker". *(2026-11-22 supersession: the two design decisions were supplied by the owner's explicit nine-task implementation request, and the full suite was executed against a disposable PostgreSQL; see the addendum below. This 2026-11-22 morning statement is retained as history.)*
+
+---
+
+## 2026-11-22 Addendum — Nine-Task Implementation and Capability Reconciliation (local only)
+
+The owner's 2026-11-22 request authorized and scoped the remaining tasks below. Scope, dependencies and acceptance criteria in this roadmap are unchanged; only implementation/verification status moves. No commit, push, PR or merge occurred.
+
+| Task | Status now | Capability effect | Limitation retained |
+| --- | --- | --- | --- |
+| P7-01 | PARTIAL | P7-C10 PARTIAL → documented runbook + validated topology (`docs/DEPLOYMENT.md`) | Clean-environment image build not validated offline (PyPI resolution) |
+| P7-02 | PARTIAL | P7-C10 hardening evidenced: non-root image + `no-new-privileges`, `cap_drop: ALL`, `pids_limit` on `api`; loopback README | No offline `docker build`; no vulnerability-DB scan |
+| P7-04 | COMPLETE_AND_TESTED_LOCALLY | New P7 backup/recovery capability; fail-closed schema guard | Physical dump/restore operator procedure not executed here; logical scope is sessions |
+| P8-07 | COMPLETE_AND_TESTED_LOCALLY | P8-C3 PARTIAL → COMPLETE (typed, bounded envelopes) | Additive opt-in field; default report unchanged |
+| P8-02 | COMPLETE_AND_TESTED_LOCALLY | P8-C5 PARTIAL → COMPLETE (registry, scope, tool budget, no escalation) | Registry is additive; orchestrator adoption is a follow-up |
+| P8-03 | COMPLETE_AND_TESTED_LOCALLY | P8-C4 PARTIAL → COMPLETE (task cap + isolated deterministic aggregation) | Model-call cap (P2-05) remains a separate layer |
+| P8-06 | PARTIAL | P8-C1 PARTIAL → named supervisor with permission matrix + cancellation token + limit assertions | No main-API cancel endpoint; cost is advisory only |
+| P6-02 | PARTIAL | P6-C4 remains PARTIAL with a recorded "no new connector justified" decision | Structured-data/news connector deferred |
+| P6-07 | COMPLETE_AND_TESTED_LOCALLY | P6-C5 MISSING → COMPLETE (descriptor-only, default-off adapter) | No MCP server/transport by design; no new dependency |
+
+Capability effect: the previous reconciliation recorded 26/40 COMPLETE, 13 PARTIAL and 1 MISSING. This batch clears the only MISSING capability (P6-C5 via P6-07) and moves P8-C3, P8-C4 and P8-C5 to COMPLETE, so at least 30/40 are COMPLETE with 0 MISSING; counting the seven pre-existing Group A/B local implementations (P5-C4, P5-C6, P5-C7 and the P7 secrets/observability gaps) raises the floor to at least 33/40. Exact per-capability renumbering is deliberately left to owner review rather than asserted here. Canonical task statuses and counts are in `internal-docs/TASKS.md` → "2026-11-22 — Nine-Task Batch Assessment and Local Implementation".

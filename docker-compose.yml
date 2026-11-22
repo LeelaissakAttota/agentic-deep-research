@@ -91,6 +91,11 @@ services:
     # (16+ characters) or /research fails closed.
     profiles: ["api"]
     build: .
+    # P7-02: runtime hardening (the image already runs as uid 10001, not root).
+    # Uvicorn binds an unprivileged port, so dropping all Linux capabilities is safe.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    pids_limit: 256
     ports: ["127.0.0.1:${ADR_API_PORT:-8000}:8000"]
     environment:
       DEEP_RESEARCH_RESEARCH_MODE: ${DEEP_RESEARCH_RESEARCH_MODE:-offline}

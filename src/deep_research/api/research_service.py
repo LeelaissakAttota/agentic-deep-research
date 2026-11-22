@@ -25,6 +25,7 @@ from deep_research.core.orchestration.master_research_orchestrator import (
     MasterResearchOrchestrator,
 )
 from deep_research.core.orchestration.step_gate import StepGate
+from deep_research.core.orchestration.supervisor import SafetySupervisor
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.domain.research_request import ResearchAttachment, ResearchRequest
 from deep_research.context.context_builder import ResearchContextBuilder
@@ -377,6 +378,12 @@ class ResearchApplication:
             execution_harness=harness,
             session_repository=memory.repository if memory else self.session_repository,
             context_builder=ResearchContextBuilder(memory.memory) if memory else None,
+            max_parallel_tasks=self.settings.agent_max_parallel_research_tasks,
+            supervisor=(
+                SafetySupervisor()
+                if self.settings.agent_supervisor_enabled
+                else None
+            ),
         )
 
     def _wrap_research_agent(self, agent: ResearchAgent) -> ResearchAgent:
