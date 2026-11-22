@@ -72,15 +72,23 @@ Phase 8 (P2) is complete; there is no remaining P2 work. The next phases are **p
 
 Full 11-field task definitions, dependency matrix and sequencing are in `internal-docs/ROADMAP.md`; the task register is in `internal-docs/TASKS.md`. Earlier deferred candidates (live-mode integration/eval runs, OCR for scanned PDFs, video input, persistent API sessions) are stale — all are already implemented; do not re-plan them. Live citation/source verification, monetary cost estimation, recovery continuation and scale-out remain genuinely open.
 
-## Planning Status (P3 / P4)
+- **New P5–P8 proposals (2026-11-21):** P5 Research Intelligence & Quality (Phase 11), P6 Real-World Intelligence & Integration (Phase 12), P7 Production Readiness & Deployment (Phase 13), P8 Advanced Autonomous Research & Multi-Agent Intelligence (Phase 14) are **PROPOSED — NOT APPROVED FOR IMPLEMENTATION** and BLOCKED pending P4 governance/delivery and separate written owner approval. 24 candidate tasks with measurable acceptance criteria are registered in `ROADMAP.md` and `TASKS.md`. No implementation was performed.
+
+## Planning Status (P3 / P4 / new P5–P8 proposals)
 
 | Phase | Status | Tasks | Basis |
 | --- | --- | --- | --- |
 | P2 (Phase 8) | COMPLETE — APPROVED | P2-01 … P2-06 | Verified code, tests, benchmark evidence, git history |
 | P3 (Phase 9) | IMPLEMENTED LOCALLY — VERIFIED — NOT COMMITTED / NOT PUSHED | P3-01 … P3-06 | Originally proposed from `docs/ARCHITECTURE.md` limitations, `docs/DECISIONS.md:31-32`, P2 gaps; implementation authorized and completed locally 2026-11-21 |
-| P4 (Phase 10) | PROPOSED — NOT APPROVED — NOT STARTED | P4-01 … P4-05 | No prior definition; derived from documented limitations and previously deferred objectives |
+| P4 (Phase 10) | PROPOSED — NOT APPROVED — NOT STARTED (five tasks implemented locally and verified, NOT committed/pushed/merged) | P4-01 … P4-05 | No prior definition; derived from documented limitations and previously deferred objectives |
+| P5 (Phase 11) — Research Intelligence & Quality | PROPOSED — NOT APPROVED — NOT STARTED — BLOCKED on P4 governance + owner approval | P5-01 … P5-06 | Owner-supplied proposal added as planning candidates 2026-11-21 |
+| P6 (Phase 12) — Real-World Intelligence & Integration | PROPOSED — NOT APPROVED — NOT STARTED — BLOCKED on P4 governance + owner approval | P6-01 … P6-06 | Owner-supplied proposal added as planning candidates 2026-11-21 |
+| P7 (Phase 13) — Production Readiness & Deployment | PROPOSED — NOT APPROVED — NOT STARTED — BLOCKED on P4 governance + owner approval | P7-01 … P7-06 | Owner-supplied proposal added as planning candidates 2026-11-21 |
+| P8 (Phase 14) — Advanced Autonomous Research & Multi-Agent Intelligence | PROPOSED — NOT APPROVED — NOT STARTED — BLOCKED on P4 governance + owner approval | P8-01 … P8-06 | Owner-supplied proposal added as planning candidates 2026-11-21 |
 
-Recommended sequencing: P3-01 → P3-02 → P3-03 → P3-04 → P3-05 → P3-06 → P4-01 → P4-02 → P4-03 → P4-04 → P4-05, strictly sequential. Critical path: P2-05 → P3-04, P2-06 → P3-01 and P2-02 → P3-05 converge on P4-04; secondary chain P2-01 → P3-02 → P4-01. No inter-P3 dependency exists; parallel implementation is not authorised. Acceptance criteria and required tests for every task are recorded in `internal-docs/ROADMAP.md` and summarised in `internal-docs/TASKS.md`.
+Recommended sequencing for P3/P4: P3-01 → P3-02 → P3-03 → P3-04 → P3-05 → P3-06 → P4-01 → P4-02 → P4-03 → P4-04 → P4-05, strictly sequential. Critical path: P2-05 → P3-04, P2-06 → P3-01 and P2-02 → P3-05 converge on P4-04; secondary chain P2-01 → P3-02 → P4-01. No inter-P3 dependency exists; parallel implementation is not authorised. Acceptance criteria and required tests for every task are recorded in `internal-docs/ROADMAP.md` and summarised in `internal-docs/TASKS.md`.
+
+**New P5–P8 proposals (2026-11-21):** 24 planning candidates were added to the authoritative `ROADMAP.md`, `TASKS.md` and this status document. All are explicitly **PROPOSED — NOT APPROVED FOR IMPLEMENTATION** and BLOCKED on resolution of P4 governance/delivery and separate written owner approval. Under the project's P-designation the new phases map to P5 = Phase 11, P6 = Phase 12, P7 = Phase 13, P8 = Phase 14, distinct from the frozen Phase 5/6/7/8 history. P4 is NOT falsely declared complete: it is implemented locally and verified but remains PROPOSED, uncommitted, unpushed and unmerged. Full definitions and measurable acceptance criteria are in `internal-docs/ROADMAP.md` under "Post-P4 Planning Proposals — P5–P8".
 
 ## Blockers
 
@@ -97,6 +105,144 @@ Recommended sequencing: P3-01 → P3-02 → P3-03 → P3-04 → P3-05 → P3-06 
 - `internal-docs/PROJECT_STATUS.md` "Next Phase" still proposed P2-01 and "Blockers" still said P2-01 was unauthorised; both replaced with the P3/P4 planning status above.
 - Historical records (`PHASE7_ACCEPTANCE_AUDIT.md` "no Phase 8 contract", `CHANGELOG.md` 2026-11-20 amendment, `docs/ARCHITECTURE.md:154`) are intentionally preserved as history and were not rewritten.
 
+## P5–P8 Capability Audit Summary (2026-11-21)
+
+A source-level audit of all 40 requested P5–P8 capabilities was completed. Full evidence, classifications and detailed new-task definitions are in `internal-docs/ROADMAP.md` ("P5–P8 Capability Audit & Detailed Task Register"); the register is in `internal-docs/TASKS.md`.
+
+| Phase | Total capabilities | COMPLETE | PARTIAL | MISSING | BLOCKED | N/A |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| P5 | 9 | 5 | 4 | 0 | 0 | 0 |
+| P6 | 10 | 6 | 3 | 1 | 0 | 0 |
+| P7 | 11 | 7 | 4 | 0 | 0 | 0 |
+| P8 | 10 | 5 | 5 | 0 | 0 | 0 |
+| **Total** | **40** | **23** | **16** | **1** | **0** | **0** |
+
+- 23 capabilities are already implemented, wired into the workflow and test-covered — they are **not** re-planned as new tasks.
+- 16 are PARTIAL and 1 is MISSING (MCP-compatible tool integration; no MCP implementation exists in `src/`).
+- 28 registered tasks (24 prior + 4 new: `P5-07`, `P6-07`, `P6-08`, `P8-07`). None is COMPLETED; none is authorised. *(2026-11-22 supersession: five tasks are COMPLETE_AND_PUSHED to `feature/p4-remaining`; see "P5–P8 Delivery Reconciliation" below. This 2026-11-21 statement is retained as history.)*
+- Recommended next task: `P5-06` Evidence Coverage Report — additive, reuses internal gap data, no new dependency, visible report outcome.
+- This audit performed **no** code changes, no dependency changes, no external calls and no test-suite execution. Recorded test counts in the audit come from existing repository records, not from a fresh run in this session.
+
+## P1–P4 Discrepancies Reported (not corrected)
+
+Per planning rules, the following are **reported, not silently corrected**. They are historical/stale records and do not change P1–P4 implementation status:
+
+1. `docs/ARCHITECTURE.md:134` states monetary cost estimation "is not implemented", while `CHANGELOG.md` (P4-02) and `runtime/cost.py` implement opt-in labelled estimates. Preserved as a historical limitation statement.
+2. `docs/ARCHITECTURE.md:154` states "no Phase 8 scope … No Phase 8 planned at this time", while `internal-docs/ROADMAP.md` defines Phase 8 (P2) as COMPLETE/delivered. Earlier audit deliberately preserved this as history.
+3. `internal-docs/PROJECT_STATUS.md:44` states `pyproject.toml` author is still the placeholder `Principal Agentic AI Engineer <engineer@example.com>`; actual `pyproject.toml` declares `Attota Leelaissak`. Stale note only.
+4. `internal-docs/PROJECT_STATUS.md` variously describes P4 as PROPOSED/NOT STARTED and as implemented locally/verified; the planning-status table now records the accurate combined wording (governance PROPOSED, implementation local-only, uncommitted).
+5. `internal-docs/PHASE7_ACCEPTANCE_AUDIT.md` "no Phase 8 contract" is preserved as an acceptance-time record, not rewritten.
+
+## P4 Delivery & Governance Audit Outcome (2026-11-21 — addendum)
+
+Prior status lines above are preserved as history; this dated addendum supersedes the stale delivery claims.
+
+- P4-01…P4-05: implementation **VERIFIED** (source + integration spot-checks). Focused test run executed this date: **30 passed, 2 skipped** (`test_performance_regression.py`, `test_cost_estimation.py`, `test_live_citation_verification.py`, `test_scale_multiworker.py`, `test_quality_workflow.py`). Full suite not re-run here.
+- Delivery: **all 5 MERGED** to `origin/main` — P4-01 in `c6b9d95` (PR #17); P4-02…05 squashed into `7fd4746` (PR #18). Local `HEAD` tree is byte-identical to `origin/main`. Live GitHub verification unavailable (HTTP 404 on repository/PR pages), so merge evidence is local Git refs + commit messages only.
+- Governance: **all 5 UNDER_REVIEW — not APPROVED.** No formal approval artifact or acceptance record exists; owner review is in progress.
+- Conclusion: P4 is **ready for owner acceptance**; no delivery work remains. Acceptance is blocked only by governance documentation/approval, not by implementation or tests.
+- Canonical tracking moved to `internal-docs/TASKS.md` → "P4 Delivery & Governance Audit" and "P5–P8 Master Implementation Tracker".
+
+## P4 Formal Owner Acceptance (2026-11-21)
+
+The owner has explicitly accepted P4-01 through P4-05. Governance status is updated from UNDER_REVIEW to **APPROVED** for all five tasks. This is a record of **owner acceptance only**; it does not assert that a new full-suite test run or live GitHub PR verification occurred during this acceptance. Historical audit findings and delivery evidence remain intact and unchanged (see "P4 Delivery & Governance Audit Outcome" above).
+
+| Task | Governance status | Basis |
+| --- | --- | --- |
+| P4-01 Regression Evidence Gate | **APPROVED** (owner acceptance 2026-11-21) | Explicit owner acceptance; prior audit: VERIFIED implementation, MERGED via `c6b9d95` (#17) |
+| P4-02 Opt-in Cost Estimates | **APPROVED** (owner acceptance 2026-11-21) | Explicit owner acceptance; prior audit: VERIFIED implementation, MERGED via `7fd4746` (#18) |
+| P4-03 Advisory Live Citation Verification | **APPROVED** (owner acceptance 2026-11-21) | Explicit owner acceptance; prior audit: VERIFIED implementation, MERGED via `7fd4746` (#18) |
+| P4-04 Two-worker Scale-out Validation | **APPROVED** (owner acceptance 2026-11-21) | Explicit owner acceptance; prior audit: VERIFIED implementation, MERGED via `7fd4746` (#18) |
+| P4-05 Opt-in CI Dependency Audit | **APPROVED** (owner acceptance 2026-11-21) | Explicit owner acceptance; prior audit: VERIFIED implementation, MERGED via `7fd4746` (#18) |
+
+P4 is therefore **ACCEPTED** as of 2026-11-21. No P4 implementation code was modified to record this acceptance.
+
+## P5-06 Readiness Report (2026-11-21 — readiness only; no implementation)
+
+**1. Implementation scope.** Add an additive, deterministic "Evidence Coverage Report" to the delivered report: answered/partially answered/unanswered research questions, evidence coverage, missing evidence, research gaps, limitations and uncertainty, and an explicit list of claims that must not be treated as verified. Reuse existing evaluation results; **no new scoring system, no new dependency, no change to existing report fields**.
+
+**2. Files likely to require modification.**
+- Modify: `src/deep_research/core/agents/report_agent.py` (build and insert the new section, analogous to `_verify` at L112–135).
+- Add (small, optional): `src/deep_research/verification/coverage.py` (pure builder from existing state/scorecard data).
+- Add tests: `tests/unit/test_evidence_coverage.py`; one integration addition to `tests/integration/test_phase7_final_integration.py` (existing file, additive).
+
+**3. Existing functions to reuse (verified in source).**
+- `evaluation_agent.py:13-34 EvaluationResult.gaps` (normalized/de-duplicated), `:66-74 _failed_task_gaps()`, deterministic "Insufficient evidence gathered" gap at `:165-170`.
+- `master_research_orchestrator.py:540-553 _handle_evaluation_result()` stores `last_evaluation_gaps`, `last_evaluation_reasoning`, `last_evaluation_confidence` and appends `EvaluationRecord(iteration_number, decision, confidence, reasoning, gaps)` to `research_state.evaluation_history`; fields exist at `research_state.py:8-15,54-72`.
+- `evaluation/offline_eval.py:108-122 _coverage()` returns coverage plus `{"missed_points": ...}` and `{"sections": ..., "sections_with_claims": ...}`; `Scorecard` at `:41-55`.
+- `verification/fact_check.py:70-98 extract_claims()`, `:141-172 ClaimVerifier`, `:215-232 verification_markdown()` — reuse verdicts for "not verified" claims.
+- `report_agent.py:174-182 insert_section()` for Markdown placement; `:112-135 _verify()` as the wiring pattern; `:914-927 _mark_partial_report()` and orchestrator `:869-881 _write_partial_report()` for limitation flags.
+- `evidence/claim.py` `supported_by`, `evidence/citation.py`, `_CitationBuilder` L234–259 for evidence-ID traceability.
+
+**4. Proposed report structure.** Additive `report["coverage"]` object: `questions` [{question, status: answered|partial|unanswered, evidence_ids}], `evidence_coverage` (coverage + missed_points from `_coverage()`), `missing_evidence` (union of deduplicated gaps and missed_points), `gaps` (derived from `evaluation_history`), `limitations` (partial-report flag, verification counts, no-failover/lexical-retrieval caveats where relevant), `unverified_claims` (claims with `no_evidence`/`contradicted`/`insufficient` verdicts). Add one Markdown section inserted before `## Sources` via existing `insert_section`.
+
+**5. Acceptance criteria.** Every original research objective/sub-question is represented with one of the three statuses; gaps from `evaluation_history` appear verbatim and de-duplicated; `missing_evidence` is non-empty whenever gaps exist; unverified claims are listed without rewriting body claims; output is deterministic offline; no existing report field removed or renamed; no new mandatory dependency; no new score introduced.
+
+**6. Required unit tests.** all-answered · partially-answered · unanswered · no-gaps · partial-run-with-limitations · gap de-duplication across iterations · unverified-claim listing · determinism (identical input → identical section) · no-content-in-logs · backward-compatibility of existing report keys.
+
+**7. Integration test requirements.** One offline full-orchestrator run with deterministic fake agents that emit gaps, asserting the report contains the coverage section with those gaps; one partial-report run asserting limitations appear; one persistence round-trip confirming gaps survive checkpoint/reconstruction. No live model, network or paid call.
+
+**8. Regression risks.** `docs/openapi.json` checked-in contract test (`test_checked_in_openapi_matches_the_app`); existing report-content and dashboard-rendering assertions; `insert_section` marker placement; export consumers; self-improvement reflection masks. Mitigation: additive fields only, no schema rename, run full quality gates.
+
+**9. Offline execution requirements.** Unit tests require no network, credentials or PostgreSQL; integration tests may use the existing disposable-PostgreSQL fixture; all fixtures deterministic; mandatory validation remains $0.
+
+**10. Dependencies and blockers.** Technical dependencies all exist (items in §3). Non-technical blockers: owner authorization to implement P5-06; P4 governance acceptance. Implementation order is fixed by the owner (P5-06 first); do not reorder.
+
+**Readiness conclusion:** P5-06 is technically ready — all required data is already computed by the orchestrator and offline evaluator; the work is an additive report/presentation layer. Awaiting owner review and explicit authorization.
+
+## P5-06 Implementation Status (2026-11-21 — dated update)
+
+P5-06 was authorized and implemented. Readiness notes above are preserved as history.
+
+- Implementation: COMPLETED — additive `report["coverage"]` with `questions`, `question_counts`, `evidence_coverage` (existing `offline_eval._coverage()`), `missing_evidence`, `gaps`, `limitations`, `unverified_claims` (existing `ClaimVerifier` verdicts); one advisory Markdown section inserted before `## Sources` via existing `insert_section`. Existing report fields and API contract unchanged; no new dependency or scoring system.
+- Tests: PASSED for P5-06 evidence — `tests/unit/test_evidence_coverage.py` 14 passed; new offline integration test 1 passed; relevant regression set 143 passed / 22 skipped / 8 failed (all `ADR_DATABASE_URL` configuration errors); full unit suite 1274 passed / 73 skipped / 79 failed / 27 errors (all environmental DB-configuration failures). Ruff and strict MyPy pass.
+- Review: NOT_REVIEWED. GitHub: NOT_COMMITTED — no commit, push, PR or merge was performed; delivery requires separate explicit authorization.
+- Canonical status is in `internal-docs/TASKS.md` master tracker. The remaining four tasks (P5-04, P8-04, P5-07, P6-08) are untouched and pending. *(2026-11-22 supersession: these four tasks were subsequently implemented, tested, committed and pushed to `feature/p4-remaining`; see "P5–P8 Delivery Reconciliation" below. This 2026-11-21 statement is retained as history.)*
+
+**Post-review corrections (2026-11-21, dated addition):** findings F-01…F-05, F-07 and F-08 were corrected within P5-06 scope — sanitized structured logging + bounded `coverage_error` for advisory failures, objectives aggregated across all research plans with evidence-corroborated classification, single combined missing-evidence/gaps rendering, full-text gap de-duplication before display truncation, and an explicit zero-score explanation for citation-free reports. Verification after corrections: 24 unit tests + 2 offline integration tests passed; broader regression set 153 passed / 22 skipped / 9 failed (all missing-`ADR_DATABASE_URL` environmental failures); Ruff, MyPy and `git diff --check` clean. P5-06 owner acceptance remains pending and GitHub delivery remains uncommitted.
+
+## P5–P8 Delivery Reconciliation (2026-11-22 — local tracker update; historical statements preserved)
+
+**Verified delivery evidence.** All five tasks below are **COMPLETE_AND_PUSHED**: implemented in source, tested locally, committed with the exact hashes shown, and pushed to `feature/p4-remaining`. Local HEAD, `origin/feature/p4-remaining` and the live remote all equal `f53273cab0005ef1549ca56e94d5515df9850a1c` (0 ahead / 0 behind). **None is merged into `main`** (`origin/main` = `7fd4746`; none of the four commits is its ancestor), and **no PR was created or merged** (no PR refs found). This distinction must not be collapsed into COMPLETE_AND_MERGED.
+
+| Task | Commit | Test evidence | Delivery distinction |
+| --- | --- | --- | --- |
+| P5-06 Evidence Coverage Report | `ded49d40cc7565c373ebf018d277380d26b19d0` | 29 focused passed, 1 skipped, 1 DB-dependent BLOCKED | Committed + pushed to feature branch; not merged; no PR |
+| P5-04 Claim–Evidence Mapping | `29873ce395b2634fa66ae7d9c7c9f345f58450eb` | 15 focused passed | Same |
+| P6-08 Per-Client Request Rate Limiting | `099006dff322519a53b2dda0a7e87ed1909116d7` | 22 dedicated + 3 config passed; Ruff/MyPy/win32/diff-check green | Same |
+| P8-04 Critic & Counter-Arguments | `f53273cab0005ef1549ca56e94d5515df9850a1c` | 16 focused passed | Same |
+| P5-07 Hallucination Detection | `f53273cab0005ef1549ca56e94d5515df9850a1c` | 16 focused passed; 32 dedicated + 75 combined regression passed | Same |
+
+**Recalculated task counts (28 authoritative task IDs; "Delivered" = committed and pushed, not merged):**
+
+| Phase | Total | Delivered (pushed) | Pending or partial | Blocked | Merged into main |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P5 | 7 | 3 (P5-06, P5-04, P5-07) | 4 | 0 | 0 |
+| P6 | 8 | 1 (P6-08) | 6 | 1 (P6-07) | 0 |
+| P7 | 6 | 0 | 6 | 0 | 0 |
+| P8 | 7 | 1 (P8-04) | 5 | 1 (P8-07) | 0 |
+| **Total** | **28** | **5 (17.9%)** | **21 (75.0%)** | **2 (7.1%)** | **0 (0%)** |
+
+Capability totals move from 23/40 COMPLETE to **26/40 COMPLETE (65%)**, with 13 PARTIAL (32.5%) and 1 MISSING (P6-C5 MCP, 2.5%), because P5-C8, P6-C8 and P8-C6 are now implemented by P5-07, P6-08 and P8-04 respectively. Database-dependent tests remain **BLOCKED** (`ADR_DATABASE_URL` / `ADR_TEST_DATABASE_URL` unset); no claim of a full-suite pass is made. `P6-07` and `P8-07` remain **BLOCKED** pending owner design decisions. Canonical per-task status is `internal-docs/TASKS.md` → "P5–P8 Master Implementation Tracker".
+
 ## Last Updated
 
-2026-11-21
+2026-11-22
+
+## 2026-11-22 Addendum — Next Implementation Batch (local only, awaiting owner review)
+
+**Baseline preserved.** Branch `feature/p4-remaining`, HEAD `f53273cab0005ef1549ca56e94d5515df9850a1c` at entry. All seven pre-existing Group A/B implementations and all prior tracker edits were verified present and left intact. No reset, clean, stash, checkout, stage, commit, push, PR, merge, tag or release was performed. No live trading, external execution or unrestricted network access was enabled.
+
+**Assessed (9):** P7-01, P7-02, P7-04, P8-02, P8-03, P8-06, P8-07, P6-02, P6-07. Source, tests, configuration and acceptance criteria were inspected; documentation-only existence was not treated as completion.
+
+**Implemented (5, COMPLETE_AND_TESTED_LOCALLY):** P8-07 typed agent-to-agent envelopes (`domain/research/agent_message.py`, bounded `ResearchState.messages`, orchestrator handoffs); P8-02 specialist registry/delegation tool budgets/no-escalation (`core/agents/coordination.py`); P8-03 bounded task execution + deterministic evidence aggregation (`core/orchestration/parallel.py`, wired via `agent_max_parallel_research_tasks`); P7-04 guarded backup/restore (`persistence/backup.py`, `docs/DATABASE_BACKUP_RECOVERY.md`); P6-07 descriptor-only opt-in MCP adapter (`tools/mcp_adapter.py`).
+
+**Partial (4):** P7-01 (`docs/DEPLOYMENT.md` + topology validation, but no offline clean-env image build); P7-02 (compose hardening + loopback doc fix, but no offline build/scan); P8-06 (supervisor with permissions/cancellation/limit assertions, but no main-API cancel endpoint and cost advisory only); P6-02 (documented "no new connector justified" decision in `docs/EXTERNAL_CONNECTOR_ASSESSMENT.md`, no speculative connector added).
+
+**Blocked (0):** the previous P6-07 and P8-07 design-decision blockers are resolved by the explicit owner scope in this batch's request. Remaining external blockers are: offline `docker build` (PyPI access needed), full-cluster physical backup evidence, and a public cancellation endpoint — none of which invalidate the completed local scope.
+
+**Counts:** of 28 authoritative task IDs — 5 COMPLETE_AND_PUSHED (unchanged), 12 COMPLETE_AND_TESTED_LOCALLY (5 new + 7 pre-existing Group A/B), 4 PARTIAL, 0 BLOCKED, 7 NOT_STARTED. Local completion 17/28 = 60.7%; pushed-only 17.9%; merged into `main` 0%.
+
+**Quality evidence (executed):** focused new/regression batch 54 passed; full suite on a disposable PostgreSQL 16.15 container **1580 passed / 58 skipped / 0 failed**; Ruff clean; MyPy strict `src` clean (173 files); `git diff --check` clean; `docker compose config` exit 0 with locally generated placeholder passwords; live P7-04 round-trip `seeded=2 exported=2 restored=2 state_match=True schema_mismatch_rejected=True`, container removed. One newly introduced failure (README test-count guard) was found by the first full run and fixed; the second full run is clean. No credential, token, paid API or live network provider was used in mandatory tests.
+
+**Final status:** `PARTIAL_IMPLEMENTATION_WITH_EXPLICIT_BLOCKERS` overall (four PARTIAL tasks and seven NOT_STARTED tasks remain). The file group implemented in this batch is itself `IMPLEMENTATION_COMPLETE_PENDING_OWNER_REVIEW`: all of its focused tests, the full suite and all quality gates pass; the residual limitations are documented per task above.

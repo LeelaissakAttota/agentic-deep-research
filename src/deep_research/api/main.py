@@ -8,7 +8,7 @@ import json
 import os
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -106,6 +106,98 @@ class ResearchRunSemaphore:
 
 
 _runs = ResearchRunSemaphore()
+
+
+def _peer_client_key(scope: Scope) -> str:
+    """Derive a bounded client key from the authenticated ASGI peer host.
+
+    The bearer token is shared by all clients, so it cannot distinguish them.
+    ``X-Forwarded-For`` is deliberately ignored (untrusted without proxy config).
+    Missing or malformed peers collapse to one fixed sentinel: bounded, never an
+    unlimited bucket, and never a bypass. Clients behind one reverse proxy share
+    a peer host and therefore share one rate-limit bucket (documented limitation;
+    trusted-proxy configuration is out of scope for P6-08).
+    """
+    client = scope.get("client")
+    if isinstance(client, (tuple, list)) and client:
+        host = client[0]
+        if isinstance(host, str):
+            normalized = host.strip().lower()
+            if 0 < len(normalized) <= 256:
+                return "host:" + normalized
+    return "host:unknown-peer"
+
+
+class ClientRateLimiter:
+    """Bounded, fixed-window, in-process per-client request limiter (P6-08).
+
+    Enabled only when ``settings.api_rate_limit_per_client > 0``. For a limit of
+    N in W seconds, a client's first N requests within a window are accepted and
+    the N+1-th receives HTTP 429; the window starts at the client's first request
+    and resets once W seconds have elapsed. State is keyed by authenticated peer
+    host, guarded by a ``threading.Lock``, capped at ``MAX_CLIENTS`` buckets, and
+    purged of expired buckets on every check. No network, database or new
+    dependency is used. The lock is never held across an awaited handler.
+    """
+
+    MAX_CLIENTS = 4096
+
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.monotonic,
+        max_clients: int = MAX_CLIENTS,
+    ) -> None:
+        self._clock = clock
+        self._max_clients = max(1, int(max_clients))
+        self._lock = threading.Lock()
+        self._state: dict[str, tuple[float, int]] = {}
+
+    @property
+    def size(self) -> int:
+        """Number of currently tracked client buckets (never exceeds the cap)."""
+        with self._lock:
+            return len(self._state)
+
+    def reset(self) -> None:
+        """Drop all buckets (test/process-restart helper; not exposed over HTTP)."""
+        with self._lock:
+            self._state.clear()
+
+    def _purge_expired(self, now: float, window: float) -> None:
+        """Remove buckets whose fixed window has fully elapsed."""
+        cutoff = now - window
+        expired = [key for key, (start, _) in self._state.items() if start <= cutoff]
+        for key in expired:
+            del self._state[key]
+
+    def allow(self, key: str) -> bool:
+        """Return True within budget, False when the request must be rejected.
+
+        Settings are read on each call so opt-in config and test overrides take
+        effect without rebuilding the limiter; the lock covers the full atomic
+        check-and-increment. No awaited/downstream work happens inside the lock.
+        """
+        limit = settings.api_rate_limit_per_client
+        if limit <= 0:  # default: disabled — unchanged behaviour, no state created
+            return True
+        window = float(settings.api_rate_limit_window_seconds)
+        now = self._clock()
+        with self._lock:
+            self._purge_expired(now, window)
+            entry = self._state.get(key)
+            if entry is None:
+                if len(self._state) >= self._max_clients:
+                    return False  # fail closed when full: no silent bypass
+                self._state[key] = (now, 1)
+                return True
+            start, count = entry
+            if count >= limit:
+                return False
+            self._state[key] = (start, count + 1)
+            return True
+
+
+_client_limiter = ClientRateLimiter()
 
 
 def _requires_bearer(path: str) -> bool:
@@ -209,6 +301,24 @@ class ResearchGuardMiddleware:
                 logger.warning("research_auth_rejected", route=path, status_code=failure.status_code)
                 await _send_json(send, failure.status_code, str(failure.detail))
                 return
+            # P6-08: per-client rate limiting, only after authentication succeeds.
+            # Client identity is the authenticated ASGI peer host (the shared
+            # bearer token cannot distinguish clients; X-Forwarded-For is ignored).
+            # Clients behind one reverse proxy share a host and therefore a bucket.
+            # This runs before the body cap so rejected requests do no extra work.
+            if settings.api_rate_limit_per_client > 0:
+                try:
+                    allowed = _client_limiter.allow(_peer_client_key(scope))
+                except Exception as exc:
+                    # Fail closed without leaking exception details or identity.
+                    logger.warning(
+                        "rate_limit_error", route=path, status_code=429, error_type=type(exc).__name__
+                    )
+                    allowed = False
+                if not allowed:
+                    logger.warning("rate_limit_rejected", route=path, status_code=429)
+                    await _send_json(send, 429, "too many requests for this client")
+                    return
         max_bytes = int(settings.api_max_body_bytes)
         announced = _content_length(scope)
         if announced is not None and announced > max_bytes:
@@ -253,8 +363,15 @@ async def ready_check() -> JSONResponse:
     In Phase 1, we consider the application ready if the configuration is loaded.
     """
     logger.debug("Readiness check requested")
-    # In a more complete implementation, we would check dependencies (e.g., database, external services).
-    # For Phase 1, we assume that if the configuration is loaded, we are ready.
+    # P7-06: evaluate dependency state for observability without changing the
+    # public /ready contract or exposing configuration values.
+    from deep_research.observability.readiness import readiness_snapshot
+
+    snapshot = readiness_snapshot()
+    if not snapshot["ready"]:
+        logger.warning("readiness_dependencies_unavailable",
+                       checks=[c["name"] for c in snapshot["checks"] if not c["ready"]],
+                       status_code=200)
     return JSONResponse(content={"status": "ready"}, status_code=200)
 
 

@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from deep_research.verification.text import citation_numbers
 
 _SKIP = {"sources", "attached files", "claim verification", "contradictions and disagreements", "charts",
-         "agent decisions"}
+         "agent decisions", "evidence coverage report"}
 _CITE_GROUP = re.compile(r"\[\d+(?:\s*[,\u2013-]\s*\d+)*\]")
 _VERDICT_LABELS = (("supported", "Supported"), ("partially_supported", "Partial"), ("unsupported", "Unsupported"),
                    ("contradicted", "Contradicted"), ("no_evidence", "No evidence"))

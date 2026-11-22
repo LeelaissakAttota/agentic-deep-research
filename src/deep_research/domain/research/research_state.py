@@ -4,6 +4,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
+from deep_research.domain.research.agent_message import AgentMessage, MAX_MESSAGES
+
 
 class EvaluationRecord(BaseModel):
     """Immutable-by-convention record of one evaluation/reflection step."""
@@ -72,5 +74,13 @@ class ResearchState(BaseModel):
     status_history: List[str] = Field(
         default_factory=lambda: ["initialized"],
         description="Ordered states visited by the research state graph",
+    )
+    # P8-07: additive, bounded typed handoffs. Existing state fields and the
+    # default report output are unchanged; the log is empty unless a handoff
+    # is explicitly recorded.
+    messages: List[AgentMessage] = Field(
+        default_factory=list,
+        max_length=MAX_MESSAGES,
+        description="Bounded typed agent-to-agent handoffs (P8-07)",
     )
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional metadata")

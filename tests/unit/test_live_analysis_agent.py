@@ -13,6 +13,8 @@ from deep_research.errors.base import ModelError
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
 
 S1, S2 = str(uuid4()), str(uuid4())
+# P5-04: sources and evidence have distinct identities.
+E1, E2 = str(uuid4()), str(uuid4())
 
 
 class FakeLLM(ModelGateway):
@@ -33,9 +35,11 @@ class FakeLLM(ModelGateway):
 def live_state() -> ResearchState:
     state = ResearchState(request_id=uuid4())
     state.metadata["live_findings"] = [{"sources": [
-        {"source_id": S1, "title": "Alpha", "excerpt": "Short. Alpha particles are helium nuclei emitted in decay."},
-        {"source_id": S2, "title": "Beta", "excerpt": "Beta radiation consists of fast electrons or positrons here."},
-        {"source_id": S1, "title": "Alpha dup", "excerpt": "ignored duplicate"},
+        {"source_id": S1, "title": "Alpha", "excerpt": "Short. Alpha particles are helium nuclei emitted in decay.",
+         "evidence_ids": [E1]},
+        {"source_id": S2, "title": "Beta", "excerpt": "Beta radiation consists of fast electrons or positrons here.",
+         "evidence_ids": [E2]},
+        {"source_id": S1, "title": "Alpha dup", "excerpt": "ignored duplicate", "evidence_ids": [E1]},
     ]}]
     return state
 
@@ -60,8 +64,9 @@ def test_llm_claims_are_linked_to_cited_sources() -> None:
     assert result["analysis_mode"] == "llm"
     texts = [c.text for c in result["claims"]]
     assert texts == ["Alpha particles are helium nuclei.", "Beta is electrons."]
-    assert str(result["claims"][0].supported_by[0]) == S1
-    assert str(result["claims"][1].supported_by[0]) == S2
+    assert str(result["claims"][0].supported_by[0]) == E1
+    assert str(result["claims"][1].supported_by[0]) == E2
+    assert result["claims"][0].metadata["sources"] == [1]
     assert result["claims"][0].confidence == 0.9
     assert result["gaps"] == ["gamma"]
     assert "analysis (claim extraction) agent" in llm.prompts[0]

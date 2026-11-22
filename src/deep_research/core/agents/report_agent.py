@@ -2,12 +2,17 @@
 Report Agent abstraction for generating final research reports.
 """
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from typing import Any, Dict, List
 
 from deep_research.context.context_builder import AgentContext
+from deep_research.observability.logging import get_logger
+from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.evidence.claim import Claim
 from deep_research.evidence.scoring import claim_scores, score_citations
+
+_logger = get_logger(__name__)
 
 
 class ReportAgent(ABC):
@@ -22,6 +27,8 @@ class ReportAgent(ABC):
         state: ResearchState,
         analysis_result: Dict[str, Any],
         context: AgentContext | None = None,
+        plan: ResearchPlan | None = None,
+        plans: Sequence[ResearchPlan] | None = None,
     ) -> Dict[str, Any]:
         """
         Generate a final report from the research state and analysis results.
@@ -29,6 +36,9 @@ class ReportAgent(ABC):
         Args:
             state: The final research state
             analysis_result: The results from the analysis/synthesis phase
+            context: Optional bounded working context
+            plan: Optional active research plan, used for question-level coverage
+            plans: Optional full plan history, used to preserve earlier objectives
 
         Returns:
             A dictionary representing the report, which may include:
@@ -68,11 +78,13 @@ class DeterministicReportAgent(ReportAgent):
         self.live_verify_max_sources = live_verify_max_sources
         self.live_fetcher = live_fetcher
 
-    async def generate_report(
+    async def generate_report(  # noqa: C901 - sequential additive advisory sections, each fail-safe
         self,
         state: ResearchState,
         analysis_result: Dict[str, Any],
         context: AgentContext | None = None,
+        plan: ResearchPlan | None = None,
+        plans: Sequence[ResearchPlan] | None = None,
     ) -> Dict[str, Any]:
         """
         Generate a deterministic report.
@@ -106,6 +118,194 @@ class DeterministicReportAgent(ReportAgent):
             excerpts = _apply_live_findings(report, findings)
             if report.get("citations"):
                 await self._verify(report, excerpts)
+
+        # P5-02: additive, advisory citation verification. It reuses the
+        # verification verdicts and numbered citations already on the report;
+        # a missing or irrelevant citation is reported, never silently accepted.
+        try:
+            from deep_research.verification.citation_verification import (
+                build_citation_verification,
+                citation_verification_markdown,
+            )
+
+            citation_check = build_citation_verification(report)
+            report["citation_verification"] = citation_check
+            if citation_check["summary"]["claims_checked"]:
+                insert_section(report, citation_verification_markdown(citation_check))
+                citation_check["markdown_inserted"] = True
+            else:
+                citation_check["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("citation_verification_failed", operation="citation_verification", error_type=error_type)
+            report["citation_verification_error"] = {"operation": "citation_verification", "error_type": error_type}
+
+        # P5-01: additive, advisory source-credibility signals. Every signal is
+        # traceable to a retrieved citation field; no numeric score is invented
+        # and a domain tier alone is never sufficient.
+        try:
+            from deep_research.verification.source_credibility import (
+                build_source_credibility,
+                source_credibility_markdown,
+            )
+
+            credibility = build_source_credibility(report)
+            report["source_credibility"] = credibility
+            if credibility["summary"]["sources_reviewed"]:
+                insert_section(report, source_credibility_markdown(credibility))
+                credibility["markdown_inserted"] = True
+            else:
+                credibility["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("source_credibility_failed", operation="source_credibility", error_type=error_type)
+            report["source_credibility_error"] = {"operation": "source_credibility", "error_type": error_type}
+
+        # P5-05: additive, advisory quality evaluation. Emits separate,
+        # assertable dimensions with a documented rubric; no overall score.
+        try:
+            from deep_research.verification.quality_evaluation import (
+                build_quality_evaluation,
+                quality_evaluation_markdown,
+            )
+
+            quality = build_quality_evaluation(report)
+            report["quality_evaluation"] = quality
+            has_data = any(level != "unknown" for level in quality["summary"].values())
+            if has_data:
+                insert_section(report, quality_evaluation_markdown(quality))
+                quality["markdown_inserted"] = True
+            else:
+                quality["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("quality_evaluation_failed", operation="quality_evaluation", error_type=error_type)
+            report["quality_evaluation_error"] = {"operation": "quality_evaluation", "error_type": error_type}
+
+        # P6-03: additive, advisory freshness check. Uses a deterministic
+        # offline reference time; undated and stale sources are labelled.
+        try:
+            from deep_research.verification.freshness import build_freshness, freshness_markdown
+
+            freshness = build_freshness(report)
+            report["freshness"] = freshness
+            if freshness["summary"]["sources_reviewed"]:
+                insert_section(report, freshness_markdown(freshness))
+                freshness["markdown_inserted"] = True
+            else:
+                freshness["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("freshness_check_failed", operation="freshness", error_type=error_type)
+            report["freshness_error"] = {"operation": "freshness", "error_type": error_type}
+
+        # P6-05: additive, advisory source deduplication. Groups repeated
+        # sources by stable fingerprint; contradictions are preserved.
+        try:
+            from deep_research.verification.source_dedup import build_source_dedup, source_dedup_markdown
+
+            dedup = build_source_dedup(report)
+            report["source_dedup"] = dedup
+            if dedup["summary"]["citations_reviewed"]:
+                insert_section(report, source_dedup_markdown(dedup))
+                dedup["markdown_inserted"] = True
+            else:
+                dedup["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("source_dedup_failed", operation="source_dedup", error_type=error_type)
+            report["source_dedup_error"] = {"operation": "source_dedup", "error_type": error_type}
+
+        # P5-06: additive, advisory coverage. A failure never breaks the base
+        # report, but it must be observable through a bounded diagnostic.
+        try:
+            from deep_research.verification.coverage import build_coverage, coverage_markdown
+
+            coverage = build_coverage(state, analysis_result, report, plan=plan, plans=plans)
+            report["coverage"] = coverage
+            objective = state.metadata.get("objective") if isinstance(state.metadata, dict) else None
+            has_question = (
+                plan is not None
+                or bool(plans)
+                or (isinstance(objective, str) and bool(objective.strip()))
+            )
+            reportable = (
+                has_question
+                or bool(coverage.get("gaps"))
+                or bool(coverage.get("unverified_claims"))
+                or bool(report.get("partial"))
+            )
+            if reportable:
+                insert_section(report, coverage_markdown(coverage))
+                coverage["markdown_inserted"] = True
+            else:
+                coverage["markdown_inserted"] = False
+        except Exception as exc:
+            # Only operation and exception type are emitted: no exception
+            # message, gap/claim text, credential or stack trace can leak.
+            error_type = type(exc).__name__
+            _logger.warning("evidence_coverage_failed", operation="evidence_coverage", error_type=error_type)
+            report["coverage_error"] = {"operation": "evidence_coverage", "error_type": error_type}
+            existing = report.get("coverage")
+            if isinstance(existing, dict):
+                existing["markdown_inserted"] = False
+
+        # P5-04: additive, advisory claim-to-evidence mapping. It reuses real
+        # identifiers/provenance already on the report; a failure never breaks
+        # the base report and never leaks claim text into diagnostics.
+        try:
+            from deep_research.verification.claim_evidence_map import (
+                build_claim_evidence_map,
+                claim_evidence_map_markdown,
+            )
+
+            mapping = build_claim_evidence_map(state, analysis_result, report)
+            report["claim_evidence_map"] = mapping
+            if mapping["summary"]["total_claims"]:
+                insert_section(report, claim_evidence_map_markdown(mapping))
+                mapping["markdown_inserted"] = True
+            else:
+                mapping["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("claim_evidence_map_failed", operation="claim_evidence_map", error_type=error_type)
+            report["claim_evidence_map_error"] = {"operation": "claim_evidence_map", "error_type": error_type}
+
+        # P5-07: additive, advisory grounding check. It reads the artifacts
+        # above and never modifies them; every report claim receives one of the
+        # documented grounding statuses. Failures stay bounded and non-blocking.
+        try:
+            from deep_research.verification.grounding_guard import build_grounding, grounding_markdown
+
+            grounding = build_grounding(report, state)
+            report["grounding"] = grounding
+            if grounding["summary"]["claims_total"]:
+                insert_section(report, grounding_markdown(grounding))
+                grounding["markdown_inserted"] = True
+            else:
+                grounding["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("grounding_guard_failed", operation="grounding_guard", error_type=error_type)
+            report["grounding_error"] = {"operation": "grounding_guard", "error_type": error_type}
+
+        # P8-04: additive, advisory-only criticism. It reads the artifacts above
+        # and never modifies them; a failure never blocks report generation and
+        # never leaks claim text, source text or exception messages into logs.
+        try:
+            from deep_research.verification.critic import build_critic, critic_markdown
+
+            critic = build_critic(report)
+            report["critic"] = critic
+            if critic["summary"]["claims_reviewed"]:
+                insert_section(report, critic_markdown(critic))
+                critic["markdown_inserted"] = True
+            else:
+                critic["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("critic_failed", operation="critic", error_type=error_type)
+            report["critic_error"] = {"operation": "critic", "error_type": error_type}
 
         return report
 

@@ -267,8 +267,9 @@ auditable.
 
 ```bash
 docker build -t agentic-deep-research .
-docker run --rm -p 8000:8000 agentic-deep-research                 # offline
-docker run --rm -p 8000:8000 --env-file .env agentic-deep-research # e.g. live mode
+# P7-02: publish on the loopback interface only, matching docker-compose.yml.
+docker run --rm -p 127.0.0.1:8000:8000 agentic-deep-research                 # offline
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env agentic-deep-research # e.g. live mode
 ```
 
 ### 📈 Scaling (optional)
@@ -308,6 +309,7 @@ mypy src
 
 | Run | Result |
 | --- | --- |
+| Latest disposable-PostgreSQL full run (Windows 11, Python 3.12, 2026-11-22) | 1638 tests collected: **1580 passed**, 58 skipped (PostgreSQL 16.15 in a disposable container) |
 | Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
 | Local run (Windows 11, Python 3.12, all extras, Docker Postgres/Redis/MinIO/Neo4j up), 2026-11-12 | 1298 tests: **1287 passed**, 11 skipped |
 | Minimal install (`.[test]`, like CI) | 1194 passed, 50 skipped |

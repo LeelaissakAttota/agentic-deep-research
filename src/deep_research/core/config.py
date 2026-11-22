@@ -10,6 +10,10 @@ from deep_research.runtime.contracts import RuntimeLimits
 DEFAULT_API_MAX_BODY_BYTES = 32 * 1024 * 1024
 #: Simultaneous ``POST /research`` runs before the API returns 429.
 DEFAULT_API_MAX_CONCURRENT_RESEARCH = 2
+#: P6-08: requests allowed per client per window; 0 disables rate limiting.
+DEFAULT_API_RATE_LIMIT_PER_CLIENT = 0
+#: P6-08: fixed-window length (seconds) for the per-client limiter.
+DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS = 60.0
 
 
 class Settings(BaseSettings):
@@ -31,6 +35,13 @@ class Settings(BaseSettings):
     api_max_body_bytes: int = Field(default=DEFAULT_API_MAX_BODY_BYTES, ge=1, le=256 * 1024 * 1024)
     # Simultaneous POST /research executions. Further submissions get 429.
     api_max_concurrent_research: int = Field(default=DEFAULT_API_MAX_CONCURRENT_RESEARCH, ge=1, le=64)
+    # P6-08: opt-in per-client request-rate limiting. 0 disables; N>0 allows N
+    # requests per client per fixed window. Distinct clients are identified by
+    # the authenticated ASGI peer host, not the shared bearer token.
+    api_rate_limit_per_client: int = Field(default=DEFAULT_API_RATE_LIMIT_PER_CLIENT, ge=0, le=10_000)
+    api_rate_limit_window_seconds: float = Field(
+        default=DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS, gt=0, le=86_400
+    )
 
     # Logging
     log_level: str = Field(default="INFO")
@@ -104,6 +115,13 @@ class Settings(BaseSettings):
     agent_llm_timeout_seconds: float = Field(default=40.0, gt=0, le=120)
     # P2-05: cap concurrent model calls across parallel research tasks (1 = sequential).
     agent_max_parallel_model_calls: int = Field(default=2, ge=1, le=8)
+    # P8-03: cap concurrent research tasks per run (1 = sequential). Complements,
+    # never replaces, the P2-05 model-call cap and the runtime tool budgets.
+    agent_max_parallel_research_tasks: int = Field(default=4, ge=1, le=16)
+    # P8-06: opt-in per-agent tool permissions and cooperative cancellation.
+    agent_supervisor_enabled: bool = Field(default=False, description="opt-in supervisor safety controls")
+    # P6-07: opt-in descriptor-only MCP compatibility (no server, no transport).
+    mcp_descriptors_enabled: bool = Field(default=False, description="opt-in MCP-shaped tool descriptors")
     # P3-04: opt-in continuation of a partially completed recovered iteration.
     resume_from_checkpoint: bool = Field(default=False, description="opt-in resume from last checkpoint")
     # P4-02: opt-in advisory monetary estimate (never affects budgets or routing).
@@ -133,7 +151,13 @@ class Settings(BaseSettings):
     def _normalize_memory_mode(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("api_max_body_bytes", "api_max_concurrent_research", mode="before")
+    @field_validator(
+        "api_max_body_bytes",
+        "api_max_concurrent_research",
+        "api_rate_limit_per_client",
+        "api_rate_limit_window_seconds",
+        mode="before",
+    )
     @classmethod
     def _blank_api_limit_uses_default(cls, value: object, info: ValidationInfo) -> object:
         # .env.example lists these names with an empty value; that must not override the default.
@@ -142,6 +166,10 @@ class Settings(BaseSettings):
                 return DEFAULT_API_MAX_BODY_BYTES
             if info.field_name == "api_max_concurrent_research":
                 return DEFAULT_API_MAX_CONCURRENT_RESEARCH
+            if info.field_name == "api_rate_limit_per_client":
+                return DEFAULT_API_RATE_LIMIT_PER_CLIENT
+            if info.field_name == "api_rate_limit_window_seconds":
+                return DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS
         return value
 
     model_config = SettingsConfigDict(

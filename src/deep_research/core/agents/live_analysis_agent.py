@@ -19,18 +19,17 @@ from __future__ import annotations
 
 import re
 from typing import Any, Callable, Dict, List
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from deep_research.context.context_builder import AgentContext
 from deep_research.core.agents.analysis_agent import AnalysisAgent, DeterministicAnalysisAgent
 from deep_research.core.agents.llm_support import AgentDecisionError, ask_json, clean_text, record_decision
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
-from deep_research.evidence.claim import Claim
+from deep_research.evidence.claim import Claim, claim_id
 from deep_research.runtime.contracts import FailureKind, OperationKind, RuntimeControlError
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-_NS = UUID("6f1c2a5e-3b7d-4c41-9a8e-2d5b7c9e1f00")
 MAX_SOURCES = 12
 EXCERPT_CHARS = 700
 CLAIM_CHARS = 300
@@ -62,15 +61,36 @@ def _sources(state: ResearchState) -> List[Dict[str, Any]]:
             if not sid or sid in seen or not isinstance(excerpt, str) or not excerpt.strip():
                 continue
             seen.add(sid)
-            out.append({"source_id": sid, "title": str(row.get("title") or ""), "excerpt": excerpt.strip()})
+            out.append({
+                "source_id": sid,
+                "title": str(row.get("title") or ""),
+                "excerpt": excerpt.strip(),
+                # P5-04: keep real evidence ids and provenance alongside the source id.
+                "evidence_ids": [str(item) for item in (row.get("evidence_ids") or []) if isinstance(item, (str, UUID))],
+                "retrieved_at": row.get("retrieved_at"),
+                "section": row.get("section"),
+            })
     return out[:MAX_SOURCES]
 
 
 def _support_ids(source: Dict[str, Any]) -> List[UUID]:
-    try:
-        return [UUID(source["source_id"])]
-    except (ValueError, KeyError, TypeError):
-        return []
+    """Evidence UUIDs that back a cited source row (never source UUIDs)."""
+    out: List[UUID] = []
+    for raw in source.get("evidence_ids") or []:
+        try:
+            item = UUID(str(raw))
+        except (ValueError, TypeError):
+            continue  # malformed identifiers are rejected, never reinterpreted
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _source_section(sources: List[Dict[str, Any]], index: int | None) -> str:
+    """Section of the first cited source, used as deterministic claim context."""
+    if index is None or not (1 <= index <= len(sources)):
+        return ""
+    return str(sources[index - 1].get("section") or "")
 
 
 def first_sentence(text: str) -> str:
@@ -162,13 +182,16 @@ class LiveAnalysisAgent(AnalysisAgent):
             text = clean_text(item.get("text"), max_len=CLAIM_CHARS)
             nums = item.get("sources")
             numbers = [n for n in nums if isinstance(n, int) and 1 <= n <= len(sources)] if isinstance(nums, list) else []
-            support = [sid for n in dict.fromkeys(numbers) for sid in _support_ids(sources[n - 1])]
+            source_numbers = list(dict.fromkeys(numbers))
+            support = [sid for n in source_numbers for sid in _support_ids(sources[n - 1])]
             if not text or not support:
                 continue
             conf = item.get("confidence")
             confidence = float(conf) if isinstance(conf, (int, float)) and 0 <= conf <= 1 else 0.7
-            claims.append(Claim(id=uuid5(_NS, f"{state.id}:{text}"), text=text, supported_by=support,
-                                confidence=confidence, metadata={"analysis": "llm", "sources": numbers}))
+            section = _source_section(sources, source_numbers[0] if source_numbers else None)
+            claims.append(Claim(id=claim_id(state.id, text, section), text=text, supported_by=support,
+                                confidence=confidence,
+                                metadata={"analysis": "llm", "sources": source_numbers, "section": section}))
         if not claims:
             raise AgentDecisionError("no_valid_claims", "no claim cited a known excerpt")
         summary = clean_text(reply.get("summary"), max_len=800) or self._summary(claims, sources)
@@ -186,8 +209,10 @@ class LiveAnalysisAgent(AnalysisAgent):
             if not sentence or not support or sentence.lower() in seen:
                 continue
             seen.add(sentence.lower())
-            claims.append(Claim(id=uuid5(_NS, f"{state.id}:{sentence}"), text=sentence, supported_by=support,
-                                confidence=0.5, metadata={"analysis": "extractive", "sources": [i]}))
+            section = _source_section(sources, i)
+            claims.append(Claim(id=claim_id(state.id, sentence, section), text=sentence, supported_by=support,
+                                confidence=0.5,
+                                metadata={"analysis": "extractive", "sources": [i], "section": section}))
             if len(claims) >= self.max_claims:
                 break
         gaps = ["More evidence needed for comprehensive analysis"] if len(sources) < 2 else []
