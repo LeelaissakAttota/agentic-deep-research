@@ -175,6 +175,9 @@ def build_provider_gateway(
 
 
 _CATALOGS: dict[tuple[str, str, str, int, int], OpenRouterFreeModelCatalog] = {}
+# Bound the process-global catalog cache: every distinct key/config combination
+# would otherwise keep an HTTP client and its connection pool alive forever.
+_MAX_CATALOGS = 8
 
 
 def resolve_model_cache_path(settings: Settings) -> Path | None:
@@ -206,5 +209,8 @@ def _shared_catalog(settings: Settings, *, metrics: Any | None = None) -> OpenRo
             probe_timeout=settings.openrouter_probe_timeout_seconds,
             metrics=metrics,
         )
+        if len(_CATALOGS) >= _MAX_CATALOGS:
+            oldest = next(iter(_CATALOGS))
+            _CATALOGS.pop(oldest, None)
         _CATALOGS[key] = catalog
     return catalog

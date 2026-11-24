@@ -20,7 +20,9 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from deep_research.core.agents.llm_support import AgentDecisionError, ask_json, clean_text
+from deep_research.core.agents.llm_support import (
+    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, wrap_untrusted,
+)
 from deep_research.models.model_gateway import ModelGateway
 
 if TYPE_CHECKING:
@@ -225,7 +227,7 @@ def _prompt(question: str, passages: list[Passage]) -> str:
         "You answer follow-up questions about a research report. Use ONLY the passages below; they are the "
         "report's evidence. Cite with the bracket numbers shown. If the passages do not answer the question, "
         "set supported to false.\n"
-        f"Passages:\n{numbered}\n\nQuestion: {question}\n"
+        f"{UNTRUSTED_PREAMBLE}Passages:\n{wrap_untrusted(numbered)}\n\nQuestion: {wrap_untrusted(question)}\n"
         'Reply with JSON only: {"supported": true|false, "answer": "<2-4 sentences with [n] citations>", '
         '"citations": [<numbers>]}'
     )

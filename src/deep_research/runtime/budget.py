@@ -68,6 +68,16 @@ class RuntimeBudgetManager:
         self._usage.tool_calls_this_iteration = 0
         self._usage.model_calls_this_iteration = 0
 
+    def check_controls(self) -> None:
+        """Run stop/wall-clock checks without charging a call.
+
+        Called at the start of every harness attempt, including metered-off
+        model operations, so an emergency stop or expired budget can never be
+        ignored simply because an agent decision opted out of counting.
+        """
+        self._check_emergency_stop()
+        self.check_time()
+
     def before_call(
         self,
         kind: OperationKind,
@@ -76,8 +86,7 @@ class RuntimeBudgetManager:
         external_api: bool = False,
         requested_tokens: int = 0,
     ) -> None:
-        self._check_emergency_stop()
-        self.check_time()
+        self.check_controls()
         if requested_tokens < 0:
             raise ValueError("requested_tokens cannot be negative")
         if requested_tokens > self.limits.max_tokens_per_call:

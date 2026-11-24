@@ -8,7 +8,28 @@ import structlog
 from typing import Any, cast
 
 from deep_research.core.config import settings
-from deep_research.observability.redaction import redact_event
+from deep_research.observability.redaction import redact_event, redact_text
+
+
+class _StdlibRedactionFilter(logging.Filter):
+    """Apply secret redaction to modules that use plain ``logging.getLogger()``.
+
+    structlog's processor only covers structlog loggers; every stdlib record
+    must also pass through the same redaction before a handler emits it.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Format first, then redact the rendered message. Redacting msg and args
+        # separately can leave a stale %-placeholder with no matching argument.
+        if record.args:
+            try:
+                record.msg = record.getMessage()
+                record.args = ()
+            except Exception:  # pragma: no cover - malformed records are left to the handler
+                pass
+        if isinstance(record.msg, str):
+            record.msg = redact_text(record.msg)
+        return True
 
 
 def _renderer(log_format: str | None) -> Any:
@@ -34,6 +55,10 @@ def configure_logging(log_format: str | None = None) -> None:
         stream=sys.stdout,
         level=settings.log_level.upper(),
     )
+    # Cover stdlib loggers too (several tools use logging.getLogger directly).
+    for handler in logging.getLogger().handlers:
+        if not any(isinstance(f, _StdlibRedactionFilter) for f in handler.filters):
+            handler.addFilter(_StdlibRedactionFilter())
 
     structlog.configure(
         processors=[

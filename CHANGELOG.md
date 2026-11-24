@@ -10,6 +10,21 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ## [Unreleased]
 
+### Engineering follow-up to the 2026-11-25 audit
+- Hardened trusted-proxy handling: duplicate, peer-mismatched and over-long `X-Forwarded-For` chains now fail closed to the authenticated peer; untrusted-content framing escapes closing-tag variants.
+- Live web search/fetch and `web_page_reader` now consume the external-API budget; the opt-in adaptive-iteration loop is wired via `DEEP_RESEARCH_AGENT_ADAPTIVE_EXTRA_ITERATIONS`.
+- `SearchReliability` enforces a hard per-attempt deadline; metering charges one token conservatively when a provider reports no usage; read-cache eviction is LRU; the decision log is capped; two previously vacuous test assertions now detect regressions.
+- Regenerated `uv.lock` for the declared `defusedxml>=0.7`; `uv lock --check --offline`, Ruff and strict MyPy pass.
+- Full suite after the fixes: **1775 collected, 1747 passed, 28 skipped** (Windows 11, Python 3.12, 2026-11-25). README test badge and run table reconciled to those numbers.
+- Remaining audit engineering items closed: opt-in human-approval gate + finite supervisor permissions, registry-backed live source tools, opt-in (never automatic) ephemeral offline repository, claim scores on every report, fail-closed SSRF peer check, fragment-first share links, and documented RAG/media/compose flags. One legacy share test was updated for the fragment-first default. Final suite: **1826 collected, 1798 passed, 28 skipped** (6:48); MyPy clean on 180 source files.
+
+### Audit hardening follow-up (2026-11-24)
+- Fixed token metering order: the per-run harness is now installed in the run context **before** the model gateway is built, so planning, evaluation, live analysis, verification and report calls are wrapped by `MeteredModelGateway` and their real `total_tokens` are charged to the run budget. The control step re-run path now creates a harness too.
+- Budget violations raised by the post-response token recorder are recorded in runtime usage but no longer re-raised after an already successful provider call; the next `before_call()` still enforces the limit.
+- Hardened SSRF (post-connect peer check), XML/ZIP parsing (`defusedxml`, entry caps), prompt-injection framing for untrusted content, stdlib log redaction, fragment-carried share tokens, trusted-proxy handling and per-run context isolation; bounded the process-global model catalog cache and gave queued jobs a polling deadline.
+- Added regression tests in `tests/unit/test_audit_fixes.py` and dated addenda reconciling stale "not implemented" documentation statements.
+- Full suite after the fixes: **1765 collected, 1737 passed, 28 skipped** (Windows 11, Python 3.12, PostgreSQL 16.15). README test badge and run table reconciled to those numbers.
+
 ### All remaining P5–P8 tasks implemented (2026-11-22)
 - `P8-06`: cooperative run cancellation via `POST /control/runs/{id}/cancel` and an opt-in hard monetary cap with pre-reservation (`CostBudget`, `cost_hard_cap_usd`); advisory estimates unchanged.
 - `P7-05`: multiple scoped API tokens (`DEEP_RESEARCH_API_TOKENS`) with `research:submit`, `research:read`, `control:admin` scopes; the legacy single-token path remains byte-identical.

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextvars
+import inspect
 import math
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any, NamedTuple, cast
 from uuid import UUID, uuid4
 
@@ -24,8 +28,8 @@ from deep_research.core.config import Settings
 from deep_research.core.orchestration.master_research_orchestrator import (
     MasterResearchOrchestrator,
 )
-from deep_research.core.orchestration.step_gate import StepGate
-from deep_research.core.orchestration.supervisor import SafetySupervisor
+from deep_research.core.orchestration.step_gate import GateOutcome, StepGate
+from deep_research.core.orchestration.supervisor import SafetySupervisor, researcher_permissions
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.domain.research_request import ResearchAttachment, ResearchRequest
 from deep_research.context.context_builder import ResearchContextBuilder
@@ -33,7 +37,7 @@ from deep_research.memory.factory import LongTermMemory, build_long_term_memory
 from deep_research.models.model_gateway import ModelGateway
 from deep_research.tools.web_tools import WebFetchTool
 from deep_research.persistence.contracts import PersistenceNotFoundError, ResearchSessionRepository
-from deep_research.runtime.contracts import OperationKind
+from deep_research.runtime.contracts import OperationKind, RuntimeControlError
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
 from deep_research.security import find_sensitive_data_path
 
@@ -49,6 +53,40 @@ class _CacheEntry(NamedTuple):
     def __getattr__(self, name: str) -> Any:
         # Backward compatibility: existing callers read ResearchState fields from _states.
         return getattr(self.state, name)
+
+
+@dataclass
+class _RunContext:
+    """All mutable state for one ``submit()`` call.
+
+    Keeping this local to a submission (instead of on ``ResearchApplication``)
+    prevents two concurrent runs from overwriting each other's gateway, budget
+    hook, model limiter or learning run.
+    """
+
+    learning_run: Any = None
+    gateway: ModelGateway | None = None
+    budget_hook: Callable[[str], None] | None = None
+    limiter: Any = None  # asyncio.Semaphore bound to the running loop
+    harness: Any = None  # ExecutionHarness for this run, used for token metering
+    gateways: list[Any] = field(default_factory=list)  # provider gateways to close at run end
+
+
+# Per-run state lives in a ContextVar: concurrent submit() calls run in separate
+# asyncio tasks with isolated contexts, and child tasks inherit the right one.
+_RUN_CONTEXT: contextvars.ContextVar[_RunContext | None] = contextvars.ContextVar(
+    "adr_run_context", default=None
+)
+
+
+def _current_run() -> _RunContext:
+    """Return this task's run context.
+
+    Direct builder calls (outside ``submit``) get a fresh detached context and
+    never mutate the ContextVar, so no state leaks between runs or tests.
+    """
+    ctx = _RUN_CONTEXT.get()
+    return ctx if ctx is not None else _RunContext()
 
 
 # Canonical report key order for consistent serialization
@@ -174,14 +212,71 @@ class ResearchRunResponse(BaseModel):
     runtime: dict[str, object] | None = None
 
 
+#: Approver signature: ``(kind, name, inputs) -> bool`` (sync or awaitable).
+Approver = Callable[[str, str, dict[str, Any]], Any]
+
+
+class HumanApprovalGate:
+    """Opt-in human-approval ``StepGate`` for direct application submissions (A-08).
+
+    Every gated step is offered to ``approver``. The callback may be synchronous or
+    async and must return a truthy value to approve. With no callback the gate fails
+    closed (denies), so opting in can never silently auto-approve a run. Explicit
+    gates supplied to ``submit`` (e.g. the control API's ``ControlGate``) take
+    precedence and never go through this class.
+    """
+
+    def __init__(self, approver: Approver | None = None, *, max_decisions: int = 1_000) -> None:
+        if max_decisions < 1:
+            raise ValueError("max_decisions must be at least 1")
+        self.approver = approver
+        self.max_decisions = max_decisions
+        self.decisions: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
+
+    def _remember(self, entry: dict[str, Any]) -> None:
+        with self._lock:
+            if len(self.decisions) >= self.max_decisions:
+                self.decisions.pop(0)  # bounded audit of gate decisions
+            self.decisions.append(entry)
+
+    async def before(self, kind: str, name: str, inputs: dict[str, Any]) -> GateOutcome:
+        safe_inputs = dict(inputs)
+        approved = False
+        if self.approver is not None:
+            verdict = self.approver(kind, name, dict(safe_inputs))
+            if inspect.isawaitable(verdict):
+                verdict = await verdict
+            approved = bool(verdict)
+        self._remember({"kind": kind, "name": name, "approved": approved})
+        return GateOutcome(approved=approved, inputs=safe_inputs)
+
+    async def after(
+        self, outcome: GateOutcome, *, ok: bool, output: Any = None, error: str | None = None
+    ) -> None:
+        self._remember({"outcome_recorded": True, "approved": outcome.approved, "ok": ok,
+                        "error": error[:200] if error else None})
+
+
 class ResearchApplication:
     """Application boundary for submitting and reading runs with persistent session storage."""
 
-    def __init__(self, settings: Settings, max_sessions: int = 100) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        max_sessions: int = 100,
+        *,
+        step_gate: StepGate | None = None,
+        approval_callback: Approver | None = None,
+    ) -> None:
         if max_sessions < 1:
             raise ValueError("max_sessions must be at least 1")
         self.settings = settings
         self.max_sessions = max_sessions
+        # A-08: optional application-level gate/approver. Both default to None so the
+        # offline/demo path is identical to the pre-fix behaviour.
+        self._injected_step_gate = step_gate
+        self._approval_callback = approval_callback
         # Bounded in-memory session cache (backward compatible); persistent storage via the repository.
         self._states: dict[UUID, _CacheEntry] = {}
         self._cache_ttl_seconds = _CACHE_TTL_SECONDS
@@ -208,48 +303,81 @@ class ResearchApplication:
         cost_rejection = self._cost_cap_rejection()
         if cost_rejection is not None:
             return cost_rejection
-        learning = self.learning
-        sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
-        self._learning_run = learning.before_run(submission.objective, sources) if learning else None
-        orchestrator = self._build_orchestrator()
-        orchestrator.step_gate = step_gate
-        request = ResearchRequest(
-            objective=submission.objective.strip(),
-            metadata=dict(submission.metadata),
-            attachments=list(submission.attachments),
-        )
-        from deep_research.scale.tracing import aspan, run_context
+        ctx = _RunContext()
+        run_token = _RUN_CONTEXT.set(ctx)
+        try:
+            learning = self.learning
+            sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
+            ctx.learning_run = learning.before_run(submission.objective, sources) if learning else None
+            orchestrator = self._build_orchestrator()
+            # A-08: an explicit gate (control API) always wins; otherwise use the
+            # injected application gate or the opt-in human gate from settings.
+            orchestrator.step_gate = self._effective_step_gate(step_gate)
+            request = ResearchRequest(
+                objective=submission.objective.strip(),
+                metadata=dict(submission.metadata),
+                attachments=list(submission.attachments),
+            )
+            from deep_research.scale.tracing import aspan, run_context
 
-        with run_context(run_id):
-            async with aspan("adr.run", **{"adr.mode": self.settings.research_mode, "adr.agentic": self.agentic,
-                                            "adr.objective_chars": len(request.objective),
-                                            "adr.attachments": [a.kind for a in request.attachments]}) as run_span:
-                if submission.resume_session_id is not None and self.settings.resume_from_checkpoint:
-                    state = await orchestrator.resume_research(submission.resume_session_id)
-                else:
-                    state = await orchestrator.start_research(request)
-                run_span.set("adr.status", str(state.status))
-                run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
-        report = state.metadata.get("report")
-        if isinstance(report, dict):
-            report["agent_mode"] = "llm_with_fallback" if self.agentic else "deterministic"
-        if learning is not None and self._learning_run is not None:
-            summary = await learning.after_run(
-                self._learning_run, run_id=run_id or str(state.id), objective=request.objective,
-                status=str(state.status), report=report if isinstance(report, dict) else None,
-                runtime=state.metadata.get("runtime"), metadata=state.metadata, gateway=self._run_gateway,
-                timeout_seconds=self.settings.agent_llm_timeout_seconds)
-            state.metadata["learning"] = summary
+            with run_context(run_id):
+                async with aspan("adr.run", **{"adr.mode": self.settings.research_mode, "adr.agentic": self.agentic,
+                                                "adr.objective_chars": len(request.objective),
+                                                "adr.attachments": [a.kind for a in request.attachments]}) as run_span:
+                    if submission.resume_session_id is not None and self.settings.resume_from_checkpoint:
+                        state = await orchestrator.resume_research(submission.resume_session_id)
+                    else:
+                        state = await orchestrator.start_research(request)
+                    run_span.set("adr.status", str(state.status))
+                    run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
+            report = state.metadata.get("report")
             if isinstance(report, dict):
-                report["learning"] = summary
-        with self._cache_lock:
-            self._states[state.id] = _CacheEntry(state.model_copy(deep=True), None, time.monotonic())
-            while len(self._states) > self.max_sessions:
-                oldest_session_id = next(iter(self._states))
-                del self._states[oldest_session_id]
-        # The orchestrator checkpoints each phase to PostgreSQL (wired in _build_orchestrator), so
-        # the database is authoritative even when long-term memory is off; a restart can recover.
-        return self._response(state)
+                report["agent_mode"] = "llm_with_fallback" if self.agentic else "deterministic"
+            if learning is not None and ctx.learning_run is not None:
+                summary = await learning.after_run(
+                    ctx.learning_run, run_id=run_id or str(state.id), objective=request.objective,
+                    status=str(state.status), report=report if isinstance(report, dict) else None,
+                    runtime=state.metadata.get("runtime"), metadata=state.metadata, gateway=ctx.gateway,
+                    timeout_seconds=self.settings.agent_llm_timeout_seconds)
+                state.metadata["learning"] = summary
+                if isinstance(report, dict):
+                    report["learning"] = summary
+            with self._cache_lock:
+                # Re-insert so a hit/refresh moves the entry to the tail:
+                # dict preserves insertion order, making eviction LRU, not FIFO.
+                self._states.pop(state.id, None)
+                self._states[state.id] = _CacheEntry(state.model_copy(deep=True), None, time.monotonic())
+                while len(self._states) > self.max_sessions:
+                    oldest_session_id = next(iter(self._states))
+                    del self._states[oldest_session_id]
+            # The orchestrator checkpoints each phase to PostgreSQL (wired in _build_orchestrator), so
+            # the database is authoritative even when long-term memory is off; a restart can recover.
+            return self._response(state)
+        finally:
+            # Per-run provider clients must not outlive the run (otherwise pools accumulate).
+            for gateway in ctx.gateways:
+                aclose = getattr(gateway, "aclose", None)
+                if callable(aclose):
+                    try:
+                        await aclose()
+                    except Exception:  # cleanup must never change the run result
+                        pass
+            _RUN_CONTEXT.reset(run_token)
+
+    def _effective_step_gate(self, explicit: StepGate | None) -> StepGate | None:
+        """Resolve the gate for one submission without changing default behaviour.
+
+        Precedence: an explicit per-call gate (control API) > an injected application
+        gate > the opt-in human gate > ``None`` (legacy/offline path). The setting is
+        off by default, so ordinary submissions stay ungated.
+        """
+        if explicit is not None:
+            return explicit
+        if self._injected_step_gate is not None:
+            return self._injected_step_gate
+        if not self.settings.agent_human_approval_enabled:
+            return None
+        return HumanApprovalGate(self._approval_callback)
 
     def _cost_cap_rejection(self) -> ResearchRunResponse | None:
         """Pre-reserve the worst-case cost and reject when it breaches the cap (P8-06).
@@ -330,6 +458,7 @@ class ResearchApplication:
             return None
         response = self._response(snapshot.state)
         with self._cache_lock:
+            self._states.pop(session_id, None)  # refresh recency before eviction
             self._states[session_id] = _CacheEntry(
                 snapshot.state.model_copy(deep=True), snapshot.saved_at.isoformat(), time.monotonic()
             )
@@ -338,31 +467,45 @@ class ResearchApplication:
                 del self._states[oldest_session_id]
         return response
 
-    def _build_orchestrator(self) -> MasterResearchOrchestrator:
-        import asyncio
+    def _new_harness(self, limits: Any) -> ExecutionHarness:
+        """Build this run's harness, including an optional cost catalog."""
 
+        cost_catalog = None
+        if self.settings.cost_estimation_enabled:
+            from deep_research.runtime.cost import load_catalog
+
+            cost_catalog = load_catalog(self.settings.cost_catalog_path)
+        return ExecutionHarness(
+            limits,
+            observer=InMemoryRuntimeObserver(max_events=1_000),
+            metrics=self.metrics,
+            cost_catalog=cost_catalog,
+        )
+
+    def _build_orchestrator(self) -> MasterResearchOrchestrator:
+        ctx = _current_run()
         limits = self.settings.runtime_limits()
-        self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
+        ctx.limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
         if self.agentic:
             # LLM tool choice runs inside one research task: leave room for its decision window
             # plus search, page reads and synthesis so the harness does not cut it off.
             floor = self.settings.agent_decision_budget_seconds + 45.0
             if limits.max_tool_call_time_seconds < floor:
                 limits = limits.model_copy(update={"max_tool_call_time_seconds": floor})
-        cost_catalog = None
-        if self.settings.cost_estimation_enabled:
-            from deep_research.runtime.cost import load_catalog
+        harness = self._new_harness(limits)
 
-            cost_catalog = load_catalog(self.settings.cost_catalog_path)
-        harness = ExecutionHarness(
-            limits,
-            observer=InMemoryRuntimeObserver(max_events=1_000),
-            metrics=self.metrics,
-            cost_catalog=cost_catalog,
-        )
+        def charge_model_call(operation: str) -> None:
+            harness.budget.before_call(OperationKind.MODEL, operation=operation)
+
+        # The harness must be visible in the run context BEFORE the gateway is
+        # built: _bounded_gateway() only wraps a gateway with MeteredModelGateway
+        # when ctx.harness is already set. Otherwise the main planning/evaluation/
+        # analysis/verification path is charged by call count but not by tokens.
+        ctx.harness, ctx.gateway, ctx.budget_hook = harness, None, charge_model_call
         gateway = self._agent_gateway()
+        ctx.gateway = gateway
         sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
-        run = self._learning_run
+        run = ctx.learning_run
         if run is not None:  # learned tool reliability: reorder, and skip tools that keep failing
             sources = [t for t in run.tool_order if t in sources]
         preamble = run.preamble if run is not None else ""
@@ -384,16 +527,13 @@ class ResearchApplication:
                 saved_topics=self.settings.saved_topic_list(),
                 style=self.settings.agent_plan_style,
                 preamble=preamble,
+                budget_hook=charge_model_call,
             )
             evaluation_agent = LlmEvaluationAgent(
                 gateway, max_iterations=limits.max_research_iterations,
                 timeout_seconds=self.settings.agent_llm_timeout_seconds,
+                budget_hook=charge_model_call,
             )
-
-        def charge_model_call(operation: str) -> None:
-            harness.budget.before_call(OperationKind.MODEL, operation=operation)
-
-        self._run_gateway, self._run_budget_hook = gateway, charge_model_call
         # The long-term memory (when enabled) wraps the repository to materialize report evidence
         # and index snapshots. PostgreSQL checkpointing is mandatory regardless of memory mode:
         # with memory off the orchestrator still receives the plain repository.
@@ -416,24 +556,52 @@ class ResearchApplication:
             session_repository=memory.repository if memory else self.session_repository,
             context_builder=ResearchContextBuilder(memory.memory) if memory else None,
             max_parallel_tasks=self.settings.agent_max_parallel_research_tasks,
+            adaptive_extra_iterations=self.settings.agent_adaptive_extra_iterations,
             supervisor=(
-                SafetySupervisor()
+                # A-08: explicit finite researcher allowlist, never the "*" wildcard.
+                SafetySupervisor(permissions=researcher_permissions())
                 if self.settings.agent_supervisor_enabled
                 else None
             ),
         )
 
     def _wrap_research_agent(self, agent: ResearchAgent) -> ResearchAgent:
-        learning, run = self.learning, self._learning_run
+        learning, run = self.learning, _current_run().learning_run
         return learning.wrap(agent, run) if learning is not None and run is not None else agent
+
+    def _uses_ephemeral_repository(self) -> bool:
+        """A-12: only an explicit opt-in on a deterministic offline run selects memory storage.
+
+        PostgreSQL remains mandatory otherwise; requesting the ephemeral backend for a
+        live/agentic run is rejected rather than silently falling back to either backend.
+        """
+        if not self.settings.ephemeral_session_repository:
+            return False
+        if self.settings.research_mode != "offline" or self.agentic:
+            from deep_research.persistence.sqlalchemy_repository import DatabaseConfigurationError
+
+            raise DatabaseConfigurationError(
+                "ephemeral_session_repository is only supported for deterministic offline runs",
+                error_code="ephemeral_repository_not_allowed",
+            )
+        return True
 
     @property
     def session_repository(self) -> ResearchSessionRepository:
-        """PostgreSQL session repository (always required; no in-memory or file fallback)."""
-        if not self._session_repo_built:
-            from deep_research.persistence.factory import build_session_repository
+        """Session repository: PostgreSQL by default (no silent fallback).
 
-            self._session_repo = build_session_repository()
+        The in-memory backend is selected only when the named
+        ``ephemeral_session_repository`` setting is opted into on an offline run.
+        """
+        if not self._session_repo_built:
+            if self._uses_ephemeral_repository():
+                from deep_research.persistence.factory import build_ephemeral_session_repository
+
+                self._session_repo = build_ephemeral_session_repository()
+            else:
+                from deep_research.persistence.factory import build_session_repository
+
+                self._session_repo = build_session_repository()
             self._session_repo_built = True
         # Built above on first access (and cached on later ones), so never None here.
         return cast(ResearchSessionRepository, self._session_repo)
@@ -471,13 +639,22 @@ class ResearchApplication:
     def build_research_agent(self) -> ResearchAgent:
         """Public accessor used by the control API to re-run a single step.
 
-        Ensure a limiter exists here too: the control re-run path does not call
-        ``submit``/``_build_orchestrator``, which normally creates it (P2-05).
+        Ensure a limiter and harness exist here too: the control re-run path does
+        not call ``submit``/``_build_orchestrator``, which normally create them
+        (P2-05). Without a harness, ``_bounded_gateway`` silently skips token
+        metering for the re-run's gateways.
         """
-        if self._model_limiter is None:
-            import asyncio
+        ctx = _current_run()
+        if ctx.harness is None:
+            harness = self._new_harness(self.settings.runtime_limits())
 
+            def charge(operation: str) -> None:
+                harness.budget.before_call(OperationKind.MODEL, operation=operation)
+
+            ctx.harness, ctx.budget_hook = harness, charge
+        if self._model_limiter is None:
             self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
+        ctx.limiter = self._model_limiter
         return self._build_research_agent()
 
     @property
@@ -495,15 +672,56 @@ class ResearchApplication:
 
         return self._bounded_gateway(ModelCapability.TEXT_GENERATION)
 
+    @staticmethod
+    def _collect_closables(gateway: Any, seen: set[int] | None = None) -> list[Any]:
+        """Find owned HTTP clients through gateway wrapper chains."""
+        seen = seen if seen is not None else set()
+        found: list[Any] = []
+        if gateway is None or id(gateway) in seen:
+            return found
+        seen.add(id(gateway))
+        aclose = getattr(gateway, "aclose", None)
+        if callable(aclose):
+            found.append(gateway)
+        for attr in ("inner", "_inner"):
+            found.extend(ResearchApplication._collect_closables(getattr(gateway, attr, None), seen))
+        return found
+
     def _bounded_gateway(self, capability: Any) -> ModelGateway | None:
         """Build a provider gateway bounded by this run's shared model-call limiter (P2-05)."""
         from deep_research.core.provider_wiring import build_provider_gateway
+        from deep_research.models.metered_gateway import MeteredModelGateway
         from deep_research.models.parallel import BoundedModelGateway
 
+        ctx = _current_run()
         gateway = build_provider_gateway(self.settings, capability=capability, metrics=self.metrics)
-        if gateway is not None and self._model_limiter is not None:
-            return BoundedModelGateway(gateway, limiter=self._model_limiter)
-        return gateway
+        if gateway is None:
+            return None
+        limiter = ctx.limiter if ctx.limiter is not None else self._model_limiter
+        if limiter is None:
+            # Direct builder call (control re-run path): create a lazily shared limiter.
+            limiter = self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
+        ctx.gateways.extend(self._collect_closables(gateway))
+        bounded: ModelGateway = BoundedModelGateway(gateway, limiter=limiter)
+        if ctx.harness is not None:
+            bounded = MeteredModelGateway(
+                bounded, lambda tokens: self._record_run_tokens(ctx, tokens)
+            )
+        return bounded
+
+    @staticmethod
+    def _record_run_tokens(ctx: _RunContext, tokens: int) -> None:
+        harness = ctx.harness
+        if harness is None:
+            return
+        try:
+            harness.budget.record_tokens(tokens, operation="model.generate")
+        except RuntimeControlError as exc:
+            # Metering runs *after* a successful provider response. Recording the
+            # violation here keeps it observable in runtime.usage/failure_count,
+            # but re-raising would fail an already-answered call mid-agent-decision.
+            # The budget's before_call() check blocks the next model call instead.
+            harness.note_budget_violation(exc)
 
     def _build_research_agent(self) -> ResearchAgent:
         """Pick the research agent from ``settings.research_mode``.
@@ -522,11 +740,12 @@ class ResearchApplication:
         from deep_research.tools.web_page_tool import WebPageReaderTool
         from deep_research.tools.audio_transcription_tool import AudioTranscriptionTool
         from deep_research.tools.media_tool import MediaAnalysisTool
-        from deep_research.tools.registry import build_source_tools
+        from deep_research.tools.registry import build_source_tools_from_registry
         from deep_research.tools.web_tools import WebFetchTool, WebSearchTool
 
+        ctx = _current_run()
         vision = self._bounded_gateway(ModelCapability.VISION)
-        run = self._learning_run  # learned tool order/skips and identity preamble, when self-improvement is on
+        run = ctx.learning_run  # learned tool order/skips and identity preamble, when self-improvement is on
         sources = self.settings.enabled_source_tools()
         sources = [t for t in run.tool_order if t in sources] if run is not None else sources
         preamble = run.preamble if run is not None else ""
@@ -551,12 +770,14 @@ class ResearchApplication:
                     gateway=self._bounded_gateway(ModelCapability.AUDIO_TRANSCRIPTION),
                 ),
             },
-            tool_gateway=self._run_gateway if self.settings.agent_tool_steps > 0 else None,
+            tool_gateway=ctx.gateway if self.settings.agent_tool_steps > 0 else None,
             tool_steps=self.settings.agent_tool_steps,
             max_searches=2,
             decision_budget_seconds=self.settings.agent_decision_budget_seconds,
-            budget_hook=self._run_budget_hook,
-            source_tools=build_source_tools(sources),
+            budget_hook=ctx.budget_hook,
+            # A-11: live source tools come from the registry policy, not a direct
+            # builder call. IDs/order are unchanged (see build_source_tools_from_registry).
+            source_tools=build_source_tools_from_registry(sources),
             blocked_domains=self.settings.blocked_domain_list(),
             preamble=preamble,
         )

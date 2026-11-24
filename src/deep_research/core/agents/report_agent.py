@@ -10,7 +10,7 @@ from deep_research.observability.logging import get_logger
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.evidence.claim import Claim
-from deep_research.evidence.scoring import claim_scores, score_citations
+from deep_research.evidence.scoring import apply_scores, claim_scores, score_citations
 
 _logger = get_logger(__name__)
 
@@ -328,6 +328,14 @@ class DeterministicReportAgent(ReportAgent):
             error_type = type(exc).__name__
             _logger.warning("contradiction_detection_failed", operation="contradictions", error_type=error_type)
             report["contradiction_advisory_error"] = {"operation": "contradictions", "error_type": error_type}
+
+        # A-13: evidence/claim scores are part of every report, not just the
+        # live-findings path. RAG claim chunks, GraphRAG and the dashboard read
+        # `claim_scores`; without this an offline/deterministic report silently
+        # produced no claim text there. Applied last so the advisory sections
+        # above are built exactly as before; `apply_scores` is additive and
+        # idempotent (a report that already has scores keeps them unchanged).
+        apply_scores(report)
 
         return report
 

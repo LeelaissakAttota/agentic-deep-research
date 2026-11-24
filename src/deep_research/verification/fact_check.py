@@ -33,7 +33,7 @@ JUDGE_PROMPT = (
     "Answer with ONE JSON object only: {{\"verdict\": one of [\"supported\", \"partially_supported\", "
     "\"unsupported\", \"contradicted\"], \"confidence\": number 0-1, \"rationale\": short string}}.\n"
     "Use \"contradicted\" only when the evidence states the opposite or a conflicting figure.\n\n"
-    "CLAIM: {claim}\n\nEVIDENCE:\n{evidence}\n\nJSON:"
+    "{guard}CLAIM: {claim}\n\nEVIDENCE:\n{evidence}\n\nJSON:"
 )
 
 
@@ -172,14 +172,18 @@ class ClaimVerifier:
         return summarize(checks)
 
     async def _judge(self, claim: ExtractedClaim, evidence: list[str]) -> tuple[ClaimCheck | None, str | None]:
-        from deep_research.core.agents.llm_support import AgentDecisionError, ask_json
+        from deep_research.core.agents.llm_support import (
+            AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, wrap_untrusted,
+        )
 
         assert self.gateway is not None
         joined = "\n---\n".join(e[:_MAX_EVIDENCE_CHARS] for e in evidence)[: _MAX_EVIDENCE_CHARS * 2]
         try:
             if self.budget_hook is not None:
                 self.budget_hook("claim_verification")
-            reply, model_id = await ask_json(self.gateway, JUDGE_PROMPT.format(claim=claim.text, evidence=joined),
+            reply, model_id = await ask_json(self.gateway, JUDGE_PROMPT.format(
+                claim=wrap_untrusted(claim.text), evidence=wrap_untrusted(joined),
+                guard=UNTRUSTED_PREAMBLE),
                                              max_tokens=300, timeout_seconds=self.timeout_seconds)
         except AgentDecisionError as exc:
             return None, exc.reason

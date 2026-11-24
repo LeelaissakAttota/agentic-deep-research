@@ -7,12 +7,12 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.2.0)
-![Tests](https://img.shields.io/badge/Tests-1674%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-1798%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
 ![P5–P8](https://img.shields.io/badge/P5--P8-28%2F28%20tasks-1F883D?style=for-the-badge&logo=checkmarx&logoColor=white)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
 
-[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🎤 Interview guide](docs/INTERVIEW_GUIDE.md) · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md)
+[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🎤 Interview guide](docs/INTERVIEW_GUIDE.md) · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md) · [🐙 GitHub-ready post & skills](docs/GITHUB_REPO_POST.md)
 
 </div>
 
@@ -227,7 +227,7 @@ See [docs/CONTROL_API.md](docs/CONTROL_API.md) for the endpoints, approval gates
 
 ### Assistant: follow-up chat, profile, notes, reminders, sharing
 
-On a report page in the dashboard: **Ask this report** (grounded Q&A with citations; unsupported questions are refused), **Notes & reminders**, and **Share** (HTML download, or a read-only link `http://127.0.0.1:8711/share/<id>?token=...` that you can revoke). **Settings → Profile & Preferences** sets saved topics, preferred/blocked sources, blocked domains and default depth (quick / standard / deep) for every new run; **Dashboard** lists upcoming reminders. Reminders are local only: nothing is emailed or pushed. Data lives in PostgreSQL (logical store id `data/assistant.db`, override with `DEEP_RESEARCH_ASSISTANT_DB`). Details: [docs/ASSISTANT.md](docs/ASSISTANT.md).
+On a report page in the dashboard: **Ask this report** (grounded Q&A with citations; unsupported questions are refused), **Notes & reminders**, and **Share** (HTML download, or a read-only link `http://127.0.0.1:8711/share/<id>?frag=1#token=...` that you can revoke). The share token travels in the URL **fragment**, not the query string, so it is never sent to a server or written to access logs; the legacy `?token=` form is still accepted for compatibility. **Settings → Profile & Preferences** sets saved topics, preferred/blocked sources, blocked domains and default depth (quick / standard / deep) for every new run; **Dashboard** lists upcoming reminders. Reminders are local only: nothing is emailed or pushed. Data lives in PostgreSQL (logical store id `data/assistant.db`, override with `DEEP_RESEARCH_ASSISTANT_DB`). Details: [docs/ASSISTANT.md](docs/ASSISTANT.md).
 
 ### 🧩 RAG chat, media, GraphRAG and run traces (all opt-in)
 
@@ -237,6 +237,8 @@ On a report page in the dashboard: **Ask this report** (grounded Q&A with citati
 | Audio / video / YouTube | `ADR_MEDIA_ENABLED=true`, `media` extra | faster-whisper transcripts or YouTube captions, keyframes captioned by a free vision model, cited by `mm:ss` |
 | GraphRAG | `ADR_GRAPH_RAG=true` (Neo4j optional via `ADR_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
 | Trace timeline | `ADR_TRACE_STORE=postgres` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans in PostgreSQL |
+
+All `ADR_RAG_*` and `ADR_MEDIA_*` knobs (with their defaults) are listed in [.env.example](.env.example). RAG: `ADR_RAG_ENABLED`, `ADR_RAG_EMBEDDINGS` (`local`/`api`), `ADR_RAG_MODEL`, `ADR_RAG_API_BASE`, `ADR_RAG_API_MODEL`, `ADR_RAG_API_KEY`, `ADR_RAG_INDEX` (`auto`/`local`/`pgvector`), `ADR_RAG_INDEX_DIR`, `ADR_RAG_CHUNK_WORDS`, `ADR_RAG_OVERLAP_WORDS`, `ADR_RAG_TOP_K`, `ADR_RAG_MIN_SIMILARITY`, `ADR_RAG_TIMEOUT_SECONDS`, and the optional rerank flags `ADR_RAG_RERANK` (`off` default / `lexical` / `cross_encoder`) and `ADR_RAG_RERANK_MODEL`. Media: `ADR_MEDIA_ENABLED`, `ADR_MEDIA_TRANSCRIBER` (`local`/`api`), `ADR_MEDIA_WHISPER_MODEL`, `ADR_MEDIA_WHISPER_DEVICE`, `ADR_MEDIA_WHISPER_COMPUTE_TYPE`, `ADR_MEDIA_LANGUAGE`, `ADR_MEDIA_API_BASE`, `ADR_MEDIA_API_MODEL`, `ADR_MEDIA_API_KEY`, `ADR_MEDIA_PREFER_CAPTIONS`, `ADR_MEDIA_KEYFRAMES`, `ADR_MEDIA_YOUTUBE_FRAMES`, `ADR_MEDIA_WINDOW_SECONDS`, `ADR_MEDIA_MAX_DURATION_SECONDS`, `ADR_MEDIA_MAX_DOWNLOAD_MB`, `ADR_MEDIA_TIMEOUT_SECONDS`. Both features stay off and local until enabled. `docker compose up -d` also requires local passwords `ADR_PG_PASSWORD` and `ADR_MINIO_PASSWORD` (plus `ADR_NEO4J_PASSWORD` for the `graph` profile); no defaults are committed.
 
 Speed: when step-by-step approval is off, a plan's independent research tasks run concurrently (about 4x faster per iteration in live tests), and if another iteration would exhaust the time budget the report is written from the evidence already gathered. Linux/macOS: `scripts/start-dashboard.sh` starts the control API and dashboard.
 
@@ -305,7 +307,7 @@ These are set with `DEEP_RESEARCH_*` environment variables. The defaults are:
 - time: 420 seconds per session, 30 seconds per tool call and 60 seconds per model call
 - 2 retries per operation
 
-`DEEP_RESEARCH_EMERGENCY_STOP=true` stops the run before the next operation. Every setting is listed in [.env.example](.env.example).
+`DEEP_RESEARCH_EMERGENCY_STOP=true` stops the run before the next operation. The per-client API rate limiter (when enabled) keys on the peer host by default; set `DEEP_RESEARCH_API_TRUSTED_PROXY_COUNT=N` to read the client from a validated `X-Forwarded-For` chain when the service sits behind N trusted proxies (default `0` ignores that header entirely, so it cannot be spoofed). Every setting is listed in [.env.example](.env.example).
 
 ## 🧪 Tests & validation
 
@@ -317,7 +319,11 @@ mypy src
 
 | Run | Result |
 | --- | --- |
-| Latest full run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: **1674 passed**, 58 skipped (PostgreSQL 16.15 in a disposable container) |
+| Latest full run — all audit engineering items closed (Windows 11, Python 3.12, 2026-11-25) | 1826 collected: **1798 passed**, 28 skipped (PostgreSQL 16.15 in a disposable container) |
+| Earlier run — audit remediation + engineering follow-up (2026-11-25) | 1775 collected: 1747 passed, 28 skipped (historical) |
+| Earlier run — audit hardening + metering fix (Windows 11, Python 3.12, 2026-11-24) | 1765 collected: 1737 passed, 28 skipped (historical) |
+| Earlier run — audit hardening complete (Windows 11, Python 3.12, 2026-11-23) | 1758 collected: 1730 passed, 28 skipped (historical) |
+| Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical) |
 | Earlier run (2026-11-22, commit `f3fa547`, historical) | 1639 tests collected: **1581 passed**, 58 skipped |
 | Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped |
 | Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
@@ -341,20 +347,31 @@ mypy src
 | `src/deep_research/scale` | optional backends: job queue, artifact storage, tracing, A/B experiments, knowledge graph, migration, status |
 | `extensions/agentic-deep-research-chrome` | Chrome MV3 extension (send page or selection to the local control API) |
 | `docker-compose.yml`, `deploy/otel` | local Redis, Postgres, MinIO, OpenTelemetry collector, Neo4j (all optional) |
-| `src/deep_research/models` | OpenRouter gateway, catalog, routing, speech-to-text router |
+| `src/deep_research/models` | OpenRouter + guarded gateways, catalog, routing, token-metering gateway, speech-to-text router |
 | `src/deep_research/{evidence (incl. credibility and claim scoring),domain,persistence,runtime,memory,context,observability,security}` | contracts, storage, budgets, logging and redaction |
 | `tests/unit`, `tests/integration` | offline tests (live-service tests opt in with `ADR_LIVE_TESTS=1`) |
 | `docs/` | architecture, decisions, policies, live mode, control API, setup, images |
 | `examples/` | sample request and response, demo output, ZetaCell demo data |
 
+> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified baseline is 1747 passed, 28 skipped.
+
 ## 🔒 Security and limitations
 
 - Never commit `.env`, keys, runtime databases, logs or generated research. See [SECURITY.md](SECURITY.md) and [docs/SECURITY_GUIDELINES.md](docs/SECURITY_GUIDELINES.md).
 - The public `/research` API keeps a bounded in-process read cache, but PostgreSQL is the authoritative session store (no fallback). Control-API runs can use the optional Redis job queue (docs/SCALE.md).
-- By default retrieval is lexical (local embeddings and hybrid RAG are opt-in via the `rag` / `memory` extras), and token limits are counted in characters.
+- By default retrieval is lexical (local embeddings and hybrid RAG are opt-in via the `rag` / `memory` extras). Model token limits are metered from the provider's reported `usage.total_tokens`; other text budgets are counted in characters.
 - Credibility and claim confidence are domain and citation heuristics. They flag weak sourcing; they do not verify facts.
 - OCR quality depends on scan quality; RapidOCR's bundled models are tuned for English and Chinese text.
 - Free models can be slow or rate-limited. Live answers depend on whichever free model and search source respond at the time.
+
+### 🛡️ Security hardening (audit follow-up)
+
+- **SSRF with post-connect verification:** every guarded httpx fetch (web pages, SEC filings, dashboard URL attachments) validates the hostname *before* the request and re-checks the actual connected peer IP *after* the connection is opened, closing DNS-rebinding / TOCTOU gaps. Redirects are validated hop by hop.
+- **Office documents:** DTDs and entities are rejected with `defusedxml` wherever they appear (not just in the first bytes), and ZIP entry count plus total uncompressed size are capped.
+- **Prompt-injection framing:** fetched pages, snippets, evidence, gaps and findings are delimited as `<untrusted_content>` data with an explicit instruction-hierarchy preamble in every LLM prompt (planner, evaluator, tool choice, synthesis, analysis, fact-check, reflection and follow-up chat).
+- **Share links:** tokens are 256-bit random, stored only as SHA-256 hashes, compared in constant time, and delivered in the URL fragment via a same-origin exchange page, so they never reach server logs or browser history.
+- **Logging:** the same secret-redaction processor covers structlog and plain stdlib loggers.
+- **Runtime budgets:** every model call (including planning and evaluation) is counted and its real token usage metered, so the per-call, per-session, model-call and external-API caps are enforced on the live path. Per-run state is isolated with `contextvars` so concurrent submissions cannot contaminate each other.
 
 ## 📄 License
 

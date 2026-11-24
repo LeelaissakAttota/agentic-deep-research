@@ -32,6 +32,7 @@ dependencies = [
     "pillow>=10.0",
     "pypdf>=4.0",
     "pyyaml>=6.0",
+    "defusedxml>=0.7",
     "structlog>=24.0",
     "uvicorn>=0.25.0",
     "youtube-transcript-api>=1.2",
@@ -125,7 +126,7 @@ strict = true
 exclude = ["tests", ".git", "__pycache__", "build", "dist"]
 
 [[tool.mypy.overrides]]
-module = ["numpy", "streamlit", "streamlit.*", "fpdf", "fpdf.*", "docx", "docx.*", "pptx", "pptx.*", "rapidocr_onnxruntime", "pytesseract", "chromadb", "sentence_transformers",
+module = ["numpy", "streamlit", "streamlit.*", "fpdf", "fpdf.*", "docx", "docx.*", "pptx", "pptx.*", "rapidocr_onnxruntime", "pytesseract", "chromadb", "sentence_transformers", "defusedxml", "defusedxml.*",
           "rq", "rq.*", "boto3", "botocore", "botocore.*", "networkx", "networkx.*", "faiss",
           "faster_whisper", "faster_whisper.*", "yt_dlp", "yt_dlp.*", "av", "av.*",
           "neo4j", "neo4j.*", "redis", "redis.*", "sqlalchemy", "sqlalchemy.*", "opentelemetry", "opentelemetry.*"]

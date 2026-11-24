@@ -41,7 +41,7 @@ from deep_research.tools.source_common import (
     ok,
 )
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
-from deep_research.tools.web_tools import is_public_http_url
+from deep_research.tools.web_tools import is_public_http_url, peer_is_public
 
 SEC_CONNECTOR_ID = "sec_filings"
 DATA_SEC_SUBMISSIONS = "https://data.sec.gov/submissions/CIK"
@@ -121,6 +121,8 @@ async def fetch_json(
             raise _FetchFailure("blocked_url", "SEC data URL rejected by the SSRF guard")
         async with client.stream("GET", url, headers={"User-Agent": USER_AGENT},
                                  timeout=timeout, follow_redirects=False) as response:
+            if not peer_is_public(response):
+                raise _FetchFailure("blocked_peer", "connected peer is not a public address")
             if response.is_redirect:
                 url = urljoin(url, response.headers.get("location", ""))
                 continue

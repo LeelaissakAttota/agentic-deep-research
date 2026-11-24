@@ -3,7 +3,9 @@ FastAPI application for the deep research assistant.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 import threading
 import time
 from typing import Any, Callable
@@ -110,23 +112,77 @@ class ResearchRunSemaphore:
 _runs = ResearchRunSemaphore()
 
 
-def _peer_client_key(scope: Scope) -> str:
-    """Derive a bounded client key from the authenticated ASGI peer host.
+def _forwarded_client_ip(scope: Scope, trusted: int) -> str | None:
+    """Read the client IP from a validated X-Forwarded-For chain, or None.
 
-    The bearer token is shared by all clients, so it cannot distinguish them.
-    ``X-Forwarded-For`` is deliberately ignored (untrusted without proxy config).
-    Missing or malformed peers collapse to one fixed sentinel: bounded, never an
-    unlimited bucket, and never a bypass. Clients behind one reverse proxy share
-    a peer host and therefore share one rate-limit bucket (documented limitation;
-    trusted-proxy configuration is out of scope for P6-08).
+    Security rules (all fail closed to the authenticated peer):
+
+    * exactly one X-Forwarded-For header is accepted -- duplicate headers are a
+      classic request-smuggling way to make proxies and the app disagree;
+    * the rightmost ``trusted`` hops must be parseable IP addresses and the
+      rightmost hop must be the connected peer (the proxy next to this app);
+    * chain length is bounded to ``trusted + 2``: one real client, up to
+      ``trusted`` proxies, and at most one client-supplied prefix entry. A
+      longer chain means the client injected entries and cannot be trusted.
     """
+    values = [
+        value for name, value in (scope.get("headers") or [])
+        if name.lower() == b"x-forwarded-for"
+    ]
+    if len(values) != 1:
+        return None
+    raw = values[0]
+    if isinstance(raw, (bytes, bytearray)):
+        forwarded = raw.decode("latin-1", errors="replace")
+    elif isinstance(raw, str):
+        forwarded = raw
+    else:
+        return None
+    parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+    if not trusted + 1 <= len(parts) <= trusted + 2:
+        return None
+    for hop in parts[-trusted:]:
+        try:
+            ipaddress.ip_address(hop)
+        except ValueError:
+            return None
     client = scope.get("client")
-    if isinstance(client, (tuple, list)) and client:
-        host = client[0]
-        if isinstance(host, str):
-            normalized = host.strip().lower()
-            if 0 < len(normalized) <= 256:
-                return "host:" + normalized
+    peer_host = client[0] if isinstance(client, (tuple, list)) and client else None
+    peer = peer_host.strip().lower() if isinstance(peer_host, str) else None
+    if peer is None or parts[-1].lower() != peer:
+        return None
+    # With N trusted proxies the rightmost N hops are theirs; the client is
+    # the next address to the left (the address their proxy appended).
+    index = len(parts) - trusted - 1
+    candidate = parts[index]
+    try:
+        ipaddress.ip_address(candidate)
+        return candidate
+    except ValueError:
+        return candidate if re.fullmatch(r"[A-Za-z0-9.\-]{1,256}", candidate) else None
+
+
+def _peer_client_key(scope: Scope) -> str:
+    """Derive a bounded client key from the peer host, optionally behind trusted proxies.
+
+    ``X-Forwarded-For`` is ignored unless ``DEEP_RESEARCH_API_TRUSTED_PROXY_COUNT``
+    is explicitly set. When configured, the client is read N positions from the
+    right of a validated IP chain, so a browser cannot inject a bucket of its
+    choosing. Missing or malformed peers collapse to one fixed sentinel: bounded,
+    never an unlimited bucket, and never a bypass.
+    """
+    host: str | None = None
+    trusted = getattr(settings, "api_trusted_proxy_count", 0)
+    if trusted > 0:
+        host = _forwarded_client_ip(scope, trusted)
+    if host is None:
+        client = scope.get("client")
+        if isinstance(client, (tuple, list)) and client and isinstance(client[0], str):
+            host = client[0]
+    if isinstance(host, str):
+        normalized = host.strip().lower()
+        if 0 < len(normalized) <= 256:
+            return "host:" + normalized
     return "host:unknown-peer"
 
 

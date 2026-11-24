@@ -14,6 +14,22 @@ pytest_plugins = ["pytest_asyncio"]
 # Disable .env loading entirely for Settings and ScaleSettings
 os.environ["DEEP_RESEARCH_DISABLE_DOTENV"] = "1"
 
+# The disposable test database URL is the one safe exception to the hermetic env:
+# read only this key from a local .env so contributors need no shell export.
+# Every DEEP_RESEARCH_* / ADR_* key that could switch on live mode is still stripped below.
+if not os.environ.get("ADR_TEST_DATABASE_URL"):
+    _env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+    try:
+        with open(_env_path, encoding="utf-8") as _env_file:
+            for _line in _env_file:
+                if _line.strip().startswith("ADR_TEST_DATABASE_URL="):
+                    os.environ["ADR_TEST_DATABASE_URL"] = (
+                        _line.strip().split("=", 1)[1].strip().strip('"').strip("'")
+                    )
+                    break
+    except OSError:
+        pass
+
 # ADR_* scale backends (Redis, Postgres, S3, OTel, Neo4j) are off in tests; integration tests opt in with
 # ADR_TEST_* variables and pass them explicitly.
 for _name in [n for n in os.environ if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))

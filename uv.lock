@@ -18,6 +18,7 @@ name = "agentic-deep-research"
 version = "1.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "defusedxml" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pillow" },
@@ -88,6 +89,7 @@ requires-dist = [
     { name = "av", marker = "extra == 'media'", specifier = ">=12.0,<16" },
     { name = "boto3", marker = "extra == 's3'", specifier = ">=1.34" },
     { name = "chromadb", marker = "extra == 'memory'", specifier = ">=0.5" },
+    { name = "defusedxml", specifier = ">=0.7" },
     { name = "faiss-cpu", marker = "extra == 'rag'", specifier = ">=1.8" },
     { name = "fastapi", specifier = ">=0.100.0" },
     { name = "faster-whisper", marker = "extra == 'media'", specifier = ">=1.0" },

@@ -11,7 +11,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
-from deep_research.core.agents.llm_support import AgentDecisionError, ask_json, clean_text
+from deep_research.core.agents.llm_support import (
+    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, wrap_untrusted,
+)
 
 TOPICS: dict[str, tuple[str, ...]] = {
     "finance": ("stock", "stocks", "market", "interest", "inflation", "earnings", "invest", "bank", "crypto", "bitcoin",
@@ -32,6 +34,7 @@ AUTHORITY_HINTS = {
 _WORD = re.compile(r"[a-z0-9]+")
 
 REFLECT_PROMPT = """{preamble}You are reflecting on a research run you just finished, to improve future runs.
+{guard}
 Run signals (JSON): {signals}
 Write 1 to 3 short, general, reusable lessons (max 25 words each) that would make a FUTURE run on a similar
 question better. Be specific about sources or tools. No personal data, no secrets, no question-specific facts.
@@ -159,8 +162,9 @@ async def reflect(signals: RunSignals, *, gateway: Any = None, preamble: str = "
         import json
 
         try:
-            reply, _ = await ask_json(gateway, REFLECT_PROMPT.format(preamble=preamble,
-                                                                     signals=json.dumps(signals.as_dict())),
+            reply, _ = await ask_json(gateway, REFLECT_PROMPT.format(
+                preamble=preamble, guard=UNTRUSTED_PREAMBLE,
+                signals=wrap_untrusted(json.dumps(signals.as_dict()))),
                                       max_tokens=400, timeout_seconds=timeout_seconds)
             raw = reply.get("lessons")
             if not isinstance(raw, list):

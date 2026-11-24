@@ -20,7 +20,7 @@
 
 ### Decision 004: Technology Stack
 - **Date**: 2026-08-11
-- **Decision**: Primary language: Python 3.12+. Web framework: FastAPI (for API layer). Configuration: Pydantic + environment variables. Testing: pytest. Linting: Ruff. Type checking: mypy.
+- **Decision**: Primary language: Python 3.11-3.13. Web framework: FastAPI (for API layer). Configuration: Pydantic + environment variables. Testing: pytest. Linting: Ruff. Type checking: mypy.
 - **Rationale**: Modern, well-supported, and appropriate for the project scope without overengineering.
 
 ### Decision 005: Model Abstraction

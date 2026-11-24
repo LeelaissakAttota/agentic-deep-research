@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from deep_research.api.error_handlers import install_error_handlers
@@ -18,6 +18,25 @@ from deep_research.security import api_tokens
 from .runtime import RunManager
 from .run_overrides import parse_run_overrides
 from .secrets_store import SecretStore, mask
+
+# A share URL can carry the token in the fragment instead of the query string so
+# it never reaches browser history or reverse-proxy access logs. The fragment is
+# not sent to the server, so this tiny same-origin page exchanges it for a
+# header-authenticated request before showing the report.
+_FRAGMENT_BOOTSTRAP = """<!doctype html><html><head><meta charset="utf-8"><title>Opening shared report…</title></head>
+<body>Opening shared report…<script>
+(function () {{
+  var token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
+  if (!token) {{ document.body.textContent = 'Share link is missing its token.'; return; }}
+  fetch(location.pathname + '?view=1', {{headers: {{'X-Share-Token': token}}, credentials: 'omit'}})
+    .then(function (r) {{ if (!r.ok) {{ throw 0; }} return r.text(); }})
+    .then(function (html) {{
+      var parsed = new DOMParser().parseFromString(html, 'text/html');
+      document.replaceChildren(parsed.documentElement);
+    }})
+    .catch(function () {{ document.body.textContent = 'Share link not found or revoked.'; }});
+}})();
+</script></body></html>"""
 
 
 class RunBody(BaseModel):
@@ -347,8 +366,6 @@ def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: 
 
 def _share_routes(app: FastAPI, manager: RunManager, assistant: Any, auth: list[Any], ttl_days: float = 7.0) -> None:  # noqa: C901 - flat route table
     """Revocable read-only share links: create/list/revoke need the bearer token, viewing needs the share token."""
-    from fastapi.responses import HTMLResponse
-
     from deep_research.assistant.share import SHARE_HEADERS, ShareService
 
     shares = ShareService(assistant, ttl_days)
@@ -372,7 +389,19 @@ def _share_routes(app: FastAPI, manager: RunManager, assistant: Any, auth: list[
         info, token = shares.create(run_id, report_for(run_id, body), expires_in_days=body.expires_in_days)
         manager.audit.record({"event": "share_created", "share_id": info["id"], "run_id": run_id, "expires_at": info["expires_at"],
                               "by": _operator(x_operator)})
-        return {**info, "path": f"/share/{info['id']}?token={token}"}
+        return {
+            **info,
+            # A-16: the fragment URL is the default `path`. The token lives in
+            # the URL fragment only, so it never reaches a server or an access
+            # log; the same-origin bootstrap page exchanges it for the report.
+            "path": f"/share/{info['id']}?frag=1#token={token}",
+            # Alias retained for existing dashboard clients that read the
+            # dedicated field directly (same fragment URL as `path`).
+            "fragment_path": f"/share/{info['id']}?frag=1#token={token}",
+            # Explicit compatibility key for clients that still need the
+            # legacy query-string form (token IS sent to the server in it).
+            "legacy_path": f"/share/{info['id']}?token={token}",
+        }
 
     @app.get("/control/shares", dependencies=auth)
     def list_shares(run_id: str | None = None) -> list[dict[str, Any]]:
@@ -388,8 +417,31 @@ def _share_routes(app: FastAPI, manager: RunManager, assistant: Any, auth: list[
         return dict(info)
 
     @app.get("/share/{share_id}", include_in_schema=False)
-    def view_share(share_id: str, token: str = Query(default="", max_length=128)) -> Response:
-        html = shares.open(share_id, token)
+    def view_share(
+        share_id: str,
+        token: str = Query(default="", max_length=128),
+        x_share_token: str | None = Header(default=None, max_length=128),
+        frag: int = Query(default=0),
+        view: int = Query(default=0),
+    ) -> Response:
+        # Preferred path: token arrives in a header from the fragment bootstrap
+        # page, never in a URL. The legacy query parameter still works.
+        supplied = x_share_token or token
+        if frag and not supplied and not view:
+            info = shares.info(share_id)
+            if info is None or not info.get("active"):
+                return Response("Share link not found or revoked.", status_code=404,
+                                media_type="text/plain", headers=SHARE_HEADERS)
+            bootstrap_headers = dict(SHARE_HEADERS)
+            bootstrap_headers["Content-Security-Policy"] = (
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            )
+            return HTMLResponse(_FRAGMENT_BOOTSTRAP, headers=bootstrap_headers)
+        if view and not x_share_token:
+            return Response("Share link not found or revoked.", status_code=404, media_type="text/plain",
+                            headers=SHARE_HEADERS)
+        html = shares.open(share_id, supplied)
         if html is None:
             return Response("Share link not found or revoked.", status_code=404, media_type="text/plain",
                             headers=SHARE_HEADERS)

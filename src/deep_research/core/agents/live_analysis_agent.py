@@ -23,7 +23,9 @@ from uuid import UUID
 
 from deep_research.context.context_builder import AgentContext
 from deep_research.core.agents.analysis_agent import AnalysisAgent, DeterministicAnalysisAgent
-from deep_research.core.agents.llm_support import AgentDecisionError, ask_json, clean_text, record_decision
+from deep_research.core.agents.llm_support import (
+    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, record_decision, wrap_untrusted,
+)
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.evidence.claim import Claim, claim_id
@@ -37,6 +39,7 @@ CLAIM_CHARS = 300
 PROMPT = """You are the analysis (claim extraction) agent of a research assistant.
 Research question: {objective}
 
+{guard}
 Numbered source excerpts:
 {excerpts}
 
@@ -152,7 +155,10 @@ class LiveAnalysisAgent(AnalysisAgent):
         excerpts = "\n\n".join(
             f"[{i}] {s['title']}\n{s['excerpt'][:EXCERPT_CHARS]}" for i, s in enumerate(sources, start=1)
         )
-        prompt = self.preamble + PROMPT.format(objective=plan.objective, excerpts=excerpts, max_claims=self.max_claims)
+        prompt = self.preamble + PROMPT.format(
+            objective=plan.objective, excerpts=wrap_untrusted(excerpts),
+            max_claims=self.max_claims, guard=UNTRUSTED_PREAMBLE,
+        )
         self._charge_model_call()
         assert self.gateway is not None  # _llm is only called when a model gateway is configured
         reply, model_id = await ask_json(self.gateway, prompt, max_tokens=900,

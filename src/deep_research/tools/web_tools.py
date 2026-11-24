@@ -158,6 +158,41 @@ def _is_ip(host: str) -> bool:
         return False
 
 
+def peer_is_public(response: httpx.Response) -> bool:
+    """Verify the *connected* peer IP, closing the DNS-rebinding (TOCTOU) gap.
+
+    ``is_public_http_url`` checks DNS before the request, but httpx performs its
+    own resolution at connect time. A rebinding hostname can pass validation and
+    then resolve to loopback/link-local. Once the connection is open the peer
+    address is authoritative; refuse it if it is not a public IP.
+
+    Fail-closed rule: a transport that exposes a ``network_stream`` but whose
+    peer address is missing, malformed or unreadable is rejected. The only
+    exception is an injected transport (e.g. ``httpx.MockTransport``) that does
+    not set the ``network_stream`` extension at all; there the pre-flight check
+    remains the only available guard, so the historical pass-through is kept.
+    """
+    extensions = response.extensions
+    if "network_stream" not in extensions:
+        # No connection was made (injected mock transport): pre-flight guard only.
+        return True
+    stream = extensions["network_stream"]
+    if stream is None:
+        return False
+    try:
+        addr = stream.get_extra_info("server_addr")
+    except Exception:  # pragma: no cover - transport-specific
+        return False
+    if not addr:
+        return False
+    host = addr[0] if isinstance(addr, (tuple, list)) else addr
+    try:
+        ip = ipaddress.ip_address(str(host))
+    except (TypeError, ValueError):
+        return False
+    return ip.is_global and not ip.is_multicast
+
+
 # ---------------------------------------------------------------------------
 # Web search (automatic free-source chain)
 # ---------------------------------------------------------------------------
@@ -595,6 +630,9 @@ class WebFetchTool(Tool):
         for _ in range(self._max_redirects + 1):
             async with client.stream("GET", url, headers={"User-Agent": _USER_AGENT}, timeout=self._timeout,
                                      follow_redirects=False) as response:
+                if not peer_is_public(response):
+                    return _fail(WEB_FETCH_TOOL_ID, start,
+                                 "Connected peer is not a public address.", "blocked_peer")
                 if response.is_redirect:
                     url = urljoin(url, response.headers.get("location", ""))
                     if not self._validate(url):

@@ -14,7 +14,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from deep_research.context.context_builder import AgentContext
-from deep_research.core.agents.llm_support import AgentDecisionError, ask_json, clean_text
+from deep_research.core.agents.llm_support import (
+    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, wrap_untrusted,
+)
 from deep_research.core.agents.research_agent import ResearchAgent
 from deep_research.core.attachment_context import select_attachment_sources
 from deep_research.core.free_model_guard import ModelCapability
@@ -35,7 +37,7 @@ _SYNTH_PROMPT = (
     "You are a careful research assistant. Using ONLY the numbered sources below, "
     "write a concise, factual answer to the research objective. Cite sources inline "
     "as [n]. If the sources do not answer the objective, say so explicitly.\n\n"
-    "{attachment_note}"
+    "{attachment_note}{guard}"
     "Objective: {objective}\n{focus}\nSources:\n{sources}\n\nAnswer:"
 )
 _ATTACHMENT_NOTE = (
@@ -55,6 +57,7 @@ Research objective: {objective}
 {focus}Searches run: {searches}
 Pages read: {fetched}
 Steps left: {steps_left}
+{guard}
 Current search results:
 {results}"""
 
@@ -338,7 +341,8 @@ class LiveResearchAgent(ResearchAgent):
         return _TOOL_PROMPT.format(
             max_searches=self.max_searches, max_fetch=self.max_fetch, objective=objective,
             focus=f"Focus: {focus}\n" if focus else "", searches=run.searches or "none",
-            fetched=len(run.fetched), steps_left=steps_left, results=results,
+            fetched=len(run.fetched), steps_left=steps_left, results=wrap_untrusted(results),
+            guard=UNTRUSTED_PREAMBLE,
         )
 
     async def _web_sources(
@@ -387,9 +391,10 @@ class LiveResearchAgent(ResearchAgent):
         if self.gateway is None:
             return fallback, None, None
         request = ModelRequest(
-            prompt=self.preamble + _SYNTH_PROMPT.format(objective=objective, sources=numbered,
+            prompt=self.preamble + _SYNTH_PROMPT.format(objective=objective, sources=wrap_untrusted(numbered),
                                         focus=f"Focus for this section: {focus}\n" if focus else "",
-                                        attachment_note=_ATTACHMENT_NOTE if has_attachments else ""),
+                                        attachment_note=_ATTACHMENT_NOTE if has_attachments else "",
+                                        guard=UNTRUSTED_PREAMBLE),
             parameters={"max_tokens": self.max_tokens,
                         "required_capability": ModelCapability.TEXT_GENERATION.value},
         )

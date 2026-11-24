@@ -265,6 +265,9 @@ class ExecutionHarness:
                 )
                 await self._sleeper(delay)
             try:
+                # Controls (emergency stop / wall clock) apply to every operation,
+                # even when the caller disables call counting via meter=False.
+                self.budget.check_controls()
                 self._charge(kind, operation, external_api, requested_tokens, meter)
             except RuntimeControlError as exc:
                 self._record_terminal_failure(exc)
@@ -403,6 +406,10 @@ class ExecutionHarness:
             True,
             TransientExecutionError("Tool returned a retryable failure result"),
         )
+
+    def note_budget_violation(self, error: RuntimeControlError) -> None:
+        """Record a budget breach raised by an external metering callback."""
+        self._record_terminal_failure(error)
 
     def _record_terminal_failure(self, error: RuntimeControlError) -> None:
         self._failure_count += 1

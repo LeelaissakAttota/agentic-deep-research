@@ -27,6 +27,13 @@ from deep_research.scale.queue import JobQueue, build_queue
 
 logger = logging.getLogger(__name__)
 
+
+def _queue_poll_deadline(job_timeout_seconds: float) -> float:
+    """Grace period past the worker timeout before a queued job is cancelled."""
+
+    return max(60.0, job_timeout_seconds + 60.0)
+
+
 #: Env-style key name -> Settings field.
 KEY_FIELDS: dict[str, str] = {
     "OPENROUTER_API_KEY": "openrouter_api_key",
@@ -182,8 +189,16 @@ class DeepResearchControl:
         self.queue_fallback = None
         run.log(f"queued as job {job_id} on the {queue.name} queue", job_id=job_id)
         last = ""
-        poll = ScaleSettings().job_poll_seconds
+        scale = ScaleSettings()
+        poll = scale.job_poll_seconds
+        # A worker that crashes or a broker that loses job state must not leave
+        # this daemon thread polling forever. Leave a grace period past the
+        # worker's own timeout before treating the job as failed.
+        deadline = time.monotonic() + _queue_poll_deadline(scale.job_timeout_seconds)
         while True:
+            if time.monotonic() >= deadline:
+                queue.cancel(job_id)
+                raise RuntimeError(f"queued job {job_id} exceeded its polling deadline")
             state = queue.status(job_id)
             if state["status"] != last:
                 last = state["status"]

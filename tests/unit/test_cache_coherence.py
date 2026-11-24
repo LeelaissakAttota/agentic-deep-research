@@ -97,10 +97,31 @@ def test_ttl_expiry_forces_reload() -> None:
     snapshot = _seed(repo)
     sid = snapshot.state.id  # type: ignore[attr-defined]
     app = _app(repo, MetricsRegistry(enabled=True))
-    app.get(sid)
+    assert app.get(sid) is not None  # warm with "original"
     app._cache_ttl_seconds = 0
-    repo.save_session(snapshot)
-    assert app.get(sid) is not None
+    updated = make_snapshot()
+    updated.state.metadata["report"] = {"title": "reloaded after TTL expiry"}
+    updated.saved_at = snapshot.saved_at + timedelta(seconds=5)  # type: ignore[attr-defined]
+    repo.save_session(updated)
+    result = app.get(sid)
+    assert result is not None and result.report is not None
+    assert result.report["title"] == "reloaded after TTL expiry"
+
+
+def test_cache_eviction_is_lru_not_fifo() -> None:
+    repo = _SharedRepo()
+    first = _seed(repo)
+    second = make_snapshot(session_id=UUID(int=1004))
+    second.state.metadata["report"] = {"title": "second"}
+    repo.save_session(second)
+    app = _app(repo, MetricsRegistry(enabled=True))
+    app.max_sessions = 1
+    a, b = first.state.id, second.state.id  # type: ignore[attr-defined]
+
+    assert app.get(a) is not None   # A inserted
+    assert app.get(b) is not None   # B inserted, A evicted
+    assert app.get(a) is not None   # A reloaded, now most recently used
+    assert a in app._states and b not in app._states
 
 
 def test_missing_session_evicts_cache() -> None:

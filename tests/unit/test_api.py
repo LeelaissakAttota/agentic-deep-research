@@ -54,10 +54,11 @@ def test_version_info():
     response = client.get("/version")
     assert response.status_code == 200
     data = response.json()
-    assert "app_name" in data
-    assert "version" in data
-    assert "environment" in data
-    # We can also check that the values match the settings if we want, but not required.
+    from deep_research.core.config import settings
+
+    assert data["app_name"] == settings.app_name
+    assert data["version"] == settings.version
+    assert data["environment"] == settings.environment
 
 
 def test_research_submission_and_status_lookup_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:

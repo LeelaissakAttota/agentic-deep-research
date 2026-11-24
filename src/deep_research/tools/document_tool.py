@@ -12,9 +12,10 @@ import io
 import re
 import time
 import zipfile
-from typing import Any
+from typing import Any, cast
 from xml.etree import ElementTree as ET
 
+from defusedxml.ElementTree import fromstring as safe_fromstring
 from pydantic import Field
 
 from deep_research.domain.modality import Modality
@@ -28,6 +29,8 @@ DOCUMENT_TOOL_ID = "document_parser"
 MAX_DOC_BYTES = 20 * 1024 * 1024
 MAX_DOC_CHARS = 200_000
 MAX_XML_BYTES = 30 * 1024 * 1024  # zip-bomb guard on the uncompressed XML we read
+MAX_TOTAL_XML_BYTES = 100 * 1024 * 1024  # and across every entry in one package
+MAX_ZIP_ENTRIES = 500  # a tiny-slide PPTX can otherwise contain hundreds of thousands of entries
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 DOCUMENT_MIMES = frozenset({DOCX_MIME, PPTX_MIME, "text/plain", "text/markdown", "text/x-markdown",
@@ -60,20 +63,33 @@ def _fail(start: float, message: str, kind: str) -> ToolResult:
                       metadata={"failure_kind": kind, "tool_identifier": DOCUMENT_TOOL_ID})
 
 
+def _check_package(zf: zipfile.ZipFile) -> None:
+    """Reject packages with too many entries or too much total uncompressed XML."""
+    infos = zf.infolist()
+    if len(infos) > MAX_ZIP_ENTRIES:
+        raise DocumentError("document has too many archive entries")
+    if sum(info.file_size for info in infos) > MAX_TOTAL_XML_BYTES:
+        raise DocumentError("document expands beyond the safe uncompressed size limit")
+
+
 def _read_xml(zf: zipfile.ZipFile, name: str) -> ET.Element:
     info = zf.getinfo(name)
     if info.file_size > MAX_XML_BYTES:
         raise DocumentError(f"{name} is too large to read safely")
     data = zf.read(name)
-    if b"<!DOCTYPE" in data[:2048] or b"<!ENTITY" in data[:4096]:
-        raise DocumentError("document XML with DTD/entities is not accepted")
-    return ET.fromstring(data)
+    # defusedxml rejects DTDs/entities wherever they appear (comments or PIs can
+    # hide a declaration from a naive prefix scan) and disables entity expansion.
+    try:
+        return cast(ET.Element, safe_fromstring(data, forbid_dtd=True, forbid_entities=True, forbid_external=True))
+    except Exception as exc:
+        raise DocumentError("document XML with DTD/entities is not accepted") from exc
 
 
 def docx_pages(raw: bytes) -> list[dict[str, Any]]:
     """Paragraphs and table rows from a DOCX, grouped into ~1.5k-char sections."""
 
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        _check_package(zf)
         root = _read_xml(zf, "word/document.xml")
     lines: list[str] = []
     body = root.find(f"{_W}body")
@@ -94,6 +110,7 @@ def pptx_pages(raw: bytes) -> list[dict[str, Any]]:
     """One page per slide (in slide order), speaker notes appended."""
 
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        _check_package(zf)
         names = [n for n in zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
         names.sort(key=lambda n: int(re.findall(r"\d+", n)[-1]))
         pages: list[dict[str, Any]] = []

@@ -46,6 +46,29 @@ from deep_research.scale.tracing import aspan
 
 _RUN_LEVEL_KINDS = frozenset({FailureKind.EMERGENCY_STOP, FailureKind.BUDGET})
 
+# Tools that reach the public internet. Tasks using these consume the separate
+# external-API budget; attachment/local-file tools deliberately do not.
+_EXTERNAL_API_TOOL_IDS = frozenset({
+    "academic_search", "youtube_transcript", "reddit_search", "hackernews_search",
+    "stackexchange_search", "bluesky_search", "commons_image_search", "sec_filings",
+    # Live web/reader tools make real HTTP requests and must consume the same
+    # external-API budget as the keyless social/academic connectors.
+    "live_web_search", "live_web_fetch", "web_page_reader",
+})
+
+
+def _is_external_task(task: ResearchTask) -> bool:
+    """Classify a task for the external-API budget.
+
+    An explicit ``external_api`` metadata flag always wins; otherwise the
+    assigned tool decides. Without this, no task was ever charged against the
+    external-API limit and that budget was inert.
+    """
+    explicit = task.metadata.get("external_api")
+    if isinstance(explicit, bool):
+        return explicit
+    return task.assigned_tool in _EXTERNAL_API_TOOL_IDS
+
 
 class ResumeNotAllowedError(PersistenceError):
     """A persisted session cannot be safely resumed (P3-04); fail closed."""
@@ -1008,7 +1031,7 @@ class MasterResearchOrchestrator:
             return await self.execution_harness.execute_tool(
                 f"research_task:{task.id}",
                 operation,
-                external_api=bool(task.metadata.get("external_api", False)),
+                external_api=_is_external_task(task),
             )
 
     async def _invoke_analysis_agent(

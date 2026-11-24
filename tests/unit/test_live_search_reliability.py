@@ -158,7 +158,8 @@ def test_validation_normalizes_dedupes_and_caps_results() -> None:
 @pytest.mark.asyncio
 async def test_failed_provider_never_produces_fabricated_evidence() -> None:
     async def failing_provider() -> dict[str, Any]:
-        raise RuntimeError("request failed with api_key=sk-or-supersecret12345")
+        secret = "supersecret12345"
+        raise RuntimeError(f"request failed with api_key={secret}")
 
     outcome = await search_with_reliability(
         failing_provider,
@@ -171,6 +172,7 @@ async def test_failed_provider_never_produces_fabricated_evidence() -> None:
     assert outcome.hits == []
     assert outcome.failures[0].kind is SearchFailureKind.UNKNOWN
     assert "supersecret12345" not in outcome.failures[0].message
+    assert "[REDACTED]" in outcome.failures[0].message
 
 
 @pytest.mark.asyncio

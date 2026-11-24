@@ -13,6 +13,7 @@ the wrapped deterministic agent instead, and the decision log says so.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, Dict, List
 from uuid import UUID
 
@@ -24,9 +25,11 @@ from deep_research.core.agents.evaluation_agent import (
 )
 from deep_research.core.agents.llm_support import (
     AgentDecisionError,
+    UNTRUSTED_PREAMBLE,
     ask_json,
     clean_text,
     record_decision,
+    wrap_untrusted,
 )
 from deep_research.core.agents.planning_agent import (
     SOURCE_ROUTES,
@@ -47,6 +50,7 @@ Return ONLY a JSON object, no prose:
 {{"rationale": "<one sentence>", "tasks": [
   {{"section": "<short report heading>", "query": "<search query>", "focus": "<what to extract>"{tool_field}}}]}}
 Rules: 1 to {max_tasks} tasks; queries must be specific and different from already-run queries; no duplicate queries.
+{guard}
 {tools}
 Research question: {question}
 Iteration: {iteration} of {max_iterations}
@@ -69,6 +73,7 @@ Return ONLY a JSON object, no prose:
 {{"decision": "COMPLETE|CONTINUE|FAILED", "confidence": 0.0-1.0, "reasoning": "<one or two sentences>",
 "scores": {{"coverage": 0-5, "citation_sufficiency": 0-5, "quality": 0-5}}, "gaps": ["..."]}}
 
+{guard}
 Research question: {question}
 Iteration: {iteration} of {max_iterations} ({remaining} research rounds left after this one)
 Distinct sources gathered so far: {sources}
@@ -91,9 +96,11 @@ class LlmPlanningAgent(PlanningAgent):
         saved_topics: List[str] | None = None,
         style: str = "default",
         preamble: str = "",
+        budget_hook: Callable[[str], None] | None = None,
     ) -> None:
         if max_tasks < 1:
             raise ValueError("max_tasks must be at least 1")
+        self.budget_hook = budget_hook
         self.gateway = gateway
         self.source_tools = [t for t in (source_tools or []) if t in SOURCE_ROUTES]
         self.fallback = fallback or DeterministicPlanningAgent(
@@ -114,6 +121,8 @@ class LlmPlanningAgent(PlanningAgent):
     ) -> ResearchPlan:
         gaps = [gap for gap in state.last_evaluation_gaps if gap.strip()]
         try:
+            if self.budget_hook is not None:
+                self.budget_hook("planning")
             reply, model_id = await ask_json(
                 self.gateway,
                 self._prompt(request, state, gaps),
@@ -154,7 +163,8 @@ class LlmPlanningAgent(PlanningAgent):
         return self.preamble + _PLAN_PROMPT.format(
             max_tasks=self.max_tasks, question=request.objective,
             iteration=state.iteration_number + 1, max_iterations=self.max_iterations,
-            attachments=attachments, history=history, gaps=gap_text,
+            attachments=wrap_untrusted(attachments), history=wrap_untrusted(history),
+            gaps=wrap_untrusted(gap_text), guard=UNTRUSTED_PREAMBLE,
             tool_field=', "tool": "web_search|' + "|".join(self.source_tools) + '"' if self.source_tools else "",
             tools=self._tools_text(),
         ) + PLAN_STYLES[self.style]
@@ -216,7 +226,9 @@ class LlmEvaluationAgent(EvaluationAgent):
         max_iterations: int = 3,
         timeout_seconds: float = 40.0,
         max_tokens: int = 1_200,
+        budget_hook: Callable[[str], None] | None = None,
     ) -> None:
+        self.budget_hook = budget_hook
         self.gateway = gateway
         self.fallback = fallback or DeterministicEvaluationAgent(max_iterations=max_iterations)
         self.max_iterations = max_iterations
@@ -231,6 +243,8 @@ class LlmEvaluationAgent(EvaluationAgent):
         context: AgentContext | None = None,
     ) -> EvaluationResult:
         try:
+            if self.budget_hook is not None:
+                self.budget_hook("evaluation")
             reply, model_id = await ask_json(
                 self.gateway, self._prompt(state, plan),
                 max_tokens=self.max_tokens, timeout_seconds=self.timeout_seconds,
@@ -270,7 +284,8 @@ class LlmEvaluationAgent(EvaluationAgent):
         return _EVAL_PROMPT.format(
             question=json.dumps(plan.objective)[1:-1], iteration=iteration,
             max_iterations=self.max_iterations, remaining=max(self.max_iterations - iteration, 0),
-            sources=len(state.consulted_sources), findings="\n".join(lines) or "- (none)",
+            sources=len(state.consulted_sources),
+            findings=wrap_untrusted("\n".join(lines) or "- (none)"), guard=UNTRUSTED_PREAMBLE,
         )
 
     def _validate(self, reply: Dict[str, Any], state: ResearchState) -> tuple[EvaluationResult, str | None]:

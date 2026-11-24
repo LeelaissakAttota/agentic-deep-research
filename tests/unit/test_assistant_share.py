@@ -84,7 +84,12 @@ def test_share_api_flow(api: tuple[TestClient, DeepResearchControl]) -> None:
     assert resp.status_code == 201
     share = resp.json()
     path = share["path"]
-    page = client.get(path)
+    legacy_path = share["legacy_path"]
+    assert "frag=1#token=" in path  # token travels in the URL fragment by default
+    assert "?token=" in legacy_path  # explicit compatibility form for old clients
+    bootstrap = client.get(path)
+    assert bootstrap.status_code == 200 and "Opening shared report" in bootstrap.text
+    page = client.get(legacy_path)
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
     assert "default-src 'none'" in page.headers["content-security-policy"]
     assert page.headers["cache-control"] == "no-store"
@@ -95,11 +100,11 @@ def test_share_api_flow(api: tuple[TestClient, DeepResearchControl]) -> None:
     assert [s["id"] for s in listed] == [share["id"]] and "token" not in str(listed).lower()
     assert client.post(f"/control/shares/{share['id']}/revoke").status_code == 401
     assert client.post(f"/control/shares/{share['id']}/revoke", headers=H).json()["active"] is False
-    assert client.get(path).status_code == 404
+    assert client.get(legacy_path).status_code == 404
     assert client.post("/control/shares/missing/revoke", headers=H).status_code == 404
     audit = str(control.manager.audit.tail(20))
     assert "share_created" in audit and "share_revoked" in audit
-    token = path.split("token=")[1]
+    token = legacy_path.split("token=")[1]
     assert token not in audit
 
 

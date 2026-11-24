@@ -183,8 +183,19 @@ def parse_source_tools(value: str | None) -> List[str]:
     return [t for t in dict.fromkeys(p.strip() for p in text.split(",")) if t in SOURCE_TOOLS]
 
 
-def build_source_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
-    """Instantiate the enabled keyless source tools (all by default)."""
+#: Finite, explicit researcher tool allowlist for supervised runs (A-08). No wildcard:
+#: anything outside this set is denied by the supervisor. Kept here so registry policy and
+#: the supervisor permission matrix cannot drift apart.
+RESEARCHER_TOOL_IDS: frozenset[str] = frozenset({
+    "web_search", "web_fetch",  # planner labels for the live web search/fetch pair
+    "pdf_reader", "image_analyzer", "document_parser", "web_page_reader", "media_analyzer",
+    "audio_transcription",
+    *SOURCE_TOOL_IDS,
+})
+
+
+def _source_tool_classes() -> Dict[str, Type[Tool]]:
+    """Canonical identifier -> class map for keyless public-source tools."""
     from deep_research.tools.academic_tool import AcademicSearchTool
     from deep_research.tools.bluesky_tool import BlueskySearchTool
     from deep_research.tools.commons_image_tool import CommonsImageSearchTool
@@ -193,14 +204,53 @@ def build_source_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
     from deep_research.tools.stackexchange_tool import StackExchangeSearchTool
     from deep_research.tools.youtube_tool import YouTubeTranscriptTool
 
-    classes: Dict[str, Type[Tool]] = {
+    return {
         "academic_search": AcademicSearchTool, "youtube_transcript": YouTubeTranscriptTool,
         "reddit_search": RedditSearchTool, "commons_image_search": CommonsImageSearchTool,
         "hackernews_search": HackerNewsSearchTool, "bluesky_search": BlueskySearchTool,
         "stackexchange_search": StackExchangeSearchTool,
     }
+
+
+def source_tool_registry(enabled: List[str] | None = None) -> ToolRegistry:
+    """Registry containing exactly the enabled keyless source tools (A-11).
+
+    Registration, not direct construction, is the single policy boundary used by the
+    live research path. Identifiers and classes are unchanged from the legacy builder.
+    """
     wanted = list(SOURCE_TOOL_IDS) if enabled is None else enabled
-    return {tool_id: classes[tool_id]() for tool_id in wanted if tool_id in classes}
+    registry = ToolRegistry()
+    for identifier, tool_class in _source_tool_classes().items():
+        if identifier in wanted:
+            registry.register(tool_class)
+    return registry
+
+
+def build_source_tools_from_registry(
+    enabled: List[str] | None = None, *, registry: ToolRegistry | None = None
+) -> Dict[str, Tool]:
+    """Instantiate source tools resolved through a :class:`ToolRegistry` (A-11).
+
+    The returned mapping has the same keys, order and tool instances as the legacy
+    builder; callers keep seeing stable source-tool ids in citations and plans.
+    """
+    wanted = list(SOURCE_TOOL_IDS) if enabled is None else enabled
+    active = registry if registry is not None else source_tool_registry(wanted)
+    tools: Dict[str, Tool] = {}
+    for tool_id in wanted:
+        tool_class = active.get(tool_id)
+        if tool_class is not None:
+            tools[tool_id] = tool_class()
+    return tools
+
+
+def build_source_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
+    """Instantiate the enabled keyless source tools (all by default).
+
+    Now delegated to the registry-backed builder so every caller shares one policy;
+    tool ids and behaviour are unchanged.
+    """
+    return build_source_tools_from_registry(enabled)
 
 
 def default_registry(enabled_sources: List[str] | None = None, *,

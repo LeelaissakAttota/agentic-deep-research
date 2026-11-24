@@ -135,6 +135,7 @@ The product boundary is FastAPI: `POST /research` starts a bounded deterministic
 - `asyncio` timeouts require asynchronous providers to honor cancellation; blocking SDKs need an adapter-level thread/process boundary.
 - Token enforcement is exact only when a provider reports `total_tokens`; agent calls without usage data remain request-count and time bounded.
 - Provider price catalogs and monetary cost estimation are not implemented because no authoritative pricing source is defined.
+  - *Dated reconciliation (2026-11-24): this is acceptance-time history. Monetary estimation is now opt-in via `DEEP_RESEARCH_COST_ESTIMATION_ENABLED` and `runtime/cost.py`; with no labelled catalog prices the estimate stays `unknown` rather than fabricated.*
 - Automatic continuation of a partially completed recovered iteration remains unsupported.
 
 ## Phase 7 Final Integration
@@ -155,6 +156,7 @@ The offline demo composes `ResearchApplication` and existing deterministic agent
 - Audio/video analysis (`media_analyzer`) is implemented but off by default. Enable it with `ADR_MEDIA_ENABLED=true` and `pip install -e ".[media]"`.
 - Paid APIs are not used. Model calls go through the free-only guard.
 - The frozen roadmap defines no Phase 8 scope. Post-Phase-7 work (dashboard, live mode, multimodal, GraphRAG, demo-readiness) shipped without a Phase 8 contract. No Phase 8 planned at this time.
+  - *Dated reconciliation (2026-11-24): this is acceptance-time history. All 28 P5–P8 task IDs were subsequently implemented and tested; see the "P5–P8 Planning Addendum" dated notes below and `internal-docs/TASKS.md` for the canonical status.*
 
 ## P5–P8 Planning Addendum (2026-11-21 — PROPOSED — NOT APPROVED)
 

@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     api_rate_limit_window_seconds: float = Field(
         default=DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS, gt=0, le=86_400
     )
+    # Number of *trusted* reverse proxies in front of this app. 0 (default)
+    # ignores X-Forwarded-For entirely; >0 reads the client IP from the rightmost
+    # positions of a validated chain, so one browser cannot spoof its bucket.
+    api_trusted_proxy_count: int = Field(default=0, ge=0, le=16)
 
     # Logging
     log_level: str = Field(default="INFO")
@@ -120,6 +124,22 @@ class Settings(BaseSettings):
     agent_max_parallel_research_tasks: int = Field(default=4, ge=1, le=16)
     # P8-06: opt-in per-agent tool permissions and cooperative cancellation.
     agent_supervisor_enabled: bool = Field(default=False, description="opt-in supervisor safety controls")
+    # A-08: opt-in human-approval step gate for direct ``ResearchApplication.submit`` calls.
+    # Off by default so offline/demo runs are unchanged. The control API passes its own
+    # ``ControlGate`` explicitly and is unaffected by this setting. An approver callback must
+    # be injected on the application; with no callback the gate fails closed (never auto-approves).
+    agent_human_approval_enabled: bool = Field(
+        default=False, description="opt-in human approval gate for direct submissions"
+    )
+    # A-12: opt-in in-memory session repository for deterministic OFFLINE runs only.
+    # PostgreSQL remains mandatory by default; enabling this never silently falls back at
+    # runtime and is rejected for live/agentic runs.
+    ephemeral_session_repository: bool = Field(
+        default=False, description="opt-in in-memory repository for offline deterministic runs only"
+    )
+    # P8-05: opt-in gap-triggered adaptive iterations. 0 keeps the fixed bounded
+    # 3-iteration loop; the loop checks budget/time blockers before each extra pass.
+    agent_adaptive_extra_iterations: int = Field(default=0, ge=0, le=5)
     # P6-07: opt-in descriptor-only MCP compatibility (no server, no transport).
     mcp_descriptors_enabled: bool = Field(default=False, description="opt-in MCP-shaped tool descriptors")
     # P3-04: opt-in continuation of a partially completed recovered iteration.
@@ -166,6 +186,7 @@ class Settings(BaseSettings):
         "api_max_concurrent_research",
         "api_rate_limit_per_client",
         "api_rate_limit_window_seconds",
+        "api_trusted_proxy_count",
         mode="before",
     )
     @classmethod
@@ -180,6 +201,8 @@ class Settings(BaseSettings):
                 return DEFAULT_API_RATE_LIMIT_PER_CLIENT
             if info.field_name == "api_rate_limit_window_seconds":
                 return DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS
+            if info.field_name == "api_trusted_proxy_count":
+                return 0
         return value
 
     model_config = SettingsConfigDict(

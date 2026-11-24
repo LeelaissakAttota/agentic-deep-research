@@ -92,6 +92,9 @@ class SearchReliabilityConfig(BaseModel):
     max_retries: int = Field(default=2, ge=0)
     backoff_seconds: float = Field(default=0.05, ge=0)
     max_backoff_seconds: float = Field(default=0.2, ge=0)
+    # Hard deadline per provider attempt. Without it a hanging provider can
+    # outlive the caller's budget even though TIMEOUT is a retryable category.
+    timeout_seconds: float = Field(default=10.0, gt=0, le=300)
     retryable_kinds: frozenset[SearchFailureKind] = Field(
         default_factory=lambda: frozenset(
             {SearchFailureKind.TIMEOUT, SearchFailureKind.RATE_LIMITED, SearchFailureKind.NETWORK}
@@ -108,7 +111,7 @@ class SearchReliabilityConfig(BaseModel):
         """Deterministic capped exponential delay (shared with the runtime harness)."""
         policy = RetryPolicy(
             max_retries=self.max_retries,
-            timeout_seconds=1.0,
+            timeout_seconds=self.timeout_seconds,
             backoff_seconds=self.backoff_seconds,
             max_backoff_seconds=self.max_backoff_seconds,
         )
@@ -254,9 +257,13 @@ class SearchReliability:
                 if delay:
                     await self._sleeper(delay)
             try:
-                payload = await call()
+                payload = await asyncio.wait_for(call(), timeout=self.config.timeout_seconds)
             except Exception as exc:  # provider failures are data, never evidence
-                kind = classify_search_error(exc)
+                kind = (
+                    SearchFailureKind.TIMEOUT
+                    if isinstance(exc, (asyncio.TimeoutError, TimeoutError))
+                    else classify_search_error(exc)
+                )
                 failures.append(
                     SearchFailure(
                         provider=provider,

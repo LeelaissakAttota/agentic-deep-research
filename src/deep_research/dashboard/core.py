@@ -147,7 +147,10 @@ class ControlClient:
         if expires_in_days is not None:
             body["expires_in_days"] = expires_in_days
         share = dict(self._call("POST", f"/control/runs/{run_id}/shares", json=body))
-        share["url"] = self.base_url + str(share.pop("path", ""))
+        # Prefer the fragment form: the token is never sent to a server or logged.
+        path = share.pop("fragment_path", None) or share.pop("path", "")
+        share.pop("path", None)
+        share["url"] = self.base_url + str(path)
         return share
 
     def list_shares(self, run_id: str | None = None) -> list[dict[str, Any]]:
@@ -1127,7 +1130,7 @@ def attachment_from_url(url: str, *, transport: httpx.BaseTransport | None = Non
     and downloads are capped at 20 MB. Web pages are read by the engine in live mode.
     """
 
-    from deep_research.tools.web_tools import is_public_http_url
+    from deep_research.tools.web_tools import is_public_http_url, peer_is_public
 
     check = validator or is_public_http_url
     url = url.strip()
@@ -1144,6 +1147,8 @@ def attachment_from_url(url: str, *, transport: httpx.BaseTransport | None = Non
                 if not check(url):
                     raise ValueError("that link points to a private or non-public address")
                 with http.stream("GET", url) as resp:
+                    if not peer_is_public(resp):
+                        raise ValueError("that link resolved to a private or non-public address")
                     if resp.is_redirect and resp.headers.get("location"):
                         url = str(resp.url.join(resp.headers["location"]))
                         continue

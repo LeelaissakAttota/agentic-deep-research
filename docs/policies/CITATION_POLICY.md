@@ -58,3 +58,4 @@ Each citation must include at minimum:
 - Blank citation identifiers are rejected at the domain boundary.
 - Phase 7 preserves claim/evidence/source identifiers through reporting and recovery but does not claim bibliography generation where the deterministic analysis path produces no citation objects.
 - Live citation/source verification remains deferred with live provider integrations.
+  - *Dated reconciliation (2026-11-24): this is acceptance-time history. Verification is now opt-in via `Settings.live_citation_verification` and implemented in `verification/citation_verification.py`; the default remains off.*

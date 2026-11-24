@@ -13,7 +13,7 @@ supplied. No network, model, database or I/O.
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from deep_research.domain.research.agent_message import AgentRole
@@ -42,6 +42,27 @@ DEFAULT_PERMISSIONS: Mapping[AgentRole, frozenset[str]] = {
     AgentRole.CRITIC: frozenset(),
     AgentRole.REPORTER: frozenset(),
 }
+
+
+def researcher_tool_allowlist(extra: Iterable[str] = ()) -> frozenset[str]:
+    """Explicit, finite researcher tool allowlist (A-08); never the ``ALL_TOOLS`` wildcard.
+
+    Production wiring uses this instead of the legacy wildcard matrix. ``extra`` lets a
+    deployment add a known tool id without weakening the default set. Import of the
+    registry policy is lazy to keep this module import-light and avoid a cycle.
+    """
+    from deep_research.tools.registry import RESEARCHER_TOOL_IDS
+
+    return frozenset({*RESEARCHER_TOOL_IDS, *extra})
+
+
+def researcher_permissions(extra: Iterable[str] = ()) -> Mapping[AgentRole, frozenset[str]]:
+    """Supervisor permission matrix with a narrow, explicit researcher grant.
+
+    Every other role keeps its legacy grant, so default ``SafetySupervisor()`` callers
+    (offline/demo/tests) are unaffected; only the opted-in production wiring narrows it.
+    """
+    return {**DEFAULT_PERMISSIONS, AgentRole.RESEARCHER: researcher_tool_allowlist(extra)}
 
 
 class ToolPermissionDenied(DeepResearchError):
