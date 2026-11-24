@@ -147,9 +147,11 @@ def test_env_example_documents_rag_media_and_rerank_flags() -> None:
 
 def test_env_example_documents_compose_password_requirement() -> None:
     template = (ROOT / ".env.example").read_text(encoding="utf-8")
-    assert "docker-compose.yml REQUIRES these passwords" in template
+    assert "Local development defaults ONLY" in template
+    assert "NEVER use these values in a deployment" in template
     for name in ("ADR_PG_PASSWORD", "ADR_MINIO_PASSWORD", "ADR_NEO4J_PASSWORD"):
         assert name in template, name
+        assert f"{name}=adr-local-dev-only" in template, name
 
 
 def test_readme_documents_the_same_flags_and_superseded_status_sections() -> None:

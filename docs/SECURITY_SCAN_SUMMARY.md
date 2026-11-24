@@ -40,3 +40,24 @@ and are intentionally not published.
 
 No finding was suppressed to improve the score. **The image is not claimed to be
 vulnerability-free.** Re-scan after any base-image or dependency change.
+
+## 2026-11-25 update — base-image change and re-scan
+
+Owner direction: change the base image and re-scan. The distroless alternative had
+already been rejected (2 Critical / 119 High). This pass switched the digest-pinned
+base from `python:3.13-slim` (bookworm) to `python:3.13-slim-trixie`
+(`sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50`) and
+removed build-time `pip`/`setuptools`/`wheel` after the frozen sync so pip's
+vendored `urllib3`/`msgpack`/`setuptools` copies are not shipped.
+
+- Build: `docker build --tag agentic-deep-research:trixie-scan2 .` — exit 0.
+- Trivy 0.76.2, fresh DB, `--scanners vuln --severity CRITICAL,HIGH`: **0 Critical, 53 High**.
+  This is 3 fewer High findings than the 56 recorded above; all remaining High findings are
+  Debian OS packages without an upstream fix on the pinned base.
+- Smoke: temporary container returned `/health` 200, `/ready` 200, `/version` 200;
+  `id -u` confirmed `10001`; container removed afterwards.
+- The previous 0 Critical / 56 High row is retained above as the historical 2026-11-22 result.
+
+The image is still **not** claimed to be vulnerability-free; 53 High findings are
+documented with compensating controls (non-root runtime, dropped capabilities,
+loopback publish, offline-first defaults).

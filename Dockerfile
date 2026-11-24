@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
-# P7-01: digest-pinned base image (python:3.13-slim index digest at build time).
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS base
+# P7-01: digest-pinned base image. Debian 13 (trixie) instead of bookworm: the pinned
+# bookworm base carried 56 High OS-package findings with no upstream fix; trixie has a
+# newer package set. Build + scan evidence is recorded in docs/DEPLOYMENT.md.
+FROM python:3.13-slim-trixie@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,7 +18,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 RUN pip install --no-cache-dir uv==0.13.4 \
-    && uv sync --frozen --no-dev --no-editable
+    && uv sync --frozen --no-dev --no-editable \
+    && (python -m pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true)
+
+# The base image ships pip with vendored urllib3/msgpack/setuptools copies that
+# vulnerability scanners report even though the app never imports them. Remove
+# those build-time tools after the frozen sync; uv and /app/.venv are untouched.
 
 # Run as an unprivileged user.
 RUN useradd --create-home --uid 10001 appuser

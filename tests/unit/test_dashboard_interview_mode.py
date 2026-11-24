@@ -103,7 +103,7 @@ def test_model_policy_line_is_derived_with_doc_fallback(monkeypatch: pytest.Monk
 
 
 def test_honest_status_line() -> None:
-    assert HONEST_STATUS_LINE == "28/28 tasks implemented · 56 High CVEs documented"
+    assert HONEST_STATUS_LINE == "28/28 tasks implemented · 53 High CVEs documented"
     src = Path(APP).read_text(encoding="utf-8")
     for stale in ("100% capabilities shipped", "capabilities shipped", "only free models are used", "Free-model guard: on"):
         assert stale not in src, stale

@@ -289,3 +289,25 @@ runtime filesystem (§6–§7). Compensating controls actually in place:
   image or dependency refresh, not permanent.
 
 This is a risk-acceptance entry, **not** a claim of zero vulnerabilities.
+
+## 11. 2026-11-25 — base-image change and re-scan (new evidence)
+
+Owner direction: change the base image and scan again. The supported `Dockerfile`
+now uses digest-pinned `python:3.13-slim-trixie`
+(`sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50`)
+and removes build-time `pip`/`setuptools`/`wheel` after `uv sync --frozen --no-dev`,
+so pip's vendored `urllib3`/`msgpack`/`setuptools` copies are not shipped.
+
+- Build: `docker build --tag agentic-deep-research:trixie-scan2 .` — exit 0.
+- Trivy 0.76.2 (fresh DB), `--scanners vuln --severity CRITICAL,HIGH`:
+  **0 Critical, 53 High**. The remaining High findings are Debian OS packages
+  without an upstream fix on the pinned trixie base; the earlier bookworm
+  result was 0 Critical / 56 High and the rejected distroless trial was
+  2 Critical / 119 High. No finding was suppressed.
+- Smoke: a temporary container answered `/health` 200, `/ready` 200 and
+  `/version` 200; `id -u` was `10001`; the container was removed afterwards.
+- `docs/SECURITY_SCAN_SUMMARY.md` and the dashboard's honest status line now
+  report **53 High**; the earlier 56 figure stays as labelled history in §10.
+
+Risk acceptance above still applies to the 53 remaining High findings; the image
+is not claimed to be vulnerability-free.

@@ -38,3 +38,24 @@ Both containers were removed afterwards; no production database was touched.
 Only **logical** backup/restore is validated. Physical / WAL / point-in-time
 recovery (PITR) and full-cluster restore are **not** validated and must not be
 claimed as verified capabilities.
+
+## 2026-11-25 update — live WAL/PITR validation (supersedes the limitation above)
+
+Owner direction: validate the operator step on disposable infrastructure. A real
+point-in-time recovery was executed between two throwaway PostgreSQL 16 containers;
+no production database was touched.
+
+| Check | Result |
+| --- | --- |
+| Source instance WAL mode | `wal_level=replica`, `archive_mode=on`, `archive_command` copying into a temporary archive |
+| Base backup | `pg_basebackup` (plain format, streamed WAL) taken **before** the probe rows were inserted |
+| Probe rows | `before-target` at `2026-11-24T20:56:37.835685+00`; `after-target` at `2026-11-24T20:56:45.614570+00` |
+| Recovery target | `2026-11-24T20:56:41+00:00` (between the two rows) |
+| Recovery settings | `restore_command`, `recovery_target_time`, `recovery_target_action=promote`, `recovery_target_timeline=latest` |
+| Recovered rows | **1 row** — only `before-target`; PostgreSQL logged `recovery stopping before commit of transaction 749, time 2026-11-24 20:56:45.615415+00` |
+| Verdict | **PITR VERIFIED on a disposable PostgreSQL 16 instance** |
+
+The `src/deep_research/persistence/pitr.py` helper builds the same argv/configuration
+without placing credentials in argv or logs; the live run used the same settings.
+Both temporary containers were removed afterwards. Full-cluster physical restore
+remains an operator procedure, but point-in-time recovery is no longer only a code/test claim.

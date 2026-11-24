@@ -1326,7 +1326,7 @@ def run_log_bytes(run: dict[str, Any]) -> bytes:
 # ----- Interview / demo mode + honest status (pure helpers, no Streamlit) --------------------------
 
 #: Documented project status, deliberately NOT derived from the tool catalog's "coming soon" flag.
-HONEST_STATUS_LINE = "28/28 tasks implemented · 56 High CVEs documented"
+HONEST_STATUS_LINE = "28/28 tasks implemented · 53 High CVEs documented"
 MODEL_POLICY_DOC = "docs/policies/MODEL_POLICY.md"
 TEST_SUITE_LINE = "Full suite: 1674 passed / 58 skipped (v1.2.0)"
 DEMO_BADGE = "Demo Mode ON · controls locked"
