@@ -20,6 +20,10 @@
 
 You give it a research question, and optionally PDFs, documents, images, web pages, audio or video. It plans the research, runs the right tools, collects evidence, writes a Markdown report with numbered `[n]` citations, and then judges whether the report is good enough. If it is not, it replans and goes again, within strict budgets. After every run it reflects, stores a few validated lessons, and uses them on the next similar question. Offline mode needs no keys and makes no network calls; live mode uses free OpenRouter models and free search sources.
 
+## 🧠 Skills demonstrated
+
+This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + verified PITR) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository stays **private** until the owner completes and releases the project.
+
 ## 🎯 The problem it solves
 
 "Deep research" assistants are easy to demo but hard to trust. They can loop without end, make up sources, leak keys into logs, or quietly run up a paid API bill. This project treats research as a bounded, auditable workflow:

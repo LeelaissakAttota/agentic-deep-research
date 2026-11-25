@@ -57,5 +57,23 @@ no production database was touched.
 
 The `src/deep_research/persistence/pitr.py` helper builds the same argv/configuration
 without placing credentials in argv or logs; the live run used the same settings.
-Both temporary containers were removed afterwards. Full-cluster physical restore
-remains an operator procedure, but point-in-time recovery is no longer only a code/test claim.
+Both temporary containers were removed afterwards.
+
+## 2026-11-25 — full-cluster physical restore: explanation and recommendation
+
+A helpful analogy: a **logical restore** is copying the important pages out of a
+ledger into a fresh notebook (what `pg_dump`/`pg_restore` already proved here).
+**PITR** is taking a snapshot of the notebook and replaying the daily journal up
+to an exact minute (now proved on a disposable PostgreSQL 16 pair). A **full-cluster
+physical restore** is rebuilding the entire bank branch from a disk image: the
+notebooks, the staff accounts, the filing cabinets, the safe settings and the
+journal all come back together. It needs a matching PostgreSQL major version, a
+stopped target, a copied data directory and an operator who owns the outage.
+
+**Recommendation for this project:** do **not** chase a live full-cluster restore.
+The product's own backup boundary is per-session logical data; that boundary plus
+PITR is verified and documented. Full-cluster physical restore is infrastructure
+recovery owned by whoever runs the PostgreSQL host, and no deployment is planned
+(public deployment was cancelled). Keep it as a clearly labelled operator
+procedure, revisit only if a hosted deployment with real operational data appears.
+
