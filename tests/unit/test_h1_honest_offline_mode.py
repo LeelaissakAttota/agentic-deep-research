@@ -88,6 +88,22 @@ def test_live_mode_never_uses_demo_tools(monkeypatch) -> None:  # type: ignore[n
     assert not any(getattr(t, "name", "").startswith("demo_") for t in tools)
 
 
+def test_live_tools_never_expose_demo_identifiers_or_example_placeholders(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Live mode cannot surface synthetic demo data, even through a tool definition."""
+    app = ResearchApplication(Settings(
+        _env_file=None, research_mode="live",
+        openrouter_api_key=SecretStr("offline-test-key"),
+    ))
+    monkeypatch.setattr(app, "_bounded_gateway", lambda *a, **k: None)
+    agent = app._build_research_agent()
+    tools = [agent.search_tool, agent.fetch_tool, *agent.source_tools.values(), *agent.media_tools.values()]
+    definitions = [tool.get_definition() for tool in tools]
+    assert not {d.identifier for d in definitions} & {"demo_web_search", "demo_document_reader"}
+    for definition in definitions:
+        assert not definition.identifier.startswith("demo_")
+        assert "example.com" not in f"{definition.name} {definition.description}".lower()
+
+
 def test_offline_planner_assigns_demo_tools_and_live_planner_does_not() -> None:
     from deep_research.core.agents.planning_agent import DeterministicPlanningAgent
     from deep_research.domain.research_request import ResearchRequest
@@ -187,6 +203,7 @@ def test_dashboard_demo_mode_does_not_force_offline() -> None:
     assert "def effective_mode() -> str:" in app_source
     assert 'return str(prefs.load()["default_mode"])' in app_source
     assert "Research: {e(active_mode)}" in app_source
+    assert 'mode_label = "OFFLINE DEMO" if active_mode == "offline" else "LIVE"' in app_source
     assert DEMO_BANNER.split(" – ")[0] in app_source
     assert "It does NOT change the research mode" in app_source
 

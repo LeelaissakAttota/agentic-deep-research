@@ -432,9 +432,11 @@ busy = bool(activity_items)
 act_summary = "; ".join(it["label"] for it in activity_items[:4]) if busy else "No process running"
 demo_html = f"<span class='badge b-wait'>🎤 {e(DEMO_BADGE)}</span>" if DEMO else ""
 active_mode = effective_mode()
+mode_label = "OFFLINE DEMO" if active_mode == "offline" else "LIVE"
 mode_html = (
     f"<span class='badge {'b-off' if active_mode == 'offline' else 'b-ok'}'>"
     f"Research: {e(active_mode)} ({'synthetic demo' if active_mode == 'offline' else 'real web'})</span>"
+    f"<span class='badge {'b-off' if active_mode == 'offline' else 'b-ok'}'>{mode_label}</span>"
 )
 now = datetime.now().astimezone(display_zone())
 zone = "IST" if (now.utcoffset() or 0) and now.utcoffset().total_seconds() == 19800 else now.tzname()  # type: ignore[union-attr]
