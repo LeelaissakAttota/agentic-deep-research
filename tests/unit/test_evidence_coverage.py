@@ -222,7 +222,7 @@ def test_generate_report_backward_compatibility_and_section_placement() -> None:
         "citations",
     ):
         assert key in report
-    assert report["content"] == "body" or report["content"].startswith("body")
+    assert str(report["content"]).startswith("**DEMO – synthetic data, not real research**\n\nbody")
     assert "coverage" in report
     assert "## Evidence Coverage Report" in report["content"]
 
@@ -252,7 +252,9 @@ def test_generate_report_passes_plan_through_optional_argument() -> None:
     )
 
     assert report["coverage"]["questions"][0]["text"] == "Planned question"
-    assert report["coverage"]["question_counts"]["answered"] == 1
+    assert report["coverage"]["question_counts"]["not answered (demo)"] == 1
+    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0
+               for q in report["coverage"]["questions"])
 
 
 def test_coverage_survives_snapshot_round_trip() -> None:
@@ -305,7 +307,7 @@ def test_advisory_failure_preserves_base_report_and_is_observable(
         DeterministicReportAgent().generate_report(make_state(), {"claims": [], "summary": "original body"})
     )
 
-    assert str(report["content"]).startswith("original body")
+    assert str(report["content"]).startswith("**DEMO – synthetic data, not real research**\n\noriginal body")
     assert "coverage" not in report
     assert report["coverage_error"] == {"operation": "evidence_coverage", "error_type": "RuntimeError"}
     captured = capsys.readouterr()
@@ -325,7 +327,7 @@ def test_advisory_markdown_failure_is_not_misreported(monkeypatch: pytest.Monkey
     assert report["coverage"]["markdown_inserted"] is False
     assert "## Evidence Coverage Report" not in str(report["content"])
     assert report["coverage_error"]["error_type"] == "ValueError"
-    assert report["content"].startswith("body")
+    assert str(report["content"]).startswith("**DEMO – synthetic data, not real research**\n\nbody")
 
 
 def test_multi_plan_objectives_are_preserved_and_deduplicated() -> None:

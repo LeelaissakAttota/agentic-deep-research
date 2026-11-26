@@ -16,13 +16,12 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from deep_research.core.agents.analysis_agent import AnalysisAgent, DeterministicAnalysisAgent
-from deep_research.core.agents.deterministic_research_agent import (
-    DeterministicResearchAgent,
-)
+from deep_research.demo.agent import DeterministicResearchAgent
 from deep_research.core.agents.research_agent import ResearchAgent
 from deep_research.core.agents.evaluation_agent import DeterministicEvaluationAgent, EvaluationAgent
 from deep_research.core.agents.planning_agent import DeterministicPlanningAgent, PlanningAgent
 from deep_research.core.agents.report_agent import DeterministicReportAgent
+from deep_research.demo import DEMO_BANNER
 from deep_research.verification.fact_check import ClaimVerifier
 from deep_research.core.config import Settings
 from deep_research.core.orchestration.master_research_orchestrator import (
@@ -125,6 +124,8 @@ _REPORT_KEY_ORDER = (
     "status",
     "citations",
     "agent_mode",
+    "synthetic",
+    "research_mode",
 )
 
 # Canonical claim key order
@@ -180,8 +181,17 @@ def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
     result = _ordered(report, _REPORT_KEY_ORDER)
     if isinstance(result.get("claims"), list):
         result["claims"] = _normalize_claims(result["claims"])
-    # Ensure agent_mode is present (deterministic for offline runs)
-    result.setdefault("agent_mode", "deterministic")
+    # H1/M10: never assert "deterministic" for a report whose mode is unknown.
+    # submit() writes the resolved mode explicitly.
+    result.setdefault("agent_mode", "unknown")
+    # A partial-report path can prepend "Partial report:" after the report
+    # agent added the banner. Put the honesty banner back at the very top.
+    if result.get("synthetic") is True and isinstance(result.get("content"), str):
+        content = str(result["content"])
+        banner = f"**{DEMO_BANNER}**"
+        if banner in content and not content.startswith(banner):
+            body = content.replace(banner, "", 1).strip()
+            result["content"] = f"{banner}\n\n{body}" if body else banner
     return result
 
 
@@ -235,6 +245,10 @@ class ResearchRunResponse(BaseModel):
     error: str | None = None
     report: dict[str, object] | None = None
     runtime: dict[str, object] | None = None
+    # H1: top-level honesty signals, mirroring the report metadata.
+    synthetic: bool | None = None
+    research_mode: str | None = None
+    agent_mode: str | None = None
 
 
 #: Approver signature: ``(kind, name, inputs) -> bool`` (sync or awaitable).
@@ -363,7 +377,12 @@ class ResearchApplication:
                     run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
             report = state.metadata.get("report")
             if isinstance(report, dict):
-                report["agent_mode"] = "llm_with_fallback" if self.agentic else "deterministic"
+                # H1/M10: report the mode that actually ran, not a hard-coded label.
+                report["agent_mode"] = self.resolved_agent_mode
+                report["research_mode"] = self.settings.research_mode
+                report["synthetic"] = bool(
+                    report.get("synthetic", self.settings.research_mode != "live")
+                )
             if learning is not None and ctx.learning_run is not None:
                 summary = await learning.after_run(
                     ctx.learning_run, run_id=run_id or str(state.id), objective=request.objective,
@@ -570,6 +589,7 @@ class ResearchApplication:
         planning_agent: PlanningAgent = DeterministicPlanningAgent(
             sources, self.settings.preferred_sources(),
             self.settings.saved_topic_list(), max_tasks=self.settings.agent_max_plan_tasks,
+            web_tool="web_search" if self.settings.research_mode == "live" else "demo_web_search",
         )
         evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent(
             max_iterations=limits.max_research_iterations,
@@ -608,6 +628,7 @@ class ResearchApplication:
                 live_verify=self.settings.live_citation_verification,
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,
+                synthetic=self.settings.research_mode != "live",
             ),
             max_iterations=limits.max_research_iterations,
             execution_harness=harness,
@@ -726,6 +747,15 @@ class ResearchApplication:
             self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
         ctx.limiter = self._model_limiter
         return self._build_research_agent()
+
+    @property
+    def resolved_agent_mode(self) -> str:
+        """M10: the agent policy actually used by a run (not the raw setting).
+
+        ``llm_with_fallback`` only when LLM planning/evaluation/tool choice is
+        active; otherwise deterministic. Offline runs are always deterministic.
+        """
+        return "llm_with_fallback" if self.agentic else "deterministic"
 
     @property
     def agentic(self) -> bool:
@@ -852,15 +882,25 @@ class ResearchApplication:
             preamble=preamble,
         )
 
-    @staticmethod
-    def _response(state: ResearchState) -> ResearchRunResponse:
+    def _response(self, state: ResearchState) -> ResearchRunResponse:
         report = state.metadata.get("report")
         runtime = state.metadata.get("runtime")
+        report_dict = _normalize_report(report) if isinstance(report, dict) else None
+        if report_dict and report_dict.get("agent_mode") in (None, "unknown"):
+            # A reloaded (PostgreSQL) snapshot predates the resolved label written
+            # at submit time; derive the same value from this application's policy.
+            report_dict["agent_mode"] = self.resolved_agent_mode
+        synthetic = bool(report_dict.get("synthetic")) if report_dict else None
+        research_mode = str(report_dict.get("research_mode") or self.settings.research_mode) if report_dict else None
+        agent_mode = str(report_dict.get("agent_mode")) if report_dict and report_dict.get("agent_mode") else None
         return ResearchRunResponse(
             session_id=state.id,
             request_id=state.request_id,
             status=state.status,
             error=state.error,
-            report=_normalize_report(report) if isinstance(report, dict) else None,
+            report=report_dict,
             runtime=_normalize_runtime(runtime) if isinstance(runtime, dict) else None,
+            synthetic=synthetic,
+            research_mode=research_mode,
+            agent_mode=agent_mode,
         )

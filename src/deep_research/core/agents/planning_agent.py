@@ -97,11 +97,13 @@ class DeterministicPlanningAgent(PlanningAgent):
     """
 
     def __init__(self, source_tools: Iterable[str] = (), preferred: Iterable[str] = (),
-                 saved_topics: Iterable[str] = (), *, max_tasks: int = 4, tool_budget: int = 1) -> None:
+                 saved_topics: Iterable[str] = (), *, max_tasks: int = 4, tool_budget: int = 1,
+                 web_tool: str = "web_search") -> None:
         if max_tasks < 1:
             raise ValueError("max_tasks must be at least 1")
         if tool_budget < 1:
             raise ValueError("tool_budget must be at least 1")
+        self.web_tool = web_tool  # offline runs use demo_web_search; live runs keep web_search
         self.source_tools = [t for t in source_tools if t in SOURCE_ROUTES]
         self.preferred = [t for t in preferred if t in self.source_tools]
         self.saved_topics = [t for t in saved_topics if t.strip()]
@@ -128,7 +130,7 @@ class DeterministicPlanningAgent(PlanningAgent):
                     plan_id=UUID(int=0),  # Replaced after plan creation
                     description=f"Address gap: {gap}",
                     objective=f"Gather information to address the gap: {gap}",
-                    assigned_tool="web_search",
+                    assigned_tool=self.web_tool,
                     tool_input={"query": gap, "limit": 5},
                 )
                 for gap in gaps
@@ -137,8 +139,8 @@ class DeterministicPlanningAgent(PlanningAgent):
             # Attachments first: their content becomes primary sources for later web tasks.
             # ``max_tasks`` caps only the web/topic/source tasks; attached files are never dropped
             # (attachments are already bounded by the request's own limit).
-            extra = [*_web_tasks(request.objective),
-                     *topic_tasks(request.objective, self.saved_topics),
+            extra = [*_web_tasks(request.objective, self.web_tool),
+                     *topic_tasks(request.objective, self.saved_topics, self.web_tool),
                      *source_tasks(request.objective, self.source_tools, self.preferred)]
             tasks = [*_attachment_tasks(request), *extra[: self.max_tasks]]
 
@@ -200,13 +202,13 @@ def _has_word(text: str, key: str) -> bool:
     return re.search(rf"\b{re.escape(key)}{tail}", text) is not None
 
 
-def _web_tasks(question: str) -> list[ResearchTask]:
+def _web_tasks(question: str, web_tool: str = "web_search") -> list[ResearchTask]:
     tasks = [
         ResearchTask(
             plan_id=UUID(int=0),  # Replaced after plan creation
             description=f"Gather background information on: {question}",
             objective=f"Understand the fundamentals of {question}",
-            assigned_tool="web_search",
+            assigned_tool=web_tool,
             tool_input={"query": question, "limit": 5},
             metadata={"section": "Fundamentals", "question": question,
                       "focus": "brief background: what it is and how it works, plus the key answer"},
@@ -227,7 +229,7 @@ def _web_tasks(question: str) -> list[ResearchTask]:
                 plan_id=UUID(int=0),
                 description=description,
                 objective=objective,
-                assigned_tool="web_search",
+                assigned_tool=web_tool,
                 tool_input={"query": f"{suffix} {question}", "limit": 5},
                 metadata={"section": heading, "question": question, "focus": focus},
             )
@@ -273,7 +275,7 @@ def related_topic(question: str, topics: Iterable[str]) -> tuple[str, list[str]]
     return (best[1], best[2]) if best else None
 
 
-def topic_tasks(question: str, topics: Iterable[str]) -> list[ResearchTask]:
+def topic_tasks(question: str, topics: Iterable[str], web_tool: str = "web_search") -> list[ResearchTask]:
     """At most one extra web task biased toward a related saved topic (user profile); none when unrelated/empty."""
     match = related_topic(question, topics)
     if match is None:
@@ -283,7 +285,7 @@ def topic_tasks(question: str, topics: Iterable[str]) -> list[ResearchTask]:
         plan_id=UUID(int=0),
         description=f"Relate to saved topic '{topic}': {question}",
         objective=f"Find how {question} relates to {topic}",
-        assigned_tool="web_search",
+        assigned_tool=web_tool,
         tool_input={"query": f"{question} {' '.join(extra[:4])}", "limit": 5},
         metadata={"section": f"Related to {topic}"[:80], "question": question, "saved_topic": topic,
                   "focus": f"how the question connects to {topic}"},

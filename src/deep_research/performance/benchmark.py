@@ -139,7 +139,7 @@ def benchmark_rag_retrieval(count: int, dimension: int, repeats: int, warmup: in
 def benchmark_orchestrator(repeats: int, warmup: int) -> dict[str, Any]:
     """Measure one deterministic offline orchestration run (no database, no model calls)."""
     from deep_research.core.agents.analysis_agent import DeterministicAnalysisAgent
-    from deep_research.core.agents.deterministic_research_agent import DeterministicResearchAgent
+    from deep_research.demo.agent import DeterministicResearchAgent
     from deep_research.core.agents.evaluation_agent import DeterministicEvaluationAgent
     from deep_research.core.agents.planning_agent import DeterministicPlanningAgent
     from deep_research.core.agents.report_agent import DeterministicReportAgent
@@ -148,7 +148,7 @@ def benchmark_orchestrator(repeats: int, warmup: int) -> dict[str, Any]:
 
     def run_once() -> Any:
         orchestrator = MasterResearchOrchestrator(
-            planning_agent=DeterministicPlanningAgent(),
+            planning_agent=DeterministicPlanningAgent(web_tool="demo_web_search"),
             research_agent=DeterministicResearchAgent(),
             analysis_agent=DeterministicAnalysisAgent(),
             evaluation_agent=DeterministicEvaluationAgent(),

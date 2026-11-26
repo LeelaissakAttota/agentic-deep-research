@@ -24,6 +24,7 @@ from deep_research.assistant.notes import NotesService
 from deep_research.assistant.profile import DEPTHS, UserProfile, load_profile, save_profile
 from deep_research.assistant.store import AssistantStore, default_db_path
 from deep_research.core.config import Settings
+from deep_research.demo import DEMO_BANNER
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
@@ -262,9 +263,12 @@ DEMO_LOCK_HELP = "Locked in Interview / Demo Mode — switch it off in Settings 
 
 
 def effective_mode() -> str:
-    """Research mode used for display/routing: Demo Mode forces Offline without changing the saved pref."""
+    """Active research mode for display/routing.
 
-    return "offline" if DEMO else str(prefs.load()["default_mode"])
+    Interview / Demo Mode locks controls and masks secrets; it no longer
+    silently forces offline. The active mode is always shown in the header.
+    """
+    return str(prefs.load()["default_mode"])
 
 
 def safe_error(text: Any, *, clip: int | None = None) -> None:
@@ -427,12 +431,17 @@ def _activity_html(items: list[dict[str, str]]) -> str:
 busy = bool(activity_items)
 act_summary = "; ".join(it["label"] for it in activity_items[:4]) if busy else "No process running"
 demo_html = f"<span class='badge b-wait'>🎤 {e(DEMO_BADGE)}</span>" if DEMO else ""
+active_mode = effective_mode()
+mode_html = (
+    f"<span class='badge {'b-off' if active_mode == 'offline' else 'b-ok'}'>"
+    f"Research: {e(active_mode)} ({'synthetic demo' if active_mode == 'offline' else 'real web'})</span>"
+)
 now = datetime.now().astimezone(display_zone())
 zone = "IST" if (now.utcoffset() or 0) and now.utcoffset().total_seconds() == 19800 else now.tzname()  # type: ignore[union-attr]
 st.markdown(
     f"<div class='topbar'>{LOGO}<div class='t'>{e(APP_TITLE)}</div><div class='r'>"
     f"<span><span class='{'on' if ok else 'off'}'></span>{'System Online' if ok else 'Control API offline'}</span>"
-    f"{demo_html}"
+    f"{demo_html}{mode_html}"
     f"<span>{now:%b %d, %Y · %H:%M} {e(zone or '')}</span>"
     f"<div class='ico-wrap' tabindex='0' aria-label='Notifications'>"
     f"<div class='ico' title='Notifications'>🔔"
@@ -567,7 +576,8 @@ def page_dashboard() -> None:
         f"{'online on :8711' if ok else 'offline'}<br>{s['awaiting']} run(s) waiting for approval<br>"
         f"{e(HONEST_STATUS_LINE)}</div></div>", unsafe_allow_html=True)
     if DEMO:
-        st.markdown(f"<div class='note'>🎤 <b>{e(DEMO_BADGE)}</b> · runs are offline, risky controls are disabled and "
+        st.markdown(f"<div class='note'>🎤 <b>{e(DEMO_BADGE)}</b> · active research mode: "
+                    f"<b>{e(effective_mode())}</b>; risky controls are disabled and "
                     "tokens / personal paths are masked.</div>", unsafe_allow_html=True)
     tiles([("📊", "c1", "Total Researches", str(s["total"]), f"{s['failed']} failed or stopped", False),
            ("✅", "c2", "Completed", str(s["completed"]), f"{s['success_rate']} success rate", s["completed"] > 0),
@@ -1013,6 +1023,14 @@ def report_view(run_id: str) -> None:
         return
     report = report_of(run)
     head("Research Report", title_of(run))
+    run_mode = str((run.get("params") or {}).get("mode") or "")
+    if isinstance(report, dict) and (
+        report.get("synthetic") is True or (run_mode == "offline" and "synthetic" not in report)
+    ):
+        st.warning(
+            f"**{DEMO_BANNER}** — this report uses placeholder evidence and confidence 0; "
+            "no real research was performed."
+        )
     if not report:
         st.info("This run has no report yet.")
         st.markdown(f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open live run →</a>",
@@ -1492,17 +1510,17 @@ def page_settings() -> None:
         a.selectbox("Theme", ["Dark (navy)"], disabled=True, help="Only the dark theme is available.")
         b.selectbox("Time zone", [f"{zone} (system)"], disabled=True)
         demo = b.toggle("Interview / Demo Mode", value=DEMO, help=(
-            "Locks the dashboard to Offline demo, disables risky controls (approve / stop, share links, deletes, "
-            "key and policy changes, backend sync) and masks tokens and personal paths. Turn OFF for normal use."))
+            "Locks risky controls (approve / stop, share links, deletes, key and policy changes, "
+            "backend sync) and masks tokens and personal paths. It does NOT change the research mode. "
+            "The active mode is shown in the header. Turn OFF for normal use."))
         mode = a.selectbox("Default research mode", ["offline", "live"],
-                           index=0 if demo else ["offline", "live"].index(p["default_mode"]),
+                           index=["offline", "live"].index(p["default_mode"]),
                            format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)",
-                           disabled=demo,
-                           help="Demo Mode forces Offline here; the saved preference is unchanged." if demo else None)
+                           help="Offline = synthetic demo data; live = real web search. Demo Mode does not change this.")
         lim = b.number_input("Items in Recent Researches", 3, 15, int(p["list_limit"]))
         if st.button("Save Changes", type="primary", key="savegen"):
-            # Demo Mode only locks the UI; it never rewrites the saved research mode.
-            act(lambda: prefs.save(default_mode=(p["default_mode"] if demo else mode),
+            # Demo Mode locks risky controls but never overrides the chosen research mode.
+            act(lambda: prefs.save(default_mode=mode,
                                    list_limit=int(lim), demo_mode=bool(demo)))
     with t[1]:
         a, b = st.columns(2, gap="medium")

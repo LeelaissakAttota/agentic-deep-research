@@ -98,7 +98,8 @@ def test_offline_runs_defer_to_deterministic_agent() -> None:
     state = ResearchState(request_id=uuid4())
     result = run(LiveAnalysisAgent(FakeLLM("{}")), state)
     assert "analysis_mode" not in result
-    assert result["claims"][0].text.startswith("No evidence gathered")
+    assert result["claims"][0].text.startswith("Demo: no evidence gathered")
+    assert result["claims"][0].confidence == 0.0
 
 
 def test_budget_hook_is_charged_once_per_llm_call() -> None:

@@ -11,10 +11,8 @@ from pydantic import ValidationError
 from deep_research.api.research_service import ResearchApplication, ResearchSubmission
 from deep_research.context.context_builder import ContextPolicy, ResearchContextBuilder
 from deep_research.core.agents.analysis_agent import DeterministicAnalysisAgent
-from deep_research.core.agents.deterministic_research_agent import (
-    DeterministicResearchAgent,
-    FakeWebSearchTool,
-)
+from deep_research.demo.agent import DeterministicResearchAgent
+from deep_research.demo.tools import DemoWebSearchTool
 from deep_research.core.agents.evaluation_agent import DeterministicEvaluationAgent
 from deep_research.core.agents.planning_agent import DeterministicPlanningAgent
 from deep_research.core.agents.report_agent import DeterministicReportAgent
@@ -65,7 +63,7 @@ def _full_stack(repository: SQLAlchemyResearchRepository) -> MasterResearchOrche
         observer=InMemoryRuntimeObserver(max_events=100),
     )
     return MasterResearchOrchestrator(
-        planning_agent=DeterministicPlanningAgent(),
+        planning_agent=DeterministicPlanningAgent(web_tool="demo_web_search"),
         research_agent=DeterministicResearchAgent(),
         analysis_agent=DeterministicAnalysisAgent(),
         evaluation_agent=DeterministicEvaluationAgent(),
@@ -199,7 +197,7 @@ async def test_tool_exception_is_normalized_without_leaking_message(
 ) -> None:
     secret = "Bearer phase7-secret"
 
-    class ExplodingTool(FakeWebSearchTool):
+    class ExplodingTool(DemoWebSearchTool):
         async def execute(self, request: ToolRequest) -> Never:
             raise RuntimeError(secret)
 
@@ -209,7 +207,7 @@ async def test_tool_exception_is_normalized_without_leaking_message(
         plan_id=UUID(int=7100),
         description="Exercise sanitized failure handling",
         objective="failure handling",
-        assigned_tool="web_search",
+        assigned_tool="demo_web_search",
         tool_input={"query": "failure handling"},
     )
 
@@ -229,7 +227,7 @@ async def test_tool_exception_is_normalized_without_leaking_message(
 async def test_offline_orchestrator_run_publishes_evidence_coverage() -> None:
     """P5-06: the composed offline run exposes question-level coverage without a live provider."""
     orchestrator = MasterResearchOrchestrator(
-        planning_agent=DeterministicPlanningAgent(),
+        planning_agent=DeterministicPlanningAgent(web_tool="demo_web_search"),
         research_agent=DeterministicResearchAgent(),
         analysis_agent=DeterministicAnalysisAgent(),
         evaluation_agent=DeterministicEvaluationAgent(),
@@ -246,7 +244,12 @@ async def test_offline_orchestrator_run_publishes_evidence_coverage() -> None:
     coverage = report["coverage"]
 
     assert state.status == "completed"
-    assert set(coverage["question_counts"]) == {"answered", "partially_answered", "unanswered"}
+    assert set(coverage["question_counts"]) == {
+        "answered", "partially_answered", "unanswered", "not answered (demo)"
+    }
+    assert coverage["question_counts"]["not answered (demo)"] == len(coverage["questions"])
+    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0
+               for q in coverage["questions"])
     assert len(coverage["questions"]) >= 1
     assert sum(coverage["question_counts"].values()) == len(coverage["questions"])
     assert isinstance(coverage["evidence_coverage"]["score"], float)
@@ -278,7 +281,7 @@ async def test_replanning_preserves_original_objectives_in_coverage() -> None:
 
     evaluator = ContinueThenComplete()
     orchestrator = MasterResearchOrchestrator(
-        planning_agent=DeterministicPlanningAgent(),
+        planning_agent=DeterministicPlanningAgent(web_tool="demo_web_search"),
         research_agent=DeterministicResearchAgent(),
         analysis_agent=DeterministicAnalysisAgent(),
         evaluation_agent=evaluator,

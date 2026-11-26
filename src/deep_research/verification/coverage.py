@@ -28,6 +28,7 @@ from deep_research.observability.redaction import redact_text
 
 MAX_TEXT = 300
 _STATUSES = ("answered", "partially_answered", "unanswered")
+DEMO_STATUS = "not answered (demo)"
 _UNVERIFIED_VERDICTS = frozenset({"unsupported", "contradicted", "no_evidence"})
 
 
@@ -298,48 +299,79 @@ def build_coverage(
     *,
     plan: ResearchPlan | None = None,
     plans: Sequence[ResearchPlan] | None = None,
+    synthetic: bool = False,
 ) -> dict[str, Any]:
-    """Build the additive ``coverage`` object from existing state and results."""
+    """Build the additive ``coverage`` object from existing state and results.
+
+    ``synthetic=True`` (offline demo runs) re-labels every question as
+    ``not answered (demo)`` with confidence 0: placeholder evidence must never
+    look like a real answer. Live/non-demo behavior is unchanged.
+    """
     questions = _questions(state, plan, plans)
     gaps = _gather_gaps(state, analysis_result)
     points = [str(question["text"]) for question in questions]
     evidence = _evidence_coverage(state, report, points)
+    if synthetic:
+        for question in questions:
+            question["status"] = DEMO_STATUS
+            question["confidence"] = 0.0
+        evidence["confidence"] = 0.0
+        evidence["confidence_note"] = (
+            "Synthetic demo run: placeholder evidence carries no factual confidence."
+        )
     # Missing evidence is grounded in real evaluation gaps / unresolved work.
     # The lexical "missed_points" signal stays inside evidence_coverage so a
     # citation-free offline report is not misreported as missing evidence.
     missing_evidence = list(gaps)
     counts = {status: sum(1 for q in questions if q["status"] == status) for status in _STATUSES}
+    if synthetic:
+        counts[DEMO_STATUS] = len(questions)
+    limitations = _limitations(state, report)
+    if synthetic:
+        limitations.insert(0, "DEMO – synthetic data, not real research: no question has a real answer.")
     return {
+        "synthetic": synthetic,
         "questions": questions,
         "question_counts": counts,
         "evidence_coverage": evidence,
         "missing_evidence": missing_evidence,
         "gaps": gaps,
-        "limitations": _limitations(state, report),
+        "limitations": limitations,
         "unverified_claims": _unverified_claims(report),
     }
 
 
-def coverage_markdown(coverage: Mapping[str, Any]) -> str:
+def coverage_markdown(coverage: Mapping[str, Any]) -> str:  # noqa: C901 - additive rendering branches
     """Render the advisory coverage section as Markdown."""
     counts = coverage.get("question_counts") or {}
+    synthetic = coverage.get("synthetic") is True
     lines = [
         "## Evidence Coverage Report",
         "",
         (
             f"**Research questions:** {counts.get('answered', 0)} answered, "
             f"{counts.get('partially_answered', 0)} partially answered, "
-            f"{counts.get('unanswered', 0)} unanswered. Advisory only; no existing report field is changed."
+            f"{counts.get('unanswered', 0)} unanswered"
+            + (f", {counts.get(DEMO_STATUS, 0)} {DEMO_STATUS}" if synthetic else "")
+            + ". Advisory only; no existing report field is changed."
         ),
-        "",
-        "**Questions and evidence**",
     ]
+    if synthetic:
+        lines += [
+            "",
+            "**DEMO – synthetic data, not real research:** no research question was answered "
+            "with real evidence. Every question has confidence 0.",
+        ]
+    lines += ["", "**Questions and evidence**"]
     questions = coverage.get("questions") or []
     if questions:
         for question in questions:
             evidence_ids = ", ".join(str(item) for item in (question.get("evidence_ids") or [])) or "no linked evidence"
+            confidence = ""
+            if "confidence" in question:
+                confidence = f" — confidence: {question['confidence']}"
             lines.append(
-                f"- **[{question.get('status')}]** {question.get('text')} — evidence: {evidence_ids}"
+                f"- **[{question.get('status')}]** {question.get('text')} — evidence: {evidence_ids}{confidence}"
             )
             if question.get("note"):
                 lines.append(f"  - Note: {question['note']}")
@@ -357,6 +389,10 @@ def coverage_markdown(coverage: Mapping[str, Any]) -> str:
             f"cited claims: {evidence.get('cited_claims', 0)}."
         ),
     ]
+    if "confidence" in evidence:
+        lines.append(
+            f"- Synthetic demo confidence: {evidence.get('confidence')}. {evidence.get('confidence_note', '')}".strip()
+        )
     score_note = evidence.get("score_note")
     if score_note:
         lines.append(f"- {score_note}")
