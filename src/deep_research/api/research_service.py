@@ -39,6 +39,7 @@ from deep_research.models.model_gateway import ModelGateway
 from deep_research.tools.web_tools import WebFetchTool
 from deep_research.persistence.contracts import (
     PersistenceConflictError,
+    PersistenceError,
     PersistenceNotFoundError,
     PersistenceSchemaError,
     ResearchSessionRepository,
@@ -431,6 +432,10 @@ class ResearchApplication:
                 state.metadata["learning"] = summary
                 if isinstance(report, dict):
                     report["learning"] = summary
+            # Phase checkpoints happen before submit() adds the resolved honesty
+            # labels above. Persist the final snapshot so a later lookup sees the
+            # same agent_mode/research_mode/synthetic values as this response.
+            self._persist_final_labels(orchestrator)
             with self._cache_lock:
                 # Re-insert so a hit/refresh moves the entry to the tail:
                 # dict preserves insertion order, making eviction LRU, not FIFO.
@@ -920,6 +925,21 @@ class ResearchApplication:
             blocked_domains=self.settings.blocked_domain_list(),
             preamble=preamble,
         )
+
+    @staticmethod
+    def _persist_final_labels(orchestrator: Any) -> None:
+        """Checkpoint the final honesty labels written by ``submit``.
+
+        Injected/stub orchestrators in tests may not implement persistence; a
+        database failure must not change the in-memory response of a finished run.
+        """
+        persist = getattr(orchestrator, "_persist_checkpoint", None)
+        if not callable(persist):
+            return
+        try:
+            persist()
+        except PersistenceError:
+            pass
 
     def _response(self, state: ResearchState) -> ResearchRunResponse:
         report = state.metadata.get("report")
