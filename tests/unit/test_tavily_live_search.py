@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 
 import httpx
@@ -235,7 +236,8 @@ def test_report_citations_and_metadata_expose_provider() -> None:
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
     assert report["citations"][0]["provider"] == "tavily"
     assert "via tavily" in report["content"]
-    assert report["metadata"]["search_providers"] == ["tavily", "duckduckgo"]
+    # Provenance is derived from cited sources, not from the finding's declared list.
+    assert report["metadata"]["search_providers"] == ["tavily"]
 
 
 # -- item 5: external API budget ---------------------------------------------
@@ -292,3 +294,121 @@ def test_orchestrator_charges_web_search_only_in_live_mode() -> None:
         else:
             run(orchestrator._invoke_research_agent(task, None))
             assert harness.budget.snapshot().external_api_calls == 0
+
+
+# -- Bugbot review follow-ups -------------------------------------------------
+
+
+def test_default_provider_and_chain_budgets_fit_tool_limit() -> None:
+    """HIGH: production defaults must leave room for later fallback providers."""
+    from deep_research.tools.web_tools import _SEARCH_DEADLINE_SECONDS
+
+    tool = WebSearchTool(tavily_api_key=SecretStr(TAVILY_KEY))
+    cfg = tool.reliability.config
+    assert cfg.max_retries == 1
+    assert 0 < cfg.timeout_seconds <= 8.0
+    assert 0 < cfg.total_budget_seconds <= 8.0
+    assert cfg.timeout_seconds * (cfg.max_retries + 1) <= 8.0
+    assert _SEARCH_DEADLINE_SECONDS < 30.0
+
+
+def test_hanging_tavily_still_falls_back_to_ddg_within_tool_limit() -> None:
+    """HIGH: a slow primary must not consume the whole 30s tool budget."""
+    calls = 0
+
+    async def handler(r: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        if r.url.host == "api.tavily.com":
+            calls += 1
+            await asyncio.sleep(5)  # never completes before its deadline
+        return httpx.Response(200, text=DDG_HTML)
+
+    tool = WebSearchTool(
+        tavily_api_key=SecretStr(TAVILY_KEY),
+        http_client=client(handler),
+        reliability=SearchReliability(
+            SearchReliabilityConfig(max_retries=1, timeout_seconds=0.15, total_budget_seconds=0.4,
+                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            sleeper=no_sleep,
+        ),
+    )
+    started = time.monotonic()
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "paytm competitors", "limit": 5})))
+    elapsed = time.monotonic() - started
+    assert res.success and res.metadata["provider"] == "duckduckgo_html"
+    assert calls == 2  # one retry only
+    assert elapsed < 3.0
+
+
+def test_all_providers_timing_out_is_a_timeout_failure_not_empty_success() -> None:
+    """MEDIUM: wait_for expiry must be recorded as a failure, never an empty hit."""
+
+    async def handler(r: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, text=DDG_HTML)
+
+    tool = WebSearchTool(
+        http_client=client(handler),
+        reliability=SearchReliability(
+            SearchReliabilityConfig(max_retries=0, timeout_seconds=0.1, total_budget_seconds=0.3,
+                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            sleeper=no_sleep,
+        ),
+    )
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "paytm competitors", "limit": 5})))
+    assert not res.success
+    assert res.metadata["failure_kind"] == "timeout"
+    assert "results" not in (res.output or {})
+
+
+def test_all_providers_exhausted_without_exception_is_unavailable() -> None:
+    """MEDIUM: a failed-but-not-timeout chain must also be a non-success result."""
+    from deep_research.tools.reliability import SearchFailure, SearchFailureKind, SearchOutcome
+
+    class _FailedReliability(SearchReliability):
+        async def run(self, provider: str, call: Any, *, limit: int, config: Any = None) -> SearchOutcome:
+            return SearchOutcome(
+                success=False,
+                provider=provider,
+                failures=[SearchFailure(provider=provider, kind=SearchFailureKind.UNKNOWN,
+                                        message="provider unavailable", attempt=1)],
+            )
+
+    tool = WebSearchTool(
+        provider="tavily",
+        tavily_api_key=SecretStr(TAVILY_KEY),
+        http_client=client(lambda r: httpx.Response(200, json={"results": []})),
+        reliability=_FailedReliability(SearchReliabilityConfig(max_retries=0)),
+    )
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "paytm competitors"})))
+    assert not res.success and res.metadata["failure_kind"] == "unavailable"
+
+
+def test_empty_search_records_no_provider() -> None:
+    """MEDIUM: an empty call with a configured name must not stamp provenance."""
+    from deep_research.core.agents.live_research_agent import _ToolRun
+
+    c = client(lambda r: httpx.Response(200, text="<html><body></body></html>"))
+    tool = WebSearchTool(http_client=c, reliability=reliability(0))
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "paytm competitors"})))
+    assert res.metadata.get("provider") is None
+    agent = LiveResearchAgent(
+        search_tool=tool,
+        fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: u.startswith("http")),
+    )
+    tracker = _ToolRun()
+    run(agent._search(tracker, "paytm competitors"))
+    assert tracker.hits == [] and tracker.providers == []
+
+
+def test_report_metadata_ignores_provider_without_cited_sources() -> None:
+    import uuid
+
+    state = ResearchState(request_id=uuid.uuid4())
+    state.metadata["live_findings"] = [{
+        "objective": "No results", "summary": "Nothing found.",
+        "provider": "auto", "search_providers": ["auto"], "sources": [],
+    }]
+    report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
+    assert report["metadata"]["search_providers"] == []
+    assert report["metadata"]["provider"] is None

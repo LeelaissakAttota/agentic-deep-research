@@ -444,18 +444,12 @@ def _apply_live_findings(report: Dict[str, Any], findings: List[Any]) -> Dict[in
     sections: List[str] = []
     attachments: List[str] = []
     models: List[str] = []
-    providers: List[str] = []
     for finding in findings:
         if not isinstance(finding, dict):
             continue
         if finding.get("kind") == "attachment":
             attachments.append(_attachment_line(finding))
             continue
-        reported = finding.get("search_providers")
-        values = reported if isinstance(reported, (list, tuple)) else [finding.get("provider")]
-        for value in values:
-            if isinstance(value, str) and value.strip() and value not in providers:
-                providers.append(value)
         mapping = builder.map_sources(finding.get("sources") or [])
         summary = builder.renumber(normalize_text(str(finding.get("summary") or "").strip()), mapping)
         sections.append(f"## {section_heading(finding)}\n\n{summary}")
@@ -478,7 +472,13 @@ def _apply_live_findings(report: Dict[str, Any], findings: List[Any]) -> Dict[in
     report["claim_scores"] = claim_scores(report["content"], citations)
     report["models_used"] = models
     report["synthesis"] = "llm" if models else "snippets"
-    # L6: which provider(s) actually produced the cited sources, auditable in the report.
+    # L6: derive provenance from the citations actually rendered, so an empty
+    # search (or a merely configured provider name) can never be reported.
+    providers: List[str] = []
+    for citation in citations:
+        value = citation.get("provider")
+        if isinstance(value, str) and value.strip() and value not in providers:
+            providers.append(value)
     report["metadata"] = {"search_providers": providers, "provider": providers[-1] if providers else None}
     report["attachments"] = [
         {**f["attachment"], "title": section_heading(f)}

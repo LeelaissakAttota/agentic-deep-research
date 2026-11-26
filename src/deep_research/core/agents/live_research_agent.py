@@ -240,11 +240,15 @@ class LiveResearchAgent(ResearchAgent):
         run.searches.append(query)
         run.last_search = result
         provider = str(result.metadata.get("provider") or _get(result.output, "provider") or "")
-        if provider and provider not in run.providers:
-            run.providers.append(provider)
         known = {h.get("url") for h in run.hits}
+        recorded = False
         for hit in list(_get(result.output, "results") or []) if result.success else []:
             if isinstance(hit, dict) and hit.get("url") and hit.get("url") not in known and not self.is_blocked(hit["url"]):
+                # Provenance is earned by an actual hit that becomes a source;
+                # an empty call must never stamp "auto" or a configured name.
+                if provider and not recorded:
+                    run.providers.append(provider)
+                    recorded = True
                 stamped = dict(hit)
                 if provider:
                     stamped["provider"] = provider

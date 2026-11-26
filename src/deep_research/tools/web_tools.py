@@ -29,13 +29,17 @@ from pydantic import Field, SecretStr
 
 from deep_research.domain.modality import Modality
 from deep_research.tools.definition import ToolCapability, ToolDefinition, ToolInput, ToolOutput
-from deep_research.tools.reliability import SearchReliability, SearchReliabilityConfig
+from deep_research.tools.reliability import SearchFailureKind, SearchReliability, SearchReliabilityConfig
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
 
 logger = logging.getLogger(__name__)
 
 WEB_SEARCH_TOOL_ID = "live_web_search"
 WEB_FETCH_TOOL_ID = "live_web_fetch"
+# The harness enforces a 30s tool-call limit. Keep the whole search chain below
+# it, and bound each provider (including all of its retries) well inside it.
+_SEARCH_DEADLINE_SECONDS = 25.0
+_PROVIDER_BUDGET_SECONDS = 8.0
 # Wikimedia (and others) reject generic browser-like agents; send a descriptive one with a URL.
 _USER_AGENT = "deep-research/0.1 (+https://github.com/; research assistant; keyless public APIs)"
 
@@ -47,6 +51,10 @@ def _elapsed(start: float) -> float:
 def _fail(tool: str, start: float, message: str, kind: str) -> ToolResult:
     return ToolResult(success=False, error=message, tool_name=tool, execution_time_ms=_elapsed(start),
                       metadata={"failure_kind": kind, "tool_identifier": tool})
+
+
+class _SearchUnavailable(httpx.HTTPError):
+    """All attempts failed without a more specific HTTP/timeout classification."""
 
 
 # ---------------------------------------------------------------------------
@@ -325,9 +333,16 @@ class WebSearchTool(Tool):
         self._timeout = timeout
         self._max_results = max_results
         # M2: every provider call goes through the bounded retry/backoff layer.
-        # Tests inject an instance with a zero-sleep sleeper; production uses the
-        # tool's HTTP timeout as the per-attempt deadline.
-        self.reliability = reliability or SearchReliability(SearchReliabilityConfig(timeout_seconds=timeout))
+        # Tests inject an instance with a zero-sleep sleeper; production allows
+        # one retry and ≤8s TOTAL per provider so the chain can reach fallbacks.
+        budget = min(timeout, _PROVIDER_BUDGET_SECONDS)
+        self.reliability = reliability or SearchReliability(
+            SearchReliabilityConfig(
+                max_retries=1,
+                timeout_seconds=budget / 2,
+                total_budget_seconds=budget,
+            )
+        )
         self.last_provider: str = ""
 
     @property
@@ -371,6 +386,8 @@ class WebSearchTool(Tool):
                 f"Web search failed (HTTP {exc.response.status_code}).",
                 "http_error",
             )
+        except _SearchUnavailable:
+            return _fail(WEB_SEARCH_TOOL_ID, start, "Web search providers unavailable.", "unavailable")
         except httpx.HTTPError:
             return _fail(WEB_SEARCH_TOOL_ID, start, "Web search network error.", "network_error")
         except (ValueError, KeyError, TypeError):
@@ -381,12 +398,14 @@ class WebSearchTool(Tool):
         self.last_provider = used
         return ToolResult(
             success=True,
-            output=WebSearchOutput(results=results, provider=used or self.provider),
+            output=WebSearchOutput(results=results, provider=used),
             tool_name=WEB_SEARCH_TOOL_ID,
             execution_time_ms=_elapsed(start),
             metadata={
                 "tool_identifier": WEB_SEARCH_TOOL_ID,
-                "provider": used or self.provider,
+                # Never stamp a configured name ("auto"/"duckduckgo") on an
+                # empty result: no provider actually contributed a source.
+                "provider": used or None,
                 "result_count": len(results),
             },
         )
@@ -419,9 +438,10 @@ class WebSearchTool(Tool):
             )
         last_error: Exception | None = None
         failures = 0
+        deadline = time.monotonic() + _SEARCH_DEADLINE_SECONDS
         for name, fn in backends:
             try:
-                hits = await self._run_backend(name, fn, client, query, limit)
+                hits = await self._run_backend(name, fn, client, query, limit, deadline)
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                 last_error = exc
                 failures += 1
@@ -440,14 +460,24 @@ class WebSearchTool(Tool):
         client: httpx.AsyncClient,
         query: str,
         limit: int,
+        deadline: float,
     ) -> list[dict[str, str]]:
-        """Call one provider through the shared retry/backoff + validation layer.
+        """Call one provider inside its own total budget and the chain deadline.
 
         Failures are logged as structured, redacted reasons (provider name,
         normalized kind, attempt) and never expanded into placeholder hits.
-        When the reliability layer gives up, the original exception is re-raised
-        so the existing failure-kind classification in ``execute`` still applies.
+        A timeout (including ``wait_for`` expiry, where the inner coroutine is
+        cancelled before it can record an exception) is re-raised as a timeout
+        so ``execute`` cannot report an empty successful search.
         """
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise httpx.TimeoutException("search deadline exhausted")
+        base = self.reliability.config
+        effective = base.model_copy(update={
+            "timeout_seconds": min(base.timeout_seconds, remaining),
+            "total_budget_seconds": min(base.total_budget_seconds or remaining, remaining),
+        })
         captured: list[Exception] = []
 
         async def call() -> Any:
@@ -457,7 +487,7 @@ class WebSearchTool(Tool):
                 captured.append(exc)
                 raise
 
-        outcome = await self.reliability.run(name, call, limit=limit)
+        outcome = await self.reliability.run(name, call, limit=limit, config=effective)
         if outcome.success:
             return [{"url": hit.url, "title": hit.title, "snippet": hit.snippet} for hit in outcome.hits]
         for failure in outcome.failures:
@@ -470,7 +500,12 @@ class WebSearchTool(Tool):
             )
         if captured:
             raise captured[-1]
-        return []
+        kinds = {failure.kind for failure in outcome.failures}
+        if SearchFailureKind.TIMEOUT in kinds:
+            raise httpx.TimeoutException(f"{name} search timed out")
+        if SearchFailureKind.RATE_LIMITED in kinds:
+            raise _SearchUnavailable(f"{name} search rate limited")
+        raise _SearchUnavailable(f"{name} search unavailable")
 
     async def _ddg_html(self, client: httpx.AsyncClient, query: str, limit: int) -> list[dict[str, str]]:
         response = await client.post(
