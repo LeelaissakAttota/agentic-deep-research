@@ -192,17 +192,22 @@ _URL_FIELDS = frozenset({
 })
 
 
-def _string_leaves(node: Any) -> Iterator[tuple[str, str]]:
-    """Yield ``(immediate_key, value)`` for every string leaf in a stored structure."""
-    if isinstance(node, Mapping):
-        for key, value in node.items():
-            if isinstance(value, str):
-                yield str(key).casefold(), value
-            else:
-                yield from _string_leaves(value)
+def _string_leaves(node: Any, key: str = "") -> Iterator[tuple[str, str]]:
+    """Yield ``(enclosing_field, value)`` for every string leaf in stored data.
+
+    The enclosing field name is carried through lists so that string-list
+    shapes (e.g. ``sources_consulted: ["https://example.com/..."]`` or
+    ``tools: ["demo_web_search"]``) keep their structured context.
+    """
+    if isinstance(node, str):
+        if key:
+            yield key.casefold(), node
+    elif isinstance(node, Mapping):
+        for child_key, value in node.items():
+            yield from _string_leaves(value, str(child_key))
     elif isinstance(node, (list, tuple, set)):
         for item in node:
-            yield from _string_leaves(item)
+            yield from _string_leaves(item, key)
 
 
 def _is_demo_placeholder_url(value: str) -> bool:

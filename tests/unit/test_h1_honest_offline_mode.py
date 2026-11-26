@@ -282,6 +282,22 @@ def test_reloaded_pre_h1_snapshot_with_structured_demo_signals_stays_offline() -
     assert response.report["research_mode"] == "offline"
 
 
+def test_reloaded_pre_h1_snapshot_with_string_list_demo_signals_stays_offline() -> None:
+    """Bugbot follow-up: bare strings in tool/source lists retain their field name."""
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Legacy offline report",
+        "content": "old demo output",
+        "claims": [],
+        "tools": [DEMO_WEB_SEARCH_TOOL_ID],
+        "sources_consulted": ["https://example.com/result/1"],
+        "agent_mode": "unknown",
+    }
+    response = ResearchApplication(Settings(_env_file=None, research_mode="live"))._response(state)
+    assert response.synthetic is True
+    assert response.research_mode == "offline"
+
+
 def test_explicit_live_snapshot_mentioning_example_com_stays_live() -> None:
     """Explicit stored honesty fields always survive, even with example.com prose."""
     state = ResearchState(request_id=uuid4())
