@@ -20,6 +20,13 @@ _SENSITIVE_KEY_FRAGMENTS = (
     "credential",
 )
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # HTTP(S) exception text embeds the full request URL. GET backends put the
+    # research query in the query string, so strip it before any other rule can
+    # copy it into a log line (defence in depth for redact_text/_safe_message).
+    (
+        re.compile(r"(?i)(https?://[^\s\"'<>]+)\?[^\s\"'<>]*"),
+        r"\1?" + REDACTED,
+    ),
     (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=\-]{4,}"), r"\1 " + REDACTED),
     (
         re.compile(
@@ -37,7 +44,7 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 def redact_text(text: str) -> str:
-    """Mask API keys, Bearer tokens and key=value secrets inside free text."""
+    """Mask API keys, Bearer tokens, key=value secrets and URL query strings."""
 
     for pattern, replacement in _PATTERNS:
         text = pattern.sub(replacement, text)

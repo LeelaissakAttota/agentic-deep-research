@@ -412,3 +412,85 @@ def test_report_metadata_ignores_provider_without_cited_sources() -> None:
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
     assert report["metadata"]["search_providers"] == []
     assert report["metadata"]["provider"] is None
+
+
+# -- round 2 review follow-ups -----------------------------------------------
+
+
+def test_provider_failure_logs_never_leak_query(caplog: pytest.LogCaptureFixture) -> None:
+    """Security: failure WARNINGs must not contain the GET URL or research query."""
+
+    seen: list[str] = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        seen.append(str(r.url))
+        return httpx.Response(429, text="blocked")
+
+    tool = WebSearchTool(
+        provider="duckduckgo",
+        http_client=client(handler),
+        reliability=SearchReliability(
+            SearchReliabilityConfig(max_retries=0, timeout_seconds=0.5, total_budget_seconds=0.5,
+                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            sleeper=no_sleep,
+        ),
+    )
+    with caplog.at_level(logging.WARNING, logger="deep_research.tools.web_tools"):
+        res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "SECRET_TOPIC", "limit": 5})))
+
+    assert not res.success
+    assert any("SECRET_TOPIC" in url for url in seen)  # a failing GET really carried the query
+    assert "SECRET_TOPIC" not in caplog.text
+    assert "?q=" not in caplog.text
+
+
+def test_deadline_exhaustion_after_empty_provider_is_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An earlier empty result must not mask an untried remainder of the chain."""
+
+    import deep_research.tools.web_tools as wt
+
+    calls: list[str] = []
+
+    async def handler(r: httpx.Request) -> httpx.Response:
+        calls.append(str(r.url.host))
+        if r.url.host == "html.duckduckgo.com":
+            return httpx.Response(200, text="challenge-form")  # empty hits, no failure
+        await asyncio.sleep(1)  # later providers cannot finish inside the chain deadline
+        return httpx.Response(200, text="<html></html>")
+
+    monkeypatch.setattr(wt, "_SEARCH_DEADLINE_SECONDS", 0.05)
+    tool = WebSearchTool(
+        provider="duckduckgo",
+        http_client=client(handler),
+        reliability=SearchReliability(
+            SearchReliabilityConfig(max_retries=0, timeout_seconds=1.0, total_budget_seconds=1.0,
+                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            sleeper=no_sleep,
+        ),
+    )
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "SECRET_TOPIC", "limit": 5})))
+
+    assert not res.success
+    assert res.metadata["failure_kind"] == "timeout"
+    assert len(calls) < 4  # the chain did not reach every provider
+
+
+def test_all_providers_empty_is_a_successful_empty_result() -> None:
+    """A fully traversed chain with no hits is the only legitimate empty success."""
+
+    calls = 0
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if r.url.host in ("html.duckduckgo.com", "lite.duckduckgo.com"):
+            return httpx.Response(200, text="anomaly-modal")  # challenge -> no hits
+        return httpx.Response(200, json={})  # Wikipedia / DDG Instant -> no hits
+
+    tool = WebSearchTool(provider="duckduckgo", http_client=client(handler), reliability=reliability(0))
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "SECRET_TOPIC", "limit": 5})))
+
+    assert res.success
+    assert res.metadata["result_count"] == 0
+    assert res.metadata["provider"] is None
+    assert calls == 4

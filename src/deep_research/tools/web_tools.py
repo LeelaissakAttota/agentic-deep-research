@@ -57,6 +57,22 @@ class _SearchUnavailable(httpx.HTTPError):
     """All attempts failed without a more specific HTTP/timeout classification."""
 
 
+class _SearchDeadlineExceeded(httpx.TimeoutException):
+    """The chain deadline expired before every provider could be tried."""
+
+
+def _http_status_code(error: BaseException) -> int | None:
+    """Extract only a numeric HTTP status; never the exception's URL text."""
+    response = getattr(error, "response", None)
+    code = getattr(response, "status_code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code
+    code = getattr(error, "status_code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code
+    return None
+
+
 # ---------------------------------------------------------------------------
 # HTML helpers
 # ---------------------------------------------------------------------------
@@ -410,47 +426,53 @@ class WebSearchTool(Tool):
             },
         )
 
+    def _backends(self) -> list[tuple[str, Any]]:
+        """Ordered provider chain for the configured search provider."""
+        free_chain: list[tuple[str, Any]] = [
+            ("duckduckgo_html", self._ddg_html),
+            ("duckduckgo_lite", self._ddg_lite),
+            ("wikipedia", self._wikipedia),
+            ("duckduckgo_instant", self._ddg_instant),
+        ]
+        if self.provider == "tavily":
+            return [("tavily", self._tavily)]
+        if self.provider == "duckduckgo":
+            return free_chain
+        backends: list[tuple[str, Any]] = []
+        if self._tavily_key is not None:
+            backends.append(("tavily", self._tavily))
+        return backends + free_chain
+
     async def _search_chain(
         self, client: httpx.AsyncClient, query: str, limit: int
     ) -> tuple[list[dict[str, str]], str]:
-        backends: list[tuple[str, Any]] = []
-        if self.provider == "tavily":
-            backends.append(("tavily", self._tavily))
-        elif self.provider == "duckduckgo":
-            backends.extend(
-                [
-                    ("duckduckgo_html", self._ddg_html),
-                    ("duckduckgo_lite", self._ddg_lite),
-                    ("wikipedia", self._wikipedia),
-                    ("duckduckgo_instant", self._ddg_instant),
-                ]
-            )
-        else:  # auto
-            if self._tavily_key is not None:
-                backends.append(("tavily", self._tavily))
-            backends.extend(
-                [
-                    ("duckduckgo_html", self._ddg_html),
-                    ("duckduckgo_lite", self._ddg_lite),
-                    ("wikipedia", self._wikipedia),
-                    ("duckduckgo_instant", self._ddg_instant),
-                ]
-            )
+        backends = self._backends()
         last_error: Exception | None = None
         failures = 0
+        attempted = 0
         deadline = time.monotonic() + _SEARCH_DEADLINE_SECONDS
         for name, fn in backends:
+            # A deadline hit here means later providers were never tried, so an
+            # earlier empty result must not be reported as a successful search.
+            if time.monotonic() >= deadline:
+                raise _SearchDeadlineExceeded("search chain deadline exhausted")
+            attempted += 1
             try:
                 hits = await self._run_backend(name, fn, client, query, limit, deadline)
+            except _SearchDeadlineExceeded:
+                raise
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                 last_error = exc
                 failures += 1
                 continue
             if hits:
                 return hits, name
+        if attempted != len(backends):
+            raise _SearchDeadlineExceeded("search chain deadline exhausted")
         # Every backend raised (none merely returned empty): surface the error.
         if last_error is not None and failures == len(backends):
             raise last_error
+        # Only a fully traversed chain with no hits is a successful empty search.
         return [], ""
 
     async def _run_backend(
@@ -464,15 +486,16 @@ class WebSearchTool(Tool):
     ) -> list[dict[str, str]]:
         """Call one provider inside its own total budget and the chain deadline.
 
-        Failures are logged as structured, redacted reasons (provider name,
-        normalized kind, attempt) and never expanded into placeholder hits.
+        Failures are logged as structured fields (provider, normalized kind,
+        attempt, numeric HTTP status) with no URL, query or raw exception text,
+        and are never expanded into placeholder hits.
         A timeout (including ``wait_for`` expiry, where the inner coroutine is
         cancelled before it can record an exception) is re-raised as a timeout
         so ``execute`` cannot report an empty successful search.
         """
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise httpx.TimeoutException("search deadline exhausted")
+            raise _SearchDeadlineExceeded("search deadline exhausted")
         base = self.reliability.config
         effective = base.model_copy(update={
             "timeout_seconds": min(base.timeout_seconds, remaining),
@@ -490,13 +513,18 @@ class WebSearchTool(Tool):
         outcome = await self.reliability.run(name, call, limit=limit, config=effective)
         if outcome.success:
             return [{"url": hit.url, "title": hit.title, "snippet": hit.snippet} for hit in outcome.hits]
+        # Raw exception text from httpx contains the full request URL, including
+        # the research query on GET backends. Log only the safe structured fields
+        # plus a numeric status code; never the URL, query string or message.
+        status_codes = sorted({code for exc in captured if (code := _http_status_code(exc)) is not None})
+        statuses = ",".join(str(code) for code in status_codes) or "-"
         for failure in outcome.failures:
             logger.warning(
-                "web_search_provider_failed provider=%s kind=%s attempt=%s reason=%s",
+                "web_search_provider_failed provider=%s kind=%s attempt=%s status=%s",
                 failure.provider,
                 failure.kind.value,
                 failure.attempt,
-                failure.message,
+                statuses,
             )
         if captured:
             raise captured[-1]
