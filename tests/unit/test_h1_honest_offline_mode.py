@@ -239,6 +239,78 @@ def test_reloaded_explicit_live_snapshot_is_respected() -> None:
     assert response.agent_mode == "llm_with_fallback"
 
 
+def test_reloaded_live_snapshot_mentioning_example_com_is_never_synthetic() -> None:
+    """Bugbot MEDIUM: prose/citation-text mentions of example.com are not demo proof."""
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "What example.com says about the open web",
+        "content": "This live report discusses example.com and similar domains in its text.",
+        "claims": [],
+        "citations": [
+            {"number": 1, "url": "https://real-source.org/study", "title": "example.com overview"},
+        ],
+        "sources_consulted": ["https://real-source.org/study"],
+        "agent_mode": "unknown",
+    }
+    response = ResearchApplication(Settings(_env_file=None, research_mode="live"))._response(state)
+    assert response.synthetic is None
+    assert response.research_mode == "unknown"
+    assert response.report is not None
+    assert response.report["synthetic"] is None
+    assert response.report["research_mode"] == "unknown"
+
+
+def test_reloaded_pre_h1_snapshot_with_structured_demo_signals_stays_offline() -> None:
+    """Demo tool ids and demo-host citation URLs are strong structured signals."""
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Legacy offline report",
+        "content": "old demo output",
+        "claims": [],
+        "tools": [DEMO_WEB_SEARCH_TOOL_ID],
+        "tool_calls": [{"tool_name": DEMO_DOCUMENT_READER_TOOL_ID}],
+        "citations": [{"number": 1, "url": "https://example.com/result/1", "title": "Result"}],
+        "sources_consulted": [{"source": "example.com"}],
+        "agent_mode": "unknown",
+    }
+    response = ResearchApplication(Settings(_env_file=None, research_mode="live"))._response(state)
+    assert response.synthetic is True
+    assert response.research_mode == "offline"
+    assert response.agent_mode == "unknown"
+    assert response.report is not None
+    assert response.report["synthetic"] is True
+    assert response.report["research_mode"] == "offline"
+
+
+def test_explicit_live_snapshot_mentioning_example_com_stays_live() -> None:
+    """Explicit stored honesty fields always survive, even with example.com prose."""
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Real report about example.com",
+        "content": "example.com was discussed in the text.",
+        "claims": [],
+        "synthetic": False,
+        "research_mode": "live",
+        "agent_mode": "llm_with_fallback",
+    }
+    response = ResearchApplication(Settings(_env_file=None, research_mode="offline"))._response(state)
+    assert response.synthetic is False
+    assert response.research_mode == "live"
+    assert response.agent_mode == "llm_with_fallback"
+
+
+def test_explicit_synthetic_snapshot_is_always_preserved() -> None:
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Demo report", "content": "synthetic output", "claims": [],
+        "synthetic": True, "research_mode": "offline_demo", "agent_mode": "deterministic",
+    }
+    response = ResearchApplication(Settings(_env_file=None, research_mode="live"))._response(state)
+    assert response.synthetic is True
+    assert response.research_mode == "offline_demo"
+    assert response.agent_mode == "deterministic"
+
+
 def test_normalizer_does_not_invent_an_agent_mode() -> None:
     unknown = _normalize_report({"title": "x"})
     assert unknown["agent_mode"] == "unknown"
