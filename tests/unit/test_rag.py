@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
+from pg_gate import pg_importorskip
 
 from deep_research.assistant.followup import Answer, answer_question, ask_report, extractive_answer
 from deep_research.memory.embeddings import HashingEmbedder
@@ -291,7 +292,7 @@ def test_open_index_falls_back_to_local(tmp_path: Path) -> None:
 
 
 def test_unreachable_postgres_is_not_pgvector() -> None:
-    sa = pytest.importorskip("sqlalchemy")
+    sa = pg_importorskip("sqlalchemy")
     engine = sa.create_engine(
         "postgresql+psycopg://u:pw@127.0.0.1:1/db", connect_args={"connect_timeout": 1}
     )
@@ -306,7 +307,7 @@ def test_vector_literal_rejects_nan() -> None:
 
 @pytest.mark.skipif(not os.environ.get("ADR_TEST_DATABASE_URL"), reason="set ADR_TEST_DATABASE_URL (Postgres + pgvector)")
 def test_pgvector_round_trip() -> None:
-    sa = pytest.importorskip("sqlalchemy")
+    sa = pg_importorskip("sqlalchemy")
     from deep_research.persistence.sqlalchemy_repository import normalize_database_url
 
     engine = sa.create_engine(normalize_database_url(os.environ["ADR_TEST_DATABASE_URL"]))

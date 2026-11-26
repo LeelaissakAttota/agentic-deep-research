@@ -236,7 +236,7 @@ Neo4j), and optional `api` profile. No Kubernetes is introduced.
 - **Solution:** smoke-tested `/health`, `/ready`, `/version`; healthcheck reached
   `healthy`.
 - **Validation:** 200 responses and clean uvicorn logs.
-- **Remaining limitation:** `/ready` reports configuration, not deep dependencies.
+- **Resolved (2026-11-26):** `/ready` now pings PostgreSQL and returns 503 on failure; `/health` remains liveness-only.
 
 ### 9. Test strategy
 - **Problem:** repeated full-suite runs are slow and unnecessary.
@@ -337,8 +337,8 @@ Do not say "no vulnerabilities" or "secure by default."
     returns 429.
 25. **What is the read cache?** A bounded process-local cache; PostgreSQL remains
     authoritative.
-26. **What does `/ready` report?** Configuration-level dependency state without
-    changing the public contract.
+26. **What does `/ready` report?** A real PostgreSQL ping: 200 when it answers,
+    503 (credential-free) when it is down or `ADR_DATABASE_URL` is missing.
 
 ### 5. Python
 27. **Why Pydantic v2?** Validated contracts and settings with strict types.

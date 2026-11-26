@@ -7,6 +7,12 @@ offline tests perform live network calls (and hang or cost quota).
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
+
+# Test helpers live beside conftest so unit/integration dirs need no package.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pg_gate import pg_skip  # noqa: E402
 
 # Load pytest-asyncio plugin for async test support
 pytest_plugins = ["pytest_asyncio"]
@@ -33,7 +39,7 @@ if not os.environ.get("ADR_TEST_DATABASE_URL"):
 # ADR_* scale backends (Redis, Postgres, S3, OTel, Neo4j) are off in tests; integration tests opt in with
 # ADR_TEST_* variables and pass them explicitly.
 for _name in [n for n in os.environ if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))
-              and not n.upper().startswith("ADR_TEST_") and n.upper() != "ADR_LIVE_TESTS"
+              and not n.upper().startswith("ADR_TEST_") and n.upper() not in ("ADR_LIVE_TESTS", "ADR_REQUIRE_PG")
               and n.upper() != "DEEP_RESEARCH_DISABLE_DOTENV"]:
     del os.environ[_name]
 # Long-term memory writes only vector files (state lives in PostgreSQL); tests opt in with a tmp dir.
@@ -62,7 +68,7 @@ import pytest  # noqa: E402  (import after hermetic env setup is intentional)
 def pg_test_url() -> str:
     """URL of the real PostgreSQL instance used by all persistence integration tests."""
     if not _PG_TEST_URL:
-        pytest.skip("ADR_TEST_DATABASE_URL is not set (PostgreSQL integration tests)")
+        pg_skip("ADR_TEST_DATABASE_URL is not set (PostgreSQL integration tests)")
     return _PG_TEST_URL
 
 

@@ -6,8 +6,9 @@ import socket
 import time
 
 import pytest
+from pg_gate import pg_importorskip
 
-pytest.importorskip("sqlalchemy")
+pg_importorskip("sqlalchemy")
 
 from deep_research.persistence.contracts import PersistenceError  # noqa: E402
 from deep_research.persistence.sqlalchemy_repository import (  # noqa: E402

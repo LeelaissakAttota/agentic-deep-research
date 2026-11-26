@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from deep_research.observability.logging import get_logger
 from deep_research.observability.redaction import exception_where
+from deep_research.persistence.contracts import PersistenceError
 
 logger = get_logger("deep_research.api.errors")
 
@@ -65,6 +66,21 @@ def install_error_handlers(app: FastAPI) -> None:
             content={"detail": exc.detail},
             headers=getattr(exc, "headers", None),
         )
+
+    @app.exception_handler(PersistenceError)
+    async def _persistence(request: Request, exc: PersistenceError) -> JSONResponse:
+        # A database outage is a transient dependency failure, not a bad request.
+        # The detail is fixed: driver messages and URLs are never echoed.
+        code = getattr(exc, "error_code", "") or ""
+        detail = "database not configured" if code == "database_not_configured" else "database unavailable"
+        logger.warning(
+            "database_unavailable",
+            route=_route(request),
+            method=request.method,
+            error_code=code,
+            status_code=503,
+        )
+        return JSONResponse(status_code=503, content={"detail": detail})
 
     @app.exception_handler(Exception)
     async def _crash(request: Request, exc: Exception) -> JSONResponse:

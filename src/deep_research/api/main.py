@@ -8,6 +8,8 @@ import json
 import re
 import threading
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any, Callable
 from uuid import UUID
 
@@ -393,10 +395,21 @@ class ResearchGuardMiddleware:
         await self.app(scope, _replay(body), send)
 
 
+@asynccontextmanager
+async def _research_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Fail fast at startup when the mandatory PostgreSQL URL is missing.
+
+    This runs before any memory/data directory is created and never logs the URL.
+    """
+    ScaleSettings().require_database_url()
+    yield
+
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.version,
     description="A Agentic Deep Research",
+    lifespan=_research_lifespan,
 )
 install_error_handlers(app)
 research_application = ResearchApplication(settings)
@@ -418,20 +431,27 @@ async def health_check() -> JSONResponse:
 
 @app.get("/ready", tags=["monitoring"])
 async def ready_check() -> JSONResponse:
-    """
-    Readiness check endpoint: returns 200 if the application foundation is ready.
-    In Phase 1, we consider the application ready if the configuration is loaded.
-    """
-    logger.debug("Readiness check requested")
-    # P7-06: evaluate dependency state for observability without changing the
-    # public /ready contract or exposing configuration values.
-    from deep_research.observability.readiness import readiness_snapshot
+    """Readiness: 200 only when PostgreSQL answers; 503 when it cannot.
 
-    snapshot = readiness_snapshot()
-    if not snapshot["ready"]:
-        logger.warning("readiness_dependencies_unavailable",
-                       checks=[c["name"] for c in snapshot["checks"] if not c["ready"]],
-                       status_code=200)
+    ``/health`` remains liveness-only. No URL, credential or driver text is echoed.
+    """
+    from deep_research.persistence.contracts import PersistenceError
+    from deep_research.persistence.sqlalchemy_repository import DatabaseConfigurationError
+
+    logger.debug("Readiness check requested")
+    try:
+        research_application.ping_database()
+    except DatabaseConfigurationError:
+        logger.warning("readiness_database_not_configured", status_code=503)
+        return JSONResponse(
+            content={"status": "not ready", "detail": "ADR_DATABASE_URL is required"},
+            status_code=503,
+        )
+    except PersistenceError:
+        logger.warning("readiness_database_unavailable", status_code=503)
+        return JSONResponse(
+            content={"status": "not ready", "detail": "database unavailable"}, status_code=503
+        )
     return JSONResponse(content={"status": "ready"}, status_code=200)
 
 

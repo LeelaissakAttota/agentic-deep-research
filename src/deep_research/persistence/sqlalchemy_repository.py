@@ -64,13 +64,131 @@ def normalize_database_url(url: str) -> str:
     )
 
 
+# A raw one of these in userinfo is ambiguous and must be rejected, not guessed at.
+_UNENCODED_USERINFO = frozenset("@/?#")
+
+
+def _split_userinfo(url: str) -> tuple[str, str, str] | None:
+    """Return ``(scheme, userinfo, remainder)`` using the authority only.
+
+    The authority ends at the first ``/``, ``?`` or ``#`` **after** the first ``@``.
+    That keeps an ``@`` in the query string (``?x=a@b``) out of the userinfo while
+    still treating a second ``@`` in the password as part of the userinfo.
+    """
+    if "://" not in url:
+        return None
+    scheme, _, rest = url.partition("://")
+    if not scheme:
+        return None
+    first_at = rest.find("@")
+    if first_at < 0:
+        cut = min((rest.find(char) for char in "/?#" if rest.find(char) >= 0), default=len(rest))
+        return scheme, "", rest[:cut] + rest[cut:]
+    cut = len(rest)
+    for char in "/?#":
+        found = rest.find(char, first_at + 1)
+        if found >= 0:
+            cut = min(cut, found)
+    authority, tail = rest[:cut], rest[cut:]
+    userinfo, separator, hostpart = authority.rpartition("@")
+    if not separator:
+        return scheme, "", authority + tail
+    return scheme, userinfo, hostpart + tail
+
+
+def userinfo_needs_encoding(url: str) -> bool:
+    """True when userinfo contains a raw ``@``, ``/``, ``?`` or ``#``."""
+    parts = _split_userinfo(url)
+    if parts is None:
+        return False
+    return any(char in parts[1] for char in _UNENCODED_USERINFO)
+
+
+def _host_label(scheme: str, remainder: str) -> str:
+    """Scheme and host from the part after userinfo: no user, password, port or query."""
+    remainder = remainder.split("?", 1)[0].split("#", 1)[0]
+    if not remainder:
+        return scheme
+    if remainder.startswith("["):
+        end = remainder.find("]")
+        if end < 0:
+            return scheme
+        host, tail = remainder[1:end], remainder[end + 1:]
+        database = tail.split("/", 1)[1] if "/" in tail else ""
+        if not host:
+            return scheme
+        return f"{scheme}://{host}{'/' + database if database else ''}"
+    hostport, _, database = remainder.partition("/")
+    host = hostport.rsplit(":", 1)[0] if ":" in hostport else hostport
+    if not host:
+        return scheme
+    return f"{scheme}://{host}{'/' + database if database else ''}"
+
+
 def safe_url(url: str) -> str:
-    """Return a URL with credentials removed, safe for logs and exceptions."""
-    try:
-        parsed = sa.engine.make_url(url)
-    except Exception:
+    """Return a credential-free URL for logs and exceptions.
+
+    The host comes from :func:`_split_userinfo`, which splits on the last ``@`` of
+    the authority. SQLAlchemy's ``make_url`` splits on the first ``@`` and would
+    leak the tail of a password containing one.
+    """
+    parts = _split_userinfo(str(url))
+    if parts is None or not parts[0]:
         return "<invalid database url>"
-    return f"{parsed.drivername}://{parsed.host or ''}{'/' + parsed.database if parsed.database else ''}"
+    return _host_label(parts[0], parts[2])
+
+
+def _sqlstate(exc: Exception) -> str | None:
+    """SQLSTATE from a DBAPI error chain. Never the driver message (it can carry a URL)."""
+    current: object = getattr(exc, "orig", exc)
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        code = getattr(current, "sqlstate", None)
+        if code:
+            return str(code)
+        diag = getattr(current, "diag", None)
+        diag_code = getattr(diag, "sqlstate", None)
+        if diag_code:
+            return str(diag_code)
+        current = getattr(current, "orig", None) or getattr(current, "__cause__", None)
+    return None
+
+
+def _unencoded_userinfo_error(url: str) -> PersistenceError:
+    """Refuse an unencoded userinfo character; the message never repeats the secret."""
+    return PersistenceError(
+        "Unable to initialize research persistence. The database URL userinfo contains an unencoded "
+        "'@', '/', '?' or '#'. Percent-encode the password (%40 for @, %2F for /, %3F for ?, %23 for #) "
+        f"and check ADR_DATABASE_URL. Database label: {safe_url(url)}.",
+        error_code="persistence_initialization_failed",
+        details={"exception_type": "ValueError"},
+    )
+
+
+def _missing_driver(url: str) -> PersistenceError:
+    """SQLAlchemy/psycopg is absent; report by type only, never the importer text."""
+    return PersistenceError(
+        "Unable to initialize research persistence (the postgres extra is not installed; psycopg is missing). "
+        f"Database label: {safe_url(url)}.",
+        error_code="persistence_initialization_failed",
+        details={"exception_type": "ImportError"},
+    )
+
+
+def _rejected_url(url: str, exc: Exception) -> PersistenceError:
+    """Engine creation failed; use safe_url only, never the raw URL or driver text."""
+    return PersistenceError(
+        f"Unable to initialize research persistence (database {safe_url(url)} rejected the URL; "
+        "check ADR_DATABASE_URL)",
+        error_code="persistence_initialization_failed",
+        details={"exception_type": type(exc).__name__},
+    )
+
+
+def _create_engine(url: str, **kwargs: Any) -> Any:
+    """Indirection so tests can force engine failures without a live driver."""
+    return sa.create_engine(url, **kwargs)
 
 
 class SQLAlchemyResearchRepository:
@@ -92,6 +210,9 @@ class SQLAlchemyResearchRepository:
         connect_timeout: int = DEFAULT_CONNECT_TIMEOUT_SECONDS,
     ) -> None:
         self.url = normalize_database_url(url)
+        if userinfo_needs_encoding(self.url):
+            # Stop before the driver: a psycopg error could echo the tail after the first special char.
+            raise _unencoded_userinfo_error(self.url) from None
         self.display_url = safe_url(self.url)
         if pool_size < 1:
             raise DatabaseConfigurationError("db_pool_size must be at least 1", error_code="invalid_pool_config")
@@ -110,16 +231,6 @@ class SQLAlchemyResearchRepository:
         self.pool_recycle = pool_recycle
         self.connect_timeout = connect_timeout
         self.connect_args = {"connect_timeout": connect_timeout}
-        self.engine = engine if engine is not None else sa.create_engine(
-            self.url,
-            pool_size=pool_size,
-            max_overflow=max_overflow,
-            pool_timeout=pool_timeout,
-            pool_recycle=pool_recycle,
-            pool_pre_ping=True,
-            future=True,
-            connect_args={"connect_timeout": connect_timeout},
-        )
         self.metadata = sa.MetaData()
         self.sessions = sa.Table(
             "research_sessions",
@@ -132,9 +243,34 @@ class SQLAlchemyResearchRepository:
             sa.Column("payload", sa.Text, nullable=False),
         )
         self._initialized = False
+        self.engine = engine if engine is not None else self._build_engine()
+
+    def _build_engine(self) -> Any:
+        """Create the pool with redacted failure messages for every driver/parse error."""
+        try:
+            return _create_engine(
+                self.url,
+                pool_size=self.pool_size,
+                max_overflow=self.max_overflow,
+                pool_timeout=self.pool_timeout,
+                pool_recycle=self.pool_recycle,
+                pool_pre_ping=True,
+                future=True,
+                connect_args=self.connect_args,
+            )
+        except ImportError:
+            raise _missing_driver(self.url) from None
+        except Exception as exc:
+            if type(exc).__name__ == "NoSuchModuleError":
+                raise _missing_driver(self.url) from None
+            raise _rejected_url(self.url, exc) from None
 
     def _fail(self, message: str, code: str, exc: Exception) -> PersistenceError:
-        return PersistenceError(message, error_code=code, details={"exception_type": type(exc).__name__})
+        details: dict[str, Any] = {"exception_type": type(exc).__name__}
+        state = _sqlstate(exc)
+        if state:
+            details["sqlstate"] = state
+        return PersistenceError(message, error_code=code, details=details)
 
     def initialize(self) -> None:
         if self._initialized:

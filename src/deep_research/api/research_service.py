@@ -45,6 +45,25 @@ from deep_research.security import find_sensitive_data_path
 _CACHE_TTL_SECONDS = 2.0
 
 
+# Sentinel: an omitted session_repository means "real engine"; only an explicit None is cache-only.
+_UNSET = object()
+SessionRepositoryArg = ResearchSessionRepository | None | object
+
+
+class _CacheOnlyRepository:
+    """Explicit cache-only mode: no database, so every session lookup is a miss."""
+
+    def session_saved_at(self, _session_id: UUID) -> None:
+        return None
+
+    def load_session(self, session_id: UUID) -> Any:
+        from deep_research.persistence.contracts import PersistenceNotFoundError
+
+        raise PersistenceNotFoundError(
+            f"Research session not found: {session_id}", error_code="session_not_found"
+        )
+
+
 class _CacheEntry(NamedTuple):
     state: ResearchState
     token: str | None  # authoritative saved_at; None = warmed by submit, not yet validated
@@ -268,6 +287,7 @@ class ResearchApplication:
         *,
         step_gate: StepGate | None = None,
         approval_callback: Approver | None = None,
+        session_repository: SessionRepositoryArg = _UNSET,
     ) -> None:
         if max_sessions < 1:
             raise ValueError("max_sessions must be at least 1")
@@ -289,6 +309,14 @@ class ResearchApplication:
         self._learning_run: Any = None
         self._session_repo: ResearchSessionRepository | None = None
         self._session_repo_built = False
+        self._session_repo_explicit = session_repository is not _UNSET
+        if self._session_repo_explicit:
+            self._session_repo = (
+                cast(ResearchSessionRepository, _CacheOnlyRepository())
+                if session_repository is None
+                else cast(ResearchSessionRepository, session_repository)
+            )
+            self._session_repo_built = True
         self._model_limiter: Any = None  # asyncio.Semaphore, created per run (avoids cross-loop binding)
         from deep_research.observability.metrics import build_metrics
         from deep_research.scale.config import ScaleSettings
@@ -605,6 +633,18 @@ class ResearchApplication:
             self._session_repo_built = True
         # Built above on first access (and cached on later ones), so never None here.
         return cast(ResearchSessionRepository, self._session_repo)
+
+    def ping_database(self) -> None:
+        """Readiness probe: ping PostgreSQL only for a real-engine app.
+
+        An explicitly injected repository (including cache-only mode) is not a
+        database dependency, so /ready must not try to reach a database for it.
+        """
+        if self._session_repo_explicit:
+            return
+        ping = getattr(self.session_repository, "ping", None)
+        if callable(ping):
+            ping()
 
     @property
     def learning(self) -> Any:
