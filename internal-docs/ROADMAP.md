@@ -100,7 +100,7 @@ Phase 7 completes the frozen Phase 0–7 roadmap. Phase 0–7 history, acceptanc
 
 **Objective:** establish measurable performance/scalability baselines, then improve specific paths only where before/after evidence justifies the change, without altering Phase 0–7 behaviour or P1 persistence guarantees.
 
-**Boundaries:** deterministic offline validation only; no live model or paid API calls, production databases, new mandatory dependencies, SQLite reintroduction, or changes to Decisions 017–022. All mandatory validation remains cost $0.
+**Boundaries:** deterministic offline validation only; no live model or paid API calls, production databases, new mandatory dependencies, file-database reintroduction, or changes to Decisions 017–022. All mandatory validation remains cost $0.
 
 ### Approved tasks (ALL COMPLETE as of 2026-11-21; original sequential rule retained as history)
 
@@ -130,7 +130,7 @@ shipped before this Phase 8 (P2) contract was approved and remains outside P2 sc
 
 **Phase objective.** Close the reliability, measurement and security limitations that remain at the end of P2, so that the delivered performance work is observable, reproducible and safe in realistic operation, without changing Phase 0–7 behaviour or P1 persistence guarantees.
 
-**Boundaries.** Mandatory validation stays deterministic, offline and $0; no live model or paid API call in mandatory tests; no new mandatory dependency; no SQLite reintroduction; no change to Decisions 017–024; no scope change to P1 or P2. The approved sequential-only rule (`P2-01 → {P2-02, P2-03} → P2-04 → P2-05 → P2-06`) is inherited: parallel task implementation is not authorised.
+**Boundaries.** Mandatory validation stays deterministic, offline and $0; no live model or paid API call in mandatory tests; no new mandatory dependency; no file-database reintroduction; no change to Decisions 017–024; no scope change to P1 or P2. The approved sequential-only rule (`P2-01 → {P2-02, P2-03} → P2-04 → P2-05 → P2-06`) is inherited: parallel task implementation is not authorised.
 
 **Status legend (used across all planning documents).** COMPLETE = independently verified implemented and tested · IN PROGRESS = authorised and underway · NOT STARTED = approved but not begun · BLOCKED = authorised but impeded · PROPOSED = documented only, not approved · APPROVED = owner-authorised.
 

@@ -3,7 +3,7 @@
 PostgreSQL is **mandatory** for research-session persistence: set `ADR_DATABASE_URL` before starting the app or
 the control API. All other backends below are optional and off by default. With no other `ADR_*` variables set,
 exports are only downloaded (or saved to a local folder on request), research runs in the control API process,
-no tracing, no experiments, and a knowledge graph built locally in memory. There is no SQLite or in-memory
+no tracing, no experiments, and a knowledge graph built locally in memory. There is no other database or in-memory
 persistence fallback.
 
 The dashboard shows the real state of each backend under **Tools & Integration → Scale backends**
@@ -391,7 +391,7 @@ PostgreSQL rows of pruned runs are deleted. In JSONL mode, a run's age is its fi
 
 All features are unit-tested with fakes (fakeredis, an in-memory S3 fake, an in-memory span exporter,
 a fake Neo4j driver, node tests for the extension). Persistence integration tests use a real PostgreSQL
-instance via `ADR_TEST_DATABASE_URL`; no SQLite or in-memory database substitutes are used. Tests against real services are
+instance via `ADR_TEST_DATABASE_URL`; no file-backed or in-memory database substitutes are used. Tests against real services are
 skipped unless you point them at one:
 
 ```bash

@@ -133,7 +133,7 @@ and applies tool permissions, limit assertions and cancellation checks.
 ### Persistence
 PostgreSQL is mandatory. `ResearchSessionSnapshot` version 1 stores the request,
 state, plans, sources, evidence, claims, task links, evaluation history and report
-metadata. There is no SQLite/in-memory fallback; startup fails closed if
+metadata. There is no other database or in-memory fallback; startup fails closed if
 `ADR_DATABASE_URL` is missing.
 
 ### Security controls
@@ -398,7 +398,7 @@ Do not say "no vulnerabilities" or "secure by default."
 
 ### 11. Design tradeoffs
 63. **Why no Kubernetes?** Not justified by the local topology.
-64. **Why no SQLite fallback?** Simplifies correctness guarantees.
+64. **Why PostgreSQL only?** Simplifies correctness guarantees.
 65. **Why offline default?** Reproducibility and zero cost in interviews.
 66. **Why advisory verification sections?** Avoid silently rewriting evidence.
 67. **Why a process-local cache?** Bounded and simple; PostgreSQL authoritative.

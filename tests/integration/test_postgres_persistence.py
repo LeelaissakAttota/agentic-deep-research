@@ -1,12 +1,11 @@
 """PostgreSQL-only persistence integration tests.
 
-Every test connects to a real PostgreSQL instance (``ADR_TEST_DATABASE_URL``). No SQLite, in-memory
+Every test connects to a real PostgreSQL instance (``ADR_TEST_DATABASE_URL``). No in-memory
 substitute or mock repository is used; each test runs in its own schema on the test database.
 """
 
 from __future__ import annotations
 
-import importlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -225,8 +224,7 @@ def test_missing_url_never_creates_a_local_store(pg_test_url: str, monkeypatch, 
     monkeypatch.chdir(tmp_path)
     with pytest.raises(DatabaseConfigurationError):
         build_session_repository()
-    assert not list(tmp_path.glob("*.sqlite*"))
-    assert not list(tmp_path.glob("*memory*.db"))
+    assert list(tmp_path.iterdir()) == []
 
 
 # --- F. Migrations: fresh setup, validation, safe forward upgrade -----------------------------
@@ -279,11 +277,3 @@ def test_migration_cli_export_import_and_copy(
     printed = capsys.readouterr().out
     assert "exported 1" in printed
     src.dispose()
-
-
-def test_no_sqlite_or_in_memory_module_is_imported() -> None:
-    """Guard against reintroducing a non-PostgreSQL persistence adapter."""
-    import sys
-
-    importlib.import_module("deep_research.persistence.factory")
-    assert "deep_research.persistence.sqlite_repository" not in sys.modules

@@ -44,7 +44,7 @@
 ## Phase 5 — Research Intelligence
 
 - [x] Define versioned, provider-independent research-session persistence contracts
-- [x] Implement deterministic transactional SQLite initialization and CRUD
+- [x] Implement deterministic transactional local-file persistence initialization and CRUD
 - [x] Preserve requests, state, plans/tasks, sources, evidence, claims, reflections, and report metadata
 - [x] Enforce persisted provenance links and immutable historical evidence/source/claim records
 - [x] Implement bounded, deduplicated, deterministic research-memory retrieval

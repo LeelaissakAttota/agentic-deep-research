@@ -44,7 +44,7 @@ def test_plan_guards_reject_unsafe_targets_and_paths() -> None:
     assert _plan(source_url="postgresql://u:p@db.internal.example:5432/prod",
                  allow_nonlocal=True).allow_nonlocal is True
     with pytest.raises(PitrTargetError):
-        _plan(source_url="sqlite:///local.db")
+        _plan(source_url="mysql://local/db")
     with pytest.raises(PitrTargetError):
         _plan(source_url="postgresql://u:p@127.0.0.1:15433/")
     with pytest.raises(PitrTargetError):

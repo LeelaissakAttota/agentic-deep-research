@@ -1,6 +1,6 @@
 """PostgreSQL-only SQLAlchemy adapter for :class:`ResearchSessionRepository`.
 
-PostgreSQL is the sole supported persistent backend. There is no SQLite or in-memory fallback:
+PostgreSQL is the sole supported persistent backend. There is no other database or in-memory fallback:
 an invalid URL, a missing server, or an exhausted pool raises a normalized :class:`PersistenceError`.
 Credentials are never included in error messages.
 
@@ -49,7 +49,7 @@ class DatabaseConfigurationError(PersistenceError):
 def normalize_database_url(url: str) -> str:
     """Validate and normalize a PostgreSQL URL to ``postgresql+psycopg://``.
 
-    Any other scheme (SQLite, MySQL, in-memory, file paths, ...) is rejected so the application
+    Any other scheme (MySQL, file URLs, bare paths, and similar) is rejected so the application
     can never silently switch backends.
     """
     candidate = str(url).strip()

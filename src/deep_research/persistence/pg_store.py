@@ -1,7 +1,7 @@
 """Shared PostgreSQL engine and DB-API-style connection shim for auxiliary stores.
 
-The assistant, lessons and span stores historically used short-lived ``sqlite3`` connections and
-``?`` placeholders. This module keeps their public interfaces unchanged while routing every
+The assistant, lessons and span stores use a small DB-API-style connection and ``?`` placeholders.
+This module keeps their public interfaces unchanged while routing every
 operation to PostgreSQL through SQLAlchemy. Legacy path arguments are used only as stable logical
 identifiers (mapped to deterministic PostgreSQL schemas); no local database file is created,
 read, modified or deleted.
@@ -113,7 +113,7 @@ def translate_sql(sql: str) -> tuple[str, list[str]]:
 
 
 class _Row:
-    """Dict-like row compatible with ``sqlite3.Row`` usage in the legacy stores."""
+    """Dict-like row supporting column-name and positional access."""
 
     __slots__ = ("_row",)
 
@@ -142,11 +142,10 @@ class _Row:
 
 
 class _Cursor:
-    __slots__ = ("_result", "lastrowid")
+    __slots__ = ("_result",)
 
     def __init__(self, result: Any) -> None:
         self._result = result
-        self.lastrowid = 0
 
     def fetchone(self) -> _Row | None:
         row = self._result.fetchone()

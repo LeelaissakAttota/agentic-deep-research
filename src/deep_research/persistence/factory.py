@@ -1,6 +1,6 @@
 """PostgreSQL-only session repository factory by default.
 
-There is deliberately no file, SQLite, or automatic in-memory branch. When ``ADR_DATABASE_URL``
+There is deliberately no file-backed or automatic in-memory branch. When ``ADR_DATABASE_URL``
 is missing the factory raises; it never silently disables persistence or selects another backend.
 The opt-in :func:`build_ephemeral_session_repository` is an explicitly named choice for
 deterministic offline runs only -- it is never selected implicitly.

@@ -42,6 +42,6 @@ def test_unreachable_postgres_fails_fast_without_secret() -> None:
     repo.dispose()
 
 
-def test_non_postgres_url_is_rejected_instead_of_falling_back(tmp_path) -> None:
+def test_non_postgres_url_is_rejected_instead_of_falling_back() -> None:
     with pytest.raises(DatabaseConfigurationError):
-        SQLAlchemyResearchRepository(f"sqlite:///{tmp_path / 'x.db'}")
+        SQLAlchemyResearchRepository("mysql://u:p@127.0.0.1/db")

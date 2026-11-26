@@ -5,7 +5,7 @@
     deep-research-migrate import --to env --in sessions.jsonl
 
 A target of ``env`` means ``ADR_DATABASE_URL``. Every source/target must be a PostgreSQL URL
-(there is no SQLite or file-backed repository). Database URLs are never printed with credentials.
+(there is no file-backed repository). Database URLs are never printed with credentials.
 Copy/import upsert by session id and keep the immutable-history rule; existing rows are not deleted.
 """
 

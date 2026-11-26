@@ -56,7 +56,7 @@ def test_expired_shown_in_list(tmp_path: Path) -> None:
 
 def test_old_database_is_migrated(tmp_path: Path) -> None:
     db = tmp_path / "old.db"
-    # Legacy-shaped row in the store's PostgreSQL schema (no SQLite file is involved).
+    # Legacy-shaped row in the store's PostgreSQL schema (no local database file is involved).
     from deep_research.persistence.pg_store import store_connection
 
     with store_connection("assistant", db) as con:
