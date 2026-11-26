@@ -444,12 +444,18 @@ def _apply_live_findings(report: Dict[str, Any], findings: List[Any]) -> Dict[in
     sections: List[str] = []
     attachments: List[str] = []
     models: List[str] = []
+    providers: List[str] = []
     for finding in findings:
         if not isinstance(finding, dict):
             continue
         if finding.get("kind") == "attachment":
             attachments.append(_attachment_line(finding))
             continue
+        reported = finding.get("search_providers")
+        values = reported if isinstance(reported, (list, tuple)) else [finding.get("provider")]
+        for value in values:
+            if isinstance(value, str) and value.strip() and value not in providers:
+                providers.append(value)
         mapping = builder.map_sources(finding.get("sources") or [])
         summary = builder.renumber(normalize_text(str(finding.get("summary") or "").strip()), mapping)
         sections.append(f"## {section_heading(finding)}\n\n{summary}")
@@ -472,6 +478,8 @@ def _apply_live_findings(report: Dict[str, Any], findings: List[Any]) -> Dict[in
     report["claim_scores"] = claim_scores(report["content"], citations)
     report["models_used"] = models
     report["synthesis"] = "llm" if models else "snippets"
+    # L6: which provider(s) actually produced the cited sources, auditable in the report.
+    report["metadata"] = {"search_providers": providers, "provider": providers[-1] if providers else None}
     report["attachments"] = [
         {**f["attachment"], "title": section_heading(f)}
         for f in findings
@@ -504,6 +512,13 @@ class _CitationBuilder:
                 elif source.get("source_type"):
                     entry["kind"] = source["source_type"]
                     entry.update({k: source[k] for k in _CITATION_EXTRAS if source.get(k)})
+                else:
+                    # Plain web-search sources have no source_type, but their
+                    # search provider must still be visible on the citation.
+                    if source.get("provider"):
+                        entry["provider"] = str(source["provider"])
+                if source.get("tool") and not entry.get("tool"):
+                    entry["tool"] = str(source["tool"])
                 self.citations.append(entry)
                 self._index[key] = len(self.citations)
             excerpt = source.get("excerpt")
@@ -534,9 +549,7 @@ def _citation_line(citation: Dict[str, Any]) -> str:
     if citation.get("kind") == "attachment":
         return f"[{citation['number']}] {citation['title']} - user attachment"
     label = _KIND_LABELS.get(str(citation.get("kind") or ""))
-    if label is None:
-        return f"[{citation['number']}] {citation['title']} - {citation['url']}"
-    details = [label]
+    details: List[str] = [label] if label else []
     if citation.get("authors"):
         details.append(str(citation["authors"]).split(",")[0] + (" et al." if "," in str(citation["authors"]) else ""))
     if citation.get("year"):
@@ -545,7 +558,9 @@ def _citation_line(citation: Dict[str, Any]) -> str:
         details.append(str(citation["venue"]))
     if citation.get("license"):
         details.append(str(citation["license"]))
-    return f"[{citation['number']}] {citation['title']} ({', '.join(details)}) - {citation['url']}"
+    suffix = f" ({', '.join(details)})" if details else ""
+    via = f" [via {citation['provider']}]" if citation.get("provider") else ""
+    return f"[{citation['number']}] {citation['title']}{suffix}{via} - {citation['url']}"
 
 
 def _attachment_line(finding: Dict[str, Any]) -> str:

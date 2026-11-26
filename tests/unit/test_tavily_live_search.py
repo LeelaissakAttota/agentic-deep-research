@@ -1,0 +1,294 @@
+"""Offline, mocked-HTTP tests for Tavily-first live search (L6, M1, M2).
+
+No test in this module reaches the network: every provider response is served
+by ``httpx.MockTransport``. No real credential is read or logged.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from deep_research.core.agents.live_research_agent import LiveResearchAgent
+from deep_research.core.agents.report_agent import DeterministicReportAgent
+from deep_research.core.config import Settings
+from deep_research.core.orchestration.master_research_orchestrator import _is_external_task, _source_row
+from deep_research.domain.research.research_state import ResearchState
+from deep_research.domain.research.research_task import ResearchTask
+from deep_research.evidence.source import Source
+from deep_research.tools.reliability import SearchReliability, SearchReliabilityConfig
+from deep_research.tools.tool import ToolRequest
+from deep_research.tools.web_tools import WebFetchTool, WebSearchTool
+
+TAVILY_KEY = "tvly-TestKey1234567890"  # synthetic, never used against the real API
+
+DDG_HTML = """<html><body>
+<div><a class="result__a" href="https://paytm.example.org/competitor">Paytm competitor</a>
+<a class="result__snippet">Real competitor facts</a></div>
+</body></html>"""
+
+WIKI = {"query": {"search": [{"title": "Paytm", "snippet": "Indian fintech company"}]}}
+
+
+def run(coro: Any) -> Any:
+    return asyncio.run(coro)
+
+
+def client(handler: Any) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def no_sleep(delay: float) -> None:
+    return None
+
+
+def reliability(retries: int = 2) -> SearchReliability:
+    return SearchReliability(
+        SearchReliabilityConfig(max_retries=retries, backoff_seconds=0.0, max_backoff_seconds=0.0),
+        sleeper=no_sleep,
+    )
+
+
+def search(handler: Any, **kwargs: Any) -> Any:
+    tool = WebSearchTool(http_client=client(handler), **kwargs)
+    return run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "paytm competitors", "limit": 5})))
+
+
+# -- item 1: env var and documentation ---------------------------------------
+
+
+def test_settings_reads_prefixed_tavily_key_and_empty_example_value() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    example = (root / ".env.example").read_text(encoding="utf-8")
+    gitignore = (root / ".gitignore").read_text(encoding="utf-8")
+    assert "DEEP_RESEARCH_TAVILY_API_KEY=" in example
+    assert any(line.strip() == "DEEP_RESEARCH_TAVILY_API_KEY=" for line in example.splitlines())
+    assert any(line.strip() == ".env" for line in gitignore.splitlines())
+    assert Settings(_env_file=None).tavily_api_key is None
+    assert Settings.model_config["env_prefix"] == "DEEP_RESEARCH_"
+
+
+# -- item 2/3/4: chain order, fallback logging, no fake data -----------------
+
+
+def test_auto_chain_tries_tavily_then_ddg_then_wikipedia_in_order() -> None:
+    hosts: list[str] = []
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        hosts.append(str(r.url.host))
+        if r.url.host == "api.tavily.com":
+            return httpx.Response(401, json={"error": "bad key"})
+        if r.url.host == "html.duckduckgo.com":
+            return httpx.Response(202, text="<div class='anomaly-modal'>bot</div>")
+        if r.url.host == "lite.duckduckgo.com":
+            return httpx.Response(200, text="<html><body><a rel='nofollow' href='https://ok.example/x'>X</a></body></html>")
+        raise AssertionError(f"unexpected host {r.url.host}")
+
+    res = search(handler, tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(0))
+    assert res.success and res.metadata["provider"] == "duckduckgo_lite"
+    assert hosts[:3] == ["api.tavily.com", "html.duckduckgo.com", "lite.duckduckgo.com"]
+
+    hosts.clear()
+
+    def wiki_handler(r: httpx.Request) -> httpx.Response:
+        hosts.append(str(r.url.host))
+        if r.url.host == "api.tavily.com":
+            return httpx.Response(429)
+        if "duckduckgo.com" in str(r.url.host):
+            return httpx.Response(202, text="challenge-form")
+        return httpx.Response(200, json=WIKI)
+
+    res = search(wiki_handler, tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(0))
+    assert res.success and res.metadata["provider"] == "wikipedia"
+    assert hosts[-1] == "en.wikipedia.org"
+
+
+def test_tavily_timeout_and_quota_failures_log_reason_without_key(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING, logger="deep_research.tools.web_tools")
+    calls: dict[str, int] = {}
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        host = str(r.url.host)
+        calls[host] = calls.get(host, 0) + 1
+        if host == "api.tavily.com":
+            return httpx.Response(429)
+        if host == "html.duckduckgo.com":
+            return httpx.Response(200, text=DDG_HTML)
+        return httpx.Response(503)
+
+    res = search(handler, tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(0))
+    assert res.success and res.metadata["provider"] == "duckduckgo_html"
+    assert calls["api.tavily.com"] == 1
+    logged = caplog.text
+    assert "tavily" in logged and "rate_limited" in logged
+    assert TAVILY_KEY not in logged and "Bearer" not in logged
+
+
+def test_all_providers_failing_returns_no_fake_results(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING, logger="deep_research.tools.web_tools")
+    res = search(lambda r: httpx.Response(503), tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(0))
+    assert not res.success
+    assert "example.com" not in str(res.output)
+    assert "tavily" in caplog.text and "duckduckgo_html" in caplog.text and "wikipedia" in caplog.text
+
+
+def test_tavily_retries_quota_429_with_injected_backoff() -> None:
+    calls = 0
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        if r.url.host == "api.tavily.com":
+            calls += 1
+            if calls < 3:
+                return httpx.Response(429)
+            return httpx.Response(200, json={"results": [
+                {"title": "Real competitor", "url": "https://paytm.example.net/competitor", "content": "facts"},
+            ]})
+        return httpx.Response(202, text="")
+
+    res = search(handler, provider="tavily", tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(2))
+    assert res.success and calls == 3
+    assert res.metadata["provider"] == "tavily"
+    assert [h["url"] for h in res.output.results] == ["https://paytm.example.net/competitor"]
+
+
+def test_tavily_401_is_terminal_and_falls_back_once() -> None:
+    calls = 0
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        if r.url.host == "api.tavily.com":
+            calls += 1
+            return httpx.Response(401)
+        return httpx.Response(200, text=DDG_HTML)
+
+    res = search(handler, tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(2))
+    assert res.success and calls == 1 and res.metadata["provider"] == "duckduckgo_html"
+
+
+def test_duckduckgo_timeout_retries_then_returns_hits() -> None:
+    calls = 0
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        if r.url.host == "html.duckduckgo.com":
+            calls += 1
+            if calls < 3:
+                raise httpx.ReadTimeout("temporary")
+            return httpx.Response(200, text=DDG_HTML)
+        return httpx.Response(404)
+
+    res = search(handler, provider="duckduckgo", reliability=reliability(2))
+    assert res.success and calls == 3 and res.metadata["provider"] == "duckduckgo_html"
+
+
+# -- item 3: provider shown on sources, citations, report metadata -----------
+
+
+def test_live_agent_stamps_provider_on_sources_and_result_metadata() -> None:
+    c = client(lambda r: httpx.Response(200, text=DDG_HTML) if r.url.host == "html.duckduckgo.com"
+               else httpx.Response(404))
+    agent = LiveResearchAgent(
+        search_tool=WebSearchTool(http_client=c, reliability=reliability(0)),
+        fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: u.startswith("http")),
+        max_fetch=1,
+    )
+    res = run(agent.execute_task(ResearchTask(
+        plan_id=__import__("uuid").uuid4(), description="Paytm competitors", objective="Paytm competitors"
+    )))
+    assert res.success
+    assert res.output["source_objects"][0].metadata["provider"] == "duckduckgo_html"
+    assert res.metadata["provider"] == "duckduckgo_html"
+    assert res.metadata["search_providers"] == ["duckduckgo_html"]
+
+
+def test_source_row_keeps_provider_for_web_sources() -> None:
+    source = Source(
+        url="https://paytm.example.org/a",  # type: ignore[arg-type]
+        title="A",
+        metadata={"tool_identifier": "live_web_search", "query": "q", "provider": "tavily"},
+    )
+    row = _source_row(source)
+    assert row is not None
+    assert row["provider"] == "tavily" and row["tool"] == "live_web_search"
+
+
+def test_report_citations_and_metadata_expose_provider() -> None:
+    import uuid
+
+    state = ResearchState(request_id=uuid.uuid4())
+    state.metadata["live_findings"] = [{
+        "objective": "Paytm competitors",
+        "summary": "One real competitor [1].",
+        "provider": "tavily",
+        "search_providers": ["tavily", "duckduckgo"],
+        "sources": [{"source_id": "s1", "url": "https://paytm.example.org/a", "title": "A",
+                     "provider": "tavily", "tool": "live_web_search"}],
+    }]
+    report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
+    assert report["citations"][0]["provider"] == "tavily"
+    assert "via tavily" in report["content"]
+    assert report["metadata"]["search_providers"] == ["tavily", "duckduckgo"]
+
+
+# -- item 5: external API budget ---------------------------------------------
+
+
+@pytest.mark.parametrize("tool", ["web_search", "web_fetch"])
+def test_planner_web_tools_consume_external_api_budget(tool: str) -> None:
+    import uuid
+
+    task = ResearchTask(plan_id=uuid.uuid4(), description="x", objective="x", assigned_tool=tool)
+    assert _is_external_task(task) is True
+
+
+def test_web_search_budget_is_enforced_by_harness() -> None:
+    import uuid
+
+    from deep_research.runtime import ExecutionHarness, RuntimeControlError, RuntimeLimits
+
+    limits = RuntimeLimits(max_external_api_calls=0)
+    harness = ExecutionHarness(limits, sleeper=no_sleep)
+    harness.start_session()
+    task = ResearchTask(plan_id=uuid.uuid4(), description="x", objective="x", assigned_tool="web_search")
+
+    async def operation() -> str:
+        return "unreachable"
+
+    with pytest.raises(RuntimeControlError):
+        run(harness.execute_tool("web_search", operation, external_api=_is_external_task(task)))
+
+
+def test_orchestrator_charges_web_search_only_in_live_mode() -> None:
+    """Offline fake web_search must stay free; the same planner label is charged in live mode."""
+    import uuid
+
+    from deep_research.core.orchestration.master_research_orchestrator import MasterResearchOrchestrator
+    from deep_research.runtime import ExecutionHarness, RuntimeControlError, RuntimeLimits
+    from deep_research.tools.tool import ToolResult
+
+    class _Agent:
+        async def execute_task(self, task: Any, context: Any = None) -> ToolResult:
+            return ToolResult(success=True, tool_name="web_search")
+
+    task = ResearchTask(plan_id=uuid.uuid4(), description="x", objective="x", assigned_tool="web_search")
+    for live_mode in (True, False):
+        harness = ExecutionHarness(RuntimeLimits(max_external_api_calls=0), sleeper=no_sleep)
+        harness.start_session()
+        orchestrator = MasterResearchOrchestrator(
+            None, _Agent(), None, None, None,  # type: ignore[arg-type]
+            execution_harness=harness, live_mode=live_mode,
+        )
+        if live_mode:
+            with pytest.raises(RuntimeControlError):
+                run(orchestrator._invoke_research_agent(task, None))
+        else:
+            run(orchestrator._invoke_research_agent(task, None))
+            assert harness.budget.snapshot().external_api_calls == 0

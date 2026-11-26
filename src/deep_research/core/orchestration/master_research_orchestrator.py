@@ -52,22 +52,25 @@ _EXTERNAL_API_TOOL_IDS = frozenset({
     "academic_search", "youtube_transcript", "reddit_search", "hackernews_search",
     "stackexchange_search", "bluesky_search", "commons_image_search", "sec_filings",
     # Live web/reader tools make real HTTP requests and must consume the same
-    # external-API budget as the keyless social/academic connectors.
-    "live_web_search", "live_web_fetch", "web_page_reader",
+    # external-API budget as the keyless social/academic connectors. The
+    # planner labels are "web_search"/"web_fetch"; the tool ids are the
+    # "live_*" variants. Both spellings must be charged (M1).
+    "web_search", "web_fetch", "live_web_search", "live_web_fetch", "web_page_reader",
 })
 
 
-def _is_external_task(task: ResearchTask) -> bool:
+def _is_external_task(task: ResearchTask, *, live_mode: bool = True) -> bool:
     """Classify a task for the external-API budget.
 
     An explicit ``external_api`` metadata flag always wins; otherwise the
-    assigned tool decides. Without this, no task was ever charged against the
-    external-API limit and that budget was inert.
+    assigned tool decides. Offline runs use fake tools with the same planner
+    labels (``web_search``) but make no HTTP calls, so the orchestrator passes
+    ``live_mode=False`` there and nothing is charged (M1).
     """
     explicit = task.metadata.get("external_api")
     if isinstance(explicit, bool):
         return explicit
-    return task.assigned_tool in _EXTERNAL_API_TOOL_IDS
+    return live_mode and task.assigned_tool in _EXTERNAL_API_TOOL_IDS
 
 
 class ResumeNotAllowedError(PersistenceError):
@@ -151,6 +154,7 @@ class MasterResearchOrchestrator:
         max_parallel_tasks: int = DEFAULT_MAX_PARALLEL_TASKS,
         supervisor: SafetySupervisor | None = None,
         adaptive_extra_iterations: int = 0,
+        live_mode: bool = False,
     ):
         if max_iterations < 1:
             raise ValueError("max_iterations must be at least 1")
@@ -168,6 +172,9 @@ class MasterResearchOrchestrator:
         self.evaluation_agent = evaluation_agent
         self.report_agent = report_agent
         self.max_iterations = max_iterations
+        # M1: only live runs make real HTTP calls; offline fake tools reuse the
+        # same planner labels and must not consume the external-API budget.
+        self.live_mode = live_mode
         # P8-05: opt-in bounded gap-triggered iterations. Zero keeps the legacy loop.
         self.adaptive_extra_iterations = adaptive_extra_iterations
         self.session_repository = session_repository
@@ -707,6 +714,9 @@ class MasterResearchOrchestrator:
             row["section"] = rendered_section
         findings = self.research_state.metadata.setdefault("live_findings", [])
         if isinstance(findings, list):
+            reported = metadata.get("search_providers")
+            providers = ([str(p) for p in reported] if isinstance(reported, (list, tuple))
+                         else ([str(metadata["provider"])] if metadata.get("provider") else []))
             findings.append(
                 {
                     "task_id": str(task.id),
@@ -720,6 +730,8 @@ class MasterResearchOrchestrator:
                     "model_id": metadata.get("model_id"),
                     "synthesis": metadata.get("synthesis"),
                     "synthesis_error": metadata.get("synthesis_error"),
+                    "provider": metadata.get("provider"),
+                    "search_providers": providers,
                     "sources": sources,
                 }
             )
@@ -1031,7 +1043,7 @@ class MasterResearchOrchestrator:
             return await self.execution_harness.execute_tool(
                 f"research_task:{task.id}",
                 operation,
-                external_api=_is_external_task(task),
+                external_api=_is_external_task(task, live_mode=self.live_mode),
             )
 
     async def _invoke_analysis_agent(
@@ -1257,9 +1269,12 @@ def _source_row(source: Any) -> Optional[Dict[str, Any]]:
     if is_attachment and isinstance(metadata, dict):
         row["kind"] = "attachment"
         row["page"] = metadata.get("page")
-    elif isinstance(metadata, dict) and metadata.get("source_type"):
-        # Public-source tools (academic / video / social / image): keep what the citation needs.
-        row["source_type"] = str(metadata["source_type"])
+    elif isinstance(metadata, dict):
+        if metadata.get("source_type"):
+            # Public-source tools (academic / video / social / image): keep what the citation needs.
+            row["source_type"] = str(metadata["source_type"])
+        # L6: provenance must also survive for plain web-search sources, which
+        # have no source_type. Never copy secrets or arbitrary metadata fields.
         for key in ("tool_identifier", "provider", "authors", "year", "venue", "image_url", "license"):
             if metadata.get(key):
                 row["tool" if key == "tool_identifier" else key] = str(metadata[key])

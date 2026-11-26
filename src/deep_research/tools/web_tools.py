@@ -1,9 +1,11 @@
 """Live web search and page-fetch tools (used only when RESEARCH_MODE=live).
 
-* ``WebSearchTool``: automatic free search chain (DuckDuckGo HTML → Lite →
-  Wikipedia → DuckDuckGo Instant Answer), with optional Tavily when a key is
-  configured. HTTP 202 / bot-challenge pages are treated as failure and the
-  next source is tried.
+* ``WebSearchTool``: automatic search chain with Tavily first when a key is
+  configured, then free sources (DuckDuckGo HTML → Lite → Wikipedia → DuckDuckGo
+  Instant Answer). HTTP 202 / bot-challenge pages are treated as failure and the
+  next source is tried. Each provider call uses the shared bounded retry/backoff
+  layer (``tools/reliability.py``); failures are logged without the credential
+  and never turned into placeholder hits.
 * ``WebFetchTool``: fetches a public http(s) page and returns plain text.
   Private/loopback/link-local hosts are refused (SSRF guard), redirects are
   re-validated, and the body is size-capped.
@@ -15,6 +17,7 @@ against ``httpx.MockTransport``.
 from __future__ import annotations
 
 import ipaddress
+import logging
 import socket
 import time
 from html.parser import HTMLParser
@@ -26,7 +29,10 @@ from pydantic import Field, SecretStr
 
 from deep_research.domain.modality import Modality
 from deep_research.tools.definition import ToolCapability, ToolDefinition, ToolInput, ToolOutput
+from deep_research.tools.reliability import SearchReliability, SearchReliabilityConfig
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
+
+logger = logging.getLogger(__name__)
 
 WEB_SEARCH_TOOL_ID = "live_web_search"
 WEB_FETCH_TOOL_ID = "live_web_fetch"
@@ -306,6 +312,7 @@ class WebSearchTool(Tool):
         http_client: httpx.AsyncClient | None = None,
         timeout: float = 15.0,
         max_results: int = 10,
+        reliability: SearchReliability | None = None,
     ) -> None:
         if provider not in ("auto", "duckduckgo", "tavily"):
             raise ValueError(f"Unsupported search provider: {provider}")
@@ -317,6 +324,10 @@ class WebSearchTool(Tool):
         self._client = http_client
         self._timeout = timeout
         self._max_results = max_results
+        # M2: every provider call goes through the bounded retry/backoff layer.
+        # Tests inject an instance with a zero-sleep sleeper; production uses the
+        # tool's HTTP timeout as the per-attempt deadline.
+        self.reliability = reliability or SearchReliability(SearchReliabilityConfig(timeout_seconds=timeout))
         self.last_provider: str = ""
 
     @property
@@ -410,7 +421,7 @@ class WebSearchTool(Tool):
         failures = 0
         for name, fn in backends:
             try:
-                hits = await fn(client, query, limit)
+                hits = await self._run_backend(name, fn, client, query, limit)
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                 last_error = exc
                 failures += 1
@@ -421,6 +432,45 @@ class WebSearchTool(Tool):
         if last_error is not None and failures == len(backends):
             raise last_error
         return [], ""
+
+    async def _run_backend(
+        self,
+        name: str,
+        fn: Any,
+        client: httpx.AsyncClient,
+        query: str,
+        limit: int,
+    ) -> list[dict[str, str]]:
+        """Call one provider through the shared retry/backoff + validation layer.
+
+        Failures are logged as structured, redacted reasons (provider name,
+        normalized kind, attempt) and never expanded into placeholder hits.
+        When the reliability layer gives up, the original exception is re-raised
+        so the existing failure-kind classification in ``execute`` still applies.
+        """
+        captured: list[Exception] = []
+
+        async def call() -> Any:
+            try:
+                return await fn(client, query, limit)
+            except Exception as exc:  # keep the original for the final classification
+                captured.append(exc)
+                raise
+
+        outcome = await self.reliability.run(name, call, limit=limit)
+        if outcome.success:
+            return [{"url": hit.url, "title": hit.title, "snippet": hit.snippet} for hit in outcome.hits]
+        for failure in outcome.failures:
+            logger.warning(
+                "web_search_provider_failed provider=%s kind=%s attempt=%s reason=%s",
+                failure.provider,
+                failure.kind.value,
+                failure.attempt,
+                failure.message,
+            )
+        if captured:
+            raise captured[-1]
+        return []
 
     async def _ddg_html(self, client: httpx.AsyncClient, query: str, limit: int) -> list[dict[str, str]]:
         response = await client.post(
