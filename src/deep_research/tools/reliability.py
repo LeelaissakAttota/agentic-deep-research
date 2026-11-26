@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from deep_research.observability.redaction import redact_text
+from deep_research.observability.redaction import redact_search_query, redact_text
 from deep_research.runtime.contracts import RetryPolicy
 
 # Mirrors the challenge markers already used by the live search tool; kept local
@@ -356,7 +356,10 @@ def _budget_exhausted(provider: str, attempt: int) -> SearchFailure:
 
 
 def _safe_message(error: BaseException) -> str:
-    text = redact_text(str(error).strip()) or type(error).__name__
+    # Key/token redaction is global; query-string stripping is intentionally
+    # narrowed to search-provider exception text (GET backends put the research
+    # topic in the URL) so citation URLs elsewhere keep their parameters.
+    text = redact_search_query(redact_text(str(error).strip())) or type(error).__name__
     return text[:_MAX_MESSAGE_CHARS]
 
 

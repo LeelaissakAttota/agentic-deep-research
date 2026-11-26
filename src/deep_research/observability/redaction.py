@@ -20,13 +20,6 @@ _SENSITIVE_KEY_FRAGMENTS = (
     "credential",
 )
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    # HTTP(S) exception text embeds the full request URL. GET backends put the
-    # research query in the query string, so strip it before any other rule can
-    # copy it into a log line (defence in depth for redact_text/_safe_message).
-    (
-        re.compile(r"(?i)(https?://[^\s\"'<>]+)\?[^\s\"'<>]*"),
-        r"\1?" + REDACTED,
-    ),
     (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=\-]{4,}"), r"\1 " + REDACTED),
     (
         re.compile(
@@ -44,11 +37,31 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 def redact_text(text: str) -> str:
-    """Mask API keys, Bearer tokens, key=value secrets and URL query strings."""
+    """Mask API keys, Bearer tokens and key=value secrets inside free text.
+
+    Deliberately preserves URL query strings: citation URLs, reports, run logs,
+    evidence and lessons must keep legitimate parameters such as YouTube ``?v=``
+    and UTM tags. Search-provider exception text is narrowed separately by
+    :func:`redact_search_query`.
+    """
 
     for pattern, replacement in _PATTERNS:
         text = pattern.sub(replacement, text)
     return text
+
+
+_SEARCH_URL_QUERY = re.compile(r"(?i)(https?://[^\s\"'<>]+)\?[^\s\"'<>]*")
+
+
+def redact_search_query(text: str) -> str:
+    """Strip URL query strings from search-provider exception text only.
+
+    Used by ``_safe_message`` in the search reliability layer. It is NOT part
+    of ``redact_text``/``redact_value`` so ordinary URLs with query strings
+    survive run-log exports and lesson safety checks unchanged.
+    """
+
+    return _SEARCH_URL_QUERY.sub(r"\1?" + REDACTED, text)
 
 
 def is_sensitive_key(key: str) -> bool:
