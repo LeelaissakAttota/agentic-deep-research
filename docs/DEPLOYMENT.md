@@ -248,7 +248,7 @@ Executed 2026-11-22:
   - default slim `agentic-deep-research:master-f3fa547`: **0 Critical, 56 High**
     (51 Debian OS + 5 build-layer Python findings; see §7).
   - distroless trial: **2 Critical, 119 High**. Criticals:
-    `CVE-2025-7458` in `libsqlite3-0` 3.40.1-2+deb12u2 (affected, no fixed
+    `CVE-2025-7458` in Debian 12 package 3.40.1-2+deb12u2 (affected, no fixed
     version) and `CVE-2023-45853` in `zlib1g` 1:1.2.13.dfsg-1
     (`will_not_fix`). The High set is dominated by the older Debian 12 CPython
     3.11.2 runtime.

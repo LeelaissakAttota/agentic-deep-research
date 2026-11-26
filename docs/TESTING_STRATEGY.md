@@ -84,7 +84,7 @@ Testing is integral to the development harness. Every phase must have measurable
 - Phase 5: persistence round trips, immutable evidence history, retrieval relevance/order/limits, context budgets, recovery, and failure boundaries are mandatory
 - Phase 6: all finite-execution controls and failure categories, routing/fallback, runtime reports, API integration, and Phase 0–5 regressions are mandatory
 - Phase 7: composed end-to-end success, adversarial input, sensitive-data rejection, failure sanitization, bounded batches, recovery, context, provenance, runtime accounting, and Phase 0–6 regressions are mandatory
-- P1: repository CRUD, restart recovery, transaction commit/rollback, concurrency, connection failure/pool handling, and migration validation run against real PostgreSQL (`tests/integration/test_postgres_persistence.py`); SQLite or in-memory substitutes are not accepted as persistence tests
+- P1: repository CRUD, restart recovery, transaction commit/rollback, concurrency, connection failure/pool handling, and migration validation run against real PostgreSQL (`tests/integration/test_postgres_persistence.py`); file-backed or in-memory substitutes are not accepted as persistence tests
 
 ## Test Execution
 - Local development: `pytest`

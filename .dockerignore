@@ -20,7 +20,6 @@ screenshots
 docs
 *.patch
 *.db
-*.sqlite*
 data/
 logs/
 dashboard_runs/

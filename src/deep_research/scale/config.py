@@ -34,7 +34,7 @@ class ScaleSettings(BaseSettings):
     job_timeout_seconds: int = Field(default=1800, ge=30, le=86_400)
     job_poll_seconds: float = Field(default=1.0, gt=0, le=30)
 
-    # 2) Session storage: PostgreSQL is mandatory. No SQLite / in-memory fallback exists.
+    # 2) Session storage: PostgreSQL is mandatory. No other database or in-memory fallback exists.
     database_url: SecretStr | None = Field(default=None)
     # PostgreSQL connection pool and failure handling.
     db_pool_size: int = Field(default=5, ge=1, le=100)

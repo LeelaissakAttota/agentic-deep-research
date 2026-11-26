@@ -1,6 +1,6 @@
 """Real-PostgreSQL integration tests for the assistant, lessons and span/trace stores.
 
-No SQLite, in-memory substitute or mock repository is used. Each test uses freshly derived
+No in-memory substitute or mock repository is used. Each test uses freshly derived
 PostgreSQL schemas and drops only those schemas on teardown.
 """
 
@@ -31,7 +31,7 @@ def store_id(pg_test_url: str):
     identifiers: list[tuple[str, Path]] = []
 
     def make(kind: str) -> Path:
-        identifier = Path(f"adr_it/{kind}/{uuid4().hex}.db")
+        identifier = Path(f"adr_it/{kind}/{uuid4().hex}")
         identifiers.append((kind, identifier))
         return identifier
 
@@ -183,7 +183,7 @@ def test_lessons_store_fails_closed_without_postgresql(store_id, monkeypatch) ->
 def test_span_store_crud_constraints_and_recovery(store_id) -> None:
     identifier = store_id("tracing")
     store = SpanStore(identifier, "postgres")
-    assert not (identifier / "spans.db").exists()
+    assert not identifier.exists()
 
     now = int(time.time() * 1e9)
     store.write([_span("run1", "a", now), _span("run1", "b", now + 10), _span("run2", "c", now)])
@@ -201,7 +201,7 @@ def test_span_store_crud_constraints_and_recovery(store_id) -> None:
     assert recovered.load("run2") == [] and len(recovered.load("run1")) == 2
 
     with pytest.raises(ValueError):
-        SpanStore(identifier, "sqlite")
+        SpanStore(identifier, "file")
 
 
 def test_span_store_transactions_and_concurrency(store_id) -> None:

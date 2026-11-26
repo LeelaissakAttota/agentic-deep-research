@@ -59,7 +59,7 @@ def test_production_guard_rejects_nonloopback_targets_by_default() -> None:
     assert _plan(database_url="postgresql://user:pw@db.internal.example:5432/prod",
                  allow_nonlocal=True).allow_nonlocal is True
     with pytest.raises(BackupTargetError):
-        _plan(database_url="sqlite:///local.db")
+        _plan(database_url="mysql://local/db")
 
 
 def test_commands_and_results_never_carry_credentials() -> None:

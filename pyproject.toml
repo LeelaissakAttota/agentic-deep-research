@@ -36,7 +36,7 @@ dependencies = [
     "structlog>=24.0",
     "uvicorn>=0.25.0",
     "youtube-transcript-api>=1.2",
-    # PostgreSQL is the mandatory persistence backend (no SQLite/in-memory fallback).
+    # PostgreSQL is the mandatory persistence backend.
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.1",
 ]
@@ -113,8 +113,13 @@ line-length = 140
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "C90"]
+select = ["E", "F", "W", "C90", "TID251"]
 ignore = []
+
+# Module names below are the ban itself. Do not import them.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"sqlite3".msg = "Use the PostgreSQL persistence layer. This standard-library database module is banned."
+"aiosqlite".msg = "Use the PostgreSQL persistence layer. This third-party database module is banned."
 
 [tool.mypy]
 python_version = "3.12"
