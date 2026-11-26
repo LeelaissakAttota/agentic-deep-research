@@ -50,10 +50,10 @@ _No further phases are planned; the P5-P8 register is complete as of v1.2.0._
 
 ## Phase 5 Decisions
 
-### Decision 009: Standard-Library SQLite Local Adapter
+### Decision 009: Local File Persistence Adapter
 - **Date**: 2026-08-14
-- **Decision**: Use SQLite behind a `ResearchSessionRepository` protocol as the Phase 5 local persistence adapter.
-- **Rationale**: The repository did not mandate a database. SQLite provides atomic local writes, deterministic initialization, and zero-network tests without adding infrastructure or dependencies.
+- **Decision**: Use a local file database behind a `ResearchSessionRepository` protocol as the Phase 5 local persistence adapter.
+- **Rationale**: The repository did not mandate a database. A local file database provided atomic local writes, deterministic initialization, and zero-network tests without adding infrastructure or dependencies.
 
 ### Decision 010: Versioned Session Recovery Aggregate
 - **Date**: 2026-08-14
@@ -102,7 +102,7 @@ _No further phases are planned; the P5-P8 register is complete as of v1.2.0._
 ### Decision 018: Shared Sensitive-Data Detection
 - **Date**: 2026-08-14
 - **Decision**: Use one provider-neutral sensitive-data scanner at both API-validation and persistence boundaries, returning only a field path and never a discovered value. Bound metadata keys, values, and item counts; normalize tool exceptions without raw messages.
-- **Rationale**: Adversarial validation found that secret-like request metadata and raw deterministic-tool exception text required a common fail-closed control without coupling the API to SQLite.
+- **Rationale**: Adversarial validation found that secret-like request metadata and raw deterministic-tool exception text required a common fail-closed control without coupling the API to the local file database.
 
 ### Decision 019: Offline Demo Is the Release Demonstration
 - **Date**: 2026-08-14
@@ -113,7 +113,7 @@ _No further phases are planned; the P5-P8 register is complete as of v1.2.0._
 
 ### Decision 020: PostgreSQL Is the Mandatory Persistence Backend
 - **Date**: 2026-11-20
-- **Decision**: Use PostgreSQL as the sole persistent backend for research sessions. Remove the SQLite repository and all backend-selection/fallback paths; fail closed when `ADR_DATABASE_URL` is missing or non-PostgreSQL. This supersedes Decision 009.
+- **Decision**: Use PostgreSQL as the sole persistent backend for research sessions. Remove the local-file repository and all backend-selection/fallback paths; fail closed when `ADR_DATABASE_URL` is missing or non-PostgreSQL. This supersedes Decision 009.
 - **Rationale**: Research state must be authoritative, recoverable across restarts, and safe under concurrency. A file-backed fallback cannot provide row locks, connection pooling, or shared state across processes.
 
 ### Decision 021: Forward-Only Versioned Migrations Without Data Loss

@@ -56,7 +56,7 @@ def test_defaults_everything_off(clean_env: None) -> None:
     assert s.otel_exporter == "off" and s.ab_config == "" and s.neo4j_uri == ""
     rows = backend_status(s)
     # Every optional backend is off; the mandatory session database is 'unreachable' because
-    # ADR_DATABASE_URL is absent (fail closed, no SQLite fallback).
+    # ADR_DATABASE_URL is absent (fail closed, no other database fallback).
     assert {r["state"] for r in rows} <= {"off", "unreachable"}
     assert [r for r in rows if r["name"] == "Session database"][0]["state"] == "unreachable"
 

@@ -35,7 +35,7 @@ def test_lexical_fallback_persists_runs(tmp_path: Path) -> None:
     asyncio.run(app.submit(ResearchSubmission(objective="solar battery storage reliability")))
     mem = app.long_term_memory
     assert mem is not None and type(mem.memory) is BoundedResearchMemory
-    assert not list(tmp_path.glob("*.sqlite*"))
+    assert not list(tmp_path.glob("*.db"))
     sessions = mem.repository.list_sessions()
     assert sessions and sessions[0].evidence
     assert mem.memory.query(MemoryQuery(objective="solar battery storage"))

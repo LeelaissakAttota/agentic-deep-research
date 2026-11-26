@@ -105,12 +105,6 @@ data/
 reports/
 *.db
 *.db-journal
-*.sqlite
-*.sqlite-journal
-*.sqlite3
-*.sqlite3-journal
-*.sqlite3-shm
-*.sqlite3-wal
 
 # Cache directories for tools
 .cache/

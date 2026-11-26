@@ -94,11 +94,6 @@ class SpanStore:
             log.warning("span store prune failed: %s", type(exc).__name__)
             return []
 
-    @property
-    def db_path(self) -> Path:
-        """Legacy interface only: no local database file is used."""
-        return self.dir / "spans.db"
-
     @contextmanager
     def _connect(self) -> Iterator[StoreConnection]:
         with store_connection("tracing", self.dir) as db:

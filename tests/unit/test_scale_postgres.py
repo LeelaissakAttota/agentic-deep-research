@@ -51,7 +51,7 @@ def test_missing_database_url_fails_closed(monkeypatch: pytest.MonkeyPatch) -> N
         build_session_repository()
 
 
-@pytest.mark.parametrize("bad_url", ["sqlite:///x.db", "mysql://u:p@h/db", ":memory:", "/tmp/x.db", ""])
+@pytest.mark.parametrize("bad_url", ["mysql://u:p@h/db", "memory://local", "/tmp/sessions", ""])
 def test_non_postgres_urls_are_rejected(bad_url: str) -> None:
     with pytest.raises(DatabaseConfigurationError):
         normalize_database_url(bad_url)

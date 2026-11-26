@@ -1,4 +1,4 @@
-"""Notes CRUD and local reminders (SQLite in a temp dir)."""
+"""Notes CRUD and local reminders (PostgreSQL store, isolated logical id)."""
 
 from __future__ import annotations
 

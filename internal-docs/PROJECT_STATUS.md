@@ -14,7 +14,7 @@ Phase 8 (P2) — Performance and Scalability (APPROVED; **P2 DELIVERY CLOSED 202
 ## P1 Completion Evidence
 
 - P1 PostgreSQL-only persistence migration completed and published: commits `713ed99` (migration) and `0ebd227` (merge with reviewed upstream `main`).
-- All four stores (research sessions, assistant, lessons, span/trace) use PostgreSQL at runtime; no SQLite runtime dependency or fallback remains.
+- All four stores (research sessions, assistant, lessons, span/trace) use PostgreSQL at runtime; no other database runtime dependency or fallback remains.
 - Validated baseline at the published commit: full pytest 1288 passed / 57 skipped; real-PostgreSQL integration 24 passed / 3 skipped; Ruff, MyPy, Windows MyPy and offline lock check all exit 0.
 - Forward-only research migrations and real-PostgreSQL integration tests are in place; legacy local database files were preserved, not deleted or imported.
 

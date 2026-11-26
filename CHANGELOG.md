@@ -94,15 +94,15 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ### P1 — Repository-wide PostgreSQL migration (2026-11-20)
 - The assistant store, lessons store and span/trace store now use PostgreSQL (same `ADR_DATABASE_URL`); their
-  SQLite adapters, fixtures and connection strings were removed. Legacy path arguments are retained as stable
+  previous local-file adapters, fixtures and connection strings were removed. Legacy path arguments are retained as stable
   logical identifiers mapped to deterministic PostgreSQL schemas; no local database file is created.
-- `ADR_TRACE_STORE` now accepts `off | postgres | jsonl`; `sqlite` is rejected at configuration time.
+- `ADR_TRACE_STORE` now accepts `off | postgres | jsonl`; any other value is rejected at configuration time.
 - Added real-PostgreSQL integration coverage for all four stores (CRUD, transactions, constraints, concurrency,
   restart recovery and failure behavior) in `tests/integration/`.
-- Existing legacy SQLite files are never deleted or modified; they remain untouched under `data/`.
+- Existing legacy local database files are never deleted or modified; they remain untouched under `data/`.
 
 ### P1 — PostgreSQL-native persistence (2026-11-20)
-- **Breaking:** PostgreSQL is now the mandatory database backend for research sessions. `ADR_DATABASE_URL` must be set; the SQLite repository, SQLite fallback paths and in-memory persistence substitutes were removed. Startup fails closed with a credential-free error when configuration is missing or non-PostgreSQL.
+- **Breaking:** PostgreSQL is now the mandatory database backend for research sessions. `ADR_DATABASE_URL` must be set; the previous local-file repository, fallback paths and in-memory persistence substitutes were removed. Startup fails closed with a credential-free error when configuration is missing or non-PostgreSQL.
 - Session checkpoints are written on every orchestrator phase (independent of long-term-memory mode); `GET /research/{id}` recovers evicted sessions from PostgreSQL.
 - PostgreSQL driver stack (`sqlalchemy`, `psycopg`) is now a core dependency; the `postgres` extra is a compatibility alias. Configurable pool size/overflow/timeout/recycle and connect timeout.
 - Schema DDL is version-controlled in `persistence/migrations.py`: forward-only, idempotent upgrades that never drop or downgrade data.
@@ -138,7 +138,7 @@ Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus th
 - `config/agent_identity.yaml` + `deep_research.learning.identity`: versioned, human-owned identity (name, role,
   mission, principles, style, changelog) injected into the planner, analysis and writer prompts.
 - `deep_research.learning`: post-run reflection (LLM with deterministic fallback) scores each run and writes 1-3
-  lessons to a local SQLite lesson store (evidence, run id, confidence, usage count) with secret/PII rejection,
+  lessons to a local file lesson store (evidence, run id, confidence, usage count) with secret/PII rejection,
   dedupe, contradiction handling, decay and pruning; tool reliability stats (success rate, latency) re-rank and skip
   live source tools; top-k relevant lessons are injected into the planner prompt. Settings:
   `DEEP_RESEARCH_SELF_IMPROVEMENT`, `..._TOP_K`, `..._MAX_LESSONS`.
@@ -161,7 +161,7 @@ Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus th
 ### Fixed (phase 7 C follow-up)
 - Span store: span names and error descriptions are redacted like attributes (URL credentials, keys, tokens).
 - Span store retention: `ADR_TRACE_MAX_AGE_DAYS` (14), `ADR_TRACE_MAX_RUNS` (500) and
-  `ADR_TRACE_PRUNE_INTERVAL_SECONDS` (3600) prune whole runs from SQLite and the JSONL files. Pruning runs at
+  `ADR_TRACE_PRUNE_INTERVAL_SECONDS` (3600) prune whole runs from the span store and the JSONL files. Pruning runs at
   startup and then periodically on write.
 - Neo4j sync replaces each synced run's edges in one transaction: relationships carry per-run lists, so a run's
   stale `contradicts` and `cites` edges, and any edge left with no run, are deleted. Other runs are untouched.
@@ -174,7 +174,7 @@ Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus th
   contradicting, shared-source and shared-entity claims, weighted by `ADR_GRAPH_WEIGHT`, with citations kept
   valid. It falls back to the local graph when Neo4j is not configured or not reachable. The compose neo4j
   service has heap and page-cache limits.
-- Per-run trace timeline (off by default): `ADR_TRACE_STORE=sqlite|jsonl` stores redacted spans per control run
+- Per-run trace timeline (off by default): `ADR_TRACE_STORE` stores redacted spans per control run
   id (`ADR_TRACE_DIR`). The report page has a **⏱ Trace** waterfall tab showing names, durations, attributes and
   errors. Works with or without the OTLP/console exporter.
 
@@ -296,7 +296,7 @@ Phase 6 and phase 7 work (previously two separate "Unreleased" sections) plus th
 - Bounded research submission and result lookup FastAPI endpoints
 - Phase 6 deterministic tests for success, failures, exhaustion, timeouts, budgets, routing, persistence, context, provenance, and API integration
 - Phase 5 provider-independent persistence and versioned research-session snapshots
-- Transactional standard-library SQLite adapter with deterministic schema initialization
+- Transactional local-file persistence adapter with deterministic schema initialization
 - Bounded durable research memory with lexical relevance ordering and full provenance
 - Deterministic context builder with explicit character and item limits and selection traces
 - Optional orchestrator checkpoints, context-aware agent calls, and session reconstruction

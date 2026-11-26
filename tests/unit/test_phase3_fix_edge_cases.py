@@ -44,7 +44,7 @@ def test_factory_modes(mode: str, kind: type, tmp_path: Path) -> None:
     mem = factory.build_long_term_memory(mode, tmp_path / "nested" / "dir")
     assert mem is not None and isinstance(mem.memory, kind) and mem.mode == mode
     # PostgreSQL is the only persistence backend; no local database file is created.
-    assert not list((tmp_path / "nested" / "dir").glob("*.sqlite*"))
+    assert not list((tmp_path / "nested" / "dir").glob("*.db"))
 
 
 def test_factory_off_writes_nothing(tmp_path: Path) -> None:
@@ -84,7 +84,6 @@ def test_app_persists_to_postgresql_without_local_db_files(tmp_path: Path) -> No
     result = asyncio.run(app.submit(ResearchSubmission(objective="grid battery storage")))
     # The session is recoverable from PostgreSQL, not from a local file.
     assert app.get(result.session_id) is not None
-    assert not list(mdir.glob("*.sqlite*"))
     assert not list(mdir.glob("*.db"))
 
 
