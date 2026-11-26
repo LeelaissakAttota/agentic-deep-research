@@ -12,8 +12,9 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from pg_gate import pg_importorskip
 
-sa = pytest.importorskip("sqlalchemy")
+sa = pg_importorskip("sqlalchemy")
 
 from deep_research.assistant.notes import NotesService  # noqa: E402
 from deep_research.assistant.profile import load_profile, save_profile  # noqa: E402

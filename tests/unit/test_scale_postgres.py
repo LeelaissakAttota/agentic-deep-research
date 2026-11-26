@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+# ruff: noqa: E402  (pg_importorskip must run before importing the adapter)
+
 import json
 from pathlib import Path
 from uuid import UUID
 
 import pytest
+from pg_gate import pg_importorskip
 
-pytest.importorskip("sqlalchemy")
+pg_importorskip("sqlalchemy")
 
 from deep_research.memory.factory import build_long_term_memory
 from deep_research.persistence.contracts import (

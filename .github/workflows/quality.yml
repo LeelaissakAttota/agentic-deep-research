@@ -39,6 +39,8 @@ jobs:
     env:
       # Ephemeral, localhost-only CI database. Never a production credential.
       ADR_TEST_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
+      # PG is mandatory in CI: a skipped PG test is a failed gate.
+      ADR_REQUIRE_PG: '1'
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

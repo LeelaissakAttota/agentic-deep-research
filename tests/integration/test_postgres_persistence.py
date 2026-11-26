@@ -12,8 +12,9 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from pg_gate import pg_importorskip
 
-sa = pytest.importorskip("sqlalchemy")
+sa = pg_importorskip("sqlalchemy")
 
 from deep_research.persistence.contracts import (  # noqa: E402
     PersistenceConflictError,

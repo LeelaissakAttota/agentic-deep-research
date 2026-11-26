@@ -32,7 +32,7 @@
                     "monitoring"
                 ],
                 "summary": "Ready Check",
-                "description": "Readiness check endpoint: returns 200 if the application foundation is ready.\nIn Phase 1, we consider the application ready if the configuration is loaded.",
+                "description": "Readiness: 200 only when PostgreSQL answers; 503 when it cannot.\n\n``/health`` remains liveness-only. No URL, credential or driver text is echoed.",
                 "operationId": "ready_check_ready_get",
                 "responses": {
                     "200": {
