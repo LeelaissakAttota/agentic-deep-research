@@ -16,6 +16,7 @@ from deep_research.api.research_service import (
     ResearchSubmission,
     _normalize_report,
 )
+from deep_research.core.agents.live_analysis_agent import LiveAnalysisAgent
 from deep_research.core.agents.live_research_agent import LiveResearchAgent
 from deep_research.core.agents.report_agent import DeterministicReportAgent
 from deep_research.core.config import Settings
@@ -27,6 +28,7 @@ from deep_research.demo.tools import (
     DemoDocumentReaderTool,
     DemoWebSearchTool,
 )
+from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.tools.tool import ToolRequest
 from deep_research.tools.web_tools import WebSearchTool
@@ -160,6 +162,81 @@ def test_live_report_agent_does_not_mark_a_live_report_synthetic() -> None:
     assert report["synthetic"] is False
     assert report["research_mode"] == "live"
     assert not str(report["content"]).startswith(DEMO_BANNER)
+
+
+def test_live_run_with_empty_findings_is_honest_and_never_demo() -> None:
+    """Bugbot HIGH: no live excerpts must yield an honest live report, not demo claims."""
+    state = ResearchState(request_id=uuid4())
+    state.metadata["objective"] = "What is the evidence for community solar?"
+    plan = ResearchPlan(request_id=uuid4(), objective=str(state.metadata["objective"]), tasks=[])
+    analysis = asyncio.run(LiveAnalysisAgent().analyze(state, plan))
+    assert analysis["analysis_mode"] == "live_no_evidence"
+    assert analysis["claims"] == []
+    assert analysis["summary"] == "No live evidence found for this question"
+
+    report = asyncio.run(DeterministicReportAgent(synthetic=False).generate_report(state, analysis, plan=plan))
+    assert report["synthetic"] is False
+    assert report["research_mode"] == "live"
+    assert report["claims"] == []
+    assert "demo" not in str(report).casefold()
+    coverage = report["coverage"]
+    assert coverage["question_counts"]["not answered (no live evidence)"] == len(coverage["questions"])
+    assert all(q["status"] == "not answered (no live evidence)" and q["confidence"] == 0.0
+               for q in coverage["questions"])
+    assert coverage["evidence_coverage"]["confidence"] == 0.0
+
+
+def test_reloaded_pre_h1_offline_snapshot_keeps_demo_labels() -> None:
+    """Bugbot MEDIUM: current live settings must not relabel a stored offline run."""
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Legacy offline report",
+        "content": "Research Report: old demo output",
+        "claims": [],
+        "mode": "offline_deterministic",
+        "sources_consulted": ["https://example.com/result/1"],
+        "agent_mode": "unknown",
+    }
+    app = ResearchApplication(Settings(_env_file=None, research_mode="live"))
+    response = app._response(state)
+
+    assert response.synthetic is True
+    assert response.research_mode == "offline"
+    assert response.agent_mode == "unknown"
+    assert response.report is not None
+    assert response.report["synthetic"] is True
+    assert response.report["research_mode"] == "offline"
+    assert response.report["agent_mode"] == "unknown"
+
+
+def test_reloaded_unknown_snapshot_never_claims_live() -> None:
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Legacy report", "content": "Some findings", "claims": [], "agent_mode": "unknown",
+    }
+    app = ResearchApplication(Settings(_env_file=None, research_mode="live"))
+    response = app._response(state)
+
+    assert response.synthetic is None
+    assert response.research_mode == "unknown"
+    assert response.agent_mode == "unknown"  # stored "unknown" is not rewritten by current policy
+    assert response.report is not None
+    assert response.report["synthetic"] is None
+    assert response.report["research_mode"] == "unknown"
+    assert response.report["agent_mode"] == "unknown"
+
+
+def test_reloaded_explicit_live_snapshot_is_respected() -> None:
+    state = ResearchState(request_id=uuid4())
+    state.metadata["report"] = {
+        "title": "Real report", "content": "Real findings", "claims": [],
+        "synthetic": False, "research_mode": "live", "agent_mode": "llm_with_fallback",
+    }
+    app = ResearchApplication(Settings(_env_file=None, research_mode="offline"))
+    response = app._response(state)
+    assert response.synthetic is False
+    assert response.research_mode == "live"
+    assert response.agent_mode == "llm_with_fallback"
 
 
 def test_normalizer_does_not_invent_an_agent_mode() -> None:

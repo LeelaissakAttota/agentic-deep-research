@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import inspect
+import json
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple, cast
 from uuid import UUID, uuid4
@@ -174,6 +175,44 @@ def _normalize_runtime(runtime: dict[str, Any]) -> dict[str, Any]:
     if isinstance(result.get("usage"), dict):
         result["usage"] = _normalize_usage(result["usage"])
     return result
+
+
+#: Stored-data signals that a pre-H1 snapshot came from the offline demo path.
+_DEMO_SNAPSHOT_MARKERS = ("demo_web_search", "demo_document_reader", "example.com")
+_OFFLINE_MODE_VALUES = frozenset({"offline", "offline_demo", "offline_deterministic", "demo"})
+
+
+def _snapshot_provenance(report: Mapping[str, Any], state: ResearchState) -> tuple[bool | None, str]:
+    """Infer honesty fields for a stored report that predates H1 metadata.
+
+    Never uses the *current* application settings: a reloaded pre-H1 offline
+    report must not surface as a live, non-synthetic run. Positive demo signals
+    (demo tool ids, example.com placeholders, a stored offline mode) label it as
+    an offline demo; without such evidence the provenance stays explicitly
+    unknown rather than claiming live.
+    """
+    explicit_synthetic = report.get("synthetic")
+    explicit_mode = report.get("research_mode")
+    try:
+        blob = json.dumps(report, default=str, ensure_ascii=False).casefold()
+    except (TypeError, ValueError):
+        blob = str(report).casefold()
+    metadata = state.metadata if isinstance(state.metadata, dict) else {}
+    mode_values = [report.get("mode"), metadata.get("mode"), metadata.get("research_mode")]
+    params = report.get("params")
+    if isinstance(params, Mapping):
+        mode_values.append(params.get("mode"))
+    demo_signal = any(marker in blob for marker in _DEMO_SNAPSHOT_MARKERS) or any(
+        str(value).strip().casefold() in _OFFLINE_MODE_VALUES for value in mode_values if value is not None
+    )
+    synthetic = explicit_synthetic if isinstance(explicit_synthetic, bool) else (True if demo_signal else None)
+    if isinstance(explicit_mode, str) and explicit_mode.strip():
+        mode = explicit_mode
+    elif synthetic is True:
+        mode = "offline"
+    else:
+        mode = "unknown"
+    return synthetic, mode
 
 
 def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
@@ -885,14 +924,24 @@ class ResearchApplication:
     def _response(self, state: ResearchState) -> ResearchRunResponse:
         report = state.metadata.get("report")
         runtime = state.metadata.get("runtime")
-        report_dict = _normalize_report(report) if isinstance(report, dict) else None
-        if report_dict and report_dict.get("agent_mode") in (None, "unknown"):
-            # A reloaded (PostgreSQL) snapshot predates the resolved label written
-            # at submit time; derive the same value from this application's policy.
-            report_dict["agent_mode"] = self.resolved_agent_mode
-        synthetic = bool(report_dict.get("synthetic")) if report_dict else None
-        research_mode = str(report_dict.get("research_mode") or self.settings.research_mode) if report_dict else None
-        agent_mode = str(report_dict.get("agent_mode")) if report_dict and report_dict.get("agent_mode") else None
+        report_dict: dict[str, Any] | None = None
+        synthetic: bool | None = None
+        research_mode: str | None = None
+        agent_mode: str | None = None
+        if isinstance(report, dict):
+            # Bugbot MEDIUM: a reloaded pre-H1 snapshot has no honesty keys.
+            # Derive them from stored evidence, never from today's settings.
+            synthetic, research_mode = _snapshot_provenance(report, state)
+            labeled = dict(report)
+            labeled["synthetic"] = synthetic
+            labeled["research_mode"] = research_mode
+            report_dict = _normalize_report(labeled)
+            # H1/M10: preserve the stored agent_mode (including "unknown"); the
+            # current application's policy must not rewrite a historical run.
+            if report_dict.get("agent_mode"):
+                agent_mode = str(report_dict["agent_mode"])
+        else:
+            agent_mode = None
         return ResearchRunResponse(
             session_id=state.id,
             request_id=state.request_id,
