@@ -191,6 +191,18 @@ curl -X POST http://127.0.0.1:8000/research \
 scripts/start-dashboard.sh    # then open http://127.0.0.1:8502
 ```
 
+### Alembic on Windows (PowerShell)
+
+Alembic does **not** read `.env`; it only reads `ADR_DATABASE_URL` from the process environment. In PowerShell, load that one value first (never print it or commit it), then run Alembic:
+
+```powershell
+$env:ADR_DATABASE_URL = ((Get-Content .env | Where-Object { $_ -like 'ADR_DATABASE_URL=*' }) -replace '^ADR_DATABASE_URL=','').Trim()
+alembic current
+alembic upgrade head
+```
+
+If revision `0002` was stamped without pgvector installed, run `alembic downgrade 0001_baseline` and then `alembic upgrade head`. See [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
+
 ### Offline is a labelled demo; live is real research
 
 `DEEP_RESEARCH_RESEARCH_MODE=offline` is the **safe default** (Dockerfile, compose, `.env.example`, Render). It is a *synthetic demo*, not research: the only web/document tools are `demo_web_search` and `demo_document_reader` in `deep_research/demo/`, which return `example.com` placeholders and never touch the network. Reports therefore carry `synthetic: true`, `research_mode: "offline"`, start with **DEMO – synthetic data, not real research**, show claims with confidence 0, and mark coverage questions `not answered (demo)`. The API response repeats `synthetic`, `research_mode` and the resolved `agent_mode` at top level.
