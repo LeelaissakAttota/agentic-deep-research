@@ -157,6 +157,19 @@ state, plans, sources, evidence, claims, task links, evaluation history and repo
 metadata. There is no other database or in-memory fallback; startup fails closed if
 `ADR_DATABASE_URL` is missing.
 
+**Alembic note (PowerShell):** Alembic does not read `.env`; it reads only
+`ADR_DATABASE_URL` from the environment. Set that value first (never print it),
+then run `alembic current` / `alembic upgrade head`:
+
+```powershell
+$env:ADR_DATABASE_URL = ((Get-Content .env | Where-Object { $_ -like 'ADR_DATABASE_URL=*' }) -replace '^ADR_DATABASE_URL=','').Trim()
+alembic current
+alembic upgrade head
+```
+
+If revision `0002` was stamped without pgvector, run `alembic downgrade 0001_baseline`
+and then `alembic upgrade head` (see [docs/MIGRATIONS.md](MIGRATIONS.md)).
+
 ### Security controls
 Bearer-token auth on protected routes, request body/concurrency caps, secret-like
 metadata rejection, SSRF guard on fetched URLs, non-root container runtime,
