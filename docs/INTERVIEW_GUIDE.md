@@ -4,6 +4,24 @@ This guide is based on `docs/TECHNICAL_VALIDATION_REPORT.md` and the actual
 repository. It separates verified facts from limitations. Do not present the
 project as production-deployed or as having capabilities that are not implemented.
 
+**Current status (2026-11-28):** verified on `main` at `aaaf0e3`. The authoritative,
+dated test result is the [README.md test results table](../README.md); this guide
+intentionally does not repeat a hardcoded suite count so it cannot go stale.
+
+## Current merged scope (2026-11-28)
+
+| PR | What is merged on `main` |
+|---|---|
+| #22 | Tavily-first live search with auditable provider provenance and redaction. |
+| #23 | H1 honest offline demo labelling, the demo/live Compose profile and M10 `agent_mode`. |
+| #24 | Persistence error mapping, typed DB statuses, DB URL authority split and Compose DB env wiring. |
+| #25 | Alembic baseline migrations and grouped Dependabot updates. |
+| #26 | H5 fail-closed claim verification, engine disposal and 23505 confirmation. |
+| #27 | README/dashboard test-count pointers — no hardcoded suite count in the UI. |
+
+Optional RAG (M11) is **in progress on a separate branch** and is **not** part of
+this baseline. Do not present it as done.
+
 ---
 
 ## A. Project Introduction
@@ -63,7 +81,8 @@ Walk through in this order:
 6. **Persistence and recovery** — `ResearchSessionSnapshot` is stored atomically
    in PostgreSQL with schema version 1; checkpoints, reconstruction and optional
    resume are supported.
-7. **Validation** — full suite 1,674 passed/58 skipped; Docker build and
+7. **Validation** — full-suite result: see the [README.md test results table](../README.md)
+   (latest dated row, real PostgreSQL with `ADR_REQUIRE_PG=1`); Docker build and
    smoke verified; cross-instance `pg_dump`/`pg_restore` verified; security scans
    executed with one Critical fixed and High OS findings remaining.
 
@@ -241,9 +260,14 @@ Neo4j), and optional `api` profile. No Kubernetes is introduced.
 ### 9. Test strategy
 - **Problem:** repeated full-suite runs are slow and unnecessary.
 - **Investigation:** prior evidence exists at the same commit tree.
-- **Solution:** reuse full-suite baseline; run only focused tests after changes.
-- **Validation:** 1,674 passed/58 skipped final run; 6 backup tests after Phase 3.
-- **Remaining limitation:** full suite was not rerun in Phases 1–4.
+- **Solution:** keep the dated, authoritative count in the README test table and
+  reference it, instead of copying a number into multiple interview documents.
+- **Validation:** the full suite was rerun on `main` with real PostgreSQL and
+  `ADR_REQUIRE_PG=1` on 2026-11-28; exact passed/skipped counts are in the
+  [README.md test results table](../README.md). Historical focused runs: 6 backup
+  tests after Phase 3.
+- **Remaining limitation:** a focused run after a change is not a substitute for
+  the full gate.
 
 ---
 
@@ -259,9 +283,11 @@ Neo4j), and optional `api` profile. No Kubernetes is introduced.
   Scout found 1 Critical initially and 0 after remediation.
 - **Remaining findings:** High Debian OS findings remain; no complete safe fix
   from the pinned base; some Python findings are non-runtime layer artifacts.
-- **CI limitations:** dependency-audit job is opt-in/skipped; Dependabot and code
-  scanning are disabled; no image build/scan job in CI. GitGuardian passed on the
-  merge PR but is only a secret check.
+- **CI limitations:** dependency-audit job is opt-in/skipped; GitHub code scanning
+  is still disabled; no image build/scan job in CI. Grouped weekly Dependabot
+  configuration was added in PR #25, but its PRs are gated only by the standard
+  `quality` workflow. GitGuardian passed on the earlier merge PR but is only a
+  secret check.
 
 Do not say "no vulnerabilities" or "secure by default."
 
@@ -381,10 +407,12 @@ Do not say "no vulnerabilities" or "secure by default."
     rejection are tested.
 
 ### 9. Testing
-52. **What is the full-suite result?** 1,674 passed, 58 skipped on disposable PG.
-53. **Was it rerun in Phase 4?** No.
-54. **What focused tests ran recently?** Deployment (9 passed/3 skipped), backup
-    (6 passed).
+52. **What is the full-suite result?** See the current dated row in the README.md
+    test results table (real PostgreSQL, `ADR_REQUIRE_PG=1`).
+53. **Was it rerun recently?** Yes — the full suite was rerun on `main` on
+    2026-11-28; no count is repeated here so it cannot drift from README.
+54. **What focused tests ran historically?** Deployment (9 passed/3 skipped) and
+    backup (6 passed); these are focused runs, not the full-suite baseline.
 55. **Which quality gates pass?** Ruff, MyPy strict, `git diff --check`.
 56. **Are live tests mandatory?** No; live paths are opt-in and skipped by default.
 
@@ -461,8 +489,64 @@ the reason." Examples:
   to the report and why I did not apply a partial fix."
 - "I verified cross-instance logical restore of session data; I have not tested
   WAL/PITR or production DR."
-- "The full suite passed before the final documentation phases; I reused that
-  evidence rather than rerunning it."
+- "The full suite is rerun on `main` before interviews; the exact count lives in
+  the README test table, not in a document that can drift."
 
 This is stronger than overclaiming because every boundary is backed by a named
 artifact.
+
+---
+
+## K. Demo checklist (offline, no paid APIs)
+
+Verified on 2026-11-28 in this repository. Generate a local 16+ character token
+and local passwords in every terminal; never print them or values from `.env`.
+Use one terminal per long-running process.
+
+```powershell
+# 1. Start disposable PostgreSQL (Compose binds 127.0.0.1:5433)
+$env:ADR_PG_PASSWORD = "<locally generated>"
+docker compose up -d postgres
+$env:ADR_DATABASE_URL = "postgresql://adr:$env:ADR_PG_PASSWORD@127.0.0.1:5433/adr"
+$env:DEEP_RESEARCH_CONTROL_TOKEN = "<locally generated, 16+ chars>"
+$env:DEEP_RESEARCH_RESEARCH_MODE = "offline"
+$env:DEEP_RESEARCH_DISABLE_DOTENV = "1"
+$env:PYTHONPATH = "src"
+
+# 2. Terminal 1 — research API on 127.0.0.1:8000
+.\.venv\Scripts\python.exe -m uvicorn deep_research.api.main:app --host 127.0.0.1 --port 8000
+
+# 3. Terminal 2 — control API on :8711 + dashboard on 127.0.0.1:8502
+.\scripts\start-dashboard.ps1
+# Linux/macOS: scripts/start-dashboard.sh
+
+# 4. Terminal 3 — sample research query (offline, deterministic)
+curl -X POST http://127.0.0.1:8000/research `
+  -H "Content-Type: application/json" `
+  -H "Authorization: Bearer $env:DEEP_RESEARCH_CONTROL_TOKEN" `
+  -d @examples/sample_request.json
+
+# 5. Optional batch demo (no server needed)
+.\.venv\Scripts\python.exe -m deep_research.demo --objective "Offline demo smoke test"
+```
+
+Verification performed: `docker compose config --services` and `docker compose up
+--dry-run postgres` (no container created); `/health`, `/ready` and `/version`
+returned 200; `POST /research` and `GET /research/<session_id>` returned 200; an
+empty objective returned 422; the demo command exited 0 with
+`synthetic: true`/`research_mode: offline`; the dashboard script started both
+local services (dashboard HTTP 200, control API 401 without a token).
+
+What to show:
+
+- **Citations** — the returned report carries stable `evidence_gathered` and
+  `sources_consulted` IDs; `GET /research/<session_id>` returns the same terminal
+  result from PostgreSQL.
+- **Claim verification** — `report["verification"]` and the dashboard's
+  *Verification / Evidence* panel; fail-closed means an unverifiable claim is
+  `verified: false`, never displayed as verified.
+- **Fail-closed behaviour** — omit the bearer token (401), post an empty objective
+  (422), request an unknown session (404).
+- The offline output is synthetic and labelled **DEMO – synthetic data, not real
+  research**; never present it as live research. Optional RAG is still in progress
+  and is not part of this demo baseline.
