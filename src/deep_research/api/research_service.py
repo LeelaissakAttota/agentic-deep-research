@@ -8,21 +8,22 @@ import inspect
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple, cast
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from deep_research.core.agents.analysis_agent import AnalysisAgent, DeterministicAnalysisAgent
-from deep_research.core.agents.deterministic_research_agent import (
-    DeterministicResearchAgent,
-)
+from deep_research.demo.agent import DeterministicResearchAgent
 from deep_research.core.agents.research_agent import ResearchAgent
 from deep_research.core.agents.evaluation_agent import DeterministicEvaluationAgent, EvaluationAgent
 from deep_research.core.agents.planning_agent import DeterministicPlanningAgent, PlanningAgent
 from deep_research.core.agents.report_agent import DeterministicReportAgent
+from deep_research.demo import DEMO_BANNER
+from deep_research.demo.tools import DEMO_TOOL_IDS
 from deep_research.verification.fact_check import ClaimVerifier
 from deep_research.core.config import Settings
 from deep_research.core.orchestration.master_research_orchestrator import (
@@ -39,6 +40,7 @@ from deep_research.models.model_gateway import ModelGateway
 from deep_research.tools.web_tools import WebFetchTool
 from deep_research.persistence.contracts import (
     PersistenceConflictError,
+    PersistenceError,
     PersistenceNotFoundError,
     PersistenceSchemaError,
     ResearchSessionRepository,
@@ -125,6 +127,8 @@ _REPORT_KEY_ORDER = (
     "status",
     "citations",
     "agent_mode",
+    "synthetic",
+    "research_mode",
 )
 
 # Canonical claim key order
@@ -175,13 +179,121 @@ def _normalize_runtime(runtime: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+#: Strong, structured stored-data signals that a pre-H1 snapshot came from the
+#: offline demo path. Free-text mentions are deliberately NOT in this list.
+_DEMO_PLACEHOLDER_HOST = "example.com"
+_OFFLINE_MODE_VALUES = frozenset({"offline", "offline_demo", "offline_deterministic", "demo"})
+_TOOL_ID_FIELDS = frozenset({
+    "tool", "tool_id", "tool_name", "assigned_tool", "identifier", "tools", "tool_calls", "steps", "plan",
+})
+_URL_FIELDS = frozenset({
+    "url", "source", "source_url", "link", "href", "citation_url",
+    "citations", "sources", "sources_consulted", "references",
+})
+
+
+def _string_leaves(node: Any, key: str = "") -> Iterator[tuple[str, str]]:
+    """Yield ``(enclosing_field, value)`` for every string leaf in stored data.
+
+    The enclosing field name is carried through lists so that string-list
+    shapes (e.g. ``sources_consulted: ["https://example.com/..."]`` or
+    ``tools: ["demo_web_search"]``) keep their structured context.
+    """
+    if isinstance(node, str):
+        if key:
+            yield key.casefold(), node
+    elif isinstance(node, Mapping):
+        for child_key, value in node.items():
+            yield from _string_leaves(value, str(child_key))
+    elif isinstance(node, (list, tuple, set)):
+        for item in node:
+            yield from _string_leaves(item, key)
+
+
+def _is_demo_placeholder_url(value: str) -> bool:
+    """True only when a URL/source field's HOST is exactly the demo placeholder."""
+    candidate = value.strip()
+    if not candidate:
+        return False
+    try:
+        host = urlsplit(candidate).hostname
+    except ValueError:
+        return False
+    if host is not None:
+        return host.casefold() == _DEMO_PLACEHOLDER_HOST
+    return candidate.casefold() == _DEMO_PLACEHOLDER_HOST
+
+
+def _has_structured_demo_signal(report: Mapping[str, Any], state: ResearchState) -> bool:
+    """Look only in typed fields: demo tool ids, URL hosts and stored modes.
+
+    Titles, content and snippets are never scanned as evidence: a live report
+    may legitimately mention example.com in prose.
+    """
+    leaves = list(_string_leaves(report))
+    for key, value in leaves:
+        if key in _TOOL_ID_FIELDS and value.strip().casefold() in DEMO_TOOL_IDS:
+            return True
+    for key, value in leaves:
+        if key in _URL_FIELDS and _is_demo_placeholder_url(value):
+            return True
+    metadata = state.metadata if isinstance(state.metadata, dict) else {}
+    mode_values: list[Any] = [metadata.get("mode"), metadata.get("research_mode")]
+    mode_values.extend(value for key, value in leaves if key == "mode")
+    return any(
+        isinstance(value, str) and value.strip().casefold() in _OFFLINE_MODE_VALUES
+        for value in mode_values
+    )
+
+
+def _snapshot_provenance(report: Mapping[str, Any], state: ResearchState) -> tuple[bool | None, str]:
+    """Infer honesty fields for a stored report that predates H1 metadata.
+
+    Explicit stored honesty fields are authoritative. Otherwise only strong,
+    structured signals count: a known demo tool id, a citation/source URL whose
+    host is exactly the demo placeholder, or a stored offline mode. A prose
+    mention of "example.com" is never evidence. If the signals are absent or
+    ambiguous the provenance is explicitly unknown -- never guessed live.
+    """
+    stored_synthetic = report.get("synthetic")
+    stored_mode = report.get("research_mode")
+    synthetic = stored_synthetic if isinstance(stored_synthetic, bool) else None
+    mode = str(stored_mode).strip() if isinstance(stored_mode, str) and stored_mode.strip() else None
+
+    if synthetic is not None and mode is not None:
+        return synthetic, mode
+    if synthetic is None and mode is not None:
+        normalized = mode.casefold()
+        if normalized in _OFFLINE_MODE_VALUES:
+            return True, mode
+        if normalized == "live":
+            return False, mode
+        return None, mode
+    if synthetic is not None and mode is None:
+        return synthetic, "offline" if synthetic else "live"
+
+    # No explicit honesty metadata: infer only from structured stored evidence.
+    if _has_structured_demo_signal(report, state):
+        return True, "offline"
+    return None, "unknown"
+
+
 def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
     """Return report with canonical key order, preserving all original keys."""
     result = _ordered(report, _REPORT_KEY_ORDER)
     if isinstance(result.get("claims"), list):
         result["claims"] = _normalize_claims(result["claims"])
-    # Ensure agent_mode is present (deterministic for offline runs)
-    result.setdefault("agent_mode", "deterministic")
+    # H1/M10: never assert "deterministic" for a report whose mode is unknown.
+    # submit() writes the resolved mode explicitly.
+    result.setdefault("agent_mode", "unknown")
+    # A partial-report path can prepend "Partial report:" after the report
+    # agent added the banner. Put the honesty banner back at the very top.
+    if result.get("synthetic") is True and isinstance(result.get("content"), str):
+        content = str(result["content"])
+        banner = f"**{DEMO_BANNER}**"
+        if banner in content and not content.startswith(banner):
+            body = content.replace(banner, "", 1).strip()
+            result["content"] = f"{banner}\n\n{body}" if body else banner
     return result
 
 
@@ -235,6 +347,10 @@ class ResearchRunResponse(BaseModel):
     error: str | None = None
     report: dict[str, object] | None = None
     runtime: dict[str, object] | None = None
+    # H1: top-level honesty signals, mirroring the report metadata.
+    synthetic: bool | None = None
+    research_mode: str | None = None
+    agent_mode: str | None = None
 
 
 #: Approver signature: ``(kind, name, inputs) -> bool`` (sync or awaitable).
@@ -363,7 +479,12 @@ class ResearchApplication:
                     run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
             report = state.metadata.get("report")
             if isinstance(report, dict):
-                report["agent_mode"] = "llm_with_fallback" if self.agentic else "deterministic"
+                # H1/M10: report the mode that actually ran, not a hard-coded label.
+                report["agent_mode"] = self.resolved_agent_mode
+                report["research_mode"] = self.settings.research_mode
+                report["synthetic"] = bool(
+                    report.get("synthetic", self.settings.research_mode != "live")
+                )
             if learning is not None and ctx.learning_run is not None:
                 summary = await learning.after_run(
                     ctx.learning_run, run_id=run_id or str(state.id), objective=request.objective,
@@ -373,6 +494,10 @@ class ResearchApplication:
                 state.metadata["learning"] = summary
                 if isinstance(report, dict):
                     report["learning"] = summary
+            # Phase checkpoints happen before submit() adds the resolved honesty
+            # labels above. Persist the final snapshot so a later lookup sees the
+            # same agent_mode/research_mode/synthetic values as this response.
+            self._persist_final_labels(orchestrator)
             with self._cache_lock:
                 # Re-insert so a hit/refresh moves the entry to the tail:
                 # dict preserves insertion order, making eviction LRU, not FIFO.
@@ -570,6 +695,7 @@ class ResearchApplication:
         planning_agent: PlanningAgent = DeterministicPlanningAgent(
             sources, self.settings.preferred_sources(),
             self.settings.saved_topic_list(), max_tasks=self.settings.agent_max_plan_tasks,
+            web_tool="web_search" if self.settings.research_mode == "live" else "demo_web_search",
         )
         evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent(
             max_iterations=limits.max_research_iterations,
@@ -608,6 +734,7 @@ class ResearchApplication:
                 live_verify=self.settings.live_citation_verification,
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,
+                synthetic=self.settings.research_mode != "live",
             ),
             max_iterations=limits.max_research_iterations,
             execution_harness=harness,
@@ -726,6 +853,15 @@ class ResearchApplication:
             self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
         ctx.limiter = self._model_limiter
         return self._build_research_agent()
+
+    @property
+    def resolved_agent_mode(self) -> str:
+        """M10: the agent policy actually used by a run (not the raw setting).
+
+        ``llm_with_fallback`` only when LLM planning/evaluation/tool choice is
+        active; otherwise deterministic. Offline runs are always deterministic.
+        """
+        return "llm_with_fallback" if self.agentic else "deterministic"
 
     @property
     def agentic(self) -> bool:
@@ -853,14 +989,49 @@ class ResearchApplication:
         )
 
     @staticmethod
-    def _response(state: ResearchState) -> ResearchRunResponse:
+    def _persist_final_labels(orchestrator: Any) -> None:
+        """Checkpoint the final honesty labels written by ``submit``.
+
+        Injected/stub orchestrators in tests may not implement persistence; a
+        database failure must not change the in-memory response of a finished run.
+        """
+        persist = getattr(orchestrator, "_persist_checkpoint", None)
+        if not callable(persist):
+            return
+        try:
+            persist()
+        except PersistenceError:
+            pass
+
+    def _response(self, state: ResearchState) -> ResearchRunResponse:
         report = state.metadata.get("report")
         runtime = state.metadata.get("runtime")
+        report_dict: dict[str, Any] | None = None
+        synthetic: bool | None = None
+        research_mode: str | None = None
+        agent_mode: str | None = None
+        if isinstance(report, dict):
+            # Bugbot MEDIUM: a reloaded pre-H1 snapshot has no honesty keys.
+            # Derive them from stored evidence, never from today's settings.
+            synthetic, research_mode = _snapshot_provenance(report, state)
+            labeled = dict(report)
+            labeled["synthetic"] = synthetic
+            labeled["research_mode"] = research_mode
+            report_dict = _normalize_report(labeled)
+            # H1/M10: preserve the stored agent_mode (including "unknown"); the
+            # current application's policy must not rewrite a historical run.
+            if report_dict.get("agent_mode"):
+                agent_mode = str(report_dict["agent_mode"])
+        else:
+            agent_mode = None
         return ResearchRunResponse(
             session_id=state.id,
             request_id=state.request_id,
             status=state.status,
             error=state.error,
-            report=_normalize_report(report) if isinstance(report, dict) else None,
+            report=report_dict,
             runtime=_normalize_runtime(runtime) if isinstance(runtime, dict) else None,
+            synthetic=synthetic,
+            research_mode=research_mode,
+            agent_mode=agent_mode,
         )

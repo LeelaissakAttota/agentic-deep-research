@@ -11,7 +11,7 @@ import pytest
 from pydantic import SecretStr
 
 from deep_research.api.research_service import ResearchApplication, ResearchSubmission
-from deep_research.core.agents.deterministic_research_agent import DeterministicResearchAgent
+from deep_research.demo.agent import DeterministicResearchAgent
 from deep_research.core.agents.live_research_agent import LiveResearchAgent
 from deep_research.core.config import Settings
 from deep_research.domain.research.research_task import ResearchTask

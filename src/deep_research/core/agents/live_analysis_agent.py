@@ -11,8 +11,10 @@ for live runs. It reads the excerpts kept in ``state.metadata["live_findings"]``
   first informative sentence of each excerpt. Other runtime-control errors, such as an
   emergency stop, are not swallowed.
 
-When a run has no live findings (offline mode) it defers to ``DeterministicAnalysisAgent``.
-Every decision is recorded in the run's decision log with its ``source``.
+When a live run has no excerpts, it returns an honest empty result (no claims,
+confidence 0, ``live_no_evidence``) instead of borrowing the demo-labelled
+``DeterministicAnalysisAgent`` output. Every decision is recorded in the run's
+decision log with its ``source``.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from typing import Any, Callable, Dict, List
 from uuid import UUID
 
 from deep_research.context.context_builder import AgentContext
-from deep_research.core.agents.analysis_agent import AnalysisAgent, DeterministicAnalysisAgent
+from deep_research.core.agents.analysis_agent import AnalysisAgent
 from deep_research.core.agents.llm_support import (
     AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, record_decision, wrap_untrusted,
 )
@@ -122,7 +124,6 @@ class LiveAnalysisAgent(AnalysisAgent):
         self.timeout_seconds = timeout_seconds
         self.max_claims = max_claims
         self.budget_hook = budget_hook
-        self.fallback = DeterministicAnalysisAgent()
 
     async def analyze(
         self,
@@ -132,7 +133,17 @@ class LiveAnalysisAgent(AnalysisAgent):
     ) -> Dict[str, Any]:
         sources = _sources(state)
         if not sources:
-            return await self.fallback.analyze(state, plan, context)
+            # H1 (Bugbot HIGH): a live run with no retrieved excerpts must never
+            # borrow synthetic demo claims. Report the absence honestly; the
+            # report stays synthetic=False and carries no "DEMO" wording.
+            record_decision(state, {"agent": "analysis", "source": "live_no_evidence", "claims": 0})
+            return {
+                "claims": [],
+                "evidence_gathered": state.gathered_evidence,
+                "summary": "No live evidence found for this question",
+                "gaps": ["No live excerpts were available; no claims were formed."],
+                "analysis_mode": "live_no_evidence",
+            }
         if self.gateway is not None:
             try:
                 result, model_id = await self._llm(state, plan, sources)

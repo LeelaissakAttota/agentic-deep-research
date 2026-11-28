@@ -56,7 +56,8 @@ def test_offline_report_carries_claim_scores_key_and_keeps_existing_fields() -> 
     )
 
     # Base and advisory fields are unchanged in shape; scores are additive.
-    assert report["content"].startswith("Plain offline summary.")
+    body = str(report["content"]).split("\n\n", 1)[-1]
+    assert body.startswith("Plain offline summary.")
     assert report["title"].startswith("Research Report:")
     assert report["claims"][0]["text"] == claim.text
     assert report["iteration_count"] == 2 and report["status"] == "completed"

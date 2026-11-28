@@ -59,21 +59,22 @@ class DeterministicAnalysisAgent(AnalysisAgent):
         # In a real implementation, we would process the actual evidence
         # For Phase 2, we'll create some mock claims and evidence
 
-        # We'll create a claim for each piece of evidence we have
+        # Synthetic demo claims carry ZERO confidence: evidence ids produced by
+        # the demo tool are placeholders, never real corroboration.
         claims = []
         for evidence_id in state.gathered_evidence:
-            text = f"Claim based on evidence {evidence_id}"
+            text = f"Demo claim based on synthetic evidence {evidence_id}"
             claim = Claim(
                 id=claim_id(state.id, text),
                 text=text,
                 supported_by=[evidence_id],
-                confidence=0.8,
+                confidence=0.0,
             )
             claims.append(claim)
 
         # If we have no evidence, create a default claim
         if not claims:
-            text = "No evidence gathered, unable to form claims."
+            text = "Demo: no evidence gathered, no claims supported."
             claim = Claim(
                 id=claim_id(state.id, text),
                 text=text,
@@ -85,6 +86,9 @@ class DeterministicAnalysisAgent(AnalysisAgent):
         return {
             "claims": claims,
             "evidence_gathered": state.gathered_evidence,
-            "summary": f"Analysis completed. Found {len(claims)} claims based on {len(state.gathered_evidence)} evidence items.",
+            "summary": (
+                f"DEMO ANALYSIS (synthetic, confidence 0): formed {len(claims)} demo claims "
+                f"from {len(state.gathered_evidence)} placeholder evidence items."
+            ),
             "gaps": ["More evidence needed for comprehensive analysis"] if len(state.gathered_evidence) < 2 else [],
         }

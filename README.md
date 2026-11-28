@@ -191,6 +191,34 @@ curl -X POST http://127.0.0.1:8000/research \
 scripts/start-dashboard.sh    # then open http://127.0.0.1:8502
 ```
 
+### Offline is a labelled demo; live is real research
+
+`DEEP_RESEARCH_RESEARCH_MODE=offline` is the **safe default** (Dockerfile, compose, `.env.example`, Render). It is a *synthetic demo*, not research: the only web/document tools are `demo_web_search` and `demo_document_reader` in `deep_research/demo/`, which return `example.com` placeholders and never touch the network. Reports therefore carry `synthetic: true`, `research_mode: "offline"`, start with **DEMO – synthetic data, not real research**, show claims with confidence 0, and mark coverage questions `not answered (demo)`. The API response repeats `synthetic`, `research_mode` and the resolved `agent_mode` at top level.
+
+Before this fix an offline report began:
+
+```markdown
+Research Report: ...
+Analysis completed. Found 4 claims ...
+```
+
+Now it begins:
+
+```markdown
+**DEMO – synthetic data, not real research**
+
+Research Report: ...
+DEMO ANALYSIS (synthetic, confidence 0): ...
+```
+
+`DEEP_RESEARCH_RESEARCH_MODE=live` uses real search/fetch and never registers or calls the demo tools. `agent_mode` (auto/llm/deterministic) controls only LLM decision-making on live runs; the API reports the resolved mode (`llm_with_fallback` or `deterministic`) rather than a hard-coded label. Run the real-web interview demo with:
+
+```bash
+docker compose --profile demo-live up --build api-demo-live   # http://127.0.0.1:8001
+```
+
+That profile is opt-in and pins `DEEP_RESEARCH_RESEARCH_MODE=live`; tests/CI and the plain `api` service stay offline. The Streamlit dashboard's Interview / Demo Mode locks risky controls but **does not force offline** — the header always shows the active research mode and report views repeat the synthetic banner.
+
 ### 🌐 Live mode (free)
 
 ```bash
