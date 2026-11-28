@@ -123,6 +123,28 @@ def test_host_with_port_and_at_in_query_is_accepted(url: str, expected: str) -> 
     assert safe_url(url) == expected
 
 
+@pytest.mark.parametrize("url,expected", [
+    (
+        "postgresql+psycopg://[::1]?application_name=foo@bar",
+        "postgresql+psycopg://[::1]",
+    ),
+    (
+        "postgresql+psycopg://[::1]/db?x=a@b",
+        "postgresql+psycopg://[::1]/db",
+    ),
+    (
+        "postgresql+psycopg://[2001:db8::1]:5432/db?x=a@b",
+        "postgresql+psycopg://[2001:db8::1]/db",
+    ),
+])
+def test_ipv6_authority_with_at_in_query_is_accepted(url: str, expected: str) -> None:
+    """A bracketed IPv6 host must not be mistaken for a password (PR #24 Bugbot)."""
+    assert not userinfo_needs_encoding(url)
+    assert safe_url(url) == expected
+    repo = SQLAlchemyResearchRepository(url, engine=object())
+    assert repo.display_url == expected
+
+
 def test_unencoded_userinfo_still_rejected_when_query_has_at() -> None:
     """Existing unencoded-password rejection still wins over a query '@'."""
     url = "postgresql+psycopg://u:p@ss@fake.invalid/db?x=a@b"

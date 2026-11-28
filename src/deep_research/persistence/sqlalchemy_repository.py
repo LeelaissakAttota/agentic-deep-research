@@ -76,6 +76,8 @@ def _earliest(text: str, chars: str, start: int = 0) -> int:
 
 def _looks_like_userinfo(prefix: str) -> bool:
     """Whether a delimiter-prefixed segment is ``user:password`` rather than ``host:port``."""
+    if prefix.startswith("["):  # bracketed IPv6 authority, not a password with colons
+        return False
     user, separator, tail = prefix.partition(":")
     return bool(separator) and bool(user) and bool(tail) and not tail.isdigit() and "/" not in prefix
 
@@ -138,7 +140,7 @@ def _host_label(scheme: str, remainder: str) -> str:
         database = tail.split("/", 1)[1] if "/" in tail else ""
         if not host:
             return scheme
-        return f"{scheme}://{host}{'/' + database if database else ''}"
+        return f"{scheme}://[{host}]{'/' + database if database else ''}"
     hostport, _, database = remainder.partition("/")
     host = hostport.rsplit(":", 1)[0] if ":" in hostport else hostport
     if not host:
