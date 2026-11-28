@@ -39,6 +39,6 @@ With Demo Mode off the dashboard behaves exactly as before. Turn it off again in
 
 ## Verification / Evidence panel and honest status wording
 
-Each report has a **Verification / Evidence** panel built only from the run's real data: claim count, evidence-ID count, source count, verdict / support / contradiction counts, external API calls from `runtime.usage`, estimated cost (`₹0 in offline mode`, otherwise the recorded estimate) and the static test-suite line `Full suite: 1674 passed / 58 skipped (v1.2.0)`. Values that were not recorded are shown as "not recorded" — nothing is invented.
+Each report has a **Verification / Evidence** panel built only from the run's real data: claim count, evidence-ID count, source count, verdict / support / contradiction counts, external API calls from `runtime.usage`, estimated cost (`₹0 in offline mode`, otherwise the recorded estimate) and the test-suite pointer `Full suite: see README.md (test results table)` (no hardcoded count). Values that were not recorded are shown as "not recorded" — nothing is invented.
 
 Status wording is deliberately conservative: the Dashboard and Providers pages derive the free-model statement from provider health and point to [docs/policies/MODEL_POLICY.md](policies/MODEL_POLICY.md) instead of blanket assertions, and the sidebar reports `28/28 tasks implemented · 53 High CVEs documented` rather than "100% capabilities shipped" (53 after the 2026-11-25 trixie base change; 56 was the earlier bookworm figure).
