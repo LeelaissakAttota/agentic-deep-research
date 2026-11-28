@@ -195,6 +195,21 @@ def test_schema_filters_recognise_index_and_column_children() -> None:
         assert include_core_schema(obj, obj.name, "child", False, None) is False
 
 
+def test_build_service_prefers_grounded_store_when_available(tmp_path: Path, monkeypatch) -> None:
+    import deep_research.rag.pg_store as pg_store
+    import deep_research.rag.service as service_module
+
+    from deep_research.rag.pg_store import PgVectorStore
+
+    embedder = FakeEmbedder({})
+    index = PgVectorStore(object(), "probe")
+    monkeypatch.setattr(service_module, "build_embedder", lambda _settings: embedder)  # type: ignore[assignment]
+    monkeypatch.setattr(pg_store, "open_grounded_index", lambda *a, **kw: (index, "grounded"))  # type: ignore[assignment]
+
+    rag = service_module.build_service(settings(tmp_path, enabled=True, index="auto"))
+    assert rag is not None and rag.index is index and rag.reason == "grounded"
+
+
 def test_production_builds_grounded_service_for_report_agent(monkeypatch) -> None:
     from deep_research.api import research_service
 
