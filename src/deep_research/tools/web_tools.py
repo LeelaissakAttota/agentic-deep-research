@@ -526,11 +526,16 @@ class WebSearchTool(Tool):
                 failure.attempt,
                 statuses,
             )
+        kinds = {failure.kind for failure in outcome.failures}
+        last_kind = outcome.failures[-1].kind if outcome.failures else None
+        # A wait_for expiry or exhausted total budget is recorded as a TIMEOUT
+        # failure without appending to `captured` (the inner coroutine was
+        # cancelled). It must win over an earlier HTTP error, otherwise a timed
+        # out chain is misreported as http_error.
+        if last_kind is SearchFailureKind.TIMEOUT or (SearchFailureKind.TIMEOUT in kinds and not captured):
+            raise httpx.TimeoutException(f"{name} search timed out")
         if captured:
             raise captured[-1]
-        kinds = {failure.kind for failure in outcome.failures}
-        if SearchFailureKind.TIMEOUT in kinds:
-            raise httpx.TimeoutException(f"{name} search timed out")
         if SearchFailureKind.RATE_LIMITED in kinds:
             raise _SearchUnavailable(f"{name} search rate limited")
         raise _SearchUnavailable(f"{name} search unavailable")

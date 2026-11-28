@@ -361,6 +361,39 @@ def test_all_providers_timing_out_is_a_timeout_failure_not_empty_success() -> No
     assert "results" not in (res.output or {})
 
 
+def test_timeout_after_captured_http_error_is_reported_as_timeout() -> None:
+    """A wait_for/budget timeout must not be masked by an earlier HTTP error."""
+    from deep_research.tools.reliability import SearchFailure, SearchFailureKind, SearchOutcome
+
+    class _TimeoutAfterHttpError(SearchReliability):
+        async def run(self, provider: str, call: Any, *, limit: int, config: Any = None) -> SearchOutcome:
+            try:
+                await call()  # records the earlier HTTP failure in `_run_backend`
+            except Exception:
+                pass
+            return SearchOutcome(
+                success=False,
+                provider=provider,
+                attempts=2,
+                failures=[
+                    SearchFailure(provider=provider, kind=SearchFailureKind.UNKNOWN,
+                                  message="http failure", attempt=1),
+                    SearchFailure(provider=provider, kind=SearchFailureKind.TIMEOUT,
+                                  message="timed out", attempt=2),
+                ],
+            )
+
+    tool = WebSearchTool(
+        provider="tavily",
+        tavily_api_key=SecretStr(TAVILY_KEY),
+        http_client=client(lambda r: httpx.Response(500)),
+        reliability=_TimeoutAfterHttpError(SearchReliabilityConfig(max_retries=1)),
+    )
+    res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "paytm competitors"})))
+    assert not res.success
+    assert res.metadata["failure_kind"] == "timeout"
+
+
 def test_all_providers_exhausted_without_exception_is_unavailable() -> None:
     """MEDIUM: a failed-but-not-timeout chain must also be a non-success result."""
     from deep_research.tools.reliability import SearchFailure, SearchFailureKind, SearchOutcome
