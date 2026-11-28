@@ -29,6 +29,8 @@ _VERDICT_TO_STATUS = {
     "contradicted": "contradicted",
     "unsupported": "unverified",
     "no_evidence": "insufficient_evidence",
+    # H5: a failed judge is authoritative; evidence edges cannot re-promote it.
+    "unverified": "unverified",
 }
 
 
@@ -130,6 +132,8 @@ def _status(verdict: str | None, mapped: str | None, unmapped: bool, edges: Sequ
         return "insufficient_evidence"
     if verdict is None:
         return "unverified"
+    if verdict == "unverified":
+        return "unverified"  # failed judge: no evidence edge may promote this claim
     if verdict == "partially_supported" or mapped == "MIXED" or opposing:
         return "weakly_supported"
     if verdict == "unsupported":
@@ -155,6 +159,8 @@ def _reason(status_value: str, verdict: str | None, mapped: str | None, unmapped
     if status_value == "weakly_supported":
         return "evidence overlap is partial or conflicting"
     if status_value == "unverified":
+        if verdict == "unverified":
+            return "verification failed (judge error, timeout or invalid reply); claim left unverified"
         return "claim has no usable verification verdict" if verdict is None else "verification verdict is unsupported"
     return "verification verdict is supported" + (" and evidence is linked" if edges else "")
 
@@ -225,7 +231,9 @@ def build_grounding(
                 "claim_text": entry["claim_text"],
                 "section": entry["section"],
                 "grounding_status": status_value,
-                "verification": "verified" if verdict is not None else "not_run",
+                "verification": (
+                    "failed" if verdict == "unverified" else ("verified" if verdict is not None else "not_run")
+                ),
                 "verdict": verdict,
                 "support_status": mapped_status,
                 "reason": _reason(status_value, verdict, mapped_status, unmapped, edges),
@@ -249,7 +257,7 @@ def build_grounding(
             "claims_total": len(claims),
             **counts,
             "verified": sum(1 for claim in claims if claim["verification"] == "verified"),
-            "not_verified": sum(1 for claim in claims if claim["verification"] == "not_run"),
+            "not_verified": sum(1 for claim in claims if claim["verification"] in ("not_run", "failed")),
             "flagged": len(flagged),
         },
         "claims": claims,

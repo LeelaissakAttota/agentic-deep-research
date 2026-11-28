@@ -31,7 +31,7 @@ MAX_IDS = 6
 _OPPOSING = "opposing"
 _SUPPORTING = "supporting"
 _INSUFFICIENT = "insufficient_evidence"
-_NEGATIVE_VERDICTS = frozenset({"contradicted", "unsupported", "no_evidence"})
+_NEGATIVE_VERDICTS = frozenset({"contradicted", "unsupported", "no_evidence", "unverified"})
 
 
 def _text(value: Any) -> str:

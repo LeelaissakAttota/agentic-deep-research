@@ -151,6 +151,13 @@ class Settings(BaseSettings):
     # (default, backward compatible); a positive value pre-reserves a worst-case
     # cost at submission and rejects the run before it would exceed the cap.
     cost_hard_cap_usd: float = Field(default=0.0, ge=0, le=1_000_000)
+    # H5: claim verification is ON by default and fail-closed. A claim whose check
+    # failed (error, timeout, invalid judge reply or budget cap) stays unverified;
+    # set DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED=false for the legacy advisory behaviour.
+    # This is independent of P4-03's opt-in network re-fetch (below).
+    claim_verification_enabled: bool = Field(
+        default=True, description="verify cited claims; failed checks stay unverified"
+    )
     # P4-03: opt-in advisory live citation verification (network only when enabled).
     live_citation_verification: bool = Field(default=False, description="opt-in advisory live citation check")
     live_verify_max_sources: int = Field(default=5, ge=0, le=20)
@@ -174,6 +181,12 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_memory_mode(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("claim_verification_enabled", mode="before")
+    @classmethod
+    def _blank_claim_verification_uses_default(cls, value: object) -> object:
+        # A shared .env may list the key with an empty value; keep it enabled.
+        return True if isinstance(value, str) and not value.strip() else value
 
     @field_validator("cost_hard_cap_usd", mode="before")
     @classmethod
