@@ -1,9 +1,11 @@
 """Live web search and page-fetch tools (used only when RESEARCH_MODE=live).
 
-* ``WebSearchTool``: automatic free search chain (DuckDuckGo HTML → Lite →
-  Wikipedia → DuckDuckGo Instant Answer), with optional Tavily when a key is
-  configured. HTTP 202 / bot-challenge pages are treated as failure and the
-  next source is tried.
+* ``WebSearchTool``: automatic search chain with Tavily first when a key is
+  configured, then free sources (DuckDuckGo HTML → Lite → Wikipedia → DuckDuckGo
+  Instant Answer). HTTP 202 / bot-challenge pages are treated as failure and the
+  next source is tried. Each provider call uses the shared bounded retry/backoff
+  layer (``tools/reliability.py``); failures are logged without the credential
+  and never turned into placeholder hits.
 * ``WebFetchTool``: fetches a public http(s) page and returns plain text.
   Private/loopback/link-local hosts are refused (SSRF guard), redirects are
   re-validated, and the body is size-capped.
@@ -15,6 +17,7 @@ against ``httpx.MockTransport``.
 from __future__ import annotations
 
 import ipaddress
+import logging
 import socket
 import time
 from html.parser import HTMLParser
@@ -26,10 +29,17 @@ from pydantic import Field, SecretStr
 
 from deep_research.domain.modality import Modality
 from deep_research.tools.definition import ToolCapability, ToolDefinition, ToolInput, ToolOutput
+from deep_research.tools.reliability import SearchFailureKind, SearchReliability, SearchReliabilityConfig
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
+
+logger = logging.getLogger(__name__)
 
 WEB_SEARCH_TOOL_ID = "live_web_search"
 WEB_FETCH_TOOL_ID = "live_web_fetch"
+# The harness enforces a 30s tool-call limit. Keep the whole search chain below
+# it, and bound each provider (including all of its retries) well inside it.
+_SEARCH_DEADLINE_SECONDS = 25.0
+_PROVIDER_BUDGET_SECONDS = 8.0
 # Wikimedia (and others) reject generic browser-like agents; send a descriptive one with a URL.
 _USER_AGENT = "deep-research/0.1 (+https://github.com/; research assistant; keyless public APIs)"
 
@@ -41,6 +51,26 @@ def _elapsed(start: float) -> float:
 def _fail(tool: str, start: float, message: str, kind: str) -> ToolResult:
     return ToolResult(success=False, error=message, tool_name=tool, execution_time_ms=_elapsed(start),
                       metadata={"failure_kind": kind, "tool_identifier": tool})
+
+
+class _SearchUnavailable(httpx.HTTPError):
+    """All attempts failed without a more specific HTTP/timeout classification."""
+
+
+class _SearchDeadlineExceeded(httpx.TimeoutException):
+    """The chain deadline expired before every provider could be tried."""
+
+
+def _http_status_code(error: BaseException) -> int | None:
+    """Extract only a numeric HTTP status; never the exception's URL text."""
+    response = getattr(error, "response", None)
+    code = getattr(response, "status_code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code
+    code = getattr(error, "status_code", None)
+    if isinstance(code, int) and not isinstance(code, bool):
+        return code
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -306,6 +336,7 @@ class WebSearchTool(Tool):
         http_client: httpx.AsyncClient | None = None,
         timeout: float = 15.0,
         max_results: int = 10,
+        reliability: SearchReliability | None = None,
     ) -> None:
         if provider not in ("auto", "duckduckgo", "tavily"):
             raise ValueError(f"Unsupported search provider: {provider}")
@@ -317,6 +348,17 @@ class WebSearchTool(Tool):
         self._client = http_client
         self._timeout = timeout
         self._max_results = max_results
+        # M2: every provider call goes through the bounded retry/backoff layer.
+        # Tests inject an instance with a zero-sleep sleeper; production allows
+        # one retry and ≤8s TOTAL per provider so the chain can reach fallbacks.
+        budget = min(timeout, _PROVIDER_BUDGET_SECONDS)
+        self.reliability = reliability or SearchReliability(
+            SearchReliabilityConfig(
+                max_retries=1,
+                timeout_seconds=budget / 2,
+                total_budget_seconds=budget,
+            )
+        )
         self.last_provider: str = ""
 
     @property
@@ -360,6 +402,8 @@ class WebSearchTool(Tool):
                 f"Web search failed (HTTP {exc.response.status_code}).",
                 "http_error",
             )
+        except _SearchUnavailable:
+            return _fail(WEB_SEARCH_TOOL_ID, start, "Web search providers unavailable.", "unavailable")
         except httpx.HTTPError:
             return _fail(WEB_SEARCH_TOOL_ID, start, "Web search network error.", "network_error")
         except (ValueError, KeyError, TypeError):
@@ -370,57 +414,131 @@ class WebSearchTool(Tool):
         self.last_provider = used
         return ToolResult(
             success=True,
-            output=WebSearchOutput(results=results, provider=used or self.provider),
+            output=WebSearchOutput(results=results, provider=used),
             tool_name=WEB_SEARCH_TOOL_ID,
             execution_time_ms=_elapsed(start),
             metadata={
                 "tool_identifier": WEB_SEARCH_TOOL_ID,
-                "provider": used or self.provider,
+                # Never stamp a configured name ("auto"/"duckduckgo") on an
+                # empty result: no provider actually contributed a source.
+                "provider": used or None,
                 "result_count": len(results),
             },
         )
 
+    def _backends(self) -> list[tuple[str, Any]]:
+        """Ordered provider chain for the configured search provider."""
+        free_chain: list[tuple[str, Any]] = [
+            ("duckduckgo_html", self._ddg_html),
+            ("duckduckgo_lite", self._ddg_lite),
+            ("wikipedia", self._wikipedia),
+            ("duckduckgo_instant", self._ddg_instant),
+        ]
+        if self.provider == "tavily":
+            return [("tavily", self._tavily)]
+        if self.provider == "duckduckgo":
+            return free_chain
+        backends: list[tuple[str, Any]] = []
+        if self._tavily_key is not None:
+            backends.append(("tavily", self._tavily))
+        return backends + free_chain
+
     async def _search_chain(
         self, client: httpx.AsyncClient, query: str, limit: int
     ) -> tuple[list[dict[str, str]], str]:
-        backends: list[tuple[str, Any]] = []
-        if self.provider == "tavily":
-            backends.append(("tavily", self._tavily))
-        elif self.provider == "duckduckgo":
-            backends.extend(
-                [
-                    ("duckduckgo_html", self._ddg_html),
-                    ("duckduckgo_lite", self._ddg_lite),
-                    ("wikipedia", self._wikipedia),
-                    ("duckduckgo_instant", self._ddg_instant),
-                ]
-            )
-        else:  # auto
-            if self._tavily_key is not None:
-                backends.append(("tavily", self._tavily))
-            backends.extend(
-                [
-                    ("duckduckgo_html", self._ddg_html),
-                    ("duckduckgo_lite", self._ddg_lite),
-                    ("wikipedia", self._wikipedia),
-                    ("duckduckgo_instant", self._ddg_instant),
-                ]
-            )
+        backends = self._backends()
         last_error: Exception | None = None
         failures = 0
+        attempted = 0
+        deadline = time.monotonic() + _SEARCH_DEADLINE_SECONDS
         for name, fn in backends:
+            # A deadline hit here means later providers were never tried, so an
+            # earlier empty result must not be reported as a successful search.
+            if time.monotonic() >= deadline:
+                raise _SearchDeadlineExceeded("search chain deadline exhausted")
+            attempted += 1
             try:
-                hits = await fn(client, query, limit)
+                hits = await self._run_backend(name, fn, client, query, limit, deadline)
+            except _SearchDeadlineExceeded:
+                raise
             except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                 last_error = exc
                 failures += 1
                 continue
             if hits:
                 return hits, name
+        if attempted != len(backends):
+            raise _SearchDeadlineExceeded("search chain deadline exhausted")
         # Every backend raised (none merely returned empty): surface the error.
         if last_error is not None and failures == len(backends):
             raise last_error
+        # Only a fully traversed chain with no hits is a successful empty search.
         return [], ""
+
+    async def _run_backend(
+        self,
+        name: str,
+        fn: Any,
+        client: httpx.AsyncClient,
+        query: str,
+        limit: int,
+        deadline: float,
+    ) -> list[dict[str, str]]:
+        """Call one provider inside its own total budget and the chain deadline.
+
+        Failures are logged as structured fields (provider, normalized kind,
+        attempt, numeric HTTP status) with no URL, query or raw exception text,
+        and are never expanded into placeholder hits.
+        A timeout (including ``wait_for`` expiry, where the inner coroutine is
+        cancelled before it can record an exception) is re-raised as a timeout
+        so ``execute`` cannot report an empty successful search.
+        """
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise _SearchDeadlineExceeded("search deadline exhausted")
+        base = self.reliability.config
+        effective = base.model_copy(update={
+            "timeout_seconds": min(base.timeout_seconds, remaining),
+            "total_budget_seconds": min(base.total_budget_seconds or remaining, remaining),
+        })
+        captured: list[Exception] = []
+
+        async def call() -> Any:
+            try:
+                return await fn(client, query, limit)
+            except Exception as exc:  # keep the original for the final classification
+                captured.append(exc)
+                raise
+
+        outcome = await self.reliability.run(name, call, limit=limit, config=effective)
+        if outcome.success:
+            return [{"url": hit.url, "title": hit.title, "snippet": hit.snippet} for hit in outcome.hits]
+        # Raw exception text from httpx contains the full request URL, including
+        # the research query on GET backends. Log only the safe structured fields
+        # plus a numeric status code; never the URL, query string or message.
+        status_codes = sorted({code for exc in captured if (code := _http_status_code(exc)) is not None})
+        statuses = ",".join(str(code) for code in status_codes) or "-"
+        for failure in outcome.failures:
+            logger.warning(
+                "web_search_provider_failed provider=%s kind=%s attempt=%s status=%s",
+                failure.provider,
+                failure.kind.value,
+                failure.attempt,
+                statuses,
+            )
+        kinds = {failure.kind for failure in outcome.failures}
+        last_kind = outcome.failures[-1].kind if outcome.failures else None
+        # A wait_for expiry or exhausted total budget is recorded as a TIMEOUT
+        # failure without appending to `captured` (the inner coroutine was
+        # cancelled). It must win over an earlier HTTP error, otherwise a timed
+        # out chain is misreported as http_error.
+        if last_kind is SearchFailureKind.TIMEOUT or (SearchFailureKind.TIMEOUT in kinds and not captured):
+            raise httpx.TimeoutException(f"{name} search timed out")
+        if captured:
+            raise captured[-1]
+        if SearchFailureKind.RATE_LIMITED in kinds:
+            raise _SearchUnavailable(f"{name} search rate limited")
+        raise _SearchUnavailable(f"{name} search unavailable")
 
     async def _ddg_html(self, client: httpx.AsyncClient, query: str, limit: int) -> list[dict[str, str]]:
         response = await client.post(

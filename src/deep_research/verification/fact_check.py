@@ -22,7 +22,7 @@ from deep_research.verification.text import (
     strip_citations,
 )
 
-VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence")
+VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence", "unverified")
 _SKIP_SECTIONS = {"sources", "attached files", "agent decisions", "claim verification",
                   "contradictions and disagreements", "charts", "evidence coverage report", "claim evidence map"}
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
@@ -213,7 +213,7 @@ def summarize(checks: list[ClaimCheck]) -> dict[str, Any]:
 
 
 _LABEL = {"supported": "✅ supported", "partially_supported": "🟡 partial", "unsupported": "⚪ unsupported",
-          "contradicted": "❌ contradicted", "no_evidence": "– no evidence"}
+          "contradicted": "❌ contradicted", "no_evidence": "– no evidence", "unverified": "⚪ unverified"}
 
 
 def verification_markdown(result: Mapping[str, Any], *, max_rows: int = 25) -> str:

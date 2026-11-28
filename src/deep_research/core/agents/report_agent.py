@@ -74,7 +74,7 @@ class DeterministicReportAgent(ReportAgent):
 
     def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
                  live_verify_max_sources: int = 5, live_fetcher: Any | None = None,
-                 synthetic: bool = True) -> None:
+                 synthetic: bool = True, claim_verification_enabled: bool | None = None) -> None:
         self.verifier = verifier
         self.live_verify = live_verify
         self.live_verify_max_sources = live_verify_max_sources
@@ -82,6 +82,8 @@ class DeterministicReportAgent(ReportAgent):
         # Offline/deterministic reports are synthetic by default. Live runs pass
         # synthetic=False explicitly; a caller that forgets gets the honest label.
         self.synthetic = synthetic
+        # None => follow DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED (on by default, H5).
+        self.claim_verification_enabled = claim_verification_enabled
 
     async def generate_report(  # noqa: C901 - sequential additive advisory sections, each fail-safe
         self,
@@ -360,12 +362,19 @@ class DeterministicReportAgent(ReportAgent):
         return report
 
     async def _verify(self, report: Dict[str, Any], excerpts: Dict[int, str]) -> None:
+        from deep_research.core.config import settings
         from deep_research.verification.contradictions import contradictions_markdown, find_contradictions
         from deep_research.verification.fact_check import ClaimVerifier, extract_claims, verification_markdown
+        from deep_research.verification.claim_verification_policy import apply_claim_verification_policy
 
         verifier = self.verifier or ClaimVerifier()
         claims = extract_claims(str(report.get("content") or ""))
         result = await verifier.verify(claims, excerpts)
+        # H5: on by default; a failed judge must never leave a "supported" claim behind.
+        enabled = self.claim_verification_enabled
+        if enabled is None:
+            enabled = bool(settings.claim_verification_enabled)
+        apply_claim_verification_policy(result, enabled=enabled)
         report["verification"] = result
         conflicts = find_contradictions(claims, result)
         report["contradictions"] = conflicts
@@ -472,6 +481,14 @@ def _apply_live_findings(report: Dict[str, Any], findings: List[Any]) -> Dict[in
     report["claim_scores"] = claim_scores(report["content"], citations)
     report["models_used"] = models
     report["synthesis"] = "llm" if models else "snippets"
+    # L6: derive provenance from the citations actually rendered, so an empty
+    # search (or a merely configured provider name) can never be reported.
+    providers: List[str] = []
+    for citation in citations:
+        value = citation.get("provider")
+        if isinstance(value, str) and value.strip() and value not in providers:
+            providers.append(value)
+    report["metadata"] = {"search_providers": providers, "provider": providers[-1] if providers else None}
     report["attachments"] = [
         {**f["attachment"], "title": section_heading(f)}
         for f in findings
@@ -504,6 +521,13 @@ class _CitationBuilder:
                 elif source.get("source_type"):
                     entry["kind"] = source["source_type"]
                     entry.update({k: source[k] for k in _CITATION_EXTRAS if source.get(k)})
+                else:
+                    # Plain web-search sources have no source_type, but their
+                    # search provider must still be visible on the citation.
+                    if source.get("provider"):
+                        entry["provider"] = str(source["provider"])
+                if source.get("tool") and not entry.get("tool"):
+                    entry["tool"] = str(source["tool"])
                 self.citations.append(entry)
                 self._index[key] = len(self.citations)
             excerpt = source.get("excerpt")
@@ -534,9 +558,7 @@ def _citation_line(citation: Dict[str, Any]) -> str:
     if citation.get("kind") == "attachment":
         return f"[{citation['number']}] {citation['title']} - user attachment"
     label = _KIND_LABELS.get(str(citation.get("kind") or ""))
-    if label is None:
-        return f"[{citation['number']}] {citation['title']} - {citation['url']}"
-    details = [label]
+    details: List[str] = [label] if label else []
     if citation.get("authors"):
         details.append(str(citation["authors"]).split(",")[0] + (" et al." if "," in str(citation["authors"]) else ""))
     if citation.get("year"):
@@ -545,7 +567,9 @@ def _citation_line(citation: Dict[str, Any]) -> str:
         details.append(str(citation["venue"]))
     if citation.get("license"):
         details.append(str(citation["license"]))
-    return f"[{citation['number']}] {citation['title']} ({', '.join(details)}) - {citation['url']}"
+    suffix = f" ({', '.join(details)})" if details else ""
+    via = f" [via {citation['provider']}]" if citation.get("provider") else ""
+    return f"[{citation['number']}] {citation['title']}{suffix}{via} - {citation['url']}"
 
 
 def _attachment_line(finding: Dict[str, Any]) -> str:

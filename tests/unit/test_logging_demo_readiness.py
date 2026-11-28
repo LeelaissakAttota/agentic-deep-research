@@ -47,6 +47,25 @@ def test_bearer_and_key_values_are_redacted(raw: str) -> None:
     assert "SECRET123" not in out and "abcDEF123456" not in out
 
 
+def test_url_query_strings_are_preserved_by_redact_text() -> None:
+    """Global redaction must not mangle citation / UTM / video URLs."""
+
+    youtube = "https://www.youtube.com/watch?v=abcdefghijk"
+    news = "https://news.example.org/story?utm_source=adr&utm_medium=research"
+    assert redact_text(youtube) == youtube
+    assert redact_text(news) == news
+
+
+def test_search_query_redaction_is_narrow() -> None:
+    """Search-exception text is narrowed separately, and only there."""
+
+    from deep_research.observability.redaction import redact_search_query
+
+    raw = "Client error for url 'https://lite.duckduckgo.com/lite/?q=SECRET_TOPIC&x=1'"
+    out = redact_search_query(raw)
+    assert "SECRET_TOPIC" not in out and "?q=" not in out
+
+
 def test_plain_text_is_untouched() -> None:
     assert redact_text("research_finished status=completed") == "research_finished status=completed"
 

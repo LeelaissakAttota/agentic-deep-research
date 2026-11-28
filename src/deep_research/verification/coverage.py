@@ -30,7 +30,7 @@ MAX_TEXT = 300
 _STATUSES = ("answered", "partially_answered", "unanswered")
 DEMO_STATUS = "not answered (demo)"
 NO_LIVE_EVIDENCE_STATUS = "not answered (no live evidence)"
-_UNVERIFIED_VERDICTS = frozenset({"unsupported", "contradicted", "no_evidence"})
+_UNVERIFIED_VERDICTS = frozenset({"unsupported", "contradicted", "no_evidence", "unverified"})
 
 
 def _truncate(text: str, limit: int = MAX_TEXT) -> str:

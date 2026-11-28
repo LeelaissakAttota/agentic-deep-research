@@ -594,7 +594,8 @@ def _verdicts_for_citation(report: dict[str, Any], number: Any) -> list[str]:
             if isinstance(r, dict) and number in (r.get("citations") or [])]
 
 
-_SHORT = (("supported", "✓"), ("partially_supported", "~"), ("unsupported", "?"), ("contradicted", "✗"))
+_SHORT = (("supported", "✓"), ("partially_supported", "~"), ("unsupported", "?"),
+          ("contradicted", "✗"), ("unverified", "!"))
 
 
 def verdict_label(counts: dict[str, Any] | None) -> str:
@@ -1272,7 +1273,7 @@ def report_charts(report: dict[str, Any]) -> list[dict[str, Any]]:
 
 _VERDICT_BADGE = {"supported": ("Supported", "b-ok"), "partially_supported": ("Partial", "b-wait"),
                   "unsupported": ("Unsupported", "b-off"), "contradicted": ("Contradicted", "b-bad"),
-                  "no_evidence": ("No evidence", "b-off")}
+                  "no_evidence": ("No evidence", "b-off"), "unverified": ("Unverified", "b-off")}
 
 
 def verification_rows(report: dict[str, Any]) -> dict[str, Any]:
