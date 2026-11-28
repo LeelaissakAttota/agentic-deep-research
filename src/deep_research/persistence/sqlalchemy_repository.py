@@ -68,32 +68,55 @@ def normalize_database_url(url: str) -> str:
 _UNENCODED_USERINFO = frozenset("@/?#")
 
 
+def _earliest(text: str, chars: str, start: int = 0) -> int:
+    """Index of the first of ``chars`` at/after ``start``, or ``len(text)``."""
+    found = [text.find(char, start) for char in chars]
+    return min((position for position in found if position >= 0), default=len(text))
+
+
+def _looks_like_userinfo(prefix: str) -> bool:
+    """Whether a delimiter-prefixed segment is ``user:password`` rather than ``host:port``."""
+    if prefix.startswith("["):  # bracketed IPv6 authority, not a password with colons
+        return False
+    user, separator, tail = prefix.partition(":")
+    return bool(separator) and bool(user) and bool(tail) and not tail.isdigit() and "/" not in prefix
+
+
 def _split_userinfo(url: str) -> tuple[str, str, str] | None:
     """Return ``(scheme, userinfo, remainder)`` using the authority only.
 
-    The authority ends at the first ``/``, ``?`` or ``#`` **after** the first ``@``.
-    That keeps an ``@`` in the query string (``?x=a@b``) out of the userinfo while
-    still treating a second ``@`` in the password as part of the userinfo.
+    The query/fragment marker ends the search for the separator ``@``, so an
+    ``@`` in ``?application_name=foo@bar`` is data. Within the remaining prefix
+    the authority ends at the first ``/`` *after* that separator: a raw ``/``
+    before it is part of the password and is kept in userinfo so it is still
+    rejected. The separator is the last ``@`` of the authority, preserving a
+    password that itself contains ``@``.
     """
     if "://" not in url:
         return None
     scheme, _, rest = url.partition("://")
     if not scheme:
         return None
-    first_at = rest.find("@")
-    if first_at < 0:
-        cut = min((rest.find(char) for char in "/?#" if rest.find(char) >= 0), default=len(rest))
-        return scheme, "", rest[:cut] + rest[cut:]
-    cut = len(rest)
-    for char in "/?#":
-        found = rest.find(char, first_at + 1)
-        if found >= 0:
-            cut = min(cut, found)
-    authority, tail = rest[:cut], rest[cut:]
-    userinfo, separator, hostpart = authority.rpartition("@")
-    if not separator:
-        return scheme, "", authority + tail
-    return scheme, userinfo, hostpart + tail
+
+    query_at = _earliest(rest, "?#")
+    prefix = rest[:query_at]
+    at = prefix.rfind("@")
+
+    if at < 0:
+        # A raw '?' or '#' in a password is followed by the real '@host'; the
+        # prefix looks like user:password rather than host:port in that case.
+        if query_at < len(rest) and _looks_like_userinfo(prefix):
+            after_mark = rest[query_at + 1:]
+            at_after = after_mark.find("@")
+            if at_after >= 0 and "/" not in after_mark[:at_after]:
+                # Keep the delimiter in userinfo so the encoding check rejects it,
+                # and return no host to display (never echo the password tail).
+                return scheme, rest[:query_at + 1 + at_after], ""
+        return scheme, "", rest
+
+    cut = min(query_at, _earliest(rest, "/", at + 1))
+    authority = rest[:cut]
+    return scheme, authority[:at], authority[at + 1:] + rest[cut:]
 
 
 def userinfo_needs_encoding(url: str) -> bool:
@@ -117,7 +140,7 @@ def _host_label(scheme: str, remainder: str) -> str:
         database = tail.split("/", 1)[1] if "/" in tail else ""
         if not host:
             return scheme
-        return f"{scheme}://{host}{'/' + database if database else ''}"
+        return f"{scheme}://[{host}]{'/' + database if database else ''}"
     hostport, _, database = remainder.partition("/")
     host = hostport.rsplit(":", 1)[0] if ":" in hostport else hostport
     if not host:

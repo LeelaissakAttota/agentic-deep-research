@@ -27,6 +27,7 @@ from deep_research.verification.fact_check import ClaimVerifier
 from deep_research.core.config import Settings
 from deep_research.core.orchestration.master_research_orchestrator import (
     MasterResearchOrchestrator,
+    ResumeNotAllowedError,
 )
 from deep_research.core.orchestration.step_gate import GateOutcome, StepGate
 from deep_research.core.orchestration.supervisor import SafetySupervisor, researcher_permissions
@@ -36,7 +37,12 @@ from deep_research.context.context_builder import ResearchContextBuilder
 from deep_research.memory.factory import LongTermMemory, build_long_term_memory
 from deep_research.models.model_gateway import ModelGateway
 from deep_research.tools.web_tools import WebFetchTool
-from deep_research.persistence.contracts import PersistenceNotFoundError, ResearchSessionRepository
+from deep_research.persistence.contracts import (
+    PersistenceConflictError,
+    PersistenceNotFoundError,
+    PersistenceSchemaError,
+    ResearchSessionRepository,
+)
 from deep_research.runtime.contracts import OperationKind, RuntimeControlError
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
 from deep_research.security import find_sensitive_data_path
@@ -352,10 +358,7 @@ class ResearchApplication:
                 async with aspan("adr.run", **{"adr.mode": self.settings.research_mode, "adr.agentic": self.agentic,
                                                 "adr.objective_chars": len(request.objective),
                                                 "adr.attachments": [a.kind for a in request.attachments]}) as run_span:
-                    if submission.resume_session_id is not None and self.settings.resume_from_checkpoint:
-                        state = await orchestrator.resume_research(submission.resume_session_id)
-                    else:
-                        state = await orchestrator.start_research(request)
+                    state = await self._resume_or_start(orchestrator, submission, request)
                     run_span.set("adr.status", str(state.status))
                     run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
             report = state.metadata.get("report")
@@ -391,6 +394,33 @@ class ResearchApplication:
                     except Exception:  # cleanup must never change the run result
                         pass
             _RUN_CONTEXT.reset(run_token)
+
+    async def _resume_or_start(
+        self, orchestrator: MasterResearchOrchestrator, submission: ResearchSubmission, request: ResearchRequest
+    ) -> ResearchState:
+        """Normalize resume failures to typed client errors; never to a database outage."""
+        if submission.resume_session_id is None or not self.settings.resume_from_checkpoint:
+            return await orchestrator.start_research(request)
+        try:
+            return await orchestrator.resume_research(submission.resume_session_id)
+        except ResumeNotAllowedError as exc:
+            # A terminal/inconsistent checkpoint is a 409, not an outage.
+            raise ResumeNotAllowedError(
+                "requested checkpoint cannot be resumed", error_code="resume_not_allowed"
+            ) from exc
+        except PersistenceNotFoundError as exc:
+            # An unknown resume session is a 404.
+            raise PersistenceNotFoundError(
+                "resume session not found", error_code="session_not_found"
+            ) from exc
+        except PersistenceConflictError as exc:
+            raise PersistenceConflictError(
+                "resume conflicts with persisted research state", error_code="persistence_conflict"
+            ) from exc
+        except PersistenceSchemaError as exc:
+            raise PersistenceSchemaError(
+                "resume checkpoint has an incompatible schema", error_code="persistence_schema"
+            ) from exc
 
     def _effective_step_gate(self, explicit: StepGate | None) -> StepGate | None:
         """Resolve the gate for one submission without changing default behaviour.

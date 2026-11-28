@@ -7,6 +7,9 @@
 #
 # Then set the matching ADR_* variables in .env (see docs/SCALE.md). The passwords below are local
 # development defaults; override them with environment variables or a compose .env file.
+# The bundled postgres is the demo database: in your (uncommitted) compose .env set
+#   ADR_DATABASE_URL=postgresql+psycopg://adr:${ADR_PG_PASSWORD}@postgres:5432/adr
+# using the same ADR_PG_PASSWORD as the postgres service below. Never commit that URL.
 #
 # Host ports are configurable and always bound to 127.0.0.1 only. Postgres defaults to host port 5433 so it
 # does not clash with a locally installed PostgreSQL (5432), e.g. on Windows with Docker Desktop:
@@ -97,7 +100,13 @@ services:
     cap_drop: ["ALL"]
     pids_limit: 256
     ports: ["127.0.0.1:${ADR_API_PORT:-8000}:8000"]
+    # PostgreSQL is mandatory; wait for the bundled demo database before starting uvicorn.
+    depends_on:
+      postgres: {condition: service_healthy}
     environment:
+      # Supplied by the operator via the compose .env / shell; never hard-coded here.
+      # Leave unset to fail closed (there is no SQLite or in-memory fallback).
+      ADR_DATABASE_URL: ${ADR_DATABASE_URL}
       DEEP_RESEARCH_RESEARCH_MODE: ${DEEP_RESEARCH_RESEARCH_MODE:-offline}
       DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:-}
 

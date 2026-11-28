@@ -15,9 +15,59 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from deep_research.observability.logging import get_logger
 from deep_research.observability.redaction import exception_where
-from deep_research.persistence.contracts import PersistenceError
+from deep_research.core.orchestration.master_research_orchestrator import ResumeNotAllowedError
+from deep_research.persistence.contracts import (
+    PersistenceConflictError,
+    PersistenceError,
+    PersistenceNotFoundError,
+    PersistenceSchemaError,
+    SecretDataError,
+)
 
 logger = get_logger("deep_research.api.errors")
+
+# Client errors must never be retried as outages. Only fixed, credential-free
+# details are returned; driver text, URLs and session ids are never echoed.
+_NOT_FOUND_CODES = frozenset({"session_not_found", "not_found", "persistence_not_found"})
+_CONFLICT_CODES = frozenset({
+    "resume_not_allowed",
+    "persistence_conflict",
+    "immutable_history_conflict",
+})
+_SCHEMA_CODES = frozenset({
+    "persistence_schema",
+    "invalid_persisted_session",
+    "schema_mismatch",
+    "unsupported_schema_version",
+})
+_SECRET_CODES = frozenset({"secret_data_rejected"})
+_DUPLICATE_SQLSTATE = "23505"
+
+
+def persistence_error_status(exc: PersistenceError) -> tuple[int, str]:
+    """Map a normalized persistence failure to a non-leaking HTTP status/detail.
+
+    Missing sessions are 404s, resume/conflict (including a unique-violation
+    SQLSTATE) are 409s, and unsupported persisted data is a 422. Only genuine
+    connection/configuration failures remain retryable 503s.
+    """
+    code = str(getattr(exc, "error_code", "") or "")
+    details = getattr(exc, "details", None) or {}
+    sqlstate = str(details.get("sqlstate", "") or "") if isinstance(details, dict) else ""
+
+    if isinstance(exc, PersistenceNotFoundError) or code in _NOT_FOUND_CODES:
+        return 404, "research session not found"
+    if isinstance(exc, (ResumeNotAllowedError, PersistenceConflictError)) or code in _CONFLICT_CODES:
+        return 409, "conflict with current research state"
+    if sqlstate == _DUPLICATE_SQLSTATE:
+        return 409, "conflict with current research state"
+    if isinstance(exc, PersistenceSchemaError) or code in _SCHEMA_CODES:
+        return 422, "incompatible persisted research data"
+    if isinstance(exc, SecretDataError) or code in _SECRET_CODES:
+        return 422, "persisted data rejected"
+    if code == "database_not_configured":
+        return 503, "database not configured"
+    return 503, "database unavailable"
 
 
 def _route(request: Request) -> str:
@@ -69,18 +119,18 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(PersistenceError)
     async def _persistence(request: Request, exc: PersistenceError) -> JSONResponse:
-        # A database outage is a transient dependency failure, not a bad request.
-        # The detail is fixed: driver messages and URLs are never echoed.
-        code = getattr(exc, "error_code", "") or ""
-        detail = "database not configured" if code == "database_not_configured" else "database unavailable"
-        logger.warning(
-            "database_unavailable",
+        # Client-side persistence problems must not be retried as outages.
+        # The detail is fixed: driver messages, URLs and session ids are never echoed.
+        status_code, detail = persistence_error_status(exc)
+        log = logger.warning if status_code < 500 else logger.error
+        log(
+            "persistence_request_failed",
             route=_route(request),
             method=request.method,
-            error_code=code,
-            status_code=503,
+            error_code=str(getattr(exc, "error_code", "") or ""),
+            status_code=status_code,
         )
-        return JSONResponse(status_code=503, content={"detail": detail})
+        return JSONResponse(status_code=status_code, content={"detail": detail})
 
     @app.exception_handler(Exception)
     async def _crash(request: Request, exc: Exception) -> JSONResponse:
