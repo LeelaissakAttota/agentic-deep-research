@@ -16,7 +16,9 @@ from alembic.autogenerate import compare_metadata  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from alembic.migration import MigrationContext  # noqa: E402
 
-from deep_research.persistence.schema import metadata as canonical_metadata  # noqa: E402
+from deep_research.persistence.schema import include_rag_schema  # noqa: E402
+from deep_research.persistence.schema import rag_metadata as optional_metadata  # noqa: E402
+from deep_research.rag.pg_store import PgVectorStore  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = "adr_rag_doc_chunks"
@@ -47,9 +49,19 @@ def rag_schema(pg_test_url: str, monkeypatch: pytest.MonkeyPatch):
             cleanup.dispose()
 
 
+def _require_pgvector(url: str) -> None:
+    engine = sa.create_engine(url)
+    try:
+        if not PgVectorStore.available(engine):
+            pytest.skip("pgvector extension not installed on the test server (RAG reports disabled)")
+    finally:
+        engine.dispose()
+
+
 def test_0002_upgrade_adds_grounded_chunk_table_with_provenance(rag_schema) -> None:
     url, config = rag_schema
     command.upgrade(config, "head")
+    _require_pgvector(url)
 
     engine = sa.create_engine(url)
     try:
@@ -60,7 +72,8 @@ def test_0002_upgrade_adds_grounded_chunk_table_with_provenance(rag_schema) -> N
             assert {"session_id", "source_url", "chunk_text", "embedding", "created_at", "citations"} <= columns
             indexes = {ix["name"] for ix in sa.inspect(conn).get_indexes(TABLE)}
             assert any("session" in name for name in indexes)
-            diffs = compare_metadata(MigrationContext.configure(conn), canonical_metadata)
+            context = MigrationContext.configure(conn, opts={"include_object": include_rag_schema})
+            diffs = compare_metadata(context, optional_metadata)
             assert diffs == [], diffs
     finally:
         engine.dispose()
@@ -69,6 +82,7 @@ def test_0002_upgrade_adds_grounded_chunk_table_with_provenance(rag_schema) -> N
 def test_alembic_check_reports_no_drift_after_0002(rag_schema) -> None:
     url, config = rag_schema
     command.upgrade(config, "head")
+    _require_pgvector(url)
     command.check(config)
 
 
@@ -80,6 +94,7 @@ def test_migration_backed_store_preserves_provenance(rag_schema) -> None:
 
     url, config = rag_schema
     command.upgrade(config, "head")
+    _require_pgvector(url)
     engine = sa.create_engine(url)
     try:
         store = PgVectorStore(engine, "hashing-64", session_id="session-1")

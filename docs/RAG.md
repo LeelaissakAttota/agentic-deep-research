@@ -34,6 +34,8 @@ The canonical table is `adr_rag_doc_chunks`, added by Alembic revision
   `embedding` (`vector`), `created_at`;
 - index: `ix_adr_rag_doc_chunks_session_created` on `(session_id, created_at DESC)`;
 - additive only: no `DROP`, no data rewrite, and `downgrade()` is a no-op.
+- the table has its own SQLAlchemy metadata (`rag_metadata`) so the core
+  baseline `alembic check` stays clean on databases where pgvector is absent.
 
 Apply it with `alembic upgrade head`. `CREATE EXTENSION IF NOT EXISTS vector`
 is guarded: if pgvector is unavailable or cannot be created, the migration

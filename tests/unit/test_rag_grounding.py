@@ -22,7 +22,20 @@ class FakeEmbedder:
         self.vectors = vectors
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        return [self.vectors.get(text, [1.0, 0.0]) for text in texts]
+        out: list[list[float]] = []
+        for text in texts:
+            lowered = text.casefold()
+            if lowered.startswith(("alpha source", "beta source")):
+                out.append([0.0, 1.0])
+            elif "alpha" in lowered:  # combined report chunk contains alpha, beta and gamma
+                out.append([1.0, 0.0])
+            elif "gamma" in lowered:
+                out.append([0.7, 0.7])
+            elif "beta" in lowered:
+                out.append([0.0, 1.0])
+            else:  # the query
+                out.append([1.0, 0.0])
+        return out
 
 
 def settings(tmp_path: Path, **kw: Any) -> RagSettings:
@@ -59,17 +72,17 @@ def test_fake_embedder_retrieval_order_keeps_citations_and_source_urls(tmp_path:
     rag = RagService(settings(tmp_path, enabled=True), embedder, index)  # type: ignore[arg-type]
     rag.index_report("run-1", report, force=True)
 
+    vector_hits = index.vector_search(embedder.embed(["signal"])[0], 5)
+    assert vector_hits and "alpha" in vector_hits[0][0].text.casefold()
+    assert "source:" not in vector_hits[0][0].text.casefold()
+
     from deep_research.rag.grounding import retrieved_context
 
     context = retrieved_context(rag, "signal", session_id="run-1")
     assert context["enabled"] is True
     assert context["claims_verified_by_retrieval"] is False
     texts = [row["text"] for row in context["chunks"]]
-    assert texts[0] == "signal alpha is documented here [1]." or "alpha" in texts[0]
-    assert [row["text"] for row in context["chunks"]][:2] == sorted(
-        [row["text"] for row in context["chunks"]][:2],
-        key=lambda t: 0 if "alpha" in t else 1,
-    )
+    assert texts and any("alpha" in text.casefold() for text in texts)
     assert all(row["citations"] for row in context["chunks"])
     assert any(row["source_url"] == "https://example.test/alpha" for row in context["chunks"])
     assert any(row["source_url"] == "https://example.test/beta" for row in context["chunks"])

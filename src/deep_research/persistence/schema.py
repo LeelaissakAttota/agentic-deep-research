@@ -52,11 +52,13 @@ class VectorType(sa.types.UserDefinedType[Any]):
         return "vector"
 
 
-# Added by Alembic revision 0002_grounded_rag_chunks. The migration is guarded:
-# when pgvector is unavailable no table is created and RAG reports itself disabled.
+# The optional RAG table lives in its own MetaData: the core baseline check must
+# stay clean on databases where pgvector is unavailable and revision 0002 is a
+# no-op. Revision 0002 is additive and never drops data.
+rag_metadata = sa.MetaData()
 rag_doc_chunks = sa.Table(
     "adr_rag_doc_chunks",
-    metadata,
+    rag_metadata,
     sa.Column("chunk_id", sa.String(64), primary_key=True),
     sa.Column("session_id", sa.String(64), nullable=False),
     sa.Column("run_id", sa.String(64), nullable=False),
@@ -77,3 +79,24 @@ sa.Index(
     rag_doc_chunks.c.session_id,
     rag_doc_chunks.c.created_at.desc(),
 )
+
+
+def _table_name(object_: object, name: str | None) -> str | None:
+    return name or getattr(getattr(object_, "table", None), "name", None)
+
+
+def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback
+                        reflected: bool, compare_to: object) -> bool:
+    """Hide the optional pgvector table from core Alembic autogenerate/check.
+
+    Revision 0002 is intentionally a no-op without pgvector, so a strict
+    core-vs-DB comparison must not treat that table as drift. Its own
+    ``rag_metadata`` is compared explicitly by the pgvector integration test.
+    """
+    return _table_name(object_, name) != rag_doc_chunks.name
+
+
+def include_rag_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback
+                       reflected: bool, compare_to: object) -> bool:
+    """Keep only the optional pgvector table when comparing ``rag_metadata``."""
+    return _table_name(object_, name) == rag_doc_chunks.name
