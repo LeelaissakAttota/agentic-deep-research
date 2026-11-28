@@ -10,6 +10,7 @@ import pytest
 
 from deep_research.learning import LessonStore, SelfImprovement, load_identity
 from deep_research.learning.identity import DEFAULT_PATH
+from deep_research.learning.lessons import is_unsafe
 from deep_research.learning.reflection import (
     RunSignals,
     classify_topic,
@@ -29,6 +30,13 @@ def _signals(**kw: object) -> RunSignals:
                 supported_claims=4, credible_citations=1, tool_calls=3)
     base.update(kw)
     return RunSignals(**base)  # type: ignore[arg-type]
+
+
+def test_is_unsafe_accepts_normal_urls_with_query_strings() -> None:
+    """A legitimate URL with parameters must not be discarded as a secret."""
+
+    text = "Prefer the video at https://www.youtube.com/watch?v=abcdefghijk for the demo"
+    assert is_unsafe(text) is False
 
 
 def test_identity_file_loads_core_values() -> None:

@@ -121,7 +121,8 @@ def test_token_budget_is_enforced_when_recording() -> None:
 
 @pytest.mark.parametrize(
     ("tool", "expected"),
-    [("academic_search", True), ("reddit_search", True), ("web_search", False), ("pdf_reader", False)],
+    # M1: planner's "web_search" label performs real HTTP in live mode and must be charged.
+    [("academic_search", True), ("reddit_search", True), ("web_search", True), ("pdf_reader", False)],
 )
 def test_external_api_task_classification(tool: str, expected: bool) -> None:
     from deep_research.core.orchestration.master_research_orchestrator import _is_external_task

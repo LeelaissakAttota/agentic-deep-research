@@ -37,11 +37,31 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 def redact_text(text: str) -> str:
-    """Mask API keys, Bearer tokens and key=value secrets inside free text."""
+    """Mask API keys, Bearer tokens and key=value secrets inside free text.
+
+    Deliberately preserves URL query strings: citation URLs, reports, run logs,
+    evidence and lessons must keep legitimate parameters such as YouTube ``?v=``
+    and UTM tags. Search-provider exception text is narrowed separately by
+    :func:`redact_search_query`.
+    """
 
     for pattern, replacement in _PATTERNS:
         text = pattern.sub(replacement, text)
     return text
+
+
+_SEARCH_URL_QUERY = re.compile(r"(?i)(https?://[^\s\"'<>]+)\?[^\s\"'<>]*")
+
+
+def redact_search_query(text: str) -> str:
+    """Strip URL query strings from search-provider exception text only.
+
+    Used by ``_safe_message`` in the search reliability layer. It is NOT part
+    of ``redact_text``/``redact_value`` so ordinary URLs with query strings
+    survive run-log exports and lesson safety checks unchanged.
+    """
+
+    return _SEARCH_URL_QUERY.sub(r"\1?" + REDACTED, text)
 
 
 def is_sensitive_key(key: str) -> bool:

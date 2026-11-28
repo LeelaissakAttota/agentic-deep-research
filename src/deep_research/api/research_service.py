@@ -737,6 +737,7 @@ class ResearchApplication:
                 synthetic=self.settings.research_mode != "live",
             ),
             max_iterations=limits.max_research_iterations,
+            live_mode=self.settings.research_mode == "live",
             execution_harness=harness,
             session_repository=memory.repository if memory else self.session_repository,
             context_builder=ResearchContextBuilder(memory.memory) if memory else None,
