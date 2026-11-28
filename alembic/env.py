@@ -21,6 +21,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(_ROOT / "src"))
 
+from deep_research.persistence.schema import include_core_schema  # noqa: E402
 from deep_research.persistence.schema import metadata as target_metadata  # noqa: E402
 from deep_research.persistence.sqlalchemy_repository import (  # noqa: E402
     normalize_database_url,
@@ -54,6 +55,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=_database_url(),
         target_metadata=target_metadata,
+        include_object=include_core_schema,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
@@ -71,6 +73,7 @@ def run_migrations_online() -> None:
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
+                include_object=include_core_schema,
                 compare_type=True,
                 compare_server_default=True,
             )

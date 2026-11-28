@@ -32,6 +32,7 @@ class Chunk:
     title: str = ""
     section: str = ""
     doc_hash: str = ""
+    source_url: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -57,6 +58,11 @@ def report_hash(report: dict[str, Any]) -> str:
     """Stable fingerprint of the chunked fields: re-index only when it changes."""
     keep = {k: report.get(k) for k in ("content", "claim_scores", "citations")}
     return hashlib.sha256(json.dumps(keep, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def _first_url(cites: list[int], urls: dict[int, str]) -> str:
+    """Stable source URL for a chunk, taken only from its own cited sources."""
+    return next((urls[n] for n in cites if urls.get(n)), "")
 
 
 def _split_long(sentence: str, size: int, overlap: int) -> list[str]:
@@ -124,22 +130,25 @@ def chunk_report(run_id: str, report: dict[str, Any], *, title: str = "", chunk_
              if isinstance(c, dict) and str(c.get("number", "")).isdigit()}
     doc = report_hash(report)
     overlap = min(overlap_words, chunk_words // 2)
+    urls = {int(c["number"]): str(c.get("url") or "") for c in report.get("citations") or []
+            if isinstance(c, dict) and str(c.get("number", "")).isdigit()}
     out: list[Chunk] = []
 
-    def add(kind: str, text: str, cites: list[int], section: str = "") -> None:
+    def add(kind: str, text: str, cites: list[int], section: str = "", source_url: str = "") -> None:
         text = " ".join(text.split())
         if not text:
             return
         cid = hashlib.sha1(f"{run_id}|{kind}|{len(out)}|{text}".encode()).hexdigest()[:20]
-        out.append(Chunk(cid, run_id, kind, len(out), text, cites, title, section, doc))
+        out.append(Chunk(cid, run_id, kind, len(out), text, cites, title, section, doc, source_url))
 
     for section, sentences in _sections(str(report.get("content") or "")):
         for window in _windows(sentences, chunk_words, overlap):
-            add("report", window, cite_numbers(window, valid), section)
+            cites = cite_numbers(window, valid)
+            add("report", window, cites, section, _first_url(cites, urls))
     for claim in report.get("claim_scores") or []:
         if isinstance(claim, dict) and claim.get("text"):
             cites = sorted({int(n) for n in claim.get("citations") or [] if str(n).isdigit() and int(n) in valid})
-            add("claim", str(claim["text"]), cites, str(claim.get("section") or ""))
+            add("claim", str(claim["text"]), cites, str(claim.get("section") or ""), _first_url(cites, urls))
     for cit in report.get("citations") or []:
         if isinstance(cit, dict) and str(cit.get("number", "")).isdigit():
             number = int(cit["number"])
@@ -147,5 +156,6 @@ def chunk_report(run_id: str, report: dict[str, Any], *, title: str = "", chunk_
             excerpt = str(cit.get("excerpt") or "").strip()
             sentences = [s for s in _SENT.split(excerpt) if s.strip()] or ([name] if name else [])
             for i, window in enumerate(_windows(sentences, chunk_words, overlap)):
-                add("source", f"{name}: {window}" if name and (i or excerpt) else window, [number], name)
+                add("source", f"{name}: {window}" if name and (i or excerpt) else window, [number], name,
+                    str(cit.get("url") or ""))
     return out

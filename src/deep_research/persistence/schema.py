@@ -12,6 +12,8 @@ session_id ASC`` index used by the bounded session listing query.
 
 from __future__ import annotations
 
+from typing import Any
+
 import sqlalchemy as sa
 
 metadata = sa.MetaData()
@@ -39,3 +41,68 @@ sa.Index(
     research_sessions.c.saved_at.desc(),
     research_sessions.c.session_id.asc(),
 )
+
+
+class VectorType(sa.types.UserDefinedType[Any]):
+    """pgvector ``vector`` column (no new Python dependency; SQL is emitted verbatim)."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **_: object) -> str:
+        return "vector"
+
+
+# The optional RAG table lives in its own MetaData: the core baseline check must
+# stay clean on databases where pgvector is unavailable and revision 0002 is a
+# no-op. Revision 0002 is additive and never drops data.
+rag_metadata = sa.MetaData()
+rag_doc_chunks = sa.Table(
+    "adr_rag_doc_chunks",
+    rag_metadata,
+    sa.Column("chunk_id", sa.String(64), nullable=False),
+    sa.Column("session_id", sa.String(64), nullable=False),
+    sa.Column("run_id", sa.String(64), nullable=False),
+    sa.Column("model", sa.String(200), nullable=False),
+    sa.Column("source_url", sa.Text, nullable=False, default=""),
+    sa.Column("kind", sa.String(16), nullable=False, default="report"),
+    sa.Column("ord", sa.Integer, nullable=False, default=0),
+    sa.Column("title", sa.Text, nullable=False, default=""),
+    sa.Column("section", sa.Text, nullable=False, default=""),
+    sa.Column("chunk_text", sa.Text, nullable=False),
+    sa.Column("citations", sa.Text, nullable=False, default="[]"),
+    sa.Column("embedding", VectorType(), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    sa.PrimaryKeyConstraint("model", "chunk_id"),
+)
+
+sa.Index(
+    "ix_adr_rag_doc_chunks_session_created",
+    rag_doc_chunks.c.session_id,
+    rag_doc_chunks.c.created_at.desc(),
+)
+
+
+def _table_name(object_: object, name: str | None) -> str | None:
+    # Index and Column objects carry their parent table on `.table`; their own
+    # `.name` is an index/column name and must not be used as the table filter.
+    table = getattr(object_, "table", None)
+    if table is not None:
+        return getattr(table, "name", None)
+    return name
+
+
+def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback
+                        reflected: bool, compare_to: object) -> bool:
+    """Hide the optional pgvector table from core Alembic autogenerate/check.
+
+    Revision 0002 is intentionally a no-op without pgvector, so a strict
+    core-vs-DB comparison must not treat that table as drift. Its own
+    ``rag_metadata`` is compared explicitly by the pgvector integration test.
+    """
+    return _table_name(object_, name) != rag_doc_chunks.name
+
+
+def include_rag_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback
+                       reflected: bool, compare_to: object) -> bool:
+    """Keep only the optional pgvector table when comparing ``rag_metadata``."""
+    return _table_name(object_, name) == rag_doc_chunks.name
