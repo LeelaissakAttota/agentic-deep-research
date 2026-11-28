@@ -145,3 +145,13 @@ learning-live.json
 /internal-docs/security-scans/
 /internal-docs/old-scripts/
 /internal-docs/screenshots-old/
+
+# Open-source release: local-only reports, secrets and database backups.
+.env.*
+!.env.example
+AUDIT_REPORT.md
+PROJECT_AUDIT.md
+callsites.json
+docs/DASHBOARD_VIDEO_WALKTHROUGH.md
+*.sql
+adr-backups/

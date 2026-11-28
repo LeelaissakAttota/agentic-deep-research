@@ -10,8 +10,9 @@
 # Then set the matching ADR_* variables in .env (see docs/SCALE.md). The passwords below are local
 # development defaults; override them with environment variables or a compose .env file.
 # The bundled postgres is the demo database: in your (uncommitted) compose .env set
-#   ADR_DATABASE_URL=postgresql+psycopg://adr:${ADR_PG_PASSWORD}@postgres:5432/adr
+#   ADR_DATABASE_URL=postgresql+psycopg://adr:${ADR_PG_PASSWORD}@postgres:5432/adr_demo
 # using the same ADR_PG_PASSWORD as the postgres service below. Never commit that URL.
+# The database name is adr_demo, matching the local demo database in docs and .env.example.
 #
 # Host ports are configurable and always bound to 127.0.0.1 only. Postgres defaults to host port 5433 so it
 # does not clash with a locally installed PostgreSQL (5432), e.g. on Windows with Docker Desktop:
@@ -36,12 +37,12 @@ services:
     image: docker.io/pgvector/pgvector:0.8.7-pg16-bookworm@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
     ports: ["127.0.0.1:${ADR_PG_PORT:-5433}:5432"]
     environment:
-      POSTGRES_DB: adr
+      POSTGRES_DB: adr_demo
       POSTGRES_USER: adr
       POSTGRES_PASSWORD: ${ADR_PG_PASSWORD:?}
     volumes: ["postgres-data:/var/lib/postgresql/data"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U adr -d adr"]
+      test: ["CMD-SHELL", "pg_isready -U adr -d adr_demo"]
       interval: 10s
       retries: 5
 

@@ -175,7 +175,7 @@ python -m pip install -e ".[test,dashboard]"   # add ,export,ocr for report expo
 cp .env.example .env          # optional; offline mode needs no keys
 
 # Research submissions require PostgreSQL and a locally generated bearer token (16+ chars).
-export ADR_DATABASE_URL="postgresql://adr:<password>@127.0.0.1:5433/adr"
+export ADR_DATABASE_URL="postgresql://adr:***@127.0.0.1:5433/adr_demo"
 export DEEP_RESEARCH_CONTROL_TOKEN="<locally-generated-token-16-plus-chars>"
 export DEEP_RESEARCH_DISABLE_DOTENV=1   # never let a local .env switch to live mode
 
@@ -323,12 +323,30 @@ auditable.
 
 ### 🐳 Docker
 
+PostgreSQL is mandatory; all published ports bind to `127.0.0.1`. Generate local
+passwords/token and put them only in an untracked `.env`:
+
 ```bash
+cp .env.example .env
+# In .env replace every placeholder with a locally generated value:
+#   ADR_PG_PASSWORD=<generate-a-local-password>
+#   ADR_MINIO_PASSWORD=<generate-a-local-password>
+#   ADR_NEO4J_PASSWORD=<generate-a-local-password>   # compose config requires it for every profile
+#   ADR_DATABASE_URL=postgresql://adr:***@127.0.0.1:5433/adr_demo
+#   DEEP_RESEARCH_CONTROL_TOKEN=<locally-generated-token-16-plus-chars>
 docker build -t agentic-deep-research .
-# P7-02: publish on the loopback interface only, matching docker-compose.yml.
-docker run --rm -p 127.0.0.1:8000:8000 agentic-deep-research                 # offline
-docker run --rm -p 127.0.0.1:8000:8000 --env-file .env agentic-deep-research # e.g. live mode
+docker run --rm -p 127.0.0.1:8000:8000 agentic-deep-research                  # offline, no keys
+ADR_PG_PASSWORD=*** ADR_MINIO_PASSWORD=*** ADR_NEO4J_PASSWORD=*** \
+  ADR_DATABASE_URL='postgresql://adr:***@127.0.0.1:5433/adr_demo' \
+  docker compose --profile api config --quiet   # validate only; starts nothing
+docker compose up -d postgres                    # 127.0.0.1:5433
+docker compose --profile api up --build api      # API on 127.0.0.1:8000
+# http://127.0.0.1:8000/docs
 ```
+
+`<...>` values are placeholders — generate your own; never commit `.env` or real
+credentials. See [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) for the complete
+Compose variable list and a PowerShell walkthrough.
 
 ### 📈 Scaling (optional)
 
@@ -421,6 +439,10 @@ mypy src
 - **Logging:** the same secret-redaction processor covers structlog and plain stdlib loggers.
 - **Runtime budgets:** every model call (including planning and evaluation) is counted and its real token usage metered, so the per-call, per-session, model-call and external-API caps are enforced on the live path. Per-run state is isolated with `contextvars` so concurrent submissions cannot contaminate each other.
 
+## 🎬 Demo video
+
+TODO(Leela): record the demo walkthrough and add the link here.
+
 ## 📄 License
 
-MIT. See [LICENSE](LICENSE). © 2026 Attota Leelaissak.
+MIT. See [LICENSE](LICENSE). © 2026 Leelaissak Attota.
