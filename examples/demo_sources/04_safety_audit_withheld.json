@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "notice": "DEMO - synthetic data, not real research. The excerpt is deliberately withheld to demonstrate fail-closed verification.",
+  "title": "Safety audit register (synthetic, excerpt withheld)",
+  "url": "https://example.com/records/safety-audit-register-2025",
+  "snippet": "SYNTHETIC DEMO DATA: excerpt deliberately withheld so the cited claim has no evidence and must fail closed.",
+  "claim": "Independent auditors confirmed zero safety incidents at every monitored site [n].",
+  "provider": "demo_synthetic",
+  "excerpt_available": false
+}

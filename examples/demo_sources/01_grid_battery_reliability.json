@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "notice": "DEMO - synthetic data, not real research. No network call was made to produce this entry.",
+  "title": "Grid-scale battery reliability review (synthetic)",
+  "url": "https://example.com/reports/grid-battery-reliability-2025",
+  "snippet": "SYNTHETIC DEMO DATA: grid-scale battery storage reliability depends on thermal management, cell degradation monitoring and scheduled maintenance. Operators report that temperature control and clear service intervals reduce unplanned outages.",
+  "claim": "Grid-scale battery storage reliability depends on thermal management, cell degradation monitoring and scheduled maintenance [n].",
+  "provider": "demo_synthetic",
+  "excerpt_available": true
+}

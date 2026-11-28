@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "notice": "DEMO - synthetic data, not real research. This claim deliberately disagrees with its synthetic source.",
+  "title": "Pilot storage plant performance note (synthetic)",
+  "url": "https://example.com/notes/pilot-storage-performance-2025",
+  "snippet": "SYNTHETIC DEMO DATA: round-trip efficiency for the pilot storage plant was 92 percent under nominal operating conditions.",
+  "claim": "Operators guaranteed uninterrupted service for a decade with no measurable wear at the site [n].",
+  "provider": "demo_synthetic",
+  "excerpt_available": true
+}
