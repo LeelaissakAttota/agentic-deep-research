@@ -20,6 +20,9 @@ screenshots
 docs
 *.patch
 *.db
+*.sql
+backups/
+adr-backups/
 data/
 logs/
 dashboard_runs/

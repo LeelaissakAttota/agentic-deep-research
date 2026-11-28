@@ -4,13 +4,13 @@ This guide is based on `docs/TECHNICAL_VALIDATION_REPORT.md` and the actual
 repository. It separates verified facts from limitations. Do not present the
 project as production-deployed or as having capabilities that are not implemented.
 
-**Current status (2026-11-28):** verified on `main` at `4196373`. The authoritative,
-dated test result is the [README.md test results table](../README.md); this guide
+**Current status (2026-11-28):** verified at the current HEAD `0224140` (merge of PR
+#34). The authoritative, dated test result is the [README.md test results table](../README.md); this guide
 intentionally does not repeat a hardcoded suite count so it cannot go stale.
 
 ## Current merged scope (2026-11-28)
 
-| PR | What is merged on `main` |
+| PR | What is merged at the current HEAD |
 |---|---|
 | #22 | Tavily-first live search with auditable provider provenance and redaction. |
 | #23 | H1 honest offline demo labelling, the demo/live Compose profile and M10 `agent_mode`. |
@@ -19,8 +19,12 @@ intentionally does not repeat a hardcoded suite count so it cannot go stale.
 | #26 | H5 fail-closed claim verification, engine disposal and 23505 confirmation. |
 | #27 | README/dashboard test-count pointers — no hardcoded suite count in the UI. |
 | #30 | **M11 grounded RAG — merged/done**: PostgreSQL + pgvector, Alembic revision `0002`, citation-preserving chunks and grounded context. `ADR_RAG_ENABLED` defaults to `false`; see [docs/RAG.md](RAG.md). |
+| #31 | Docs: M11 RAG marked merged and control API health-route caveat documented. |
+| #32 | Synthetic citation fixtures with fail-closed H5 verification and advisory citation-relevance reasons. |
+| #33 | CI hygiene: dashboard extra installed in the test job; GitHub Actions bumped to Node 24. |
+| #34 | Demo polish: recruitment fixtures, consistent advisory layers and Markdown CLI output. |
 
-M11 RAG (PR #30) is **merged/done** on `main`. It is off by default
+M11 RAG (PR #30) is **merged/done** at the current HEAD. It is off by default
 (`ADR_RAG_ENABLED=false`); claims backed by retrieved chunks are still verified by
 the H5 claim verifier, never auto-marked verified. See [docs/RAG.md](RAG.md).
 
@@ -456,6 +460,19 @@ Do not say "no vulnerabilities" or "secure by default."
 72. **How would you scale?** Use the existing queue/worker path, then consider
     read replicas and partitioning; preserve single-writer constraints.
 
+### 13. Rehearsal Q&A
+
+1. **"citation [n] is not relevant" appears in the advisory panel — is the report broken?**
+   No. That message comes from the advisory citation-relevance check in
+   `src/deep_research/verification/citation_verification.py`: it flags a numbered citation
+   whose surrounding text does not match the claim. It is shown as a review warning and
+   never silently rewrites the report — this is by design, not a failed run.
+2. **Why does the live view show 0 web sources?**
+   The recorded demo runs with `DEEP_RESEARCH_RESEARCH_MODE=offline`, so the synthetic demo
+   tools return `example.com` placeholders and make no network calls. The live view only
+   displays web-source events logged at `/control/runs/{id}/logs`; with none logged, the
+   source cards stay empty. Real web sources appear only in the opt-in `live` mode.
+
 ---
 
 ## I. Difficult Interviewer Questions
@@ -514,29 +531,60 @@ artifact.
 
 ## K. Demo checklist (offline, no paid APIs)
 
-Verified on 2026-11-28 in this repository. Generate a local 16+ character token
-and local passwords in every terminal; never print them or values from `.env`.
-Use one terminal per long-running process.
+Verified on 2026-11-28 at HEAD `0224140` in this repository. Generate a local 16+
+character token and local passwords in every terminal; never print them or values
+from `.env`. Use one terminal per long-running process. The database name is
+`adr_demo`, matching the local demo database.
+
+Compose reads these variables (placeholders/defaults shown; all values are local only):
+
+| Variable | Placeholder / default | Needed for |
+|---|---|---|
+| `ADR_PG_PASSWORD` | `<locally-generated-password>` | required by the `postgres` service |
+| `ADR_MINIO_PASSWORD` | `<locally-generated-password>` | required by `minio` and `minio-init` |
+| `ADR_MINIO_USER` | `<local-user>` (default `adr-local`) | MinIO credentials |
+| `ADR_DATABASE_URL` | `postgresql://adr:***@127.0.0.1:5433/adr_demo` | `api` / `api-demo-live` services |
+| `DEEP_RESEARCH_CONTROL_TOKEN` | `<locally-generated-16-plus-char-token>` | protected `/research` |
+| `DEEP_RESEARCH_RESEARCH_MODE` | `offline` (default) | `api` service |
+| `DEEP_RESEARCH_SEARCH_PROVIDER` | `auto` (default) | `api-demo-live` service |
+| `ADR_PG_PORT` | `5433` (default) | host port, bound to `127.0.0.1` |
+| `ADR_REDIS_PORT` | `6379` (default) | host port, bound to `127.0.0.1` |
+| `ADR_MINIO_PORT` / `ADR_MINIO_CONSOLE_PORT` | `9000` / `9001` (defaults) | host ports |
+| `ADR_OTEL_PORT` | `4318` (default) | host port |
+| `ADR_API_PORT` / `ADR_LIVE_API_PORT` | `8000` / `8001` (defaults) | host ports |
+| `ADR_NEO4J_PASSWORD` | `<locally-generated-password>` | required by `docker compose config` for every profile; used by `graph` |
+| `ADR_NEO4J_HTTP_PORT` / `ADR_NEO4J_BOLT_PORT` | `7474` / `7687` (defaults) | only with `--profile graph` |
+| `ADR_NEO4J_HEAP` / `ADR_NEO4J_PAGECACHE` | `512m` / `256m` (defaults) | only with `--profile graph` |
+
+Validate the Compose file without starting anything:
+`docker compose config --services` and `docker compose --profile api config --quiet`.
 
 ```powershell
-# 1. Start disposable PostgreSQL (Compose binds 127.0.0.1:5433)
-$env:ADR_PG_PASSWORD = "<locally generated>"
-docker compose up -d postgres
-$env:ADR_DATABASE_URL = "postgresql://adr:$env:ADR_PG_PASSWORD@127.0.0.1:5433/adr"
+# Shared setup — run this block in EVERY terminal that starts a service or calls the API
+$env:ADR_PG_PASSWORD = "<locally-generated-password>"
+$env:ADR_MINIO_PASSWORD = "<locally-generated-password>"
+$env:ADR_NEO4J_PASSWORD = "<locally-generated-password>"   # compose config requires it even without --profile graph
+$env:ADR_DATABASE_URL = "postgresql://adr:***@127.0.0.1:5433/adr_demo"
 $env:DEEP_RESEARCH_CONTROL_TOKEN = "<locally generated, 16+ chars>"
 $env:DEEP_RESEARCH_RESEARCH_MODE = "offline"
 $env:DEEP_RESEARCH_DISABLE_DOTENV = "1"
 $env:PYTHONPATH = "src"
 
+# 1. Start disposable PostgreSQL (Compose binds 127.0.0.1:5433)
+docker compose up -d postgres
+
 # 2. Terminal 1 — research API on 127.0.0.1:8000
+#    (run the shared setup block above in this terminal first)
 .\.venv\Scripts\python.exe -m uvicorn deep_research.api.main:app --host 127.0.0.1 --port 8000
 
 # 3. Terminal 2 — control API on :8711 + dashboard on 127.0.0.1:8502
+#    (run the shared setup block above in this terminal first)
 .\scripts\start-dashboard.ps1
 # Linux/macOS: scripts/start-dashboard.sh
 
 # 4. Terminal 3 — sample research query (offline, deterministic)
-curl -X POST http://127.0.0.1:8000/research `
+#    (at minimum set $env:DEEP_RESEARCH_CONTROL_TOKEN in this terminal)
+curl.exe -X POST http://127.0.0.1:8000/research `
   -H "Content-Type: application/json" `
   -H "Authorization: Bearer $env:DEEP_RESEARCH_CONTROL_TOKEN" `
   -d @examples/sample_request.json
