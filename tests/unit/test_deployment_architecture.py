@@ -43,6 +43,21 @@ def test_api_service_has_runtime_hardening_and_no_privilege_escalation() -> None
     assert api.get("pids_limit") == 256
 
 
+def test_api_service_passes_database_url_and_waits_for_postgres() -> None:
+    """The API receives ADR_DATABASE_URL from compose and never embeds credentials."""
+    api = _compose()["services"]["api"]
+    assert isinstance(api, dict)
+    environment = api.get("environment")
+    assert isinstance(environment, dict)
+    assert environment.get("ADR_DATABASE_URL") == "${ADR_DATABASE_URL}"
+    depends_on = api.get("depends_on")
+    assert isinstance(depends_on, dict)
+    assert depends_on.get("postgres") == {"condition": "service_healthy"}
+    for value in environment.values():
+        assert isinstance(value, str)
+        assert "postgresql://" not in value and "postgresql+psycopg://" not in value
+
+
 def test_dockerfile_runs_non_root_with_healthcheck() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "FROM python:3.13-slim" in dockerfile

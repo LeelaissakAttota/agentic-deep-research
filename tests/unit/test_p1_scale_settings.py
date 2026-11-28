@@ -65,6 +65,42 @@ def test_at_only_in_query_string_is_accepted(url: str) -> None:
     assert safe_url(url) == "postgresql+psycopg://fake.invalid/db"
 
 
+@pytest.mark.parametrize("url,expected_safe", [
+    (
+        "postgresql+psycopg://fake.invalid/db?application_name=foo@bar",
+        "postgresql+psycopg://fake.invalid/db",
+    ),
+    (
+        "postgresql+psycopg://fake.invalid/db#fragment@tail",
+        "postgresql+psycopg://fake.invalid/db",
+    ),
+    (
+        "postgresql://fake.invalid/db?x=a@b#c",
+        "postgresql://fake.invalid/db",
+    ),
+    (
+        "postgresql://fake.invalid?application_name=foo@bar",
+        "postgresql://fake.invalid",
+    ),
+])
+def test_no_userinfo_with_at_in_query_or_fragment_is_accepted(url: str, expected_safe: str) -> None:
+    """A query/fragment '@' is data, not userinfo (Bugbot 4711302804)."""
+    assert not userinfo_needs_encoding(url)
+    assert safe_url(url) == expected_safe
+    # Construction must not reject the URL before touching the driver.
+    repo = SQLAlchemyResearchRepository(url, engine=object())
+    assert repo.display_url == expected_safe.replace("postgresql://", "postgresql+psycopg://")
+
+
+def test_unencoded_userinfo_still_rejected_when_query_has_at() -> None:
+    """Existing unencoded-password rejection still wins over a query '@'."""
+    url = "postgresql+psycopg://u:p@ss@fake.invalid/db?x=a@b"
+    with pytest.raises(PersistenceError) as caught:
+        SQLAlchemyResearchRepository(url, engine=object())
+    assert "Percent-encode" in caught.value.message or "percent-encode" in caught.value.message
+    assert "p@ss" not in caught.value.message
+
+
 def test_create_engine_error_is_redacted_and_cause_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
     import deep_research.persistence.sqlalchemy_repository as repo_module
 

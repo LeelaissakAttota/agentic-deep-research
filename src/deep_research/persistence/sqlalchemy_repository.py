@@ -71,28 +71,26 @@ _UNENCODED_USERINFO = frozenset("@/?#")
 def _split_userinfo(url: str) -> tuple[str, str, str] | None:
     """Return ``(scheme, userinfo, remainder)`` using the authority only.
 
-    The authority ends at the first ``/``, ``?`` or ``#`` **after** the first ``@``.
-    That keeps an ``@`` in the query string (``?x=a@b``) out of the userinfo while
-    still treating a second ``@`` in the password as part of the userinfo.
+    The authority always ends at the first ``/``, ``?`` or ``#`` after ``://``,
+    whether or not an ``@`` appears. Only an ``@`` *inside that authority* is
+    userinfo; an ``@`` in the query or fragment (e.g. ``?application_name=foo@bar``)
+    is ordinary data. A second ``@`` inside the authority is still part of the
+    password, so the split uses the **last** ``@`` of the authority.
     """
     if "://" not in url:
         return None
     scheme, _, rest = url.partition("://")
     if not scheme:
         return None
-    first_at = rest.find("@")
-    if first_at < 0:
-        cut = min((rest.find(char) for char in "/?#" if rest.find(char) >= 0), default=len(rest))
-        return scheme, "", rest[:cut] + rest[cut:]
     cut = len(rest)
     for char in "/?#":
-        found = rest.find(char, first_at + 1)
+        found = rest.find(char)
         if found >= 0:
             cut = min(cut, found)
     authority, tail = rest[:cut], rest[cut:]
     userinfo, separator, hostpart = authority.rpartition("@")
     if not separator:
-        return scheme, "", authority + tail
+        return scheme, "", rest
     return scheme, userinfo, hostpart + tail
 
 
