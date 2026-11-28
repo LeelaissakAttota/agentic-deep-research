@@ -1272,7 +1272,7 @@ def report_charts(report: dict[str, Any]) -> list[dict[str, Any]]:
 
 _VERDICT_BADGE = {"supported": ("Supported", "b-ok"), "partially_supported": ("Partial", "b-wait"),
                   "unsupported": ("Unsupported", "b-off"), "contradicted": ("Contradicted", "b-bad"),
-                  "no_evidence": ("No evidence", "b-off")}
+                  "no_evidence": ("No evidence", "b-off"), "unverified": ("Unverified", "b-off")}
 
 
 def verification_rows(report: dict[str, Any]) -> dict[str, Any]:

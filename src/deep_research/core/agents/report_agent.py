@@ -72,11 +72,14 @@ class DeterministicReportAgent(ReportAgent):
     """
 
     def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
-                 live_verify_max_sources: int = 5, live_fetcher: Any | None = None) -> None:
+                 live_verify_max_sources: int = 5, live_fetcher: Any | None = None,
+                 claim_verification_enabled: bool | None = None) -> None:
         self.verifier = verifier
         self.live_verify = live_verify
         self.live_verify_max_sources = live_verify_max_sources
         self.live_fetcher = live_fetcher
+        # None => follow DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED (on by default, H5).
+        self.claim_verification_enabled = claim_verification_enabled
 
     async def generate_report(  # noqa: C901 - sequential additive advisory sections, each fail-safe
         self,
@@ -340,12 +343,19 @@ class DeterministicReportAgent(ReportAgent):
         return report
 
     async def _verify(self, report: Dict[str, Any], excerpts: Dict[int, str]) -> None:
+        from deep_research.core.config import settings
         from deep_research.verification.contradictions import contradictions_markdown, find_contradictions
         from deep_research.verification.fact_check import ClaimVerifier, extract_claims, verification_markdown
+        from deep_research.verification.claim_verification_policy import apply_claim_verification_policy
 
         verifier = self.verifier or ClaimVerifier()
         claims = extract_claims(str(report.get("content") or ""))
         result = await verifier.verify(claims, excerpts)
+        # H5: on by default; a failed judge must never leave a "supported" claim behind.
+        enabled = self.claim_verification_enabled
+        if enabled is None:
+            enabled = bool(settings.claim_verification_enabled)
+        apply_claim_verification_policy(result, enabled=enabled)
         report["verification"] = result
         conflicts = find_contradictions(claims, result)
         report["contradictions"] = conflicts

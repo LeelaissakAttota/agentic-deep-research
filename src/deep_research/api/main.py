@@ -395,14 +395,35 @@ class ResearchGuardMiddleware:
         await self.app(scope, _replay(body), send)
 
 
+def _dispose_research_engine() -> None:
+    """Release the lazily created SQLAlchemy pool on shutdown, never creating one just to close it.
+
+    The repository is private to ``ResearchApplication``; this keeps the change local to
+    the app lifecycle instead of forcing a repository into existence during shutdown.
+    A dispose failure is logged, never raised into ASGI shutdown.
+    """
+    repo = vars(research_application).get("_session_repo")
+    dispose = getattr(repo, "dispose", None)
+    if not callable(dispose):
+        return
+    try:
+        dispose()
+    except Exception as exc:
+        logger.warning("database_engine_dispose_failed", error_type=type(exc).__name__)
+
+
 @asynccontextmanager
 async def _research_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Fail fast at startup when the mandatory PostgreSQL URL is missing.
 
     This runs before any memory/data directory is created and never logs the URL.
+    On shutdown the database engine is disposed exactly once.
     """
     ScaleSettings().require_database_url()
-    yield
+    try:
+        yield
+    finally:
+        _dispose_research_engine()
 
 
 app = FastAPI(

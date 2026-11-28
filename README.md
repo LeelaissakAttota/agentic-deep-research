@@ -201,6 +201,10 @@ uvicorn deep_research.api.main:app --port 8000
 
 Without an OpenRouter key, live mode still returns real search evidence, with a snippet summary in place of the synthesis. Full details, including model selection, the search chain, PDF and image limits, and report sections, are in [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
 
+### Claim verification (on by default)
+
+Every cited claim in a finished report is checked against the text of the sources it cites; the result is stored in `report["verification"]` and shown in the *Claim verification* section and the dashboard. Verification is **on by default and fail-closed**: if the judge errors, times out, returns an invalid verdict, or its call budget/cap is exhausted, the claim is marked `unverified` (`verified: false`) and is never displayed as verified. Set `DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED=false` for the legacy advisory fallback (an offline heuristic verdict is then kept). This switch does **not** enable any network call; the separate, opt-in `DEEP_RESEARCH_LIVE_CITATION_VERIFICATION=true` only re-fetches cited URLs advisory-ly.
+
 ### Attachments
 
 `POST /research` accepts up to 5 attachments, each `{"kind": "pdf" | "image" | "document" | "url", "data": "...", "name": "optional"}`. For files, `data` is `data:<mime>;base64,...` (`document` covers DOCX, PPTX, TXT and Markdown). For `url`, `data` is a public `http(s)` page link; it is read in live mode only, through the same SSRF guard as web fetches (private and loopback addresses and redirects to them are refused). Images and scanned PDFs are OCR'd locally when `pip install -e ".[ocr]"` is installed (`DEEP_RESEARCH_OCR=off` disables it). Ready-made requests with a fictional PDF and chart are in [examples/demo-data](examples/demo-data/README.md).
