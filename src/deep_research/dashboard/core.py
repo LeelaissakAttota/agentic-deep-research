@@ -594,7 +594,8 @@ def _verdicts_for_citation(report: dict[str, Any], number: Any) -> list[str]:
             if isinstance(r, dict) and number in (r.get("citations") or [])]
 
 
-_SHORT = (("supported", "✓"), ("partially_supported", "~"), ("unsupported", "?"), ("contradicted", "✗"))
+_SHORT = (("supported", "✓"), ("partially_supported", "~"), ("unsupported", "?"),
+          ("contradicted", "✗"), ("unverified", "!"))
 
 
 def verdict_label(counts: dict[str, Any] | None) -> str:

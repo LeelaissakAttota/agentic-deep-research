@@ -17,7 +17,8 @@ _SKIP = {"sources", "attached files", "claim verification", "contradictions and 
          "agent decisions", "evidence coverage report"}
 _CITE_GROUP = re.compile(r"\[\d+(?:\s*[,\u2013-]\s*\d+)*\]")
 _VERDICT_LABELS = (("supported", "Supported"), ("partially_supported", "Partial"), ("unsupported", "Unsupported"),
-                   ("contradicted", "Contradicted"), ("no_evidence", "No evidence"))
+                   ("contradicted", "Contradicted"), ("no_evidence", "No evidence"),
+                   ("unverified", "Unverified"))
 
 
 def _chart(cid: str, title: str, unit: str, data: list[tuple[str, float]]) -> dict[str, Any]:

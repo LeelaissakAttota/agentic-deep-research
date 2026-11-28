@@ -16,6 +16,9 @@ from deep_research.verification.fact_check import VERDICTS
 
 VERIFIED_VERDICT = "supported"
 UNVERIFIED_VERDICT = "unverified"
+# Missing source text is not a failed judge: keep its distinct `no_evidence` verdict
+# (and keep it out of the support-score denominator) instead of downgrading it.
+_NON_JUDGE_REASONS = frozenset({"no_evidence"})
 
 
 def apply_claim_verification_policy(result: dict[str, Any], *, enabled: bool) -> dict[str, Any]:
@@ -40,8 +43,9 @@ def apply_claim_verification_policy(result: dict[str, Any], *, enabled: bool) ->
     for row in rows:
         if not isinstance(row, dict):
             continue
-        if active and row.get("fallback_reason") and row.get("verdict") != UNVERIFIED_VERDICT:
-            row["unverified_reason"] = str(row["fallback_reason"])
+        reason = str(row.get("fallback_reason") or "")
+        if active and reason and reason not in _NON_JUDGE_REASONS and row.get("verdict") != UNVERIFIED_VERDICT:
+            row["unverified_reason"] = reason
             row["verdict"] = UNVERIFIED_VERDICT
         if active:
             row["verified"] = row.get("verdict") == VERIFIED_VERDICT

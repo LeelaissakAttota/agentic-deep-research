@@ -116,6 +116,35 @@ def test_dashboard_badge_for_unverified_claim() -> None:
     assert len(rows) == 1 and rows[0]["label"] == "Unverified" and rows[0]["css"] == "b-off"
 
 
+def test_no_evidence_keeps_its_verdict_and_stays_out_of_support_score() -> None:
+    from deep_research.verification.claim_verification_policy import apply_claim_verification_policy
+
+    result: dict[str, Any] = {
+        "claims": [{"claim": "Uncheckable", "verdict": "no_evidence", "fallback_reason": "no_evidence"}],
+        "counts": {}, "total": 1,
+    }
+    apply_claim_verification_policy(result, enabled=True)
+    row = result["claims"][0]
+    assert row["verdict"] == "no_evidence" and row["verified"] is False
+    assert result["counts"]["no_evidence"] == 1
+    assert result["counts"]["unverified"] == 0
+    assert result["support_score"] == 0.0
+
+
+def test_unverified_is_visible_in_charts_coverage_critic_and_run_labels() -> None:
+    from deep_research.dashboard.core import verdict_label
+    from deep_research.verification.charts import build_charts
+    from deep_research.verification.coverage import _UNVERIFIED_VERDICTS, _unverified_claims
+    from deep_research.verification.critic import _NEGATIVE_VERDICTS
+
+    report = _report(FakeGateway(RuntimeError("judge down")))
+    chart = next(c for c in build_charts(report) if c["id"] == "verification")
+    assert any(d["label"] == "Unverified" and d["value"] == 1 for d in chart["data"])
+    assert verdict_label(report["verification"]["counts"]).endswith("1!")
+    assert "unverified" in _UNVERIFIED_VERDICTS and "unverified" in _NEGATIVE_VERDICTS
+    assert _unverified_claims(report)[0]["verdict"] == "unverified"
+
+
 def test_m5_unique_violation_sqlstate_is_409() -> None:
     """PR #24 already maps SQLSTATE 23505; confirm the shared handler still does."""
     from fastapi import FastAPI
