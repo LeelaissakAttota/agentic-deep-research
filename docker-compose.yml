@@ -123,7 +123,12 @@ services:
     cap_drop: ["ALL"]
     pids_limit: 256
     ports: ["127.0.0.1:${ADR_LIVE_API_PORT:-8001}:8000"]
+    # Same mandatory PostgreSQL dependency as the plain api service.
+    depends_on:
+      postgres: {condition: service_healthy}
     environment:
+      # Operator-supplied via compose .env / shell; fail closed when unset.
+      ADR_DATABASE_URL: ${ADR_DATABASE_URL}
       DEEP_RESEARCH_DISABLE_DOTENV: "1"
       DEEP_RESEARCH_RESEARCH_MODE: live
       DEEP_RESEARCH_AGENT_MODE: auto
