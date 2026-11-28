@@ -92,7 +92,7 @@ Bounded, evidence-first agentic research orchestration with FastAPI, PostgreSQL 
 | Cross-instance restore | 2 sessions, exact payload and schema match |
 | Backup integrity | 3,977 bytes, SHA-256 `210f0a89c40c38745baef6d81620aa934f9a331793ddb7b0b6e6650b7dd996d4` |
 | Delivery (historical) | PR #19 merged into `main` at `85041af765920dcf07fde48d99bb8b380485c08d` |
-| Current baseline | `main` at `aaaf0e3` (2026-11-28), after PRs #22–#27 listed below |
+| Current baseline | `main` at `4196373` (2026-11-28), after PRs #22–#30 listed below |
 
 If a metric is not in this table, do not state it.
 
@@ -104,9 +104,11 @@ If a metric is not in this table, do not state it.
 - **#25** — Alembic baseline migrations and grouped Dependabot updates.
 - **#26** — H5 fail-closed claim verification, engine disposal and 23505 confirmation.
 - **#27** — README/dashboard test-count pointers instead of hardcoded UI counts.
+- **#30** — M11 grounded RAG (merged/done): PostgreSQL + pgvector, Alembic revision `0002`, citation-preserving chunks and grounded context. `ADR_RAG_ENABLED` defaults to `false`; see [docs/RAG.md](RAG.md).
 
-Optional RAG (M11) is **in progress on a separate branch**, not merged and not validated here.
-Do not present it as delivered.
+M11 RAG (PR #30) is **merged/done**. It is off by default (`ADR_RAG_ENABLED=false`)
+and claims backed by retrieved chunks are still verified by the H5 claim verifier,
+never auto-marked verified. Configuration and recovery steps are in [docs/RAG.md](RAG.md).
 
 ---
 

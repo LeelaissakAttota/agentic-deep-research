@@ -9,7 +9,7 @@ and in §16 below; earlier sections remain dated historical evidence.
 **Repository:** `LeelaissakAttota/agentic-deep-research`
 
 **Commit under validation:** `85041af765920dcf07fde48d99bb8b380485c08d` (`main`,
-historical); current `main` is `aaaf0e3` (see §16).
+historical); current `main` is `4196373` (see §16).
 
 **Scope:** evidence consolidation only. No test, build, scan or restore was repeated during this phase.
 
@@ -492,7 +492,7 @@ No live provider, paid API, credential or external network call was used in mand
 
 ---
 
-## 16. Current-status addendum (2026-11-28, `main` at `aaaf0e3`)
+## 16. Current-status addendum (2026-11-28, `main` at `4196373`)
 
 This addendum supersedes the counts and status labels in the dated sections above;
 those sections remain historical evidence for Phases 0–3.
@@ -500,9 +500,9 @@ those sections remain historical evidence for Phases 0–3.
 | Item | Current status |
 |---|---|
 | Authoritative test result | Latest dated row of the [README.md test results table](../README.md) — full suite rerun on `main` with real PostgreSQL and `ADR_REQUIRE_PG=1`. Exact counts are intentionally not duplicated here. |
-| Quality gates | `ruff check .`, `mypy src` and the full PG-gated pytest suite were run on 2026-11-28 at `aaaf0e3`; result recorded in the README table. |
-| Merged since `85041af` | #20/#21 (file-DB trace and DB resilience clean-up), **#22** Tavily-first search with auditable provider provenance, **#23** H1 honest offline demo labelling + demo/live profile + M10 `agent_mode`, **#24** persistence error mapping/typed DB statuses + DB URL authority split, **#25** Alembic baseline migrations + grouped Dependabot updates, **#26** H5 fail-closed claim verification + engine disposal + 23505 confirmation, **#27** README/dashboard count pointers. |
-| RAG (M11) | **In progress on a separate branch.** Not merged, not validated in this report, and not to be presented as done. |
+| Quality gates | `ruff check .`, `mypy src` and the full PG-gated pytest suite were run on 2026-11-28 at `aaaf0e3`; the merge to `4196373` passed the same CI gates. Result recorded in the README table (counts not duplicated here). |
+| Merged since `85041af` | #20/#21 (file-DB trace and DB resilience clean-up), **#22** Tavily-first search with auditable provider provenance, **#23** H1 honest offline demo labelling + demo/live profile + M10 `agent_mode`, **#24** persistence error mapping/typed DB statuses + DB URL authority split, **#25** Alembic baseline migrations + grouped Dependabot updates, **#26** H5 fail-closed claim verification + engine disposal + 23505 confirmation, **#27** README/dashboard count pointers, **#30** M11 grounded RAG. |
+| RAG (M11) | **Merged/done (PR #30)** on PostgreSQL + pgvector: Alembic revision `0002`, citation-preserving chunks and grounded context. `ADR_RAG_ENABLED` defaults to `false`; claims backed by retrieved chunks are still verified by the H5 claim verifier, never auto-marked verified. Configuration and recovery steps are in [docs/RAG.md](RAG.md). |
 | Unchanged limitations | No production/PITR disaster-recovery claim, High OS findings remain in the image, CI image/dependency scanning is still opt-in, and the offline demo is synthetic. |
 
 Do not quote a historical 1,674/58 or 1,732/1,674/58 figure as the current state.

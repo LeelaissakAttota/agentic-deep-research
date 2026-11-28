@@ -4,7 +4,7 @@ This guide is based on `docs/TECHNICAL_VALIDATION_REPORT.md` and the actual
 repository. It separates verified facts from limitations. Do not present the
 project as production-deployed or as having capabilities that are not implemented.
 
-**Current status (2026-11-28):** verified on `main` at `aaaf0e3`. The authoritative,
+**Current status (2026-11-28):** verified on `main` at `4196373`. The authoritative,
 dated test result is the [README.md test results table](../README.md); this guide
 intentionally does not repeat a hardcoded suite count so it cannot go stale.
 
@@ -18,9 +18,11 @@ intentionally does not repeat a hardcoded suite count so it cannot go stale.
 | #25 | Alembic baseline migrations and grouped Dependabot updates. |
 | #26 | H5 fail-closed claim verification, engine disposal and 23505 confirmation. |
 | #27 | README/dashboard test-count pointers — no hardcoded suite count in the UI. |
+| #30 | **M11 grounded RAG — merged/done**: PostgreSQL + pgvector, Alembic revision `0002`, citation-preserving chunks and grounded context. `ADR_RAG_ENABLED` defaults to `false`; see [docs/RAG.md](RAG.md). |
 
-Optional RAG (M11) is **in progress on a separate branch** and is **not** part of
-this baseline. Do not present it as done.
+M11 RAG (PR #30) is **merged/done** on `main`. It is off by default
+(`ADR_RAG_ENABLED=false`); claims backed by retrieved chunks are still verified by
+the H5 claim verifier, never auto-marked verified. See [docs/RAG.md](RAG.md).
 
 ---
 
@@ -537,6 +539,14 @@ empty objective returned 422; the demo command exited 0 with
 `synthetic: true`/`research_mode: offline`; the dashboard script started both
 local services (dashboard HTTP 200, control API 401 without a token).
 
+**Health-route caveat:** the control API on `:8711` has no bare `/health` route —
+its health endpoint is `GET /control/health`. `start-dashboard.ps1` only checks
+that the TCP ports are listening, so a health probe against `:8711/health` (or a
+script-reported status based on it) can report false even when the services are
+up. Verify the endpoints directly: `GET http://127.0.0.1:8711/control/health`,
+`GET http://127.0.0.1:8502/`, `POST /research` and `GET /research/<session_id>`.
+Do not change the launcher script for this demo note.
+
 What to show:
 
 - **Citations** — the returned report carries stable `evidence_gathered` and
@@ -548,5 +558,6 @@ What to show:
 - **Fail-closed behaviour** — omit the bearer token (401), post an empty objective
   (422), request an unknown session (404).
 - The offline output is synthetic and labelled **DEMO – synthetic data, not real
-  research**; never present it as live research. Optional RAG is still in progress
-  and is not part of this demo baseline.
+  research**; never present it as live research. M11 RAG (PR #30) is merged but
+  `ADR_RAG_ENABLED` defaults to `false`, so it is not active in this offline demo
+  baseline; see [docs/RAG.md](RAG.md).
