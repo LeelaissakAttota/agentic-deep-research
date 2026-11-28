@@ -34,7 +34,13 @@ Agents produce `Claim`, `Evidence`, and `Source` objects. Evidence and sources a
 -------------------------
 - Python 3.12
 - Install project and test extras: `python -m pip install -e ".[test]"`
-- No API keys or network credentials are required for the demo.
+- No API keys or network credentials are required for the offline demo.
+- For a real-web interview instead, run `docker compose --profile demo-live up --build api-demo-live`
+  (pins `DEEP_RESEARCH_RESEARCH_MODE=live`, port 8001). Live mode never uses the
+  synthetic demo tools.
+- The dashboard's Interview / Demo Mode only locks risky controls; it does not force
+  offline. The header shows the active mode, and every synthetic report carries the
+  `DEMO – synthetic data, not real research` banner with `synthetic: true` metadata.
 
 8. Exact demo sequence (commands)
 --------------------------------

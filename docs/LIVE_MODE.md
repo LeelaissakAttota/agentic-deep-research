@@ -4,6 +4,9 @@ Detailed reference for the optional live mode. The [README](../README.md) has th
 
 By default the assistant runs fully offline with the deterministic agent
 (`DEEP_RESEARCH_RESEARCH_MODE=offline`), and all tests stay offline and free.
+Offline reports are explicitly labelled synthetic; they use `demo_web_search` /
+`demo_document_reader` from `deep_research/demo/` and never perform real
+research. Live mode never registers those tools.
 
 To use real web research:
 

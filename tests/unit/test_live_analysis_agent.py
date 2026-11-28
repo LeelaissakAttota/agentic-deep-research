@@ -94,11 +94,15 @@ def test_invalid_reply_and_no_model_use_extractive() -> None:
     assert state.metadata["agent_decisions"][-1]["fallback_reason"] == "no_model"
 
 
-def test_offline_runs_defer_to_deterministic_agent() -> None:
+def test_live_run_without_findings_is_honest_not_demo() -> None:
+    """Bugbot HIGH: empty live findings must not borrow demo-labelled claims."""
     state = ResearchState(request_id=uuid4())
     result = run(LiveAnalysisAgent(FakeLLM("{}")), state)
-    assert "analysis_mode" not in result
-    assert result["claims"][0].text.startswith("No evidence gathered")
+    assert result["analysis_mode"] == "live_no_evidence"
+    assert result["claims"] == []
+    assert result["summary"] == "No live evidence found for this question"
+    assert "demo" not in str(result).casefold()
+    assert state.metadata["agent_decisions"][-1]["source"] == "live_no_evidence"
 
 
 def test_budget_hook_is_charged_once_per_llm_call() -> None:

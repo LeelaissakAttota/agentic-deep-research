@@ -289,4 +289,6 @@ def test_report_offline_unchanged_without_live_findings() -> None:
 
     state = ResearchState(request_id=__import__("uuid").uuid4())
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "plain"}))
-    assert report["content"] == "plain" and report["citations"] == [] and "models_used" not in report
+    body = str(report["content"]).split("\n\n", 1)[-1]
+    assert body == "plain" and report["citations"] == [] and "models_used" not in report
+    assert report["content"].startswith("**DEMO – synthetic data, not real research**")
