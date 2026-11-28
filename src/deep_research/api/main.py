@@ -429,7 +429,7 @@ async def _research_lifespan(_app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title=settings.app_name,
     version=settings.version,
-    description="A Agentic Deep Research",
+    description="Agentic Deep Research",
     lifespan=_research_lifespan,
 )
 install_error_handlers(app)

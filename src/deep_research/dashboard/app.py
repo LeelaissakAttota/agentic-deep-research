@@ -575,7 +575,7 @@ def page_dashboard() -> None:
         f"and get cited reports. Every step can wait for your approval. {e(policy)}</div>"
         f"<a class='btn' target='_self' href='{link('new')}'>＋ Start new research</a></div>"
         f"<div class='side'><b style='color:#3b2a20'>Supervised control</b><br>Control API "
-        f"{'online on :8711' if ok else 'offline'}<br>{s['awaiting']} run(s) waiting for approval<br>"
+        f"{'online on :8711' if ok else 'offline'}<br>{s['awaiting']} run{'s' if s['awaiting'] != 1 else ''} waiting for approval<br>"
         f"{e(HONEST_STATUS_LINE)}</div></div>", unsafe_allow_html=True)
     if DEMO:
         st.markdown(f"<div class='note'>🎤 <b>{e(DEMO_BADGE)}</b> · active research mode: "
@@ -584,7 +584,7 @@ def page_dashboard() -> None:
     tiles([("📊", "c1", "Total Researches", str(s["total"]), f"{s['failed']} failed or stopped", False),
            ("✅", "c2", "Completed", str(s["completed"]), f"{s['success_rate']} success rate", s["completed"] > 0),
            ("⏳", "c3", "In Progress", str(s["active"]), f"{s['awaiting']} waiting for approval", False),
-           ("⏱️", "c4", "Avg. Completion Time", s["avg"], f"across {s['timed']} completed run(s)", False)])
+           ("⏱️", "c4", "Avg. Completion Time", s["avg"], f"across {s['timed']} completed run{'s' if s['timed'] != 1 else ''}", False)])
     left, right = st.columns([1.35, 1], gap="medium")
     with left:
         rows = "".join(run_row(r) for r in runs[:prefs.load()["list_limit"]]) or \
@@ -1395,7 +1395,7 @@ def clipped_panel() -> None:
     except ControlError:
         items = None
     if items is None:
-        body = "<div class='muted'>Control API offline: clipped pages are not available.</div>"
+        body = "<div class='muted'>Clipped pages are unavailable right now.</div>"
     else:
         body = "".join(
             f"<div class='row'><div class='sq c5'>📎</div><div class='tx'><div class='tt'>"
@@ -1412,7 +1412,7 @@ def page_tools() -> None:
     keys = keys_or_none()
     mode = effective_mode()
     server_mode = Settings().research_mode
-    mode_label = f"default mode: {mode}" if mode == server_mode else f"dashboard default: {mode} ? server (.env): {server_mode}"
+    mode_label = f"default mode: {mode}" if mode == server_mode else f"dashboard default: {mode} · server: {server_mode}"
     left, right = st.columns([1.4, 1], gap="medium")
     with left, st.container(border=True):
         st.markdown(f"<div class='ph'>Available Tools <span class='muted'>{e(mode_label)}</span></div>", unsafe_allow_html=True)
@@ -1509,7 +1509,7 @@ def page_settings() -> None:
     with t[0], st.container(border=True):
         st.markdown("<div class='ph'>General Settings</div>", unsafe_allow_html=True)
         a, b = st.columns(2)
-        a.selectbox("Theme", ["Dark (navy)"], disabled=True, help="Only the dark theme is available.")
+        a.selectbox("Theme", ["Warm paper"], disabled=True, help="Only the warm paper theme is available.")
         b.selectbox("Time zone", [f"{zone} (system)"], disabled=True)
         demo = b.toggle("Interview / Demo Mode", value=DEMO, help=(
             "Locks risky controls (approve / stop, share links, deletes, key and policy changes, "
