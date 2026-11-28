@@ -59,7 +59,7 @@ rag_metadata = sa.MetaData()
 rag_doc_chunks = sa.Table(
     "adr_rag_doc_chunks",
     rag_metadata,
-    sa.Column("chunk_id", sa.String(64), primary_key=True),
+    sa.Column("chunk_id", sa.String(64), nullable=False),
     sa.Column("session_id", sa.String(64), nullable=False),
     sa.Column("run_id", sa.String(64), nullable=False),
     sa.Column("model", sa.String(200), nullable=False),
@@ -72,6 +72,7 @@ rag_doc_chunks = sa.Table(
     sa.Column("citations", sa.Text, nullable=False, default="[]"),
     sa.Column("embedding", VectorType(), nullable=False),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    sa.PrimaryKeyConstraint("model", "chunk_id"),
 )
 
 sa.Index(
@@ -82,7 +83,12 @@ sa.Index(
 
 
 def _table_name(object_: object, name: str | None) -> str | None:
-    return name or getattr(getattr(object_, "table", None), "name", None)
+    # Index and Column objects carry their parent table on `.table`; their own
+    # `.name` is an index/column name and must not be used as the table filter.
+    table = getattr(object_, "table", None)
+    if table is not None:
+        return getattr(table, "name", None)
+    return name
 
 
 def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback

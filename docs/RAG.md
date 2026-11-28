@@ -49,8 +49,19 @@ the local PostgreSQL service, so no compose change is needed for this PR.
 To enable pgvector on a laptop PostgreSQL that lacks it: install the matching
 pgvector package for your PG major version (for example `postgresql-16-pgvector`
 on Debian/Ubuntu), then as a database superuser run
-`CREATE EXTENSION IF NOT EXISTS vector;` in the target database, and re-run
+`CREATE EXTENSION IF NOT EXISTS vector;` in the target database, then re-run
 `alembic upgrade head`. This PR does not install anything system-wide.
+
+If the extension was unavailable when `0002` first ran, Alembic has already
+stamped that revision. Because `downgrade()` is a no-op, recover without any
+data loss with:
+
+```
+alembic downgrade 0001_baseline
+alembic upgrade head
+```
+
+The second `upgrade` then creates the table now that pgvector exists.
 
 ## Provenance
 

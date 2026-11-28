@@ -48,7 +48,7 @@ def retrieved_context(rag: RagService | None, query: str, *, session_id: str | N
         return {"enabled": True, "reason": "empty query", "chunks": [], "retrieval": rag.label,
                 "claims_verified_by_retrieval": False}
     try:
-        hits = rag.search(query, k=k, run_id=session_id)
+        hits = rag.search(query, k=k)
     except Exception as exc:  # noqa: BLE001 - a retrieval failure degrades to no context
         return {"enabled": True, "reason": f"retrieval unavailable ({type(exc).__name__})", "chunks": [],
                 "retrieval": rag.label, "claims_verified_by_retrieval": False}

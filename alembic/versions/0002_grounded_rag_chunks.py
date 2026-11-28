@@ -20,7 +20,7 @@ depends_on: str | Sequence[str] | None = None
 _TABLE = "adr_rag_doc_chunks"
 _CREATE_TEMPLATE = (
     f"CREATE TABLE IF NOT EXISTS {_TABLE} ("
-    "chunk_id VARCHAR(64) PRIMARY KEY, "
+    f"chunk_id VARCHAR(64) NOT NULL, "
     "session_id VARCHAR(64) NOT NULL, "
     "run_id VARCHAR(64) NOT NULL, "
     "model VARCHAR(200) NOT NULL, "
@@ -32,7 +32,7 @@ _CREATE_TEMPLATE = (
     "chunk_text TEXT NOT NULL, "
     "citations TEXT NOT NULL, "
     "embedding {vector_type} NOT NULL, "
-    "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (model, chunk_id))"
 )
 _INDEX = (
     f"CREATE INDEX IF NOT EXISTS ix_{_TABLE}_session_created "

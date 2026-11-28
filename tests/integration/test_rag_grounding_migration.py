@@ -72,6 +72,8 @@ def test_0002_upgrade_adds_grounded_chunk_table_with_provenance(rag_schema) -> N
             assert {"session_id", "source_url", "chunk_text", "embedding", "created_at", "citations"} <= columns
             indexes = {ix["name"] for ix in sa.inspect(conn).get_indexes(TABLE)}
             assert any("session" in name for name in indexes)
+            pk = set(sa.inspect(conn).get_pk_constraint(TABLE)["constrained_columns"])
+            assert pk == {"model", "chunk_id"}
             context = MigrationContext.configure(conn, opts={"include_object": include_rag_schema})
             diffs = compare_metadata(context, optional_metadata)
             assert diffs == [], diffs

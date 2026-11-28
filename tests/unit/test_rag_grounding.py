@@ -165,3 +165,39 @@ def test_report_step_attaches_grounded_context_without_touching_verdicts(tmp_pat
     assert result["content"] == "unchanged"
     assert result["retrieved_context"]["enabled"] is True
     assert result["retrieved_context"]["claims_verified_by_retrieval"] is False
+
+
+def test_retrieved_context_does_not_reuse_session_id_as_run_filter() -> None:
+    from deep_research.rag.grounding import retrieved_context
+
+    seen: list[object] = []
+
+    class StubRag:
+        label = "stub"
+        reason = "enabled"
+
+        def search(self, query: str, k: int | None = None, run_id: str | None = None) -> list[object]:
+            seen.append(run_id)
+            return []
+
+    context = retrieved_context(StubRag(), "query", session_id="session-1")  # type: ignore[arg-type]
+    assert context["enabled"] is True
+    assert seen == [None]
+
+
+def test_schema_filters_recognise_index_and_column_children() -> None:
+    from deep_research.persistence.schema import include_core_schema, include_rag_schema, rag_doc_chunks
+
+    index = next(iter(rag_doc_chunks.indexes))
+    column = rag_doc_chunks.c.session_id
+    for obj in (index, column):
+        assert include_rag_schema(obj, obj.name, "child", False, None) is True
+        assert include_core_schema(obj, obj.name, "child", False, None) is False
+
+
+def test_production_builds_grounded_service_for_report_agent(monkeypatch) -> None:
+    from deep_research.api import research_service
+
+    sentinel = object()
+    monkeypatch.setattr("deep_research.rag.service.build_grounded_service", lambda: sentinel)
+    assert research_service._rag_for_report_agent() is sentinel
