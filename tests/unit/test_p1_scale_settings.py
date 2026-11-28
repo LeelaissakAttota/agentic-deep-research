@@ -92,6 +92,37 @@ def test_no_userinfo_with_at_in_query_or_fragment_is_accepted(url: str, expected
     assert repo.display_url == expected_safe.replace("postgresql://", "postgresql+psycopg://")
 
 
+@pytest.mark.parametrize("url", [
+    "postgresql+psycopg://u:p/ss@fake.invalid/db",
+    "postgresql+psycopg://u:p?ss@fake.invalid/db",
+    "postgresql+psycopg://u:p#ss@fake.invalid/db",
+])
+def test_raw_delimiter_in_password_is_rejected_without_leaking_tail(url: str) -> None:
+    """A raw / ? # inside real userinfo stays userinfo (PR #24 Bugbot follow-up)."""
+    with pytest.raises(PersistenceError) as caught:
+        SQLAlchemyResearchRepository(url, engine=object())
+    blob = _blobs(str(caught.value), caught.value.message, json.dumps(caught.value.details))
+    assert "Percent-encode" in blob or "percent-encode" in blob
+    for tail in ("p/ss", "p?ss", "p#ss", "ss@fake.invalid"):
+        assert tail not in blob
+
+
+@pytest.mark.parametrize("url,expected", [
+    (
+        "postgresql+psycopg://fake.invalid:5432/db?x=a@b",
+        "postgresql+psycopg://fake.invalid/db",
+    ),
+    (
+        "postgresql+psycopg://fake.invalid:5432?application_name=foo@bar",
+        "postgresql+psycopg://fake.invalid",
+    ),
+])
+def test_host_with_port_and_at_in_query_is_accepted(url: str, expected: str) -> None:
+    """A numeric port must not be mistaken for a password."""
+    assert not userinfo_needs_encoding(url)
+    assert safe_url(url) == expected
+
+
 def test_unencoded_userinfo_still_rejected_when_query_has_at() -> None:
     """Existing unencoded-password rejection still wins over a query '@'."""
     url = "postgresql+psycopg://u:p@ss@fake.invalid/db?x=a@b"
