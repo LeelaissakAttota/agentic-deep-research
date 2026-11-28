@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "notice": "DEMO - synthetic data, not real research. The excerpt is deliberately withheld to demonstrate fail-closed verification.",
+  "title": "Hiring fairness audit register (synthetic, excerpt withheld)",
+  "url": "https://example.com/records/hiring-fairness-audit-2025",
+  "snippet": "SYNTHETIC DEMO DATA: excerpt deliberately withheld so the cited claim has no evidence and must fail closed.",
+  "claim": "Independent audits confirmed zero discriminatory outcomes in every Indian hiring dataset [n].",
+  "provider": "demo_synthetic",
+  "excerpt_available": false
+}

@@ -530,6 +530,12 @@ curl -X POST http://127.0.0.1:8000/research `
 
 # 5. Optional batch demo (no server needed)
 .\.venv\Scripts\python.exe -m deep_research.demo --objective "Offline demo smoke test"
+
+# 6. Interview view: report markdown + a 3-line summary (no server needed).
+#    The recruitment objective auto-selects the AI-in-recruitment synthetic
+#    fixture set; any other objective keeps the default grid-storage set.
+.\.venv\Scripts\python.exe -m deep_research.demo `
+  --objective "Impact of AI on recruitment in India" --format markdown
 ```
 
 Verification performed: `docker compose config --services` and `docker compose up
@@ -539,13 +545,12 @@ empty objective returned 422; the demo command exited 0 with
 `synthetic: true`/`research_mode: offline`; the dashboard script started both
 local services (dashboard HTTP 200, control API 401 without a token).
 
-**Health-route caveat:** the control API on `:8711` has no bare `/health` route —
-its health endpoint is `GET /control/health`. `start-dashboard.ps1` only checks
-that the TCP ports are listening, so a health probe against `:8711/health` (or a
-script-reported status based on it) can report false even when the services are
-up. Verify the endpoints directly: `GET http://127.0.0.1:8711/control/health`,
-`GET http://127.0.0.1:8502/`, `POST /research` and `GET /research/<session_id>`.
-Do not change the launcher script for this demo note.
+**Health route:** the control API on `:8711` has no bare `/health` route — its
+health endpoint is `GET /control/health`. `start-dashboard.ps1` now probes that
+endpoint (with retries) instead of relying only on a TCP port check. If the
+launcher reports unhealthy, verify directly: `GET
+http://127.0.0.1:8711/control/health`, `GET http://127.0.0.1:8502/`, `POST
+/research` and `GET /research/<session_id>`.
 
 What to show:
 

@@ -109,6 +109,7 @@ class DeterministicAnalysisAgent(AnalysisAgent):
             return
         from deep_research.demo.sources import demo_live_findings
 
-        findings = demo_live_findings()
+        objective = state.metadata.get("objective") if isinstance(state.metadata, dict) else None
+        findings = demo_live_findings(str(objective) if isinstance(objective, str) else None)
         if findings:
             state.metadata["live_findings"] = findings

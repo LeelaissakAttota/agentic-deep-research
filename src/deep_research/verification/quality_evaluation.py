@@ -71,16 +71,36 @@ def build_quality_evaluation(report: Mapping[str, Any]) -> dict[str, Any]:
     report = report if isinstance(report, Mapping) else {}
     dimensions: list[dict[str, Any]] = []
 
+    # An empty report has nothing to assess. Without this guard, late-built
+    # advisory artifacts (a default coverage question or an empty critic list)
+    # would invent quality signals for a report that contains no research.
+    if (not _rows(report.get("claims")) and not _rows(report.get("citations"))
+            and not isinstance(report.get("verification"), Mapping)):
+        unknown = [_dimension(name, "unknown", "no research content was available", []) for name in RUBRIC]
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "task": TASK_ID,
+            "advisory": True,
+            "blocking": False,
+            "rubric": RUBRIC,
+            "dimensions": unknown,
+            "unsupported_claim_ids": [],
+            "summary": {item["name"]: item["level"] for item in unknown},
+        }
+
     coverage = _mapping(report.get("coverage")) or {}
     questions = _rows(coverage.get("questions"))
     if questions:
         answered = sum(1 for q in questions if q.get("status") == "answered")
         level = "high" if answered == len(questions) else "medium" if answered else "low"
         reason = f"{answered}/{len(questions)} research questions answered"
+        if coverage.get("synthetic") is True:
+            reason += " with real evidence (synthetic demo)"
+        # Coverage stores question text in "text"; older fixtures use "question".
+        texts = [str(q.get("text") or q.get("question")) for q in questions if q.get("text") or q.get("question")]
     else:
-        level, reason = "unknown", "no research questions were recorded"
-    dimensions.append(_dimension("completeness", level, reason,
-                                 [str(q.get("question")) for q in questions if q.get("question")]))
+        level, reason, texts = "unknown", "no research questions were recorded", []
+    dimensions.append(_dimension("completeness", level, reason, texts))
 
     mapping = _mapping(report.get("claim_evidence_map")) or {}
     mapped = _rows(mapping.get("claims"))

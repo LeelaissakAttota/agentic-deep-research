@@ -141,6 +141,28 @@ class DeterministicReportAgent(ReportAgent):
             if report.get("citations"):
                 await self._verify(report, excerpts)
 
+        # P5-04: build the claim-to-evidence map BEFORE citation verification
+        # so that layer can see resolved evidence links. It reuses real
+        # identifiers/provenance already on the report; a failure never breaks
+        # the base report and never leaks claim text into diagnostics.
+        try:
+            from deep_research.verification.claim_evidence_map import (
+                build_claim_evidence_map,
+                claim_evidence_map_markdown,
+            )
+
+            mapping = build_claim_evidence_map(state, analysis_result, report)
+            report["claim_evidence_map"] = mapping
+            if mapping["summary"]["total_claims"]:
+                insert_section(report, claim_evidence_map_markdown(mapping))
+                mapping["markdown_inserted"] = True
+            else:
+                mapping["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("claim_evidence_map_failed", operation="claim_evidence_map", error_type=error_type)
+            report["claim_evidence_map_error"] = {"operation": "claim_evidence_map", "error_type": error_type}
+
         # P5-02: additive, advisory citation verification. It reuses the
         # verification verdicts and numbered citations already on the report;
         # a missing or irrelevant citation is reported, never silently accepted.
@@ -182,27 +204,6 @@ class DeterministicReportAgent(ReportAgent):
             error_type = type(exc).__name__
             _logger.warning("source_credibility_failed", operation="source_credibility", error_type=error_type)
             report["source_credibility_error"] = {"operation": "source_credibility", "error_type": error_type}
-
-        # P5-05: additive, advisory quality evaluation. Emits separate,
-        # assertable dimensions with a documented rubric; no overall score.
-        try:
-            from deep_research.verification.quality_evaluation import (
-                build_quality_evaluation,
-                quality_evaluation_markdown,
-            )
-
-            quality = build_quality_evaluation(report)
-            report["quality_evaluation"] = quality
-            has_data = any(level != "unknown" for level in quality["summary"].values())
-            if has_data:
-                insert_section(report, quality_evaluation_markdown(quality))
-                quality["markdown_inserted"] = True
-            else:
-                quality["markdown_inserted"] = False
-        except Exception as exc:
-            error_type = type(exc).__name__
-            _logger.warning("quality_evaluation_failed", operation="quality_evaluation", error_type=error_type)
-            report["quality_evaluation_error"] = {"operation": "quality_evaluation", "error_type": error_type}
 
         # P6-03: additive, advisory freshness check. Uses a deterministic
         # offline reference time; undated and stale sources are labelled.
@@ -275,27 +276,6 @@ class DeterministicReportAgent(ReportAgent):
             if isinstance(existing, dict):
                 existing["markdown_inserted"] = False
 
-        # P5-04: additive, advisory claim-to-evidence mapping. It reuses real
-        # identifiers/provenance already on the report; a failure never breaks
-        # the base report and never leaks claim text into diagnostics.
-        try:
-            from deep_research.verification.claim_evidence_map import (
-                build_claim_evidence_map,
-                claim_evidence_map_markdown,
-            )
-
-            mapping = build_claim_evidence_map(state, analysis_result, report)
-            report["claim_evidence_map"] = mapping
-            if mapping["summary"]["total_claims"]:
-                insert_section(report, claim_evidence_map_markdown(mapping))
-                mapping["markdown_inserted"] = True
-            else:
-                mapping["markdown_inserted"] = False
-        except Exception as exc:
-            error_type = type(exc).__name__
-            _logger.warning("claim_evidence_map_failed", operation="claim_evidence_map", error_type=error_type)
-            report["claim_evidence_map_error"] = {"operation": "claim_evidence_map", "error_type": error_type}
-
         # P5-07: additive, advisory grounding check. It reads the artifacts
         # above and never modifies them; every report claim receives one of the
         # documented grounding statuses. Failures stay bounded and non-blocking.
@@ -331,6 +311,27 @@ class DeterministicReportAgent(ReportAgent):
             error_type = type(exc).__name__
             _logger.warning("critic_failed", operation="critic", error_type=error_type)
             report["critic_error"] = {"operation": "critic", "error_type": error_type}
+
+        # P5-05: additive, advisory quality evaluation. Built last so every
+        # dimension reads completed artifacts (coverage, grounding, critic).
+        try:
+            from deep_research.verification.quality_evaluation import (
+                build_quality_evaluation,
+                quality_evaluation_markdown,
+            )
+
+            quality = build_quality_evaluation(report)
+            report["quality_evaluation"] = quality
+            has_data = any(level != "unknown" for level in quality["summary"].values())
+            if has_data:
+                insert_section(report, quality_evaluation_markdown(quality))
+                quality["markdown_inserted"] = True
+            else:
+                quality["markdown_inserted"] = False
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("quality_evaluation_failed", operation="quality_evaluation", error_type=error_type)
+            report["quality_evaluation_error"] = {"operation": "quality_evaluation", "error_type": error_type}
 
         # P5-03: additive, advisory contradiction detection. Every conflict
         # keeps both conflicting claims and their evidence ids; nothing is
