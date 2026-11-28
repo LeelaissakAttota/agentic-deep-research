@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.2.0)
-![Tests](https://img.shields.io/badge/Tests-1916%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-1921%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
 ![P5–P8](https://img.shields.io/badge/P5--P8-28%2F28%20tasks-1F883D?style=for-the-badge&logo=checkmarx&logoColor=white)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
@@ -355,13 +355,13 @@ mypy src
 
 | Run | Result |
 | --- | --- |
-| Latest full run — main after PRs #24/#23/#22/#26 (Windows 11, Python 3.12, 2026-11-28) | **1916 passed**, 28 skipped (PostgreSQL 16.15 in a disposable container) |
+| Latest full run — main after PRs #24/#23/#22/#26/#25 (Windows 11, Python 3.12, 2026-11-28) | **1921 passed**, 28 skipped (PostgreSQL 16.15 in a disposable container) |
 | Earlier run — audit remediation + engineering follow-up (2026-11-25) | 1775 collected: 1747 passed, 28 skipped (historical) |
 | Earlier run — audit hardening + metering fix (Windows 11, Python 3.12, 2026-11-24) | 1765 collected: 1737 passed, 28 skipped (historical) |
 | Earlier run — audit hardening complete (Windows 11, Python 3.12, 2026-11-23) | 1758 collected: 1730 passed, 28 skipped (historical) |
-| Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical; current baseline: 1916 passed, 28 skipped, 2026-11-28) |
-| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1639 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **1916 passed**, 28 skipped, 2026-11-28) |
-| Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped (historical; current baseline: **1916 passed**, 28 skipped, 2026-11-28) |
+| Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical; current baseline: 1921 passed, 28 skipped, 2026-11-28) |
+| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1639 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **1921 passed**, 28 skipped, 2026-11-28) |
+| Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped (historical; current baseline: **1921 passed**, 28 skipped, 2026-11-28) |
 | Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
 | Local run (Windows 11, Python 3.12, all extras, Docker Postgres/Redis/MinIO/Neo4j up), 2026-11-12 | 1298 tests: **1287 passed**, 11 skipped |
 | Minimal install (`.[test]`, like CI) | 1194 passed, 50 skipped |
@@ -389,7 +389,7 @@ mypy src
 | `docs/` | architecture, decisions, policies, live mode, control API, setup, images |
 | `examples/` | sample request and response, demo output, ZetaCell demo data |
 
-> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified baseline is 1916 passed, 28 skipped (2026-11-28).
+> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified baseline is 1921 passed, 28 skipped (2026-11-28).
 
 ## 🔒 Security and limitations
 
