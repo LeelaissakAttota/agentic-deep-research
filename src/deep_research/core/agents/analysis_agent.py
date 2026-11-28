@@ -83,7 +83,7 @@ class DeterministicAnalysisAgent(AnalysisAgent):
             )
             claims.append(claim)
 
-        return {
+        analysis = {
             "claims": claims,
             "evidence_gathered": state.gathered_evidence,
             "summary": (
@@ -92,3 +92,23 @@ class DeterministicAnalysisAgent(AnalysisAgent):
             ),
             "gaps": ["More evidence needed for comprehensive analysis"] if len(state.gathered_evidence) < 2 else [],
         }
+        self._attach_demo_findings(state)
+        return analysis
+
+    @staticmethod
+    def _attach_demo_findings(state: ResearchState) -> None:
+        """Attach synthetic fixture findings so an offline report has citations.
+
+        Only the offline deterministic path calls this agent. Real findings
+        registered by a research agent always win, so a live-like run never has
+        its evidence replaced. The fixture loader is network-free and every
+        entry is explicitly labelled synthetic.
+        """
+        existing = state.metadata.get("live_findings")
+        if isinstance(existing, list) and existing:
+            return
+        from deep_research.demo.sources import demo_live_findings
+
+        findings = demo_live_findings()
+        if findings:
+            state.metadata["live_findings"] = findings

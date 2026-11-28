@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "notice": "DEMO - synthetic data, not real research. No network call was made to produce this entry.",
+  "title": "Multimodal research provenance checklist (synthetic)",
+  "url": "https://example.com/guides/multimodal-evidence-provenance-2025",
+  "snippet": "SYNTHETIC DEMO DATA: responsible multimodal research records source URLs, preserves claim-to-evidence links and runs claim-level verification before publishing findings.",
+  "claim": "Responsible multimodal research records source URLs, preserves claim-to-evidence links and runs claim-level verification [n].",
+  "provider": "demo_synthetic",
+  "excerpt_available": true
+}
