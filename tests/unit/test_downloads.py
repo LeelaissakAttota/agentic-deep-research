@@ -28,6 +28,25 @@ def test_run_log_bytes_is_redacted_json() -> None:
     assert "sk-or-v1-abcdefghijklmnop" not in text and payload not in text
 
 
+def test_run_log_bytes_preserves_url_query_strings() -> None:
+    """Citation URLs keep their parameters in the downloaded audit log."""
+
+    youtube = "https://www.youtube.com/watch?v=abcdefghijk"
+    news = "https://news.example.org/story?utm_source=adr&utm_medium=research"
+    run = {"run_id": "r2", "status": "completed",
+           "result": {"report": {"citations": [{"number": 1, "title": "video", "url": youtube},
+                                              {"number": 2, "title": "news", "url": news}]}}}
+    text = run_log_bytes(run).decode("utf-8")
+    assert youtube in text and news in text
+
+
+def test_redact_value_preserves_url_query_strings() -> None:
+    from deep_research.observability.redaction import redact_value
+
+    url = "https://www.youtube.com/watch?v=abcdefghijk&t=42s"
+    assert redact_value("citation", {"url": url})["url"] == url
+
+
 def test_cli_accepts_html_export() -> None:
     args = build_parser().parse_args(["run", "q", "--export", "html"])
     assert args.export == ["html"]

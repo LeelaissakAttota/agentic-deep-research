@@ -180,6 +180,8 @@ class LiveResearchAgent(ResearchAgent):
                       "queries": list(run.searches), **run.labels(), "model_id": model_id,
                       "synthesis": "llm" if model_id else "snippets", "synthesis_error": synth_error,
                       "attachment_sources": len(att_sources),
+                      "provider": run.providers[-1] if run.providers else None,
+                      "search_providers": list(run.providers),
                       **({"source_tool": task.assigned_tool, "source_tool_fallback": source_fallback}
                          if source_fallback else {}),
                       "search_error": None if search is None or search.success
@@ -237,10 +239,20 @@ class LiveResearchAgent(ResearchAgent):
         )
         run.searches.append(query)
         run.last_search = result
+        provider = str(result.metadata.get("provider") or _get(result.output, "provider") or "")
         known = {h.get("url") for h in run.hits}
+        recorded = False
         for hit in list(_get(result.output, "results") or []) if result.success else []:
             if isinstance(hit, dict) and hit.get("url") and hit.get("url") not in known and not self.is_blocked(hit["url"]):
-                run.hits.append(hit)
+                # Provenance is earned by an actual hit that becomes a source;
+                # an empty call must never stamp "auto" or a configured name.
+                if provider and not recorded:
+                    run.providers.append(provider)
+                    recorded = True
+                stamped = dict(hit)
+                if provider:
+                    stamped["provider"] = provider
+                run.hits.append(stamped)
                 known.add(hit.get("url"))
 
     async def _fetch(self, run: "_ToolRun", hit: dict[str, str]) -> None:
@@ -369,9 +381,12 @@ class LiveResearchAgent(ResearchAgent):
             if not content.strip():
                 continue
             try:
+                meta = {"tool_identifier": WEB_SEARCH_TOOL_ID, "query": query}
+                if hit.get("provider"):
+                    meta["provider"] = str(hit["provider"])
                 source = Source.model_validate({
                     "url": hit["url"], "title": title or None, "description": hit.get("snippet") or None,
-                    "metadata": {"tool_identifier": WEB_SEARCH_TOOL_ID, "query": query},
+                    "metadata": meta,
                 })
             except ValueError:
                 continue
@@ -417,6 +432,7 @@ class _ToolRun:
         self.hits: list[dict[str, str]] = []
         self.fetched: list[str] = []
         self.pages: dict[str, tuple[str, str]] = {}
+        self.providers: list[str] = []
         self.last_search: ToolResult | None = None
         self.policy = "fixed"
         self.fallback_reason: str | None = None

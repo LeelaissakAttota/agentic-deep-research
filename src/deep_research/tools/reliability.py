@@ -22,6 +22,7 @@ Typical use::
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from enum import Enum
 from typing import Any
@@ -30,7 +31,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from deep_research.observability.redaction import redact_text
+from deep_research.observability.redaction import redact_search_query, redact_text
 from deep_research.runtime.contracts import RetryPolicy
 
 # Mirrors the challenge markers already used by the live search tool; kept local
@@ -95,6 +96,10 @@ class SearchReliabilityConfig(BaseModel):
     # Hard deadline per provider attempt. Without it a hanging provider can
     # outlive the caller's budget even though TIMEOUT is a retryable category.
     timeout_seconds: float = Field(default=10.0, gt=0, le=300)
+    # Total wall-clock budget across ALL attempts of one provider (0 = legacy
+    # unlimited behaviour). This keeps retries from consuming the caller's
+    # tool-call budget before the search chain can reach the next provider.
+    total_budget_seconds: float = Field(default=0.0, ge=0)
     retryable_kinds: frozenset[SearchFailureKind] = Field(
         default_factory=lambda: frozenset(
             {SearchFailureKind.TIMEOUT, SearchFailureKind.RATE_LIMITED, SearchFailureKind.NETWORK}
@@ -238,26 +243,54 @@ class SearchReliability:
         self.config = config or SearchReliabilityConfig()
         self._sleeper = sleeper
 
+    async def _prepare_attempt(
+        self,
+        cfg: SearchReliabilityConfig,
+        deadline: float | None,
+        attempt: int,
+    ) -> float | None:
+        """Wait for backoff and return this attempt's timeout, or None if out of budget."""
+        if deadline is not None and time.monotonic() >= deadline:
+            return None
+        if attempt > 1:
+            delay = cfg.delay_before_attempt(attempt)
+            if delay:
+                if deadline is not None and time.monotonic() + delay >= deadline:
+                    return None
+                await self._sleeper(delay)
+        timeout = cfg.timeout_seconds
+        if deadline is not None:
+            timeout = min(timeout, max(0.001, deadline - time.monotonic()))
+        return timeout
+
     async def run(
         self,
         provider: str,
         call: Callable[[], Awaitable[Any]],
         *,
         limit: int,
+        config: SearchReliabilityConfig | None = None,
     ) -> SearchOutcome:
-        """Return validated hits or a failure record; never invent hits."""
+        """Return validated hits or a failure record; never invent hits.
+
+        ``config`` lets a caller shorten the deadline per provider (e.g. to
+        preserve an overall search deadline) without replacing the injected
+        sleeper used by tests.
+        """
         if limit < 1:
             raise ValueError("limit must be at least 1")
+        cfg = config or self.config
+        deadline = time.monotonic() + cfg.total_budget_seconds if cfg.total_budget_seconds > 0 else None
         failures: list[SearchFailure] = []
-        max_attempts = self.config.max_retries + 1
+        max_attempts = cfg.max_retries + 1
 
         for attempt in range(1, max_attempts + 1):
-            if attempt > 1:
-                delay = self.config.delay_before_attempt(attempt)
-                if delay:
-                    await self._sleeper(delay)
+            attempt_timeout = await self._prepare_attempt(cfg, deadline, attempt)
+            if attempt_timeout is None:
+                failures.append(_budget_exhausted(provider, attempt))
+                return SearchOutcome(success=False, provider=provider, attempts=attempt, failures=failures)
             try:
-                payload = await asyncio.wait_for(call(), timeout=self.config.timeout_seconds)
+                payload = await asyncio.wait_for(call(), timeout=attempt_timeout)
             except Exception as exc:  # provider failures are data, never evidence
                 kind = (
                     SearchFailureKind.TIMEOUT
@@ -270,10 +303,10 @@ class SearchReliability:
                         kind=kind,
                         message=_safe_message(exc),
                         attempt=attempt,
-                        retryable=kind in self.config.retryable_kinds,
+                        retryable=kind in cfg.retryable_kinds,
                     )
                 )
-                if kind in self.config.retryable_kinds and attempt < max_attempts:
+                if kind in cfg.retryable_kinds and attempt < max_attempts:
                     continue
                 return SearchOutcome(
                     success=False,
@@ -311,8 +344,22 @@ class SearchReliability:
         raise AssertionError("Bounded search retry loop exited without an outcome")
 
 
+def _budget_exhausted(provider: str, attempt: int) -> SearchFailure:
+    """Sanitized timeout record for a provider that used its total time budget."""
+    return SearchFailure(
+        provider=provider,
+        kind=SearchFailureKind.TIMEOUT,
+        message="provider total time budget exhausted",
+        attempt=attempt,
+        retryable=True,
+    )
+
+
 def _safe_message(error: BaseException) -> str:
-    text = redact_text(str(error).strip()) or type(error).__name__
+    # Key/token redaction is global; query-string stripping is intentionally
+    # narrowed to search-provider exception text (GET backends put the research
+    # topic in the URL) so citation URLs elsewhere keep their parameters.
+    text = redact_search_query(redact_text(str(error).strip())) or type(error).__name__
     return text[:_MAX_MESSAGE_CHARS]
 
 
