@@ -145,6 +145,50 @@ def test_unverified_is_visible_in_charts_coverage_critic_and_run_labels() -> Non
     assert _unverified_claims(report)[0]["verdict"] == "unverified"
 
 
+def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
+    """Mocked live-search finding: #22 provider provenance plus H5 fail-closed verdict."""
+    from deep_research.dashboard.core import verdict_label
+    from deep_research.verification.charts import build_charts
+    from deep_research.verification.coverage import _unverified_claims
+    from deep_research.verification.critic import build_critic, critic_markdown
+
+    state = ResearchState(request_id=uuid4())
+    state.metadata["live_findings"] = [{
+        "objective": "Solar storage reliability",
+        "summary": "Solar storage reliability improved in the field study [1].",
+        "provider": "tavily",
+        "search_providers": ["tavily", "duckduckgo"],
+        "sources": [{"source_id": "s1", "url": "https://study.example.org/a", "title": "Study",
+                     "provider": "tavily", "tool": "live_web_search", "excerpt": EVIDENCE}],
+    }]
+    agent = DeterministicReportAgent(verifier=ClaimVerifier(FakeGateway(RuntimeError("judge down"))))
+    report = asyncio.run(agent.generate_report(state, {"claims": [], "summary": "x"}))
+
+    # #22 behaviour survives the merge: provenance comes from the rendered citation.
+    assert report["citations"][0]["provider"] == "tavily"
+    assert "via tavily" in report["content"]
+    assert report["metadata"]["search_providers"] == ["tavily"]
+
+    row = _row(report)
+    assert row["verdict"] == "unverified" and row["verified"] is False
+    assert "⚪ unverified" in verification_markdown(report["verification"])
+    charts = build_charts(report)
+    assert any(d["label"] == "Unverified" and d["value"] == 1
+               for c in charts if c["id"] == "verification" for d in c["data"])
+    assert _unverified_claims(report)[0]["verdict"] == "unverified"
+    assert verdict_label(report["verification"]["counts"]).endswith("1!")
+
+    report["claim_evidence_map"] = {
+        "claims": [{"claim_id": "c1", "claim_text": row["claim"], "section": "Findings",
+                    "overall_status": None, "evidence": []}],
+        "unmapped_claims": [], "summary": {"total_claims": 1},
+    }
+    critic = build_critic(report)
+    assert any("verification verdict: unverified" in r
+               for w in critic["weakest_claims"] for r in w["reasons"])
+    assert "unverified" in critic_markdown(critic).lower()
+
+
 def test_m5_unique_violation_sqlstate_is_409() -> None:
     """PR #24 already maps SQLSTATE 23505; confirm the shared handler still does."""
     from fastapi import FastAPI
