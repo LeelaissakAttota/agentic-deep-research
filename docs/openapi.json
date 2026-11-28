@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Agentic Deep Research",
-        "description": "A Agentic Deep Research",
+        "description": "Agentic Deep Research",
         "version": "1.2.0"
     },
     "paths": {
