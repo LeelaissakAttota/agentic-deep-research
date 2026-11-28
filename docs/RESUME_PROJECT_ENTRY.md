@@ -1,7 +1,9 @@
 # Resume & Portfolio Project Entry — Agentic Deep Research
 
 All claims below are grounded in `docs/TECHNICAL_VALIDATION_REPORT.md` and the
-repository. Do not add production-deployment or business-outcome claims.
+repository. The current authoritative test count is the
+[README.md test results table](../README.md), so no suite count is hardcoded here.
+Do not add production-deployment or business-outcome claims.
 
 ---
 
@@ -17,7 +19,7 @@ Short alternative: **Agentic Deep Research Engine (Python/FastAPI/PostgreSQL)**
 ### 3 concise bullets
 - Built a provider-neutral Python research engine with bounded agent orchestration, evidence-linked reporting, and PostgreSQL-backed session persistence.
 - Implemented deterministic offline workflows with runtime budgets, bounded retries, typed agent messages, and reproducible Docker packaging.
-- Validated with 1,674 passing tests, a reproducible non-root container build, and a cross-instance PostgreSQL backup/restore test.
+- Validated with a full PostgreSQL-gated test suite (current count in the README test results table), a reproducible non-root container build, and a cross-instance PostgreSQL backup/restore test.
 
 ### 5 stronger technical bullets
 - Designed a state-graph orchestrator with terminal decisions, bounded iteration, checkpoint/recovery, and deterministic task-result aggregation under explicit concurrency limits.
@@ -31,7 +33,7 @@ Short alternative: **Agentic Deep Research Engine (Python/FastAPI/PostgreSQL)**
 - Built bounded agentic research workflows with planning, tool execution, evaluation, evidence provenance, and cited report generation.
 - Implemented runtime budgets, retries, timeouts, cancellation controls, typed inter-agent messages, and PostgreSQL checkpoint/recovery.
 - Reproducible Docker build with pinned base image, locked dependencies, non-root runtime, health checks, and loopback-only networking.
-- Verified with 1,674 passing tests, security scanning, and cross-instance PostgreSQL backup/restore validation.
+- Verified with a full PG-gated pytest suite (see README test results table for the current count), security scanning, and cross-instance PostgreSQL backup/restore validation.
 
 ### Agentic AI-focused version
 - Built an orchestrated multi-agent research system with a strict state graph, bounded CONTINUE/COMPLETE/BLOCKED/FAILED decisions, replanning from evidence gaps, and checkpoint-based session reconstruction.
@@ -82,16 +84,31 @@ Bounded, evidence-first agentic research orchestration with FastAPI, PostgreSQL 
 
 | Metric | Verified value |
 |---|---|
-| Full suite (final integrated run) | 1,674 passed, 58 skipped, 0 failed |
+| Full suite (current verified run) | See [README.md test results table](../README.md) — latest dated row, real PostgreSQL with `ADR_REQUIRE_PG=1`; no count hardcoded here |
 | Locked runtime dependencies scanned | 32; 0 known vulnerabilities |
 | Critical vulnerabilities after rebuild | 0 in both Trivy and Docker Scout |
 | High findings after rebuild | 56 (Trivy), 14 (Scout) — unresolved |
 | Final image | non-root uid 10001; 443,513,536 bytes |
 | Cross-instance restore | 2 sessions, exact payload and schema match |
 | Backup integrity | 3,977 bytes, SHA-256 `210f0a89c40c38745baef6d81620aa934f9a331793ddb7b0b6e6650b7dd996d4` |
-| Delivery | PR #19 merged into `main` at `85041af765920dcf07fde48d99bb8b380485c08d` |
+| Delivery (historical) | PR #19 merged into `main` at `85041af765920dcf07fde48d99bb8b380485c08d` |
+| Current baseline | `main` at `4196373` (2026-11-28), after PRs #22–#30 listed below |
 
 If a metric is not in this table, do not state it.
+
+### What is merged now (2026-11-28)
+
+- **#22** — Tavily-first live search with auditable provider provenance.
+- **#23** — H1 honest offline demo labelling, demo/live Compose profile and M10 `agent_mode`.
+- **#24** — Persistence error mapping, typed DB statuses, DB URL authority split and Compose DB env wiring.
+- **#25** — Alembic baseline migrations and grouped Dependabot updates.
+- **#26** — H5 fail-closed claim verification, engine disposal and 23505 confirmation.
+- **#27** — README/dashboard test-count pointers instead of hardcoded UI counts.
+- **#30** — M11 grounded RAG (merged/done): PostgreSQL + pgvector, Alembic revision `0002`, citation-preserving chunks and grounded context. `ADR_RAG_ENABLED` defaults to `false`; see [docs/RAG.md](RAG.md).
+
+M11 RAG (PR #30) is **merged/done**. It is off by default (`ADR_RAG_ENABLED=false`)
+and claims backed by retrieved chunks are still verified by the H5 claim verifier,
+never auto-marked verified. Configuration and recovery steps are in [docs/RAG.md](RAG.md).
 
 ---
 

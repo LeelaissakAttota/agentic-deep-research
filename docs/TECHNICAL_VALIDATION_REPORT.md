@@ -1,12 +1,15 @@
 # Technical Validation Report — Agentic Deep Research
 
-**Document status:** authoritative consolidation of Phases 0–3 validation evidence
+**Document status:** historical consolidation of Phases 0–3 validation evidence.
+Current counts and status are in the [README.md test results table](../README.md)
+and in §16 below; earlier sections remain dated historical evidence.
 
-**Prepared:** 2026-11-22
+**Prepared:** 2026-11-22 · **Current-status addendum:** 2026-11-28
 
 **Repository:** `LeelaissakAttota/agentic-deep-research`
 
-**Commit under validation:** `85041af765920dcf07fde48d99bb8b380485c08d` (`main`)
+**Commit under validation:** `85041af765920dcf07fde48d99bb8b380485c08d` (`main`,
+historical); current `main` is `4196373` (see §16).
 
 **Scope:** evidence consolidation only. No test, build, scan or restore was repeated during this phase.
 
@@ -28,8 +31,9 @@ Important limits remain and must be stated plainly:
   vulnerability-free.
 - Automated dependency-audit CI is opt-in and was skipped; Dependabot alerts and
   GitHub code scanning are not enabled.
-- The full 1,674-test suite was rerun after final integration in Phases 1–4; the cited result is
-  earlier baseline evidence against the same application commit tree.
+- The full suite was **not** rerun during Phases 1–4; the cited 1,674/58 result is
+  earlier baseline evidence against the same application commit tree. For the current
+  verified count see the README.md test results table and §16.
 - PostgreSQL validation proves **cross-instance logical restore** only. Physical
   WAL recovery, point-in-time recovery (PITR), production disaster recovery, and
   auxiliary/vector/object-storage recovery were **not validated**.
@@ -284,7 +288,8 @@ directories are ignored by local `.git/info/exclude` and are **not published**.
 
 | Evidence type | Result | When |
 |---|---|---|
-| Full suite (earlier baseline, disposable PostgreSQL 16.15) | **1,674 passed, 58 skipped, 0 failed** | Final integrated run 2026-11-22; earlier baseline–4; not rerun recently |
+| Full suite (historical baseline, disposable PostgreSQL 16.15) | **1,674 passed, 58 skipped, 0 failed** | Final integrated run 2026-11-22; not rerun in Phases 1–4 — see README test results table for the current count |
+| Full suite (current, real PostgreSQL, `ADR_REQUIRE_PG=1`) | See [README.md test results table](../README.md) (latest dated row) | Rerun on `main` at `aaaf0e3`, 2026-11-28; count deliberately not duplicated here |
 | Focused consolidated delivery batch | **109 passed** | Before Phase 1 |
 | Deployment/static targeted tests (Phase 1/2) | **9 passed, 3 skipped** | Phases 1/2 |
 | Backup/recovery unit tests | **6 passed** | Phase 3 |
@@ -339,8 +344,8 @@ cross-instance restore. No claim is made that they were rerun during this phase.
    layer-history artifacts but are retained in the reports rather than suppressed.
 3. **No automated CI security coverage**: `dependency-audit` is opt-in/skipped;
    Dependabot and code scanning are disabled; no image scan job exists.
-4. **Full suite rerun after final integration** — the 1,674/58 result is the final integrated run
-   evidence, although the application commit tree is unchanged.
+4. **Full suite not rerun in Phase 4** — the 1,674/58 result is the earlier integrated run
+   evidence (2026-11-22), although the application commit tree was unchanged at that time.
 5. **Auxiliary storage recovery untested** — only `research_sessions` and
    `schema_metadata` were restored and compared.
 6. **No physical backup / WAL / PITR validation** and no production DR evidence.
@@ -421,7 +426,7 @@ git diff --check
 
 | Area | Assessment |
 |---|---|
-| Application validation | **Ready with earlier-evidence caveat** — full suite passed against this tree; focused tests passed; no recent full rerun |
+| Application validation | **Ready with earlier-evidence caveat (Phase 4 snapshot)** — full suite passed against that tree; focused tests passed. For the current rerun see §16 and the README test results table |
 | Docker readiness | **Build/smoke verified, security-limited** — reproducible build and healthy runtime, but High OS findings unresolved |
 | Security posture | **Partial** — no Critical findings, but High OS findings, no CI scanning, and Disabled Dependabot/code scanning |
 | PostgreSQL logical recovery | **Verified** — real cross-instance `pg_dump`/`pg_restore` with exact data/schema comparison |
@@ -439,7 +444,7 @@ into a single "all green" statement.
 | Claim | Supporting evidence | Location / status |
 |---|---|---|
 | Repository baseline and delivery | PR #19 MERGED, commit `8b12fd7`, merge `85041af`, CI jobs | GitHub; local Git history |
-| Full suite 1,674 passed / 58 skipped | Final integrated run on disposable PostgreSQL 16.15 | `internal-docs/PROJECT_STATUS.md`; not rerun recently |
+| Full suite 1,674 passed / 58 skipped (historical, 2026-11-22) | Final integrated run on disposable PostgreSQL 16.15; not rerun in Phases 1–4 | `internal-docs/PROJECT_STATUS.md`; current count in README test results table / §16 |
 | Docker build, image IDs, smoke | Build/smoke record | `docs/DEPLOYMENT.md` §4 |
 | Deployment topology tests | Static tests | `tests/unit/test_deployment_architecture.py`, `tests/unit/test_scale_ops.py` |
 | Dependency scan 0 findings | pip-audit JSON reports | `internal-docs/security-scans/phase2_pip_audit*.json` (local-only) |
@@ -461,8 +466,8 @@ Local-only evidence directories are ignored by local Git configuration and are
 | pip-audit 2.10.1 (32 locked runtime dependencies) | 0 vulnerabilities |
 | Trivy 0.76.2 (fresh DB) | 0 Critical / 56 High / 105 Medium / 88 Low / 7 Unknown |
 | 56 High triage | 51 NO FIX AVAILABLE (22 Debian packages, apt Candidate == Installed, base digest current); 5 NOT AFFECTED (Python build-layer artifacts absent from the runtime venv) |
-| Authoritative test run (disposable PostgreSQL 16.15) | 1674 passed, 58 skipped (1732 collected) |
-| README test counts | Corrected to 1732/1674/58; prior runs retained as labelled historical rows |
+| Authoritative test run (disposable PostgreSQL 16.15, 2026-11-22) | 1674 passed, 58 skipped (1732 collected) — historical |
+| README test counts (2026-11-22) | Corrected then to 1732/1674/58; prior runs retained as labelled historical rows. Current counts: README test results table |
 | GitHub visibility | PUBLIC (`gh repo view`); repository is publicly browsable |
 | Local-only files | 5,659 ignored files preserved; no deletion, move or upload |
 
@@ -474,7 +479,7 @@ No commit or push was performed for this addendum.
 
 | Check | Verified result |
 |---|---|
-| Full test suite (all P5–P8 tasks implemented) | **1732 collected, 1674 passed, 58 skipped, 0 failed** on a disposable PostgreSQL 16.15 container |
+| Full test suite (all P5–P8 tasks implemented, 2026-11-22) | **1732 collected, 1674 passed, 58 skipped, 0 failed** on a disposable PostgreSQL 16.15 container — historical; current count in README table |
 | Ruff | All checks passed |
 | MyPy strict `src` | Success — 178 source files, both default and `--platform win32` |
 | `git diff --check` | Clean |
@@ -484,3 +489,20 @@ No commit or push was performed for this addendum.
 | Security additions | Scoped API tokens, cooperative run cancellation, opt-in hard cost cap, search reliability and provider fallback/isolation layers — all opt-in and covered by focused offline tests |
 
 No live provider, paid API, credential or external network call was used in mandatory validation. Residual limitations are documented rather than claimed as closed: 56 High container findings have no upstream fix on the pinned current base image, live WAL replay is operator-only, and the new safety/quality layers are opt-in.
+
+---
+
+## 16. Current-status addendum (2026-11-28, `main` at `4196373`)
+
+This addendum supersedes the counts and status labels in the dated sections above;
+those sections remain historical evidence for Phases 0–3.
+
+| Item | Current status |
+|---|---|
+| Authoritative test result | Latest dated row of the [README.md test results table](../README.md) — full suite rerun on `main` with real PostgreSQL and `ADR_REQUIRE_PG=1`. Exact counts are intentionally not duplicated here. |
+| Quality gates | `ruff check .`, `mypy src` and the full PG-gated pytest suite were run on 2026-11-28 at `aaaf0e3`; the merge to `4196373` passed the same CI gates. Result recorded in the README table (counts not duplicated here). |
+| Merged since `85041af` | #20/#21 (file-DB trace and DB resilience clean-up), **#22** Tavily-first search with auditable provider provenance, **#23** H1 honest offline demo labelling + demo/live profile + M10 `agent_mode`, **#24** persistence error mapping/typed DB statuses + DB URL authority split, **#25** Alembic baseline migrations + grouped Dependabot updates, **#26** H5 fail-closed claim verification + engine disposal + 23505 confirmation, **#27** README/dashboard count pointers, **#30** M11 grounded RAG. |
+| RAG (M11) | **Merged/done (PR #30)** on PostgreSQL + pgvector: Alembic revision `0002`, citation-preserving chunks and grounded context. `ADR_RAG_ENABLED` defaults to `false`; claims backed by retrieved chunks are still verified by the H5 claim verifier, never auto-marked verified. Configuration and recovery steps are in [docs/RAG.md](RAG.md). |
+| Unchanged limitations | No production/PITR disaster-recovery claim, High OS findings remain in the image, CI image/dependency scanning is still opt-in, and the offline demo is synthetic. |
+
+Do not quote a historical 1,674/58 or 1,732/1,674/58 figure as the current state.
