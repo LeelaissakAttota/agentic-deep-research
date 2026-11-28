@@ -119,7 +119,12 @@ def build_citation_verification(report: Mapping[str, Any]) -> dict[str, Any]:
             matched.append({"number": number,
                             "evidence_id": _text(record.get("source_id")) or None,
                             "url": _text(record.get("url")) or None})
-        if not cited:
+        # H5 is authoritative: a mapped evidence edge must never promote a
+        # claim whose verifier verdict is negative (fail closed, like grounding).
+        h5_verdict = _text(row.get("verdict")).strip().casefold()
+        if h5_verdict in {"unsupported", "no_evidence", "unverified"} or row.get("verified") is False:
+            reasons.append(f"verification verdict is {h5_verdict or 'unverified'}; claim stays unverified")
+        elif not cited:
             reasons.append("claim has no citation")
         elif not _claim_has_evidence(report, claim) and matched:
             reasons.append("claim has no mapped evidence link")

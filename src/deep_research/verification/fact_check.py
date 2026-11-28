@@ -25,6 +25,8 @@ from deep_research.verification.text import (
 VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence", "unverified")
 _SKIP_SECTIONS = {"sources", "attached files", "agent decisions", "claim verification",
                   "contradictions and disagreements", "charts", "evidence coverage report", "claim evidence map"}
+# Advisory reasons contain citation markers; never re-extract them as claims.
+_SKIP_SECTION_PREFIXES = ("citation verification",)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
 _MAX_EVIDENCE_CHARS = 1800
 
@@ -82,7 +84,7 @@ def extract_claims(content: str, *, max_claims: int = 60) -> list[ExtractedClaim
         heading = re.match(r"^#{1,6}\s+(.*)$", line)
         if heading:
             section = heading.group(1).strip()
-            skipping = section.lower() in _SKIP_SECTIONS
+            skipping = section.lower() in _SKIP_SECTIONS or section.lower().startswith(_SKIP_SECTION_PREFIXES)
             continue
         if skipping or not line or line.startswith("|"):
             continue

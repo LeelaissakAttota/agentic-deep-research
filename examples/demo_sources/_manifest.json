@@ -1,0 +1,6 @@
+{
+  "synthetic": true,
+  "name": "grid_storage",
+  "label": "Grid battery storage (default)",
+  "keywords": ["battery", "storage", "grid", "energy", "reliability", "renewable", "solar", "power", "electrical"]
+}

@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "notice": "DEMO - synthetic data, not real research. No network call was made to produce this entry.",
+  "title": "Candidate privacy in AI hiring (synthetic)",
+  "url": "https://example.com/guides/ai-hiring-candidate-privacy-2025",
+  "snippet": "SYNTHETIC DEMO DATA: responsible AI hiring protects candidate privacy with explicit consent, limited retention of applicant data and an audit trail for every automated decision.",
+  "claim": "Responsible AI hiring protects candidate privacy with explicit consent, limited retention of applicant data and an audit trail [n].",
+  "provider": "demo_synthetic",
+  "excerpt_available": true
+}

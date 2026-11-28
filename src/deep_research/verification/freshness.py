@@ -66,8 +66,16 @@ def build_freshness(
     usable = [item[0] for item in parsed if item[0] is not None]
 
     # A documented, deterministic reference: explicit caller value, else the
-    # newest usable timestamp in the report, else a fixed UTC epoch.
-    reference = _parse(reference_time) or (max(usable) if usable else datetime(2000, 1, 1, tzinfo=UTC))
+    # newest usable timestamp in the report, else a fixed UTC epoch. Keep the
+    # reported basis in sync with the branch actually taken (a report with no
+    # timestamps has no "newest report timestamp").
+    explicit = _parse(reference_time)
+    if explicit is not None:
+        reference, basis = explicit, "caller-supplied"
+    elif usable:
+        reference, basis = max(usable), "newest report timestamp (offline default)"
+    else:
+        reference, basis = datetime(2000, 1, 1, tzinfo=UTC), "fixed offline epoch (no timestamped sources)"
     window = max(1, int(stale_days))
 
     sources: list[dict[str, Any]] = []
@@ -101,7 +109,7 @@ def build_freshness(
         "advisory": True,
         "blocking": False,
         "reference_time": reference.isoformat(),
-        "reference_basis": "caller-supplied" if _parse(reference_time) else "newest report timestamp (offline default)",
+        "reference_basis": basis,
         "stale_after_days": window,
         "summary": {"sources_reviewed": len(sources), **counts},
         "sources": sources,
