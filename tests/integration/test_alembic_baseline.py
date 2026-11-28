@@ -132,6 +132,16 @@ def test_downgrade_baseline_is_a_no_op(alembic_scope) -> None:
         repo.dispose()
 
 
+def test_offline_sql_script_records_schema_version(alembic_scope, capsys: pytest.CaptureFixture[str]) -> None:
+    """``upgrade --sql`` must emit a valid version-row INSERT, not NULL placeholders."""
+    _, config, _ = alembic_scope
+    command.upgrade(config, "head", sql=True)
+    script = capsys.readouterr().out
+    assert "INSERT INTO schema_metadata" in script
+    assert "VALUES ('research_sessions', 1)" in script
+    assert "(NULL, NULL)" not in script
+
+
 def test_alembic_config_never_hardcodes_database_url() -> None:
     """The Alembic configuration contains no database URL; env.py reads ADR_DATABASE_URL."""
     ini = (ROOT / "alembic.ini").read_text(encoding="utf-8")

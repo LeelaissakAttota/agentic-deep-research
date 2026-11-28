@@ -27,10 +27,6 @@ down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_COMPONENT = "research_sessions"
-_BASELINE_VERSION = 1
-
-
 def upgrade() -> None:
     op.create_table(
         "research_sessions",
@@ -54,12 +50,12 @@ def upgrade() -> None:
         sa.Column("version", sa.Integer(), nullable=False),
         sa.PrimaryKeyConstraint("component"),
     )
-    op.get_bind().execute(
-        sa.text(
-            "INSERT INTO schema_metadata (component, version) VALUES (:component, :version) "
-            "ON CONFLICT (component) DO UPDATE SET version = excluded.version"
-        ),
-        {"component": _COMPONENT, "version": _BASELINE_VERSION},
+    # Plain SQL text is rendered identically in online and offline (--sql) mode.
+    # Bound parameters via get_bind() would be emitted as NULL in offline mode.
+    op.execute(
+        "INSERT INTO schema_metadata (component, version) "
+        "VALUES ('research_sessions', 1) "
+        "ON CONFLICT (component) DO UPDATE SET version = excluded.version"
     )
 
 
