@@ -39,6 +39,8 @@ dependencies = [
     # PostgreSQL is the mandatory persistence backend.
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.1",
+    # Schema migrations: Alembic reads ADR_DATABASE_URL at runtime (never hard-coded).
+    "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
