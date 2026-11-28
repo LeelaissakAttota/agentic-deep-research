@@ -151,6 +151,7 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
     from deep_research.verification.charts import build_charts
     from deep_research.verification.coverage import _unverified_claims
     from deep_research.verification.critic import build_critic, critic_markdown
+    from deep_research.verification.grounding_guard import build_grounding, grounding_markdown
 
     state = ResearchState(request_id=uuid4())
     state.metadata["live_findings"] = [{
@@ -180,13 +181,23 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
 
     report["claim_evidence_map"] = {
         "claims": [{"claim_id": "c1", "claim_text": row["claim"], "section": "Findings",
-                    "overall_status": None, "evidence": []}],
+                    "overall_status": "SUPPORTED",
+                    "evidence": [{"evidence_id": "e1", "relation": "supporting"}]}],
         "unmapped_claims": [], "summary": {"total_claims": 1},
     }
     critic = build_critic(report)
     assert any("verification verdict: unverified" in r
                for w in critic["weakest_claims"] for r in w["reasons"])
     assert "unverified" in critic_markdown(critic).lower()
+
+    # Bugbot: a supporting evidence edge must not re-promote a failed check.
+    grounding = build_grounding(report, state)
+    item = next(c for c in grounding["claims"] if c["claim_text"] == row["claim"])
+    assert item["grounding_status"] == "unverified" and item["mitigation"] == "flag"
+    assert item["verification"] == "failed"
+    assert "verification failed" in item["reason"]
+    md = grounding_markdown(grounding)
+    assert "[unverified]" in md and "[supported]" not in md
 
 
 def test_m5_unique_violation_sqlstate_is_409() -> None:
