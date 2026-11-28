@@ -138,6 +138,26 @@ def build_service(settings: RagSettings | None = None, *, require_enabled: bool 
     return RagService(settings, embedder, index, reason)
 
 
+def build_grounded_service(settings: RagSettings | None = None, *, session_id: str = "",
+                           engine: Any | None = None, require_enabled: bool = True) -> RagService | None:
+    """RAG service using the Alembic-backed pgvector store when it is usable.
+
+    Disabled config, unavailable embeddings, a missing extension or an unapplied
+    0002 migration all return ``None`` (or the local index) without touching the
+    network. Never reads a key from the shell; keys come from settings/.env.
+    """
+    settings = settings or RagSettings()
+    if require_enabled and not settings.enabled:
+        return None
+    embedder = build_embedder(settings)
+    if embedder is None:
+        return None
+    from deep_research.rag.pg_store import open_grounded_index
+
+    index, reason = open_grounded_index(settings, embedder.name, session_id=session_id, engine=engine)
+    return RagService(settings, embedder, index, reason)
+
+
 def status(settings: RagSettings | None = None) -> dict[str, Any]:
     """What RAG would use here, without loading a model or touching the network."""
     settings = settings or RagSettings()

@@ -27,7 +27,7 @@ from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRe
 from tests.unit.test_research_intelligence import make_snapshot  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE_REVISION = "0001_baseline"
+BASELINE_REVISION = "0002_grounded_rag_chunks"  # head after the additive RAG revision
 
 
 def _schema_url(base_url: str, schema: str) -> str:

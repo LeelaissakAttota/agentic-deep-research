@@ -12,6 +12,8 @@ session_id ASC`` index used by the bounded session listing query.
 
 from __future__ import annotations
 
+from typing import Any
+
 import sqlalchemy as sa
 
 metadata = sa.MetaData()
@@ -38,4 +40,40 @@ sa.Index(
     "ix_research_sessions_saved_at",
     research_sessions.c.saved_at.desc(),
     research_sessions.c.session_id.asc(),
+)
+
+
+class VectorType(sa.types.UserDefinedType[Any]):
+    """pgvector ``vector`` column (no new Python dependency; SQL is emitted verbatim)."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **_: object) -> str:
+        return "vector"
+
+
+# Added by Alembic revision 0002_grounded_rag_chunks. The migration is guarded:
+# when pgvector is unavailable no table is created and RAG reports itself disabled.
+rag_doc_chunks = sa.Table(
+    "adr_rag_doc_chunks",
+    metadata,
+    sa.Column("chunk_id", sa.String(64), primary_key=True),
+    sa.Column("session_id", sa.String(64), nullable=False),
+    sa.Column("run_id", sa.String(64), nullable=False),
+    sa.Column("model", sa.String(200), nullable=False),
+    sa.Column("source_url", sa.Text, nullable=False, default=""),
+    sa.Column("kind", sa.String(16), nullable=False, default="report"),
+    sa.Column("ord", sa.Integer, nullable=False, default=0),
+    sa.Column("title", sa.Text, nullable=False, default=""),
+    sa.Column("section", sa.Text, nullable=False, default=""),
+    sa.Column("chunk_text", sa.Text, nullable=False),
+    sa.Column("citations", sa.Text, nullable=False, default="[]"),
+    sa.Column("embedding", VectorType(), nullable=False),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+)
+
+sa.Index(
+    "ix_adr_rag_doc_chunks_session_created",
+    rag_doc_chunks.c.session_id,
+    rag_doc_chunks.c.created_at.desc(),
 )
