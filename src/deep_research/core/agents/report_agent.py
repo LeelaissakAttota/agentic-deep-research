@@ -16,6 +16,18 @@ from deep_research.evidence.scoring import apply_scores, claim_scores, score_cit
 _logger = get_logger(__name__)
 
 
+def maybe_attach_rag(report: Dict[str, Any], rag: Any | None, query: str, *,
+                     session_id: str | None = None) -> Dict[str, Any]:
+    """Add retrieved context to a report; never modify verification verdicts."""
+    from deep_research.rag.grounding import attach_retrieved_context
+
+    try:
+        return attach_retrieved_context(report, rag, query, session_id=session_id)
+    except Exception as exc:  # noqa: BLE001 - additive retrieval must not break a report
+        report["rag_context_error"] = {"error_type": type(exc).__name__}
+        return report
+
+
 class ReportAgent(ABC):
     """
     Abstract base class for report agents that generate final traceable reports
@@ -74,7 +86,8 @@ class DeterministicReportAgent(ReportAgent):
 
     def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
                  live_verify_max_sources: int = 5, live_fetcher: Any | None = None,
-                 synthetic: bool = True, claim_verification_enabled: bool | None = None) -> None:
+                 synthetic: bool = True, claim_verification_enabled: bool | None = None,
+                 rag: Any | None = None, rag_session_id: str | None = None) -> None:
         self.verifier = verifier
         self.live_verify = live_verify
         self.live_verify_max_sources = live_verify_max_sources
@@ -84,6 +97,8 @@ class DeterministicReportAgent(ReportAgent):
         self.synthetic = synthetic
         # None => follow DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED (on by default, H5).
         self.claim_verification_enabled = claim_verification_enabled
+        self.rag = rag
+        self.rag_session_id = rag_session_id
 
     async def generate_report(  # noqa: C901 - sequential additive advisory sections, each fail-safe
         self,
@@ -358,7 +373,9 @@ class DeterministicReportAgent(ReportAgent):
             report.setdefault("research_mode", "live")
 
         apply_scores(report)
-
+        objective = state.metadata.get("objective") if isinstance(state.metadata, dict) else None
+        query = str(objective or report.get("title") or "")
+        report = maybe_attach_rag(report, self.rag, query, session_id=self.rag_session_id)
         return report
 
     async def _verify(self, report: Dict[str, Any], excerpts: Dict[int, str]) -> None:

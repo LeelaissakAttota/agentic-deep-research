@@ -13,7 +13,7 @@ from deep_research.rag.chunking import Chunk, chunk_report, report_hash
 from deep_research.rag.config import RagSettings
 from deep_research.rag.embedders import build_embedder, embeddings_ready
 from deep_research.rag.hybrid import bm25_scores, rank_by, rrf
-from deep_research.rag.index import ChunkIndex, open_index
+from deep_research.rag.index import ChunkIndex, LocalIndex, open_index
 
 log = logging.getLogger(__name__)
 VECTOR_POOL = 50
@@ -134,7 +134,36 @@ def build_service(settings: RagSettings | None = None, *, require_enabled: bool 
     embedder = build_embedder(settings)
     if embedder is None:
         return None
+    if settings.index != "local":
+        # All writers (dashboard, CLI, backfill, follow-up) must use the same
+        # Alembic-backed table that the report step reads from. Legacy index
+        # selection remains the fallback when 0002/pgvector is unavailable.
+        from deep_research.rag.pg_store import open_grounded_index
+
+        grounded, reason = open_grounded_index(settings, embedder.name)
+        if not isinstance(grounded, LocalIndex):
+            return RagService(settings, embedder, grounded, reason)
     index, reason = open_index(settings, embedder.name)
+    return RagService(settings, embedder, index, reason)
+
+
+def build_grounded_service(settings: RagSettings | None = None, *, session_id: str = "",
+                           engine: Any | None = None, require_enabled: bool = True) -> RagService | None:
+    """RAG service using the Alembic-backed pgvector store when it is usable.
+
+    Disabled config, unavailable embeddings, a missing extension or an unapplied
+    0002 migration all return ``None`` (or the local index) without touching the
+    network. Never reads a key from the shell; keys come from settings/.env.
+    """
+    settings = settings or RagSettings()
+    if require_enabled and not settings.enabled:
+        return None
+    embedder = build_embedder(settings)
+    if embedder is None:
+        return None
+    from deep_research.rag.pg_store import open_grounded_index
+
+    index, reason = open_grounded_index(settings, embedder.name, session_id=session_id, engine=engine)
     return RagService(settings, embedder, index, reason)
 
 

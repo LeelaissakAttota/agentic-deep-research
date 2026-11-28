@@ -22,12 +22,13 @@ from alembic.migration import MigrationContext  # noqa: E402
 
 from deep_research.persistence.contracts import CURRENT_SCHEMA_VERSION  # noqa: E402
 from deep_research.persistence.migrations import migrate  # noqa: E402
+from deep_research.persistence.schema import include_core_schema  # noqa: E402
 from deep_research.persistence.schema import metadata as canonical_metadata  # noqa: E402
 from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository  # noqa: E402
 from tests.unit.test_research_intelligence import make_snapshot  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE_REVISION = "0001_baseline"
+BASELINE_REVISION = "0002_grounded_rag_chunks"  # head after the additive RAG revision
 
 
 def _schema_url(base_url: str, schema: str) -> str:
@@ -72,7 +73,7 @@ def test_upgrade_head_creates_schema_matching_models(alembic_scope) -> None:
         with engine.connect() as conn:
             tables = set(sa.inspect(conn).get_table_names())
             assert {"research_sessions", "schema_metadata", "alembic_version"} <= tables
-            context = MigrationContext.configure(conn)
+            context = MigrationContext.configure(conn, opts={"include_object": include_core_schema})
             diffs = compare_metadata(context, canonical_metadata)
             assert diffs == [], diffs
             version = conn.execute(

@@ -116,6 +116,20 @@ def _current_run() -> _RunContext:
     return ctx if ctx is not None else _RunContext()
 
 
+def _rag_for_report_agent() -> Any | None:
+    """Build the default grounded RAG service for report generation.
+
+    `ADR_RAG_ENABLED` defaults to false, so no model or network call happens in
+    the default path. Any unavailable backend degrades to no grounded context.
+    """
+    try:
+        from deep_research.rag.service import build_grounded_service
+
+        return build_grounded_service()
+    except Exception:  # noqa: BLE001 - additive retrieval must never break a run
+        return None
+
+
 # Canonical report key order for consistent serialization
 _REPORT_KEY_ORDER = (
     "title",
@@ -735,6 +749,7 @@ class ResearchApplication:
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,
                 synthetic=self.settings.research_mode != "live",
+                rag=_rag_for_report_agent(),
             ),
             max_iterations=limits.max_research_iterations,
             live_mode=self.settings.research_mode == "live",
