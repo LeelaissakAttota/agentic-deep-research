@@ -4,7 +4,8 @@ Tests for the DeterministicResearchAgent.
 from uuid import UUID
 
 import pytest
-from deep_research.core.agents.deterministic_research_agent import DeterministicResearchAgent
+from deep_research.demo.agent import DeterministicResearchAgent
+from deep_research.demo.tools import DEMO_DOCUMENT_READER_TOOL_ID, DEMO_WEB_SEARCH_TOOL_ID
 from deep_research.domain.research.research_task import ResearchTask
 
 
@@ -28,7 +29,7 @@ async def test_agent_selects_web_search_for_web_query(agent):
     result = await agent.execute_task(task)
 
     assert result.success is True
-    assert result.tool_name == "web_search"
+    assert result.tool_name == DEMO_WEB_SEARCH_TOOL_ID
     assert result.output is not None
     # Check that the output is of the expected type (FakeWebSearchOutput)
     assert hasattr(result.output, 'results')
@@ -53,7 +54,7 @@ async def test_agent_selects_document_reader_for_document_query(agent):
     result = await agent.execute_task(task)
 
     assert result.success is True
-    assert result.tool_name == "document_reader"
+    assert result.tool_name == DEMO_DOCUMENT_READER_TOOL_ID
     assert result.output is not None
     # Check that the output is of the expected type (FakeDocumentReaderOutput)
     assert hasattr(result.output, 'text_content')
@@ -80,7 +81,7 @@ async def test_agent_falls_back_to_web_search_when_no_tool_matches(agent):
 
     # Should fall back to web search (since it's the default)
     assert result.success is True
-    assert result.tool_name == "web_search"
+    assert result.tool_name == DEMO_WEB_SEARCH_TOOL_ID
 
 
 @pytest.mark.asyncio
@@ -91,14 +92,14 @@ async def test_agent_handles_assigned_tool(agent):
         plan_id=UUID(int=0),
         description="Use the assigned tool",
         objective="Use web search",
-        assigned_tool="web_search",
+        assigned_tool=DEMO_WEB_SEARCH_TOOL_ID,
         tool_input={"query": "test", "limit": 1}
     )
 
     result = await agent.execute_task(task)
 
     assert result.success is True
-    assert result.tool_name == "web_search"
+    assert result.tool_name == DEMO_WEB_SEARCH_TOOL_ID
 
 
 @pytest.mark.asyncio

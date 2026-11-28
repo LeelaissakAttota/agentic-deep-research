@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 from deep_research.context.context_builder import AgentContext
 from deep_research.observability.logging import get_logger
 from deep_research.domain.research.research_plan import ResearchPlan
+from deep_research.demo import DEMO_BANNER
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.evidence.claim import Claim
 from deep_research.evidence.scoring import apply_scores, claim_scores, score_citations
@@ -73,11 +74,14 @@ class DeterministicReportAgent(ReportAgent):
 
     def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
                  live_verify_max_sources: int = 5, live_fetcher: Any | None = None,
-                 claim_verification_enabled: bool | None = None) -> None:
+                 synthetic: bool = True, claim_verification_enabled: bool | None = None) -> None:
         self.verifier = verifier
         self.live_verify = live_verify
         self.live_verify_max_sources = live_verify_max_sources
         self.live_fetcher = live_fetcher
+        # Offline/deterministic reports are synthetic by default. Live runs pass
+        # synthetic=False explicitly; a caller that forgets gets the honest label.
+        self.synthetic = synthetic
         # None => follow DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED (on by default, H5).
         self.claim_verification_enabled = claim_verification_enabled
 
@@ -224,7 +228,10 @@ class DeterministicReportAgent(ReportAgent):
         try:
             from deep_research.verification.coverage import build_coverage, coverage_markdown
 
-            coverage = build_coverage(state, analysis_result, report, plan=plan, plans=plans)
+            coverage = build_coverage(
+                state, analysis_result, report, plan=plan, plans=plans,
+                synthetic=self.synthetic,
+            )
             report["coverage"] = coverage
             objective = state.metadata.get("objective") if isinstance(state.metadata, dict) else None
             has_question = (
@@ -338,6 +345,18 @@ class DeterministicReportAgent(ReportAgent):
         # produced no claim text there. Applied last so the advisory sections
         # above are built exactly as before; `apply_scores` is additive and
         # idempotent (a report that already has scores keeps them unchanged).
+        # H1: synthetic reports must be unmistakable even when exported or read
+        # without the surrounding product UI. Applied last so no advisory stage
+        # can overwrite the banner.
+        if self.synthetic:
+            report["synthetic"] = True
+            report["research_mode"] = "offline"
+            content = str(report.get("content") or "").strip()
+            report["content"] = f"**{DEMO_BANNER}**\n\n{content}" if content else f"**{DEMO_BANNER}**"
+        else:
+            report.setdefault("synthetic", False)
+            report.setdefault("research_mode", "live")
+
         apply_scores(report)
 
         return report

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID, uuid4
 
+from deep_research.demo import DEMO_BANNER
 from deep_research.core.agents.analysis_agent import DeterministicAnalysisAgent
 from deep_research.core.agents.evaluation_agent import DeterministicEvaluationAgent
 from deep_research.core.agents.planning_agent import DeterministicPlanningAgent
@@ -119,6 +120,9 @@ def test_run_b_timeout_keeps_sibling_evidence_and_writes_a_partial_report() -> N
     assert isinstance(report, dict)
     assert report["partial"] is True
     assert state.metadata["partial_report"]
+    # The orchestrator prefixes "Partial report:" after the report agent ran;
+    # the API normalizer moves the synthetic banner to the top afterwards.
+    assert f"**{DEMO_BANNER}**" in str(report["content"])
     assert str(report["content"]).startswith("Partial report:")
     assert len(state.gathered_evidence) >= 2
 

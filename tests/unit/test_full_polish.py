@@ -354,7 +354,8 @@ def test_report_uses_sections_not_question() -> None:
         "objective": "Understand the fundamentals of What is X?", "section": "Fundamentals", "summary": "X [1].",
         "model_id": "m:free", "sources": [{"source_id": "1", "url": "https://x.example", "title": "X"}]}]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "s"}))
-    assert report["content"].startswith("## Fundamentals\n\nX [1].")
+    body = str(report["content"]).split("\n\n", 1)[-1]
+    assert body.startswith("## Fundamentals\n\nX [1].")
 
 
 def test_gateway_falls_back_on_null_content_and_error_body() -> None:

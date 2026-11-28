@@ -16,7 +16,7 @@ def test_compose_services_are_local_only() -> None:
     for service in ("redis:", "postgres:", "minio:", "otel-collector:", "neo4j:"):
         assert f"\n  {service}" in text
     ports = [p for line in re.findall(r"ports: \[(.*)\]", text) for p in re.findall(r'"([^"]+)"', line)]
-    assert len(ports) == 8 and all(p.startswith("127.0.0.1:${ADR_") for p in ports)
+    assert len(ports) == 9 and all(p.startswith("127.0.0.1:${ADR_") for p in ports)
     assert "127.0.0.1:${ADR_API_PORT:-8000}:8000" in ports
     assert (ROOT / "deploy/otel/collector.yaml").is_file() and "4318" in (ROOT / "deploy/otel/collector.yaml").read_text(encoding="utf-8")
     yaml = pytest.importorskip("yaml")

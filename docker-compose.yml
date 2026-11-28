@@ -4,6 +4,8 @@
 #
 #   docker compose up -d                      # redis, postgres, minio, otel-collector
 #   docker compose --profile graph up -d      # + neo4j
+#   docker compose --profile demo-live up --build api-demo-live  # live web demo on :8001
+#   docker compose --profile api up --build api                  # default offline API on :8000
 #
 # Then set the matching ADR_* variables in .env (see docs/SCALE.md). The passwords below are local
 # development defaults; override them with environment variables or a compose .env file.
@@ -108,6 +110,29 @@ services:
       # Leave unset to fail closed (there is no SQLite or in-memory fallback).
       ADR_DATABASE_URL: ${ADR_DATABASE_URL}
       DEEP_RESEARCH_RESEARCH_MODE: ${DEEP_RESEARCH_RESEARCH_MODE:-offline}
+      DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:-}
+
+  api-demo-live:
+    # Interview profile: REAL web research, never the synthetic demo tools.
+    # Keep this profile opt-in; the plain `api` service and all tests stay offline.
+    # No provider keys are baked into the repo: without an OpenRouter key the
+    # engine still performs real search/fetch and writes snippet-based reports.
+    profiles: ["demo-live"]
+    build: .
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    pids_limit: 256
+    ports: ["127.0.0.1:${ADR_LIVE_API_PORT:-8001}:8000"]
+    # Same mandatory PostgreSQL dependency as the plain api service.
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      # Operator-supplied via compose .env / shell; fail closed when unset.
+      ADR_DATABASE_URL: ${ADR_DATABASE_URL}
+      DEEP_RESEARCH_DISABLE_DOTENV: "1"
+      DEEP_RESEARCH_RESEARCH_MODE: live
+      DEEP_RESEARCH_AGENT_MODE: auto
+      DEEP_RESEARCH_SEARCH_PROVIDER: ${DEEP_RESEARCH_SEARCH_PROVIDER:-auto}
       DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:-}
 
 volumes:

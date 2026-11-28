@@ -58,6 +58,21 @@ def test_api_service_passes_database_url_and_waits_for_postgres() -> None:
         assert "postgresql://" not in value and "postgresql+psycopg://" not in value
 
 
+def test_demo_live_service_passes_database_url_and_waits_for_postgres() -> None:
+    """The opt-in live demo API has the same mandatory PostgreSQL wiring as api."""
+    services = _compose()["services"]
+    assert isinstance(services, dict)
+    demo = services.get("api-demo-live")
+    assert isinstance(demo, dict)
+    environment = demo.get("environment")
+    assert isinstance(environment, dict)
+    assert environment.get("ADR_DATABASE_URL") == "${ADR_DATABASE_URL}"
+    assert demo.get("depends_on") == {"postgres": {"condition": "service_healthy"}}
+    for value in environment.values():
+        assert isinstance(value, str)
+        assert "postgresql://" not in value and "postgresql+psycopg://" not in value
+
+
 def test_dockerfile_runs_non_root_with_healthcheck() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "FROM python:3.13-slim" in dockerfile

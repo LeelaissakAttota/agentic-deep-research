@@ -320,6 +320,39 @@
                             }
                         ],
                         "title": "Runtime"
+                    },
+                    "synthetic": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Synthetic"
+                    },
+                    "research_mode": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Research Mode"
+                    },
+                    "agent_mode": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Agent Mode"
                     }
                 },
                 "type": "object",
