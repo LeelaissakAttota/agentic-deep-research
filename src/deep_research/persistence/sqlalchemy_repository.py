@@ -27,6 +27,7 @@ from deep_research.persistence.rules import (
     ensure_history_is_immutable,
     serialize_snapshot,
 )
+from deep_research.persistence.schema import research_sessions
 
 DEFAULT_POOL_SIZE = 5
 DEFAULT_MAX_OVERFLOW = 10
@@ -254,17 +255,9 @@ class SQLAlchemyResearchRepository:
         self.pool_recycle = pool_recycle
         self.connect_timeout = connect_timeout
         self.connect_args = {"connect_timeout": connect_timeout}
-        self.metadata = sa.MetaData()
-        self.sessions = sa.Table(
-            "research_sessions",
-            self.metadata,
-            sa.Column("session_id", sa.String(36), primary_key=True),
-            sa.Column("request_id", sa.String(36), nullable=False),
-            sa.Column("status", sa.String(32), nullable=False),
-            sa.Column("schema_version", sa.Integer, nullable=False),
-            sa.Column("saved_at", sa.String(40), nullable=False, index=True),
-            sa.Column("payload", sa.Text, nullable=False),
-        )
+        # One canonical SQLAlchemy definition is shared with Alembic's baseline revision.
+        self.sessions = research_sessions
+        self.metadata = self.sessions.metadata
         self._initialized = False
         self.engine = engine if engine is not None else self._build_engine()
 
