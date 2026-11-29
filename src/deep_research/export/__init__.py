@@ -217,10 +217,20 @@ def claim_line(claim: dict[str, Any]) -> str:
     return f"{int(round(float(claim.get('confidence', 0)) * 100))}%{label} - {_plain(text)}{' ' + cites if cites else ''}"
 
 
-_CHART_COLORS = (
-    (194, 89, 58), (30, 64, 175), (46, 139, 87), (149, 90, 154),
-    (214, 160, 40), (60, 140, 160), (160, 80, 80), (90, 120, 60),
+_CHARTS_PALETTES = (
+    ((194, 89, 58), (30, 64, 175), (46, 139, 87), (149, 90, 154), (214, 160, 40), (60, 140, 160)),
+    ((32, 112, 180), (220, 120, 40), (96, 160, 90), (186, 78, 120), (120, 96, 190), (200, 170, 50)),
+    ((46, 139, 120), (200, 90, 70), (70, 110, 190), (170, 120, 60), (140, 70, 150), (90, 160, 180)),
+    ((212, 100, 60), (60, 130, 170), (110, 160, 70), (190, 90, 140), (90, 90, 180), (200, 175, 70)),
 )
+
+
+def _palette_for(chart: dict[str, Any]) -> tuple[tuple[int, int, int], ...]:
+    """Pick and rotate a palette from the chart id so each graph looks different."""
+    seed = sum(ord(char) for char in str(chart.get("id") or chart.get("title") or "chart"))
+    base = _CHARTS_PALETTES[seed % len(_CHARTS_PALETTES)]
+    shift = seed % len(base)
+    return base[shift:] + base[:shift]
 
 
 def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat PNG renderer
@@ -243,20 +253,22 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
     rows = rows[:12]
     title = str(chart.get("title") or "Chart")
     kind = str(chart.get("kind") or "bar").lower()
+    palette = _palette_for(chart)
 
     if kind in ("pie", "donut"):
         total = sum(value for _, value in rows) or 1.0
         height = max(420, 70 + len(rows) * 36)
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
+        draw.rectangle([0, 0, 900, 28], fill=palette[0])
+        draw.text((12, 8), title[:70], fill=(255, 255, 255))
         radius = min(170, (height - 70) // 2)
         cx, cy = 210, 45 + radius
-        draw.text((12, 10), title[:70], fill=(30, 36, 45))
         angle = -90.0
         for index, (_label, value) in enumerate(rows):
             end = angle + 360.0 * value / total
             draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
-                          start=angle, end=end, fill=_CHART_COLORS[index % len(_CHART_COLORS)],
+                          start=angle, end=end, fill=palette[index % len(palette)],
                           outline=(255, 255, 255), width=2)
             angle = end
         if kind == "donut":
@@ -264,21 +276,21 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
             draw.ellipse([cx - inner, cy - inner, cx + inner, cy + inner], fill="white")
         for index, (label, value) in enumerate(rows):
             y = 45 + index * 36
-            color = _CHART_COLORS[index % len(_CHART_COLORS)]
-            draw.rectangle([440, y, 462, y + 20], fill=color)
+            draw.rectangle([440, y, 462, y + 20], fill=palette[index % len(palette)])
             draw.text((472, y + 3), f"{label[:28]}  {value:g} ({value / total * 100:.0f}%)",
                       fill=(30, 36, 45))
     else:
         left, right, bar_h, gap = 250, 100, 22, 8
-        height = 40 + len(rows) * (bar_h + gap)
+        height = 48 + len(rows) * (bar_h + gap)
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
+        draw.rectangle([0, 0, 900, 28], fill=palette[0])
+        draw.text((12, 8), title[:70], fill=(255, 255, 255))
         peak = max(value for _, value in rows) or 1.0
-        draw.text((8, 8), title[:70], fill=(30, 36, 45))
         for index, (label, value) in enumerate(rows):
-            y = 30 + index * (bar_h + gap)
+            y = 36 + index * (bar_h + gap)
             bar = max(2, int((900 - left - right) * value / peak))
-            draw.rectangle([left, y, left + bar, y + bar_h], fill=_CHART_COLORS[index % len(_CHART_COLORS)])
+            draw.rectangle([left, y, left + bar, y + bar_h], fill=palette[index % len(palette)])
             draw.text((8, y + 6), label[:34], fill=(30, 36, 45))
             draw.text((left + bar + 6, y + 6), f"{value:g}", fill=(30, 36, 45))
     buf = io.BytesIO()
