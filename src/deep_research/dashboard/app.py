@@ -943,7 +943,7 @@ def _render_chart(chart: dict[str, Any]) -> None:
     kind = str(chart.get("kind") or "bar").lower()
     try:
         import altair as alt
-        import pandas as pd
+        import pandas as pd  # type: ignore[import-untyped]
 
         df = pd.DataFrame(frame)
         palette = ["#c2593a", "#1e40af", "#2e8b57", "#955a9a", "#d6a028", "#3c8ca0", "#a05050", "#5a783c"]
