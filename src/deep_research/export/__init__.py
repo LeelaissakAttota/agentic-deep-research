@@ -46,6 +46,7 @@ class Doc:
     sources: list[dict[str, Any]] = field(default_factory=list)
     claims: list[dict[str, Any]] = field(default_factory=list)
     meta: list[str] = field(default_factory=list)
+    charts: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _plain(text: str) -> str:
@@ -107,6 +108,7 @@ def parse(report: dict[str, Any]) -> Doc:  # noqa: C901 - one linear markdown sc
         score_citations(doc.sources)
         report = {**report, "claim_scores": claim_scores(str(report.get("content") or ""), doc.sources)}
     doc.claims = [c for c in report.get("claim_scores") or [] if isinstance(c, dict)]
+    doc.charts = [c for c in report.get("charts") or [] if isinstance(c, dict)]
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     models = ", ".join(str(m) for m in report.get("models_used") or [])
     doc.meta = [f"Generated {stamp} by Agentic Deep Research"]
@@ -130,6 +132,41 @@ def claim_line(claim: dict[str, Any]) -> str:
     cites = "".join(f"[{n}]" for n in claim.get("citations") or [])
     text = clean_claim_text(str(claim.get("text", ""))) if cites else str(claim.get("text", ""))
     return f"{int(round(float(claim.get('confidence', 0)) * 100))}%{label} - {_plain(text)}{' ' + cites if cites else ''}"
+
+
+_CHART_COLORS = (
+    (194, 89, 58), (30, 64, 175), (46, 139, 87), (149, 90, 154),
+    (214, 160, 40), (60, 140, 160), (160, 80, 80), (90, 120, 60),
+)
+
+
+def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:
+    """Render one saved chart spec as a coloured horizontal bar-chart PNG."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return None
+    rows = [(str(d.get("label") or ""), float(d.get("value") or 0))
+            for d in (chart.get("data") or []) if isinstance(d, dict)]
+    if not rows:
+        return None
+    rows = rows[:12]
+    left, right, bar_h, gap = 250, 100, 22, 8
+    height = 40 + len(rows) * (bar_h + gap)
+    image = Image.new("RGB", (900, height), "white")
+    draw = ImageDraw.Draw(image)
+    peak = max(value for _, value in rows) or 1.0
+    draw.text((8, 8), str(chart.get("title") or "Chart"), fill=(30, 36, 45))
+    for index, (label, value) in enumerate(rows):
+        y = 30 + index * (bar_h + gap)
+        bar = max(2, int((900 - left - right) * value / peak))
+        draw.rectangle([left, y, left + bar, y + bar_h], fill=_CHART_COLORS[index % len(_CHART_COLORS)])
+        draw.text((8, y + 6), label[:34], fill=(30, 36, 45))
+        draw.text((left + bar + 6, y + 6), f"{value:g}", fill=(30, 36, 45))
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
 
 
 def export_report(report: dict[str, Any], fmt: str) -> bytes:
@@ -267,6 +304,17 @@ def _pdf(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
         write("Sources", 13, "B", 1.5, (30, 64, 175))
         for src in doc.sources:
             write(source_line(src), 9, "", 1.0, (55, 65, 81))
+    if doc.charts:
+        # Final, dedicated page with real coloured graphs (not text bars).
+        pdf.add_page()
+        write("Charts & Diagrams", 15, "B", 3, (30, 64, 175))
+        for chart in doc.charts:
+            image = chart_png(chart)
+            if image is None:
+                continue
+            write(str(chart.get("title") or "Chart"), 10, "B", 1)
+            pdf.image(image, w=width)
+            pdf.ln(4)
     return bytes(pdf.output())
 
 
@@ -306,6 +354,17 @@ def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
         out.add_heading("Sources", level=1)
         for src in doc.sources:
             out.add_paragraph(source_line(src), style="List Number")
+    if doc.charts:
+        from docx.shared import Inches
+
+        out.add_page_break()  # type: ignore[no-untyped-call]
+        out.add_heading("Charts & Diagrams", level=1)
+        for chart in doc.charts:
+            image = chart_png(chart)
+            if image is None:
+                continue
+            out.add_picture(image, width=Inches(6))
+            out.add_paragraph(str(chart.get("title") or "Chart"))
     buf = io.BytesIO()
     out.save(buf)
     return buf.getvalue()
@@ -357,6 +416,16 @@ def _pptx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
     if doc.sources:
         for n, part in enumerate(_chunks([source_line(s) for s in doc.sources], 7)):
             bullets("Sources" if n == 0 else "Sources (cont.)", part, 11)
+    if doc.charts:
+        from pptx.util import Inches
+
+        for chart in doc.charts:
+            image = chart_png(chart)
+            if image is None:
+                continue
+            slide = prs.slides.add_slide(prs.slide_layouts[5])
+            slide.shapes.title.text = str(chart.get("title") or "Chart")
+            slide.shapes.add_picture(image, Inches(0.7), Inches(1.4), width=Inches(8.5))
     buf = io.BytesIO()
     prs.save(buf)
     return buf.getvalue()

@@ -3,7 +3,7 @@ import zipfile
 
 import pytest
 
-from deep_research.export import FORMATS, export_filename, export_report, parse, to_markdown
+from deep_research.export import FORMATS, chart_png, export_filename, export_report, parse, to_markdown
 
 REPORT = {
     "title": "Research Report: Do coral reefs recover?",
@@ -45,6 +45,25 @@ def test_docx_and_pptx_contain_report_text() -> None:
     prs = pptx.Presentation(io.BytesIO(export_report(REPORT, "pptx")))
     slide_text = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
     assert "Do coral reefs recover" in slide_text and "82%" in slide_text
+
+
+def test_saved_charts_become_coloured_images_in_exports() -> None:
+    pytest.importorskip("fpdf")
+    pytest.importorskip("docx")
+    report = {**REPORT, "charts": [
+        {"id": "verification", "title": "Claim verification verdicts", "unit": "claims",
+         "data": [{"label": "Supported", "value": 7}, {"label": "Unverified", "value": 52}]},
+        {"id": "domains", "title": "Sources by domain", "unit": "sources",
+         "data": [{"label": "doi.org", "value": 13}, {"label": "arxiv.org", "value": 1}]},
+    ]}
+    doc = parse(report)
+    assert len(doc.charts) == 2
+    png = chart_png(doc.charts[0])
+    assert png is not None and png.getvalue().startswith(b"\x89PNG")
+
+    assert len(export_report(report, "pdf")) > len(export_report(REPORT, "pdf"))
+    names = zipfile.ZipFile(io.BytesIO(export_report(report, "docx"))).namelist()
+    assert any(name.startswith("word/media/") for name in names)
 
 
 def test_json_markdown_and_names() -> None:
