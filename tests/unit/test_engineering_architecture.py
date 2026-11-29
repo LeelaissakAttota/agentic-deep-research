@@ -138,6 +138,9 @@ def test_researcher_allowlist_matches_registry_policy() -> None:
     allowlist = researcher_tool_allowlist()
     assert set(SOURCE_TOOL_IDS) <= allowlist
     assert "web_search" in allowlist
+    # The live web tools are registered under their real ids, not the planner
+    # labels; the narrow policy must permit both.
+    assert {"live_web_search", "live_web_fetch"} <= allowlist
     assert ALL_TOOLS not in allowlist
     assert "extra_tool" not in allowlist
     assert "extra_tool" in researcher_tool_allowlist(["extra_tool"])

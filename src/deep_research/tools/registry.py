@@ -187,7 +187,9 @@ def parse_source_tools(value: str | None) -> List[str]:
 #: anything outside this set is denied by the supervisor. Kept here so registry policy and
 #: the supervisor permission matrix cannot drift apart.
 RESEARCHER_TOOL_IDS: frozenset[str] = frozenset({
-    "web_search", "web_fetch",  # planner labels for the live web search/fetch pair
+    # Planner labels plus the registry's real identifiers — both are accepted so
+    # the narrow supervisor policy cannot block live web tools (A-08).
+    "web_search", "web_fetch", "live_web_search", "live_web_fetch",
     "pdf_reader", "image_analyzer", "document_parser", "web_page_reader", "media_analyzer",
     "audio_transcription",
     *SOURCE_TOOL_IDS,

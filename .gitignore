@@ -151,6 +151,7 @@ learning-live.json
 !.env.example
 AUDIT_REPORT.md
 PROJECT_AUDIT.md
+audit_report_*.md
 callsites.json
 docs/DASHBOARD_VIDEO_WALKTHROUGH.md
 *.sql

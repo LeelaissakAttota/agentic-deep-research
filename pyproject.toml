@@ -54,6 +54,7 @@ export = [
 ]
 ocr = [
     "rapidocr-onnxruntime>=1.2",
+    "pytesseract>=0.3",
 ]
 memory = [
     "chromadb>=0.5",
