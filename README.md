@@ -281,7 +281,7 @@ On a report page in the dashboard: **Ask this report** (grounded Q&A with citati
 
 | Feature | Turn it on | What you get |
 |---|---|---|
-| Hybrid RAG chat | `ADR_RAG_ENABLED=true`, `rag` extra, `deep-research rag-backfill` | BM25 + vector retrieval (local FAISS/numpy or pgvector) for "Ask this report" and the Knowledge Base, with `[n]` citations |
+| Hybrid RAG chat | `ADR_RAG_ENABLED=true`, `rag` extra, `deep-research setup-rag` | BM25 + vector retrieval (local FAISS/numpy or pgvector) for "Ask this report" and the Knowledge Base, with `[n]` citations. One-command setup and prior-run context: [docs/RAG_SETUP.md](docs/RAG_SETUP.md) |
 | Audio / video / YouTube | `ADR_MEDIA_ENABLED=true`, `media` extra | faster-whisper transcripts or YouTube captions, keyframes captioned by a free vision model, cited by `mm:ss` |
 | GraphRAG | `ADR_GRAPH_RAG=true` (Neo4j optional via `ADR_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
 | Trace timeline | `ADR_TRACE_STORE=postgres` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans in PostgreSQL |

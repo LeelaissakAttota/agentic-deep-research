@@ -33,6 +33,9 @@ class Chunk:
     section: str = ""
     doc_hash: str = ""
     source_url: str = ""
+    source_id: str = ""
+    credibility: float = 0.0
+    freshness: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -124,14 +127,26 @@ def _sections(content: str) -> list[tuple[str, list[str]]]:
     return [s for s in sections if s[1]]
 
 
-def chunk_report(run_id: str, report: dict[str, Any], *, title: str = "", chunk_words: int = 120,
-                 overlap_words: int = 30) -> list[Chunk]:
+def chunk_report(run_id: str, report: dict[str, Any], *, title: str = "",  # noqa: C901 - flat chunk builders
+                 chunk_words: int = 120, overlap_words: int = 30) -> list[Chunk]:
     valid = {int(c["number"]) for c in report.get("citations") or []
              if isinstance(c, dict) and str(c.get("number", "")).isdigit()}
     doc = report_hash(report)
     overlap = min(overlap_words, chunk_words // 2)
-    urls = {int(c["number"]): str(c.get("url") or "") for c in report.get("citations") or []
-            if isinstance(c, dict) and str(c.get("number", "")).isdigit()}
+    citations = [c for c in (report.get("citations") or []) if isinstance(c, dict) and str(c.get("number", "")).isdigit()]
+    urls = {int(c["number"]): str(c.get("url") or "") for c in citations}
+    source_ids = {int(c["number"]): str(c.get("source_id") or "") for c in citations}
+    def _score(c: dict[str, Any]) -> float:
+        cred = c.get("credibility")
+        if isinstance(cred, dict):
+            try:
+                return float(cred.get("score") or 0.0)
+            except (TypeError, ValueError):
+                return 0.0
+        return 0.0
+
+    credibility = {int(c["number"]): _score(c) for c in citations}
+    freshness = {int(c["number"]): str(c.get("retrieved_at") or c.get("year") or "")[:40] for c in citations}
     out: list[Chunk] = []
 
     def add(kind: str, text: str, cites: list[int], section: str = "", source_url: str = "") -> None:
@@ -139,7 +154,11 @@ def chunk_report(run_id: str, report: dict[str, Any], *, title: str = "", chunk_
         if not text:
             return
         cid = hashlib.sha1(f"{run_id}|{kind}|{len(out)}|{text}".encode()).hexdigest()[:20]
-        out.append(Chunk(cid, run_id, kind, len(out), text, cites, title, section, doc, source_url))
+        first = cites[0] if cites else 0
+        out.append(Chunk(chunk_id=cid, run_id=run_id, kind=kind, ord=len(out), text=text, citations=cites,
+                         title=title, section=section, doc_hash=doc, source_url=source_url,
+                         source_id=source_ids.get(first, ""), credibility=credibility.get(first, 0.0),
+                         freshness=freshness.get(first, "")))
 
     for section, sentences in _sections(str(report.get("content") or "")):
         for window in _windows(sentences, chunk_words, overlap):

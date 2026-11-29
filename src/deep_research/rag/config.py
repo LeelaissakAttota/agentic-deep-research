@@ -35,6 +35,11 @@ class RagSettings(BaseSettings):
     # P2-04: optional reranking of fused candidates. Off by default (backwards compatible).
     rerank: Literal["off", "lexical", "cross_encoder"] = Field(default="off", description="off keeps existing ranking")
     rerank_model: str = Field(default=DEFAULT_RERANK_MODEL, min_length=1, max_length=200)
+    # Deeper research: reuse prior reports as advisory context before planning.
+    research_context: bool = Field(default=False, description="inject prior-run RAG hits into the research context")
+    auto_index: bool = Field(default=False, description="index each finished report automatically")
+    backfill_on_start: bool = Field(default=False, description="index saved dashboard runs on service startup")
+    max_context_chars: int = Field(default=3000, ge=200, le=20000)
 
     model_config = SettingsConfigDict(
         env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",

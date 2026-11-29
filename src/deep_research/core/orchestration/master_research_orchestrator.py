@@ -191,6 +191,7 @@ class MasterResearchOrchestrator:
         self._plans: List[ResearchPlan] = []
         self._analysis_result: Optional[Dict[str, Any]] = None
         self._working_context: AgentContext | None = None
+        self.prior_work: list[str] = []  # advisory RAG context from earlier runs
 
     async def start_research(self, request: ResearchRequest) -> ResearchState:
         """
@@ -1003,6 +1004,7 @@ class MasterResearchOrchestrator:
             request=self._request,
             state=self.research_state,
             current_task=current_task,
+            prior_work=self.prior_work,
         )
         return self._working_context
 

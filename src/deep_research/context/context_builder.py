@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Callable, TypeVar
 from uuid import UUID
 
@@ -130,6 +131,7 @@ class AgentContext(BaseModel):
     token_budget_exceeded: bool = False
     token_estimate_source: str = "heuristic"
     compressed_evidence_count: int = Field(default=0, ge=0)
+    prior_work: list[str] = Field(default_factory=list)
 
 
 class ResearchContextBuilder:
@@ -168,6 +170,7 @@ class ResearchContextBuilder:
         request: ResearchRequest,
         state: ResearchState,
         current_task: str | None = None,
+        prior_work: Sequence[str] = (),
     ) -> AgentContext:
         budget = self.policy.character_budget
         character_count = 0
@@ -229,9 +232,22 @@ class ResearchContextBuilder:
             character_count += used
             remaining -= used
 
+        bounded_prior: list[str] = []
+        for item in prior_work:
+            if remaining <= 0:
+                break
+            text = " ".join(str(item).split())[:remaining]
+            if not text:
+                continue
+            bounded_prior.append(text)
+            character_count += len(text)
+            remaining -= len(text)
+            trace.append(f"prior_work:{text[:40]}")
+
         full_text = "\n".join(
             [objective]
             + ([bounded_task] if bounded_task else [])
+            + bounded_prior
             + gaps
             + [reflection.reasoning or "" for reflection in reflections]
             + [gap for reflection in reflections for gap in reflection.gaps]
@@ -265,6 +281,7 @@ class ResearchContextBuilder:
             token_budget_exceeded=self.policy.max_tokens is not None and estimated > self.policy.max_tokens,
             token_estimate_source=self._token_estimate_source,
             compressed_evidence_count=compressed,
+            prior_work=bounded_prior,
         )
 
     def _select_reflections(self, state: ResearchState, remaining: int) -> tuple[list[EvaluationRecord], int]:

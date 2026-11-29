@@ -96,6 +96,11 @@ def build_parser() -> argparse.ArgumentParser:
     bf.add_argument("--runs-dir", default=None,
                     help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
     bf.add_argument("--force", action="store_true", help="re-index reports that are already up to date")
+    setup = sub.add_parser("setup-rag", help="one-command RAG setup: check install, index saved runs, show status")
+    setup.add_argument("--runs-dir", default=None, help="saved dashboard runs (default: ./dashboard_runs)")
+    ev = sub.add_parser("rag-eval", help="offline retrieval self-check on saved reports (advisory)")
+    ev.add_argument("--runs-dir", default=None, help="saved dashboard runs (default: ./dashboard_runs)")
+    ev.add_argument("--sample", type=int, default=5, help="number of held-out runs to query (1-20)")
     gs = sub.add_parser("graph-sync", help="MERGE every saved report's knowledge graph into Neo4j (ADR_NEO4J_URI)")
     gs.add_argument("--runs-dir", default=None,
                     help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
@@ -149,6 +154,61 @@ def rag_backfill(runs_dir: str | None, *, force: bool = False) -> int:
     return 1 if res.failed else 0
 
 
+def setup_rag(runs_dir: str | None) -> int:
+    """Check the RAG install, index saved reports once, and print a readable status."""
+    import importlib.util
+    import os
+
+    from deep_research.rag.config import RagSettings
+    from deep_research.rag.service import build_service, status
+
+    ready = importlib.util.find_spec("sentence_transformers") is not None
+    print(f"[setup-rag: rag extra {'ready' if ready else 'MISSING (pip install -e .[rag])'}]", file=sys.stderr)
+    settings = RagSettings()
+    service = build_service(settings, require_enabled=False)
+    if service is None:
+        print(f"[setup-rag: embeddings unavailable: {status(settings)['embeddings']}]", file=sys.stderr)
+        return 2
+    folder = Path(runs_dir or os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs").expanduser()
+    result = rag_backfill(str(folder))
+    print(f"[setup-rag: {service.label} | enabled={settings.enabled} | index={service.index.name} "
+          f"| backfill_exit={result}]", file=sys.stderr)
+    if not settings.enabled:
+        print("[setup-rag: set ADR_RAG_ENABLED=true to use retrieval in chat/Knowledge Base]", file=sys.stderr)
+    return 0 if ready else 2
+
+
+def rag_eval(runs_dir: str | None, sample: int) -> int:
+    """Hold out saved runs and check whether their own objective retrieves their chunks."""
+    import os
+
+    from deep_research.rag.backfill import run_report, run_title, saved_runs
+    from deep_research.rag.config import RagSettings
+    from deep_research.rag.service import build_service
+
+    settings = RagSettings()
+    service = build_service(settings, require_enabled=False)
+    if service is None:
+        print("[rag-eval: embeddings unavailable]", file=sys.stderr)
+        return 2
+    folder = Path(runs_dir or os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs").expanduser()
+    runs = [r for r in saved_runs(folder) if run_report(r)][: max(1, min(20, sample))]
+    if not runs:
+        print("[rag-eval: no saved reports to check]", file=sys.stderr)
+        return 0
+    hits = 0
+    for run in runs:
+        rid = str(run["run_id"])
+        query = run_title(run) or rid
+        matches = service.search(query, k=settings.top_k)
+        if any(hit.chunk.run_id == rid for hit in matches):
+            hits += 1
+    rate = hits / len(runs)
+    print(f"[rag-eval: {hits}/{len(runs)} held-out runs retrieved ({rate:.0%}) — advisory, not a product claim]",
+          file=sys.stderr)
+    return 0
+
+
 def _safe_streams() -> None:
     """Never crash on non-UTF-8 consoles (Windows cp1252): replace unencodable characters."""
     for stream in (sys.stdout, sys.stderr):
@@ -160,11 +220,15 @@ def _safe_streams() -> None:
                 pass
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901 - flat command dispatch
     args = build_parser().parse_args(argv)
     _safe_streams()
     if args.command == "rag-backfill":
         return rag_backfill(args.runs_dir, force=args.force)
+    if args.command == "setup-rag":
+        return setup_rag(args.runs_dir)
+    if args.command == "rag-eval":
+        return rag_eval(args.runs_dir, args.sample)
     if args.command == "graph-sync":
         return graph_sync(args.runs_dir)
     if len(args.file) > 5:

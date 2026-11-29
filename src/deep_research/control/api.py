@@ -284,6 +284,22 @@ def build_control_app(  # noqa: C901 - flat route table
     _artifact_routes(app, manager, auth, artifacts)
     if clips is not None:
         _clip_routes(app, manager, auth, clips)
+
+    @app.on_event("startup")
+    def _rag_backfill_on_start() -> None:
+        """Opt-in one-time index of saved dashboard runs."""
+        try:
+            from deep_research.rag.config import RagSettings
+
+            if not RagSettings().backfill_on_start:
+                return
+            from deep_research.cli import rag_backfill
+
+            rag_backfill(None)
+        except Exception as exc:  # noqa: BLE001 - startup indexing must not stop the API
+            import logging
+
+            logging.getLogger(__name__).warning("rag_backfill_on_start_failed: %s", type(exc).__name__)
     return app
 
 

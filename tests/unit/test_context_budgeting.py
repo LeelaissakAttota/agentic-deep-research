@@ -48,6 +48,13 @@ def test_compression_and_reflection_window() -> None:
     assert [r.iteration_number for r in ctx.reflections] == [1]
 
 
+def test_prior_work_is_bounded_and_traced() -> None:
+    builder, snap = _builder(ContextPolicy(max_characters=4000))
+    ctx = builder.build(snap.request, snap.state, prior_work=["[prior run abc] older finding (advisory)"])
+    assert ctx.prior_work and ctx.prior_work[0].startswith("[prior run")
+    assert any(trace.startswith("prior_work:") for trace in ctx.selection_trace)
+
+
 def test_defaults_unchanged() -> None:
     builder, snap = _builder(ContextPolicy())
     ctx = builder.build(snap.request, snap.state)  # type: ignore[attr-defined]

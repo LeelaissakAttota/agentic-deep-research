@@ -459,7 +459,7 @@ class ResearchApplication:
 
         self.metrics = build_metrics(ScaleSettings())
 
-    async def submit(
+    async def submit(  # noqa: C901 - single bounded orchestration path
         self, submission: ResearchSubmission, *, step_gate: StepGate | None = None, run_id: str | None = None
     ) -> ResearchRunResponse:
         """Run one research. ``run_id`` (the control run id) tags every span for the local trace timeline."""
@@ -474,6 +474,25 @@ class ResearchApplication:
             sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
             ctx.learning_run = learning.before_run(submission.objective, sources) if learning else None
             orchestrator = self._build_orchestrator()
+            try:
+                from deep_research.rag.config import RagSettings
+                from deep_research.rag.service import build_service
+
+                rag_settings = RagSettings()
+                if rag_settings.enabled and rag_settings.research_context:
+                    service = build_service(rag_settings)
+                    if service is not None:
+                        lines: list[str] = []
+                        used = 0
+                        for hit in service.search(submission.objective):
+                            text = f"[prior run {hit.chunk.run_id}] {hit.chunk.text} (advisory, not evidence)"
+                            if used + len(text) > rag_settings.max_context_chars:
+                                break
+                            lines.append(text)
+                            used += len(text)
+                        orchestrator.prior_work = lines
+            except Exception:  # noqa: BLE001 - advisory context must never fail a run
+                orchestrator.prior_work = []
             # A-08: an explicit gate (control API) always wins; otherwise use the
             # injected application gate or the opt-in human gate from settings.
             orchestrator.step_gate = self._effective_step_gate(step_gate)
@@ -499,6 +518,20 @@ class ResearchApplication:
                 report["synthetic"] = bool(
                     report.get("synthetic", self.settings.research_mode != "live")
                 )
+            if isinstance(report, dict):
+                # Opt-in: index the finished report so the next run can reuse it
+                # as advisory prior work. Retrieval never changes this report.
+                try:
+                    from deep_research.rag.config import RagSettings
+                    from deep_research.rag.service import build_service
+
+                    rag_settings = RagSettings()
+                    if rag_settings.enabled and rag_settings.auto_index:
+                        service = build_service(rag_settings)
+                        if service is not None:
+                            service.index_report(str(run_id or state.id), report, title=request.objective)
+                except Exception as exc:  # noqa: BLE001 - optional index must never fail a report
+                    report["rag_index_error"] = {"error_type": type(exc).__name__}
             if learning is not None and ctx.learning_run is not None:
                 summary = await learning.after_run(
                     ctx.learning_run, run_id=run_id or str(state.id), objective=request.objective,

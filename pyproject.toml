@@ -103,6 +103,7 @@ deep-research-eval = "deep_research.evaluation.__main__:main"
 deep-research-demo = "deep_research.demo:main"
 deep-research-worker = "deep_research.scale.worker:main"
 deep-research-migrate = "deep_research.scale.migrate:main"
+deep-research-mcp = "deep_research.mcp_server:main"
 
 [project.urls]
 Homepage = "https://github.com/LeelaissakAttota/agentic-deep-research"
