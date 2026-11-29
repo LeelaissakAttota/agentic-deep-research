@@ -182,7 +182,8 @@ def test_demo_mode_badge_and_settings_toggle(tmp_path: Path, monkeypatch: pytest
     settings.query_params["page"] = "settings"
     settings.run()
     assert not settings.exception, [err.value for err in settings.exception]
-    toggle = next(t for t in settings.toggle if t.label == "Interview / Demo Mode")
-    assert toggle.value is True
+    # The Interview/Demo Mode toggle was removed at the owner's request; the
+    # stored preference still masks the dashboard until it is cleared.
+    assert not any(t.label == "Interview / Demo Mode" for t in settings.toggle)
     mode = next(s for s in settings.selectbox if s.label == "Default research mode")
     assert mode.value == "offline"

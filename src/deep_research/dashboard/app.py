@@ -27,7 +27,7 @@ from deep_research.core.config import Settings
 from deep_research.demo import DEMO_BANNER
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
-    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
+    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
     build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
@@ -35,6 +35,17 @@ from deep_research.dashboard.core import (
     STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
     DEMO_BADGE, HONEST_STATUS_LINE, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
 )
+
+_THEMES = {
+    "Warm paper": {"bg": "#faf5ee", "panel": "#fffaf3", "panel2": "#f5ebdd", "line": "#e6d5bf",
+                   "text": "#3b2a20", "mut": "#8a7360", "blue": "#c2593a"},
+    "Ocean": {"bg": "#eef5fa", "panel": "#f8fcff", "panel2": "#e3f0f8", "line": "#c6dcea",
+              "text": "#173243", "mut": "#5b7c8d", "blue": "#1e6fa3"},
+    "Forest": {"bg": "#f0f6ee", "panel": "#fbfef9", "panel2": "#e5f1e1", "line": "#cbe0c5",
+               "text": "#24402a", "mut": "#68816c", "blue": "#2f7d43"},
+    "Slate": {"bg": "#f2f4f7", "panel": "#fbfcfe", "panel2": "#e8ecf2", "line": "#d2d9e3",
+              "text": "#26313f", "mut": "#6b7888", "blue": "#3b5b8c"},
+}
 
 NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"),
        ("researches", "My Researches", "☰"), ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"),
@@ -248,6 +259,11 @@ def rag_service() -> Any:
 
 store = RunStore(ROOT)
 prefs = Prefs(ROOT / "prefs.json", default_mode=Settings().research_mode)
+_theme = _THEMES.get(str(prefs.load().get("theme") or ""), _THEMES["Warm paper"])
+st.markdown(
+    "<style>:root {" + "".join(f"--{k}:{v};" for k, v in _theme.items()) + "}</style>",
+    unsafe_allow_html=True,
+)
 #: Streamlit re-executes this whole script on every interaction, so this is recomputed each rerun.
 DEMO = demo_mode_enabled(prefs)
 DEMO_LOCK_HELP = "Locked in Interview / Demo Mode — switch it off in Settings → General"
@@ -436,22 +452,10 @@ st.markdown(
 page = Q.get("page", "dashboard")
 if page not in {k for k, _, _ in NAV}:
     page = "dashboard"
-tools_now = tool_catalog(Settings(), None, effective_mode())
-shipped = sum(t["state"] != "coming soon" for t in tools_now)
-pct = round(100 * shipped / len(tools_now))
 with st.sidebar:
     st.markdown("<div class='nav'>" + "".join(
         f"<a target='_self' class='{'act' if k == page else ''}' href='{link(k)}'><span class='i'>{i}</span>{e(lab)}</a>"
         for k, lab, i in NAV) + "</div>", unsafe_allow_html=True)
-    st.markdown(
-        f"<div class='proj'><div style='display:flex;gap:10px;align-items:center'><div class='sq c1' style='width:34px;height:34px'>🔬</div>"
-        f"<div style='min-width:0'><span class='muted'>Project</span><br><b>{e(APP_TITLE)}</b></div></div>"
-        f"<div style='margin-top:8px'><span class='badge b-ok'>Phase: v{e(APP_VERSION)} released</span></div>"
-        f"<div style='margin-top:10px;display:flex;justify-content:space-between'><span>Tools with a backend</span><b>{pct}%</b></div>"
-        f"<div class='bar'><div style='width:{pct}%'></div></div>"
-        f"<div>{e(HONEST_STATUS_LINE)}</div>"
-        f"<div style='margin-top:10px'>Project repository<br><a href='{REPO_URL}' target='_blank' style='color:#c2593a'>"
-        f"View on GitHub ↗</a></div></div>", unsafe_allow_html=True)
 
 
 # ----- Agent Identity & Learning -------------------------------------------------------------------
@@ -585,7 +589,7 @@ def page_dashboard() -> None:
             f"<div class='grid g4'>{cells}</div></div>", unsafe_allow_html=True)
     with right:
         reminders_panel()
-        catalog = tool_catalog(Settings(), keys, effective_mode())
+        catalog = tool_catalog(Settings(), keys, effective_mode(), prefs.load().get("enabled_tools") or None)
         try:
             stats = _learning_store().tool_stats()
         except Exception:
@@ -1456,7 +1460,7 @@ def page_tools() -> None:
     left, right = st.columns([1.4, 1], gap="medium")
     with left, st.container(border=True):
         st.markdown(f"<div class='ph'>Available Tools <span class='muted'>{e(mode_label)}</span></div>", unsafe_allow_html=True)
-        for t in tool_catalog(Settings(), keys, mode):
+        for t in tool_catalog(Settings(), keys, mode, prefs.load().get("enabled_tools") or None):
             a, b, c = st.columns([0.5, 4, 1.4], vertical_alignment="center")
             a.markdown(f"<div class='sq c1' style='width:36px;height:36px'>{t['icon']}</div>", unsafe_allow_html=True)
             b.markdown(f"<div style='min-width:0'><b>{e(t['name'])}</b><div class='muted ellipsis' title='{e(t['detail'])}'>"
@@ -1549,21 +1553,25 @@ def page_settings() -> None:
     with t[0], st.container(border=True):
         st.markdown("<div class='ph'>General Settings</div>", unsafe_allow_html=True)
         a, b = st.columns(2)
-        a.selectbox("Theme", ["Warm paper"], disabled=True, help="Only the warm paper theme is available.")
+        themes = list(_THEMES)
+        saved_theme = str(p.get("theme") or "Warm paper")
+        theme = a.selectbox("Theme", themes, index=themes.index(saved_theme) if saved_theme in themes else 0)
         b.selectbox("Time zone", [f"{zone} (system)"], disabled=True)
-        demo = b.toggle("Interview / Demo Mode", value=DEMO, help=(
-            "Locks risky controls (approve / stop, share links, deletes, key and policy changes, "
-            "backend sync) and masks tokens and personal paths. It does NOT change the research mode. "
-            "The active mode is shown in the header. Turn OFF for normal use."))
         mode = a.selectbox("Default research mode", ["offline", "live"],
                            index=["offline", "live"].index(p["default_mode"]),
                            format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)",
-                           help="Offline = synthetic demo data; live = real web search. Demo Mode does not change this.")
+                           help="Offline = synthetic demo data; live = real web search.")
         lim = b.number_input("Items in Recent Researches", 3, 15, int(p["list_limit"]))
+        st.markdown("<div class='ph' style='margin-top:10px'>Enabled source tools</div>", unsafe_allow_html=True)
+        saved_tools = p.get("enabled_tools") or [tool_id for tool_id, *_ in SOURCE_TOOL_ROWS]
+        tool_cols = st.columns(2)
+        chosen_tools: list[str] = []
+        for index, (tool_id, name, _detail, icon, _label) in enumerate(SOURCE_TOOL_ROWS):
+            if tool_cols[index % 2].checkbox(f"{icon} {name}", value=tool_id in saved_tools, key=f"tool_{tool_id}"):
+                chosen_tools.append(tool_id)
         if st.button("Save Changes", type="primary", key="savegen"):
-            # Demo Mode locks risky controls but never overrides the chosen research mode.
-            act(lambda: prefs.save(default_mode=mode,
-                                   list_limit=int(lim), demo_mode=bool(demo)))
+            act(lambda: prefs.save(default_mode=mode, list_limit=int(lim), theme=theme,
+                                   enabled_tools=chosen_tools, demo_mode=False))
     with t[1]:
         a, b = st.columns(2, gap="medium")
         with a, st.container(border=True):

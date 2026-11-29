@@ -629,11 +629,13 @@ def source_kind(row: dict[str, Any]) -> str:
     return "Web" if row.get("url") else "Other"
 
 
-def _source_tool_state(settings: Any, mode: str, tool_id: str) -> str:
+def _source_tool_state(settings: Any, mode: str, tool_id: str, enabled_tools: list[str] | None = None) -> str:
     try:
         enabled = settings.enabled_source_tools()
     except AttributeError:
         enabled = []
+    if enabled_tools is not None and tool_id not in enabled_tools:
+        return "disabled"
     if tool_id not in enabled:
         return "disabled"
     return "on" if mode == "live" else "live mode"
@@ -651,7 +653,7 @@ SOURCE_TOOL_ROWS = (
 )
 
 
-def source_catalog(settings: Any, mode: str) -> list[dict[str, str]]:
+def source_catalog(settings: Any, mode: str, enabled_tools: list[str] | None = None) -> list[dict[str, str]]:
     """Source types for the Sources page with their real state (no 'coming soon' placeholders)."""
     live = mode == "live"
     rows = [
@@ -662,7 +664,7 @@ def source_catalog(settings: Any, mode: str) -> list[dict[str, str]]:
         {"name": "Web links", "detail": "Web pages, PDF / doc / image URLs", "icon": "🔗", "cls": "c5", "state": "Active"},
     ]
     for tool_id, name, detail, icon, label in SOURCE_TOOL_ROWS:
-        state = _source_tool_state(settings, mode, tool_id)
+        state = _source_tool_state(settings, mode, tool_id, enabled_tools)
         rows.append({"name": name, "detail": detail, "icon": icon, "cls": KIND_ICONS[label][1], "tool": tool_id,
                      "state": {"on": "Active", "live mode": "Live mode", "disabled": "Disabled"}[state]})
     return rows
@@ -880,7 +882,8 @@ def memory_search(runs: list[dict[str, Any]], query: str, k: int = 10,
     return [{**by_id[h.id], "score": round(0.5 * h.score + 0.5 * r, 3), "backend": "in-memory"} for h, r in ranked[:k]]
 
 
-def tool_catalog(settings: Any, masked_keys: dict[str, Any] | None, mode: str) -> list[dict[str, str]]:
+def tool_catalog(settings: Any, masked_keys: dict[str, Any] | None, mode: str,
+                 enabled_tools: list[str] | None = None) -> list[dict[str, str]]:
     """Real engine tools with an honest state: on / needs key / offline only / coming soon."""
 
     keys = (masked_keys or {}).get("keys") or {}
@@ -905,7 +908,7 @@ def tool_catalog(settings: Any, masked_keys: dict[str, Any] | None, mode: str) -
          "state": "on" if has("OPENROUTER_API_KEY", "openrouter_api_key") else "needs key", "icon": "🖼️"},
         {"name": "LLM Agents", "detail": "planning, analysis, evaluation and reporting on ':free' models",
          "state": "on" if has("OPENROUTER_API_KEY", "openrouter_api_key") else "needs key", "icon": "🧠"},
-        *({"name": name, "detail": detail, "state": _source_tool_state(settings, mode, tool_id), "icon": icon,
+        *({"name": name, "detail": detail, "state": _source_tool_state(settings, mode, tool_id, enabled_tools), "icon": icon,
            "tool": tool_id} for tool_id, name, detail, icon, _ in SOURCE_TOOL_ROWS),
         {"name": "OCR", "detail": "local RapidOCR for images and scanned PDFs (free, no key)" if _ocr_ready()
          else "pip install rapidocr-onnxruntime to read text in images and scans",
@@ -927,7 +930,8 @@ class Prefs:
     """Small JSON preferences file next to the saved runs (no secrets)."""
 
     DEFAULTS: dict[str, Any] = {"default_mode": "offline", "step_approval": False, "list_limit": 5,
-                                "show_closed": True, "last_seen_version": "", "demo_mode": False}
+                                "show_closed": True, "last_seen_version": "", "demo_mode": False,
+                                 "theme": "Warm paper", "enabled_tools": []}
 
     def __init__(self, path: Path, default_mode: str | None = None) -> None:
         self.path = path
