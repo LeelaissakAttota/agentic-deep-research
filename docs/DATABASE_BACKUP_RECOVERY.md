@@ -11,7 +11,7 @@ by tests or by this procedure.
 | --- | --- | --- | --- |
 | Logical (verified automatically) | `backup_sessions` / `restore_sessions` → versioned JSONL via `deep-research-migrate` | `research_sessions` aggregate (state, plans, sources, evidence, claims, report metadata) | Disposable-DB round-trip and state comparison |
 | Physical (operator procedure) | `pg_dump --format=custom` / `pg_restore --clean --if-exists` | Whole cluster, including auxiliary hashed schemas | Full disaster recovery |
-| Physical/WAL PITR (**opt-in helper; NOT live-validated**) | `persistence/pitr.py` → `pg_basebackup` argv, WAL `archive_command`, recovery settings | Whole cluster replayed to a chosen timestamp | Operator-run point-in-time recovery only |
+| Physical/WAL PITR (**opt-in helper; live replay verified on a disposable PostgreSQL 16 instance, full cluster remains operator-run**) | `persistence/pitr.py` → `pg_basebackup` argv, WAL `archive_command`, recovery settings | Whole cluster replayed to a chosen timestamp | Operator-run point-in-time recovery only |
 
 The logical layer reuses `ResearchSessionSnapshot.model_validate_json`, so a
 snapshot with an incompatible `schema_version` is rejected fail-closed. The
@@ -77,12 +77,13 @@ Four distinct levels are recorded; they are **not** interchangeable.
    and restored destination were unchanged afterwards. Temporary containers,
    volumes and network were removed; `adr-test-postgres` remained healthy.
    Evidence: `internal-docs/backup-restore-evidence/`.
-4. **Physical / WAL / point-in-time recovery — NOT VALIDATED LIVE.** A
+4. **Physical / WAL / point-in-time recovery — disposable replay validated, full cluster remains operator-run.** A
    custom-format `pg_dump`/`pg_restore` into a separate instance is a logical
    restore, not physical-cluster recovery or PITR. An opt-in helper module and
-   offline unit tests now exist (below), but no real WAL archive has been
-   replayed and no PostgreSQL server has been started in recovery in any test.
-   Full live PITR validation remains an **operator step**.
+   offline unit tests exist (below), and a live WAL replay on a disposable
+   PostgreSQL 16 instance reached the chosen target and recovered only the
+   pre-target row (`internal-docs/OWNER_DECISIONS_TELUGU_2026-11-25.md`).
+   Production replay remains an **operator step**.
 
 A cross-platform fix was required: `build_dump_command` and
 `build_restore_command` now render file paths with `.as_posix()` so a Windows
@@ -133,13 +134,13 @@ time validation, credential-free POSIX argv and config, bounded sanitized
 execution, and the recovery-file write/no-overwrite behaviour. `ruff check` and
 `mypy --strict` pass on the module.
 
-**NOT validated:** no real base backup was taken, no WAL segment was archived or
-replayed, no PostgreSQL server was stopped/started, and no recovery target was
-reached. The helper does not start the server, does not verify archived WAL
-continuity, and does not prove production disaster recovery. It is a safe,
-credential-free way to *build* the operator commands — not evidence that PITR
-works in this environment. The pre-existing `adr-test-postgres` container was
-not modified or deleted.
+**Validated separately:** on a disposable PostgreSQL 16 instance a live WAL
+replay reached the chosen target and recovered only the pre-target row
+(`internal-docs/OWNER_DECISIONS_TELUGU_2026-11-25.md`). The offline tests below
+do not take a base backup, archive WAL in-process, stop/start a server, or prove
+production disaster recovery; the helper is a safe, credential-free way to
+*build* the operator commands. The pre-existing `adr-test-postgres` container
+was not modified or deleted.
 
 - This test proves cross-instance **logical** restore of `research_sessions`
   and `schema_metadata`. It does not prove physical WAL restore, PITR, or

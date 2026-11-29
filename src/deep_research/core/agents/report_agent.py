@@ -139,7 +139,14 @@ class DeterministicReportAgent(ReportAgent):
         if isinstance(findings, list) and findings:
             excerpts = _apply_live_findings(report, findings)
             if report.get("citations"):
-                await self._verify(report, excerpts)
+                try:
+                    await self._verify(report, excerpts)
+                except Exception as exc:
+                    # Verification is advisory: a failed judge/fetcher must not
+                    # destroy an otherwise complete report. Type only in logs.
+                    error_type = type(exc).__name__
+                    _logger.warning("verification_failed", operation="verification", error_type=error_type)
+                    report["verification_error"] = {"operation": "verification", "error_type": error_type}
 
         # P5-04: build the claim-to-evidence map BEFORE citation verification
         # so that layer can see resolved evidence links. It reuses real
@@ -399,10 +406,15 @@ class DeterministicReportAgent(ReportAgent):
         if self.live_verify and self.live_fetcher is not None:
             from deep_research.verification.live import live_verify
 
-            report["live_verification"] = await live_verify(
-                report, excerpts, fetcher=self.live_fetcher,
-                max_sources=self.live_verify_max_sources,
-            )
+            try:
+                report["live_verification"] = await live_verify(
+                    report, excerpts, fetcher=self.live_fetcher,
+                    max_sources=self.live_verify_max_sources,
+                )
+            except Exception as exc:
+                error_type = type(exc).__name__
+                _logger.warning("live_verification_failed", operation="live_verification", error_type=error_type)
+                report["live_verification_error"] = {"operation": "live_verification", "error_type": error_type}
         insert_section(report, verification_markdown(result))
         insert_section(report, contradictions_markdown(conflicts, claim_count=len(claims)))
         from deep_research.verification.charts import build_charts, charts_markdown

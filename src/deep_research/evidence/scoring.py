@@ -179,7 +179,9 @@ def claim_scores(content: str, citations: list[dict[str, Any]], *, limit: int = 
         conf = round(max(0.05, min(0.95, conf)), 2)
         claims.append({"text": re.sub(r"\*\*|__", "", statement), "section": section, "citations": nums,
                        "confidence": conf, "label": label_for(conf) if conf >= 0.55 else "Low",
-                       "reason": ", ".join(reasons)})
+                       "reason": ", ".join(reasons),
+                       "method": "heuristic",
+                       "caveat": "Uncalibrated advisory score from domain/source heuristics; not a measured probability."})
         if len(claims) >= limit:
             break
     return claims
@@ -193,4 +195,8 @@ def apply_scores(report: dict[str, Any]) -> dict[str, Any]:
         score_citations(citations)
         if "claim_scores" not in report:
             report["claim_scores"] = claim_scores(str(report.get("content") or ""), citations)
+        report["claim_scores_basis"] = {
+            "method": "heuristic",
+            "caveat": "Advisory, uncalibrated heuristic scores; not LLM verification or measured confidence.",
+        }
     return report

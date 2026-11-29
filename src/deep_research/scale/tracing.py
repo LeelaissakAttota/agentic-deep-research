@@ -12,6 +12,7 @@ Prompts, report text and API keys are never attached.
 from __future__ import annotations
 
 import contextvars
+import logging
 import threading
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
@@ -27,6 +28,7 @@ _MAX_VALUE = 256
 _lock = threading.Lock()
 _state: dict[str, Any] = {"configured": False, "tracer": None, "provider": None}
 _run_id: contextvars.ContextVar[str] = contextvars.ContextVar("adr_trace_run_id", default="")
+_logger = logging.getLogger(__name__)
 
 
 def current_run_id() -> str:
@@ -133,7 +135,13 @@ def tracing_enabled() -> bool:
 @contextmanager
 def span(name: str, **attrs: Any) -> Iterator[_Span]:
     """Synchronous span; records exceptions by type only (messages may hold user data)."""
-    if not configure_tracing():
+    try:
+        configured = configure_tracing()
+    except Exception as exc:
+        # Misconfigured/broken tracing is optional; it must never abort a run.
+        _logger.warning("tracing_setup_failed: %s", type(exc).__name__)
+        configured = False
+    if not configured:
         yield _Span(None)
         return
     from opentelemetry.trace import Status, StatusCode

@@ -96,7 +96,9 @@ def test_not_verified_differs_from_unsupported() -> None:
     assert claim["verdict"] is None
     assert result["summary"]["not_verified"] == 1
     unsupported, result2 = _one(_report(verdicts=[_verdict(verdict="unsupported")]))
-    assert unsupported["verification"] == "verified" and result2["summary"]["verified"] == 1
+    # A lexical/unsupported verdict is heuristic, never an LLM verification.
+    assert unsupported["verification"] == "heuristic" and result2["summary"]["heuristic"] == 1
+    assert result2["summary"]["verified"] == 0
 
 
 # --- 5 ----------------------------------------------------------------------

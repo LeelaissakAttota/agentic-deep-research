@@ -240,7 +240,14 @@ def run_variant(settings: Settings, run_id: str) -> tuple[Settings, dict[str, An
     """Apply the configured A/B variant for ``run_id`` (no-op without ``ADR_AB_CONFIG``)."""
     from deep_research.scale.experiments import active_experiment, apply_variant
 
-    return apply_variant(settings, run_id, active_experiment())
+    try:
+        experiment = active_experiment()
+    except (ValueError, OSError) as exc:
+        # A malformed ADR_AB_CONFIG is an operator mistake, not a reason to
+        # fail every run. Log the error type only (the message may hold paths).
+        logger.warning("ab_config_invalid: %s", type(exc).__name__)
+        experiment = None
+    return apply_variant(settings, run_id, experiment)
 
 
 def _attachments(raw: Any) -> list[ResearchAttachment]:

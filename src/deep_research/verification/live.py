@@ -17,7 +17,11 @@ from deep_research.verification.fact_check import extract_claims, heuristic_verd
 async def _fetch_text(fetcher: Any, url: str) -> tuple[str | None, str]:
     from deep_research.tools.tool import ToolRequest
 
-    result = await fetcher.execute(ToolRequest(tool_name="web_fetch", parameters={"url": url}))
+    try:
+        result = await fetcher.execute(ToolRequest(tool_name="web_fetch", parameters={"url": url}))
+    except Exception as exc:
+        # Advisory-only path: a broken fetcher must never abort report generation.
+        return None, type(exc).__name__
     if not getattr(result, "success", False):
         return None, str(getattr(result, "error", "fetch_failed")) or "fetch_failed"
     output = getattr(result, "output", None)

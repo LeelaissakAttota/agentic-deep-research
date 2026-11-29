@@ -138,10 +138,12 @@ def _status(verdict: str | None, mapped: str | None, unmapped: bool, edges: Sequ
         return "weakly_supported"
     if verdict == "unsupported":
         return "unverified"
+    # A "supported" verdict cannot promote a claim whose evidence links are
+    # missing/unavailable: check that first so it is never reported as grounded.
+    if unavailable:
+        return "insufficient_evidence"
     if verdict == "supported":
         return "supported"
-    if unavailable and not supporting:
-        return "insufficient_evidence"
     if mapped == "SUPPORTED" or supporting:
         return "supported"
     return "unverified"
@@ -219,6 +221,9 @@ def build_grounding(
         verdict_row = verdicts.get(key)
         map_row = mapped.get(key)
         verdict = _text(verdict_row.get("verdict")) or None if verdict_row is not None else None
+        # fact_check records the judge method ("heuristic" vs "llm:<model>");
+        # a lexical verdict must never be presented as LLM verification.
+        verdict_method = _text(verdict_row.get("method")) or None if verdict_row is not None else None
         mapped_status = _text(map_row.get("overall_status")) or None if map_row is not None else None
         edges = _rows(map_row.get("evidence") if map_row is not None else None)
         unmapped = bool(entry["claim_id"] and entry["claim_id"] in unmapped_ids)
@@ -232,8 +237,12 @@ def build_grounding(
                 "section": entry["section"],
                 "grounding_status": status_value,
                 "verification": (
-                    "failed" if verdict == "unverified" else ("verified" if verdict is not None else "not_run")
+                    "failed" if verdict == "unverified"
+                    else "verified" if verdict_method and verdict_method.startswith("llm:")
+                    else "heuristic" if verdict is not None
+                    else "not_run"
                 ),
+                "verification_method": verdict_method,
                 "verdict": verdict,
                 "support_status": mapped_status,
                 "reason": _reason(status_value, verdict, mapped_status, unmapped, edges),
@@ -257,7 +266,8 @@ def build_grounding(
             "claims_total": len(claims),
             **counts,
             "verified": sum(1 for claim in claims if claim["verification"] == "verified"),
-            "not_verified": sum(1 for claim in claims if claim["verification"] in ("not_run", "failed")),
+            "heuristic": sum(1 for claim in claims if claim["verification"] == "heuristic"),
+            "not_verified": sum(1 for claim in claims if claim["verification"] in ("not_run", "failed", "heuristic")),
             "flagged": len(flagged),
         },
         "claims": claims,
@@ -283,6 +293,12 @@ def grounding_markdown(grounding: Mapping[str, Any]) -> str:
         ),
         "",
     ]
+    if summary.get("heuristic"):
+        lines.append(
+            f"_{summary['heuristic']} claim(s) were judged by the offline heuristic; "
+            "they are not LLM-verified._"
+        )
+        lines.append("")
     for claim in _rows(grounding.get("claims")):
         lines.append(
             f"- [{claim.get('grounding_status')}] {_clean(claim.get('claim_text'))} "

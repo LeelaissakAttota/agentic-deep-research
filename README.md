@@ -18,11 +18,11 @@
 
 ---
 
-You give it a research question, and optionally PDFs, documents, images, web pages, audio or video. It plans the research, runs the right tools, collects evidence, writes a Markdown report with numbered `[n]` citations, and then judges whether the report is good enough. If it is not, it replans and goes again, within strict budgets. After every run it reflects, stores a few validated lessons, and uses them on the next similar question. Offline mode needs no keys and makes no network calls; live mode uses free OpenRouter models and free search sources.
+You give it a research question, and optionally PDFs, documents, images, web pages, audio or video. It plans the research, runs the right tools, collects evidence, writes a Markdown report with numbered `[n]` citations, and then judges whether the report is good enough. If it is not, it replans and goes again, within strict budgets. After every run it reflects, stores a few validated lessons, and uses them on the next similar question. Offline mode needs no keys and makes no external network/LLM calls (a local PostgreSQL connection is still required); live mode uses free OpenRouter models and free search sources.
 
 ## 🧠 Skills demonstrated
 
-This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + verified PITR) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository stays **private** until the owner completes and releases the project.
+This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + opt-in PITR helper, with live replay verified on a disposable instance) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository stays **private** until the owner completes and releases the project.
 
 ## 🎯 The problem it solves
 
@@ -258,7 +258,7 @@ deep-research run "How do SMRs compare on cost?" --mode live \
     --export pdf --export json --out reports/
 ```
 
-`--file` takes a PDF, image, DOCX, PPTX, TXT/MD path or a web page URL (repeatable, max 5). `--mode` is `offline` (no network) or `live`. The Markdown report goes to stdout (or the full result with `--json`); status goes to stderr; the exit code is 0 only for a completed run.
+`--file` takes a PDF, image, DOCX, PPTX, TXT/MD path or a web page URL (repeatable, max 5). `--mode` is `offline` (no external network calls; a local PostgreSQL connection is required) or `live`. The Markdown report goes to stdout (or the full result with `--json`); status goes to stderr; the exit code is 0 only for a completed run.
 
 ### Exports
 

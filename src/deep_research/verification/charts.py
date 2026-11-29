@@ -32,7 +32,11 @@ def build_charts(report: Mapping[str, Any]) -> list[dict[str, Any]]:
     if isinstance(verification, Mapping) and verification.get("total"):
         counts = verification.get("counts") or {}
         data = [(label, float(counts.get(key, 0))) for key, label in _VERDICT_LABELS if counts.get(key)]
-        charts.append(_chart("verification", "Claim verification verdicts", "claims", data))
+        verification_chart = _chart("verification", "Claim verification verdicts", "claims", data)
+        verification_chart["caveat"] = (
+            "Advisory verdicts; the default judge is lexical/heuristic and uncalibrated, not LLM verification."
+        )
+        charts.append(verification_chart)
     sections = _citations_per_section(str(report.get("content") or ""))
     if sections:
         charts.append(_chart("section_citations", "Citations per section", "citations", sections))
@@ -79,5 +83,7 @@ def charts_markdown(charts: Sequence[Mapping[str, Any]], *, width: int = 24) -> 
             value = float(d.get("value") or 0)
             label = str(d.get("label"))[:label_w].ljust(label_w)
             rows.append(f"{label} {'█' * max(1, round(width * value / peak)) if value else ''} {value:g}")
-        blocks.append(f"**{chart.get('title')}** ({chart.get('unit')})\n\n```text\n" + "\n".join(rows) + "\n```")
+        caveat = chart.get("caveat")
+        note = f"_{caveat}_\n\n" if caveat else ""
+        blocks.append(f"**{chart.get('title')}** ({chart.get('unit')})\n\n{note}```text\n" + "\n".join(rows) + "\n```")
     return "\n\n".join(blocks)
