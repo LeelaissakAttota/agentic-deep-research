@@ -38,6 +38,15 @@ JUDGE_PROMPT = (
     "{guard}CLAIM: {claim}\n\nEVIDENCE:\n{evidence}\n\nJSON:"
 )
 
+BATCH_JUDGE_PROMPT = (
+    "You are a strict fact-checking judge. For EACH item decide whether the EVIDENCE supports the CLAIM.\n"
+    "Answer with ONE JSON object only: {{\"results\": [{{\"verdict\": one of "
+    "[\"supported\", \"partially_supported\", \"unsupported\", \"contradicted\"], "
+    "\"confidence\": number 0-1, \"rationale\": short string}}, ...]}}.\n"
+    "Return exactly {count} results in the SAME order as the items. Never invent evidence.\n\n"
+    "{guard}{items}\n\nJSON:"
+)
+
 
 @dataclass
 class ClaimCheck:
@@ -144,13 +153,16 @@ class ClaimVerifier:
     """Verify claims with a free LLM judge, falling back to the offline heuristic per claim."""
 
     def __init__(self, gateway: Any | None = None, *, max_llm_claims: int = 12, timeout_seconds: float = 30.0,
-                 budget_hook: Any | None = None) -> None:
+                 budget_hook: Any | None = None, batch_size: int = 1) -> None:
         self.gateway = gateway
         self.max_llm_claims = max_llm_claims
         self.timeout_seconds = timeout_seconds
         self.budget_hook = budget_hook
+        self.batch_size = max(1, int(batch_size))
 
     async def verify(self, claims: list[ExtractedClaim], excerpts: Mapping[int, str]) -> dict[str, Any]:
+        if self.batch_size > 1:
+            return await self._verify_batched(claims, excerpts)
         checks: list[ClaimCheck] = []
         llm_calls = 0
         for claim in claims:
@@ -172,6 +184,92 @@ class ClaimVerifier:
                                    fallback_reason=reason if reason not in (None, "no_gateway") else None)
             checks.append(check)
         return summarize(checks)
+
+    async def _verify_batched(self, claims: list[ExtractedClaim], excerpts: Mapping[int, str]) -> dict[str, Any]:  # noqa: C901
+        """Judge several claims per LLM call to stay inside the bounded call budget."""
+        checks: list[ClaimCheck] = []
+        judged = 0
+        for start in range(0, len(claims), self.batch_size):
+            batch = claims[start:start + self.batch_size]
+            pairs: list[tuple[ExtractedClaim, list[str]]] = [
+                (claim, [excerpts[n] for n in claim.citations if excerpts.get(n)]) for claim in batch
+            ]
+            results: dict[int, tuple[str, float, str, str]] = {}
+            reasons: dict[int, str] = {}
+            judgeable = [i for i, (_claim, evidence) in enumerate(pairs) if evidence]
+            if self.gateway is None:
+                reasons = {i: "no_gateway" for i in range(len(pairs))}
+            elif judgeable and judged < self.max_llm_claims:
+                if self.budget_hook is not None:
+                    self.budget_hook("claim_verification")
+                rows, reason = await self._judge_batch([pairs[i] for i in judgeable])
+                if rows is None:
+                    reasons = {i: reason or "invalid_json" for i in judgeable}
+                else:
+                    for index, row in zip(judgeable, rows):
+                        if row is None:
+                            reasons[index] = "invalid_verdict"
+                        else:
+                            results[index] = row
+                            judged += 1
+            elif judgeable:
+                for index in judgeable:
+                    reasons[index] = "llm_claim_cap"
+            for index, (claim, evidence) in enumerate(pairs):
+                if index in results:
+                    verdict, confidence, rationale, model_id = results[index]
+                    checks.append(ClaimCheck(claim.text, claim.citations, claim.section, verdict,
+                                             confidence, f"llm:{model_id}", rationale))
+                    continue
+                verdict, confidence, why = heuristic_verdict(claim.text, evidence)
+                reason = reasons.get(index)
+                checks.append(ClaimCheck(claim.text, claim.citations, claim.section, verdict, confidence,
+                                         "heuristic", why,
+                                         fallback_reason=None if reason in (None, "no_gateway") else reason))
+        return summarize(checks)
+
+    async def _judge_batch(
+        self, pairs: list[tuple[ExtractedClaim, list[str]]]
+    ) -> tuple[list[tuple[str, float, str, str] | None] | None, str | None]:
+        from deep_research.core.agents.llm_support import (
+            AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, wrap_untrusted,
+        )
+
+        assert self.gateway is not None
+        items = "\n\n".join(
+            f"ITEM {i + 1}\nCLAIM: {wrap_untrusted(claim.text)}\nEVIDENCE: "
+            + wrap_untrusted("\n---\n".join(e[:_MAX_EVIDENCE_CHARS] for e in evidence)[: _MAX_EVIDENCE_CHARS * 2])
+            for i, (claim, evidence) in enumerate(pairs)
+        )
+        try:
+            reply, model_id = await ask_json(self.gateway, BATCH_JUDGE_PROMPT.format(
+                count=len(pairs), guard=UNTRUSTED_PREAMBLE, items=items),
+                max_tokens=min(1800, 260 * len(pairs)), timeout_seconds=self.timeout_seconds)
+        except AgentDecisionError as exc:
+            return None, exc.reason
+        except Exception as exc:
+            return None, type(exc).__name__
+        rows = reply.get("results")
+        if not isinstance(rows, list):
+            return None, "invalid_json"
+        out: list[tuple[str, float, str, str] | None] = []
+        for row in rows[:len(pairs)]:
+            if not isinstance(row, dict):
+                out.append(None)
+                continue
+            verdict = str(row.get("verdict", "")).strip().lower().replace(" ", "_")
+            if verdict not in VERDICTS[:4]:
+                out.append(None)
+                continue
+            try:
+                confidence = max(0.0, min(1.0, float(row.get("confidence", 0.5))))
+            except (TypeError, ValueError):
+                confidence = 0.5
+            rationale = " ".join(str(row.get("rationale") or "").split())[:240]
+            out.append((verdict, confidence, rationale, model_id))
+        while len(out) < len(pairs):
+            out.append(None)
+        return out, None
 
     async def _judge(self, claim: ExtractedClaim, evidence: list[str]) -> tuple[ClaimCheck | None, str | None]:
         from deep_research.core.agents.llm_support import (

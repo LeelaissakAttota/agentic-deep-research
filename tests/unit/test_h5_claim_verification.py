@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from deep_research.core.agents.report_agent import DeterministicReportAgent
 from deep_research.core.config import Settings
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
-from deep_research.verification.fact_check import ClaimVerifier, verification_markdown
+from deep_research.verification.fact_check import ClaimVerifier, extract_claims, verification_markdown
 
 EVIDENCE = "Small modular reactors produce up to 300 MW of electricity per unit."
 CONTENT = "Small modular reactors produce up to 300 MW per unit [1]."
@@ -53,6 +54,22 @@ def _row(report: dict[str, Any]) -> dict[str, Any]:
     rows = report["verification"]["claims"]
     assert len(rows) == 1
     return rows[0]
+
+
+def test_batch_verifier_judges_five_claims_in_one_call() -> None:
+    reply = json.dumps({"results": [
+        {"verdict": "supported", "confidence": 0.9, "rationale": "ok"} for _ in range(5)
+    ]})
+    gateway = FakeGateway(reply)
+    claims = extract_claims("Alpha result is confirmed here [1].\nBeta result is confirmed here [1].\n"
+                            "Gamma result is confirmed here [1].\nDelta result is confirmed here [1].\n"
+                            "Epsilon result is confirmed here [1].")
+    result = asyncio.run(ClaimVerifier(gateway, batch_size=5, max_llm_claims=60).verify(
+        claims, {1: EVIDENCE}))
+    assert len(gateway.prompts) == 1
+    assert len(result["claims"]) == 5
+    assert all(row["method"].startswith("llm:") for row in result["claims"])
+    assert result["counts"]["supported"] == 5
 
 
 def test_h5_config_defaults_on_and_env_can_disable(monkeypatch: Any) -> None:
