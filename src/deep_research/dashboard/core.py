@@ -1270,7 +1270,9 @@ def report_charts(report: dict[str, Any]) -> list[dict[str, Any]]:
         if data:
             out.append({"id": str(chart.get("id") or ""), "title": str(chart.get("title") or "Chart"),
                         "unit": str(chart.get("unit") or ""), "labels": [str(d.get("label")) for d in data],
-                        "values": [float(d["value"]) for d in data]})
+                        "values": [float(d["value"]) for d in data],
+                        "kind": str(chart.get("kind") or "bar").lower(),
+                        "explanation": str(chart.get("explanation") or "")})
     return out
 
 

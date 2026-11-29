@@ -23,7 +23,7 @@ REPORT = {
 
 def test_report_charts_rows_skip_bad_data() -> None:
     assert report_charts(REPORT) == [{"id": "verification", "title": "Claim verification verdicts", "unit": "claims",
-                                      "labels": ["Supported"], "values": [1.0]}]
+                                      "labels": ["Supported"], "values": [1.0], "kind": "bar", "explanation": ""}]
     assert report_charts({}) == []
 
 

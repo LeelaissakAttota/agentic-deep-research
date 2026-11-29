@@ -936,6 +936,40 @@ def _chart_frame(chart: dict[str, Any]) -> dict[str, list[Any]]:
     return {"label": chart["labels"], "value": chart["values"]}
 
 
+def _render_chart(chart: dict[str, Any]) -> None:
+    """Render a saved chart spec with its real kind and colours (bar / pie / donut / line)."""
+    frame = _chart_frame(chart)
+    height = 60 + 28 * len(chart["values"])
+    kind = str(chart.get("kind") or "bar").lower()
+    try:
+        import altair as alt
+        import pandas as pd
+
+        df = pd.DataFrame(frame)
+        palette = ["#c2593a", "#1e40af", "#2e8b57", "#955a9a", "#d6a028", "#3c8ca0", "#a05050", "#5a783c"]
+        color = alt.Color("label:N", scale=alt.Scale(range=palette), legend=None)
+        if kind == "line":
+            spec = alt.Chart(df).mark_line(point=True).encode(
+                x=alt.X("label:N", sort=None, title=""),
+                y=alt.Y("value:Q", title=chart.get("unit") or ""),
+                color=alt.value(palette[0]),
+            )
+        elif kind in ("pie", "donut"):
+            spec = alt.Chart(df).mark_arc(innerRadius=55 if kind == "donut" else 0).encode(
+                theta=alt.Theta("value:Q"), color=color, tooltip=["label", "value"],
+            )
+        else:
+            spec = alt.Chart(df).mark_bar().encode(
+                x=alt.X("value:Q", title=chart.get("unit") or ""),
+                y=alt.Y("label:N", sort="-x", title=""), color=color,
+            )
+        st.altair_chart(spec.properties(height=height), use_container_width=True)
+    except Exception:  # optional charting dependency unavailable: keep the plain bar chart
+        st.bar_chart(frame, x="label", y="value", horizontal=True, color="#c2593a", height=height)
+    if chart.get("explanation"):
+        st.markdown(f"<div class='muted'>{e(str(chart['explanation']))}</div>", unsafe_allow_html=True)
+
+
 def _engine_claim_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
     """Engine claims including placeholder 'Claim based on evidence …' rows."""
     out: list[dict[str, Any]] = []
@@ -985,8 +1019,7 @@ def _render_report_body(report: dict[str, Any]) -> None:
     _render_sections(sections)
     for chart in charts:
         st.markdown(f"#### {e(chart['title'])}")
-        st.bar_chart(_chart_frame(chart), x="label", y="value", horizontal=True, color="#c2593a",
-                     height=60 + 28 * len(chart["values"]))
+        _render_chart(chart)
     ver = verification_rows(report)
     if ver["rows"]:
         st.markdown(f"#### Fact check · support {e(ver['score'])} · {e(', '.join(ver['methods']))}")
