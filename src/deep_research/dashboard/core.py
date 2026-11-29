@@ -106,10 +106,13 @@ class ControlClient:
         return dict(self._call("PUT", "/control/settings", json=values))
 
     def create_run(self, objective: str, *, mode: str, attachments: list[dict[str, str]] | None = None,
-                   approval_mode: bool | None = None) -> dict[str, Any]:
+                   approval_mode: bool | None = None, source_tools: list[str] | None = None) -> dict[str, Any]:
         params: dict[str, Any] = {"objective": objective, "mode": mode}
         if attachments:
             params["attachments"] = attachments
+        if source_tools is not None:
+            # Per-run override; validated by the control API. "" means none.
+            params["live_source_tools"] = ",".join(source_tools)
         body: dict[str, Any] = {"params": params}
         if approval_mode is not None:
             body["approval_mode"] = bool(approval_mode)

@@ -31,7 +31,7 @@ from deep_research.dashboard.core import (
     build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
-    source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
+    source_rows, source_catalog, SOURCE_TOOL_ROWS, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
     STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
     DEMO_BADGE, HONEST_STATUS_LINE, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
 )
@@ -689,14 +689,40 @@ _APPROVAL_MODES = (
     "🟢 Auto",
 )
 _APPROVAL_HELP = {
-    "🔵 Pre-select": "Choose your files and options before research starts. Upload documents, images, or media to include in research.",
+    "🔵 Pre-select": "A dialog opens to choose which public-source tools this run may use; upload your files, then it runs without stage approvals.",
     "🟡 Step-by-step": "Approve each research step while it is running. You control every agent decision in real time.",
     "🟢 Auto": "Fully autonomous. The system plans, searches, verifies and reports without interruption.",
 }
 _APPROVAL_BY_QUERY = {"pre": "🔵 Pre-select", "step": "🟡 Step-by-step", "auto": "🟢 Auto"}
 
 
-def page_new() -> None:
+def _approval_changed() -> None:
+    """Open the tool picker as soon as Pre-select is chosen."""
+    if str(st.session_state.get("approval_choice", "")).startswith("🔵"):
+        st.session_state.open_preselect_dialog = True
+
+
+@st.dialog("🔵 Pre-select — sources & tools")
+def _preselect_dialog() -> None:
+    st.markdown("Choose the public-source tools this run may use. Unchecked tools are disabled **for this run only** "
+                "(the global settings are untouched). Your question, files and live/offline mode stay as selected.")
+    defaults = list(st.session_state.get("preselect_tools") or [tool for tool, *_ in SOURCE_TOOL_ROWS])
+    chosen: list[str] = []
+    for tool_id, name, detail, icon, _label in SOURCE_TOOL_ROWS:
+        if st.checkbox(f"{icon} {name}", value=tool_id in defaults, help=detail, key=f"ps_{tool_id}"):
+            chosen.append(tool_id)
+    st.caption("Step-by-step approval is unchanged: you still approve every stage in the live-run view.")
+    confirm_col, cancel_col = st.columns([1, 1])
+    if confirm_col.button("Confirm selection", type="primary", use_container_width=True):
+        st.session_state.preselect_tools = chosen
+        st.session_state.open_preselect_dialog = False
+        st.rerun()
+    if cancel_col.button("Cancel", use_container_width=True):
+        st.session_state.open_preselect_dialog = False
+        st.rerun()
+
+
+def page_new() -> None:  # noqa: C901 - single form with mutually exclusive approval modes
     head("New Research", "Start a new research project. Ask a question, or link a web page or file.")
     media = media_status()
     left, right = st.columns([1.6, 1], gap="medium")
@@ -715,8 +741,12 @@ def page_new() -> None:
         if "approval_choice" not in st.session_state:
             raw = str(st.query_params.get("approval") or "auto").lower()
             st.session_state.approval_choice = _APPROVAL_BY_QUERY.get(raw, "🟢 Auto")
+        if "preselect_tools" not in st.session_state:
+            st.session_state.preselect_tools = [tool for tool, *_ in SOURCE_TOOL_ROWS]
         choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), horizontal=True,
-                          label_visibility="collapsed", key="approval_choice")
+                          label_visibility="collapsed", key="approval_choice", on_change=_approval_changed)
+        if choice.startswith("🔵") and st.session_state.get("open_preselect_dialog"):
+            _preselect_dialog()
         st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
         step = choice.startswith("🟡")
         start = st.button("Start Research  →", type="primary", use_container_width=True)
@@ -733,7 +763,9 @@ def page_new() -> None:
                     if atts[-1]["kind"] == "url" and not web:
                         raise ValueError("Reading a web page needs Web Search on (live mode).")
                 run = client().create_run(str(q).strip(), mode="live" if web else "offline", attachments=atts,
-                                          approval_mode=bool(step))
+                                          approval_mode=bool(step),
+                                          source_tools=(list(st.session_state.get("preselect_tools") or [])
+                                                        if choice.startswith("🔵") else None))
             except (ValueError, ControlError) as exc:
                 safe_error(exc)
                 return

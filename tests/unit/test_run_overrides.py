@@ -78,6 +78,23 @@ def test_invalid_overrides_rejected(params: dict[str, object]) -> None:
         apply_run_overrides(_base(), params)
 
 
+def test_live_source_tools_override_is_per_run_only() -> None:
+    base = _base()
+    out = apply_run_overrides(base, {"live_source_tools": ["academic_search", "youtube_transcript"]})
+    assert out.enabled_source_tools() == ["academic_search", "youtube_transcript"]
+    assert len(base.enabled_source_tools()) > 2  # global default untouched
+
+
+def test_empty_live_source_tools_disables_sources_for_one_run() -> None:
+    out = apply_run_overrides(_base(), {"live_source_tools": "none"})
+    assert out.enabled_source_tools() == []
+
+
+def test_unknown_source_tool_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        parse_run_overrides({"live_source_tools": "not_a_real_tool"})
+
+
 def test_settings_for_run_applies_without_mutating_base(tmp_path) -> None:
     control = DeepResearchControl(
         _base(),
