@@ -129,7 +129,9 @@ data/vector_store/
 # Local demo artefacts and env backups (never commit)
 docs/*.mp4
 docs/CHART_DEMO_REPORT.pdf
+docs/COLORFUL_REPORT.pdf
 docs/chart_demo_preview/
+docs/chart_catalog/
 learning-live.json
 .env.bak*
 
