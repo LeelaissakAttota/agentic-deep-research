@@ -993,7 +993,7 @@ def _evidence_lines(report: dict[str, Any]) -> list[str]:
         else:
             sid = str(item).strip()
             if sid:
-                out.append(sid if len(sid) <= 16 else f"{sid[:8]}…")
+                out.append(sid)  # show the full evidence id; the panel wraps it
     return out
 
 
@@ -1189,7 +1189,12 @@ def report_notes(run_id: str) -> None:
             act(lambda: notes.add_note(run_id, new))
     with right:
         st.markdown("<div class='ph'>Reminders</div>", unsafe_allow_html=True)
-        reminder_rows(notes.list_reminders(run_id=run_id))
+        # Show both reminders attached to this report and general reminders
+        # (they are useful here too); a report-specific filter used to hide
+        # every general reminder and made this tab look empty.
+        visible = [r for r in notes.list_reminders()
+                   if not r.get("run_id") or r.get("run_id") == run_id]
+        reminder_rows(visible)
         reminder_form(run_id)
 
 
