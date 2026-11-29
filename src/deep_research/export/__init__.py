@@ -281,7 +281,6 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
         height = max(420, 70 + len(rows) * 36)
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
-        draw.rectangle([8, 4, min(890, 30 + len(title[:70]) * 9), 28], outline=(205, 205, 205), width=1)
         draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
         radius = min(170, (height - 70) // 2)
         cx, cy = 210, 45 + radius
@@ -304,7 +303,6 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
         height = 320
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
-        draw.rectangle([8, 4, min(890, 30 + len(title[:70]) * 9), 28], outline=(205, 205, 205), width=1)
         draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
         left, right, top, bottom = 80, 25, 45, height - 45
         peak = max(value for _, value in rows) or 1.0
@@ -324,7 +322,6 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
         height = 48 + len(rows) * (bar_h + gap)
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
-        draw.rectangle([8, 4, min(890, 30 + len(title[:70]) * 9), 28], outline=(205, 205, 205), width=1)
         draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
         peak = max(value for _, value in rows) or 1.0
         for index, (label, value) in enumerate(rows):
