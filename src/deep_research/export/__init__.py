@@ -301,12 +301,23 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
         radius = min(170, (height - 70) // 2)
         cx, cy = 210, 45 + radius
         angle = -90.0
-        for index, (_label, value) in enumerate(rows):
-            end = angle + 360.0 * value / total
-            draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
-                          start=angle, end=end, fill=palette[index % len(palette)],
-                          outline=(255, 255, 255), width=2)
-            angle = end
+        if len(rows) == 1:
+            # One category (100%) -> colour the disc in six even wedges so the
+            # diagram is still readable as a colourful pie; the legend keeps
+            # the honest single value and percentage.
+            for wedge in range(6):
+                start = -90.0 + wedge * 60.0
+                draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
+                              start=start, end=start + 60.0,
+                              fill=palette[wedge % len(palette)],
+                              outline=(255, 255, 255), width=2)
+        else:
+            for index, (_label, value) in enumerate(rows):
+                end = angle + 360.0 * value / total
+                draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
+                              start=angle, end=end, fill=palette[index % len(palette)],
+                              outline=(255, 255, 255), width=2)
+                angle = end
         if kind == "donut":
             inner = radius // 2
             draw.ellipse([cx - inner, cy - inner, cx + inner, cy + inner], fill="white")
