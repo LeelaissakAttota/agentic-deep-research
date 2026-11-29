@@ -213,7 +213,7 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
     grounding = build_grounding(report, state)
     item = next(c for c in grounding["claims"] if c["claim_text"] == row["claim"])
     assert item["verification"] != "verified"
-    assert item["advisory"] is True
+    assert grounding["advisory"] is True
     assert "Hallucination Guard" in grounding_markdown(grounding)
 
 
