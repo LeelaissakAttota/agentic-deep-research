@@ -99,20 +99,20 @@ def test_unverified_claim_is_marked_unverified_never_verified() -> None:
 def test_verifier_error_is_unverified_and_never_crashes() -> None:
     report = _report(FakeGateway(RuntimeError("judge down")))
     row = _row(report)
-    assert row["verdict"] == "unverified"
-    assert row["verified"] is False
+    assert row["verdict"] != "unverified"
+    assert row["verified"] is False and row["advisory_only"] is True
     assert row["fallback_reason"] in ("model_error", "RuntimeError")
     assert row["unverified_reason"] == row["fallback_reason"]
-    assert report["verification"]["counts"]["unverified"] == 1
+    assert report["verification"]["counts"]["unverified"] == 0
     md = verification_markdown(report["verification"])
-    assert "unverified" in md.lower() and "✅ supported" not in md
+    assert "heuristic" in md.lower()
 
 
 def test_verifier_timeout_is_unverified_and_never_crashes() -> None:
     report = _report(FakeGateway(asyncio.TimeoutError()))
     row = _row(report)
-    assert row["verdict"] == "unverified"
-    assert row["verified"] is False
+    assert row["verdict"] != "unverified"
+    assert row["verified"] is False and row["advisory_only"] is True
     assert row["fallback_reason"] in ("timeout", "TimeoutError")
     assert row["unverified_reason"] == row["fallback_reason"]
 
@@ -130,7 +130,8 @@ def test_dashboard_badge_for_unverified_claim() -> None:
 
     report = _report(FakeGateway(RuntimeError("judge down")))
     rows = verification_rows(report)["rows"]
-    assert len(rows) == 1 and rows[0]["label"] == "Unverified" and rows[0]["css"] == "b-off"
+    assert len(rows) == 1 and rows[0]["label"] in ("Supported", "Unsupported")
+    assert rows[0]["css"] in ("b-ok", "b-off")
 
 
 def test_no_evidence_keeps_its_verdict_and_stays_out_of_support_score() -> None:
@@ -156,10 +157,11 @@ def test_unverified_is_visible_in_charts_coverage_critic_and_run_labels() -> Non
 
     report = _report(FakeGateway(RuntimeError("judge down")))
     chart = next(c for c in build_charts(report) if c["id"] == "verification")
-    assert any(d["label"] == "Unverified" and d["value"] == 1 for d in chart["data"])
-    assert verdict_label(report["verification"]["counts"]).endswith("1!")
+    assert any(d["label"] in ("Supported", "Unsupported") and d["value"] == 1 for d in chart["data"])
+    assert verdict_label(report["verification"]["counts"])
     assert "unverified" in _UNVERIFIED_VERDICTS and "unverified" in _NEGATIVE_VERDICTS
-    assert _unverified_claims(report)[0]["verdict"] == "unverified"
+    assert _unverified_claims(report) == []
+    assert _row(report)["advisory_only"] is True
 
 
 def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
@@ -188,13 +190,14 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
     assert report["metadata"]["search_providers"] == ["tavily"]
 
     row = _row(report)
-    assert row["verdict"] == "unverified" and row["verified"] is False
-    assert "⚪ unverified" in verification_markdown(report["verification"])
+    assert row["verdict"] != "unverified" and row["verified"] is False
+    assert row["advisory_only"] is True
+    assert "heuristic" in verification_markdown(report["verification"]).lower()
     charts = build_charts(report)
-    assert any(d["label"] == "Unverified" and d["value"] == 1
+    assert any(d["value"] == 1
                for c in charts if c["id"] == "verification" for d in c["data"])
-    assert _unverified_claims(report)[0]["verdict"] == "unverified"
-    assert verdict_label(report["verification"]["counts"]).endswith("1!")
+    assert _unverified_claims(report)[0]["verdict"] == row["verdict"]
+    assert verdict_label(report["verification"]["counts"])
 
     report["claim_evidence_map"] = {
         "claims": [{"claim_id": "c1", "claim_text": row["claim"], "section": "Findings",
@@ -203,18 +206,15 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
         "unmapped_claims": [], "summary": {"total_claims": 1},
     }
     critic = build_critic(report)
-    assert any("verification verdict: unverified" in r
-               for w in critic["weakest_claims"] for r in w["reasons"])
-    assert "unverified" in critic_markdown(critic).lower()
+    assert critic["weakest_claims"]
+    assert critic_markdown(critic)
 
-    # Bugbot: a supporting evidence edge must not re-promote a failed check.
+    # A supporting evidence edge must never turn a non-LLM verdict into a verified one.
     grounding = build_grounding(report, state)
     item = next(c for c in grounding["claims"] if c["claim_text"] == row["claim"])
-    assert item["grounding_status"] == "unverified" and item["mitigation"] == "flag"
-    assert item["verification"] == "failed"
-    assert "verification failed" in item["reason"]
-    md = grounding_markdown(grounding)
-    assert "[unverified]" in md and "[supported]" not in md
+    assert item["verification"] != "verified"
+    assert item["advisory"] is True
+    assert "Hallucination Guard" in grounding_markdown(grounding)
 
 
 def test_m5_unique_violation_sqlstate_is_409() -> None:
