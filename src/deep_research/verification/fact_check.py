@@ -29,6 +29,7 @@ _SKIP_SECTIONS = {"sources", "attached files", "agent decisions", "claim verific
 _SKIP_SECTION_PREFIXES = ("citation verification",)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
 _MAX_EVIDENCE_CHARS = 1800
+_BATCH_EVIDENCE_CHARS = 500
 
 JUDGE_PROMPT = (
     "You are a strict fact-checking judge. Decide whether the EVIDENCE supports the CLAIM.\n"
@@ -238,13 +239,13 @@ class ClaimVerifier:
         assert self.gateway is not None
         items = "\n\n".join(
             f"ITEM {i + 1}\nCLAIM: {wrap_untrusted(claim.text)}\nEVIDENCE: "
-            + wrap_untrusted("\n---\n".join(e[:_MAX_EVIDENCE_CHARS] for e in evidence)[: _MAX_EVIDENCE_CHARS * 2])
+            + wrap_untrusted("\n---\n".join(e[:_BATCH_EVIDENCE_CHARS] for e in evidence)[: _BATCH_EVIDENCE_CHARS * 2])
             for i, (claim, evidence) in enumerate(pairs)
         )
         try:
             reply, model_id = await ask_json(self.gateway, BATCH_JUDGE_PROMPT.format(
                 count=len(pairs), guard=UNTRUSTED_PREAMBLE, items=items),
-                max_tokens=min(1800, 260 * len(pairs)), timeout_seconds=self.timeout_seconds)
+                max_tokens=min(900, 200 * len(pairs)), timeout_seconds=min(self.timeout_seconds, 12.0))
         except AgentDecisionError as exc:
             return None, exc.reason
         except Exception as exc:
