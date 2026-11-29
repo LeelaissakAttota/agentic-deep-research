@@ -743,12 +743,12 @@ class ResearchApplication:
             analysis_agent=self._analysis_agent(gateway, charge_model_call, preamble),
             evaluation_agent=evaluation_agent,
             report_agent=DeterministicReportAgent(
-                # Verification runs last, when the orchestration budget is spent.
-                # It has its own bounded cap (60 claims, 3 per call), so it must
-                # not be charged to the exhausted run budget or every claim
-                # cascades into "unverified".
-                verifier=ClaimVerifier(gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                                       max_llm_claims=6, batch_size=3),
+                # Verification runs last, when the run budget is spent and the
+                # free-model judge is unreliable/slow. Use the deterministic
+                # offline heuristic (clearly labelled advisory, never verified)
+                # so a slow judge cannot fail the report or cascade every claim
+                # into "unverified".
+                verifier=ClaimVerifier(None),
                 live_verify=self.settings.live_citation_verification,
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,

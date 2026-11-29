@@ -44,15 +44,16 @@ def apply_claim_verification_policy(result: dict[str, Any], *, enabled: bool) ->
         if not isinstance(row, dict):
             continue
         reason = str(row.get("fallback_reason") or "")
-        if active and reason and reason not in _NON_JUDGE_REASONS:
-            # Keep the offline heuristic verdict, but mark it explicitly as
-            # NOT verified and record why the LLM judge was unavailable.
-            # Downgrading every fallback to "unverified" was misleading: a
-            # lexical overlap check is advisory evidence, not a failed check.
-            row["unverified_reason"] = reason
+        method = str(row.get("method") or "")
+        advisory = active and not method.startswith("llm:")
+        if advisory:
+            # A lexical/offline verdict is advisory evidence. It must never be
+            # presented as verified, but it is not a failed check either.
             row["advisory_only"] = True
+            if reason and reason not in _NON_JUDGE_REASONS:
+                row["unverified_reason"] = reason
         if active:
-            row["verified"] = row.get("verdict") == VERIFIED_VERDICT and not row.get("advisory_only")
+            row["verified"] = row.get("verdict") == VERIFIED_VERDICT and not advisory
 
     counts = {name: 0 for name in VERDICTS}
     for row in rows:
