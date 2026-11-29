@@ -136,6 +136,17 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
                 "explanation": "Citation counts across report sections as a connected line — shows where evidence is concentrated.",
             })
             break
+    if isinstance(grounding, dict):
+        chart = _count_chart(
+            "grounding_pie", "Grounding mix (pie)", grounding.get("summary"),
+            {"supported": "Supported", "contradicted": "Contradicted", "unverified": "Unverified",
+             "insufficient_evidence": "Insufficient evidence"},
+            ("supported", "contradicted", "unverified", "insufficient_evidence"),
+            "pie", "claims",
+            "Claim-to-evidence grounding statuses as shares of all checked claims — multiple colours for each status.",
+        )
+        if chart:
+            out.append(chart)
     return out
 
 
@@ -233,6 +244,11 @@ _CHARTS_PALETTES = (
 )
 
 
+_BACKGROUND_TINTS = (
+    (250, 247, 242), (243, 248, 252), (248, 243, 250), (242, 250, 246),
+)
+
+
 def _title_font(size: int, bold: bool = True) -> Any:
     """Small black bold title font; falls back to Pillow's default on any platform."""
     try:
@@ -301,12 +317,23 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
                       fill=(30, 36, 45))
     elif kind == "line":
         height = 320
-        image = Image.new("RGB", (900, height), "white")
+        seed = sum(ord(char) for char in str(chart.get("id") or chart.get("title") or "line"))
+        background = _BACKGROUND_TINTS[seed % len(_BACKGROUND_TINTS)]
+        image = Image.new("RGB", (900, height), background)
         draw = ImageDraw.Draw(image)
         draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
         left, right, top, bottom = 80, 25, 45, height - 45
         peak = max(value for _, value in rows) or 1.0
         plot_w = 900 - left - right
+        # Horizontal and vertical grid lines with value/category labels.
+        for level in range(5):
+            gy = bottom - (bottom - top) * level / 4
+            draw.line([(left, gy), (900 - right, gy)], fill=(210, 210, 210), width=1)
+            draw.text((8, gy - 6), f"{peak * level / 4:.0f}", fill=(90, 90, 90))
+        for index, (label, _value) in enumerate(rows):
+            gx = float(left) + plot_w * index / max(1, len(rows) - 1)
+            draw.line([(gx, top), (gx, bottom)], fill=(222, 222, 222), width=1)
+            draw.text((gx - 20, bottom + 8), label[:12], fill=(70, 70, 70))
         points = []
         for index, (_label, value) in enumerate(rows):
             px = float(left) + plot_w * index / max(1, len(rows) - 1)
