@@ -370,7 +370,9 @@ def test_dashboard_demo_mode_does_not_force_offline() -> None:
     assert "Research: {e(active_mode)}" in app_source
     assert 'mode_label = "OFFLINE DEMO" if active_mode == "offline" else "LIVE"' in app_source
     assert DEMO_BANNER.split(" – ")[0] in app_source
-    assert "It does NOT change the research mode" in app_source
+    # The Interview/Demo Mode toggle was removed at the owner's request; the
+    # header still shows the real mode independently of that stored preference.
+    assert "It does NOT change the research mode" not in app_source
 
 
 def test_readme_explains_synthetic_offline_and_real_live() -> None:
