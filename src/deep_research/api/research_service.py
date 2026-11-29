@@ -743,8 +743,11 @@ class ResearchApplication:
             analysis_agent=self._analysis_agent(gateway, charge_model_call, preamble),
             evaluation_agent=evaluation_agent,
             report_agent=DeterministicReportAgent(
+                # Verification runs last, when the orchestration budget is spent.
+                # It has its own bounded cap (60 claims, 3 per call), so it must
+                # not be charged to the exhausted run budget or every claim
+                # cascades into "unverified".
                 verifier=ClaimVerifier(gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                                       budget_hook=charge_model_call if gateway is not None else None,
                                        max_llm_claims=60, batch_size=3),
                 live_verify=self.settings.live_citation_verification,
                 live_verify_max_sources=self.settings.live_verify_max_sources,
