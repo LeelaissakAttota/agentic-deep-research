@@ -1238,14 +1238,6 @@ def export_buttons(report: dict[str, Any], run_id: str) -> None:
     else:
         b.download_button("⤓ Download", data, file_name=export_filename(report, fmt, run_id), mime=FORMATS[fmt][0],
                           key=f"dl_{fmt}", use_container_width=True)
-    if ok:
-        a, b = st.columns([2, 1])
-        art = a.selectbox("Save a copy to the artifact store", ["md", "pdf", "docx", "pptx", "json", "html"], key="art_fmt",
-                          help="Local folder data/artifacts by default; S3/MinIO when a bucket is configured (docs/SCALE.md).")
-        if b.button("Save copy", key="art_save", use_container_width=True,
-                    disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
-            act(lambda: client().save_artifact(run_id, art, report))
-
 
 # ----- My Researches ---------------------------------------------------------------------------------
 def page_researches() -> None:
