@@ -89,6 +89,25 @@ def test_advisory_pie_donut_charts_and_bad_values() -> None:
     assert chart_png({"title": "broken", "data": [{"label": "x", "value": "x"}]}) is None
 
 
+def test_image_is_embedded_and_video_keeps_only_its_link() -> None:
+    import base64
+
+    from PIL import Image
+
+    pytest.importorskip("fpdf")
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 40), (200, 30, 30)).save(buf, format="PNG")
+    data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    report = {**REPORT, "attachments": [
+        {"kind": "image", "name": "evidence.png", "data": data_url},
+        {"kind": "video", "name": "walkthrough.mp4", "url": "https://example.org/walkthrough.mp4"},
+    ]}
+    doc = parse(report)
+    assert len(doc.images) == 1 and doc.images[0][0] == "evidence.png"
+    assert doc.media_notes and "https://example.org/walkthrough.mp4" in doc.media_notes[0]
+    assert len(export_report(report, "pdf")) > len(export_report(REPORT, "pdf"))
+
+
 def test_json_markdown_and_names() -> None:
     assert b'"title"' in export_report(REPORT, "json")
     md = to_markdown(REPORT)

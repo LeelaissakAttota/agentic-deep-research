@@ -9,6 +9,8 @@ command instead of failing obscurely.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import io
 import json
 import re
@@ -47,6 +49,8 @@ class Doc:
     claims: list[dict[str, Any]] = field(default_factory=list)
     meta: list[str] = field(default_factory=list)
     charts: list[dict[str, Any]] = field(default_factory=list)
+    images: list[tuple[str, bytes]] = field(default_factory=list)
+    media_notes: list[str] = field(default_factory=list)
 
 
 def _count_chart(chart_id: str, title: str, source: object, labels: dict[str, str],
@@ -211,6 +215,20 @@ def parse(report: dict[str, Any]) -> Doc:  # noqa: C901 - one linear markdown sc
     doc.claims = [c for c in report.get("claim_scores") or [] if isinstance(c, dict)]
     doc.charts = [c for c in report.get("charts") or [] if isinstance(c, dict)]
     doc.charts.extend(advisory_charts(report))
+    for item in (report.get("attachments") or []):
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "").lower()
+        name = str(item.get("name") or "attachment")
+        data = str(item.get("data") or "")
+        if (kind.startswith("image") or data.startswith("data:image/")) and "," in data:
+            try:
+                doc.images.append((name, base64.b64decode(data.split(",", 1)[1])))
+            except (ValueError, binascii.Error):
+                continue
+        elif kind.startswith(("video", "audio", "media")):
+            url = str(item.get("url") or item.get("source_url") or "")
+            doc.media_notes.append(f"{kind}: {name}" + (f" — {url}" if url else " (link not provided)"))
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     models = ", ".join(str(m) for m in report.get("models_used") or [])
     doc.meta = [f"Generated {stamp} by Agentic Deep Research"]
@@ -522,6 +540,15 @@ def _pdf(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
             if chart.get("explanation"):
                 write(str(chart["explanation"]), 8.5, "", 2, (90, 95, 105))
             pdf.ln(4)
+    if doc.images or doc.media_notes:
+        pdf.add_page()
+        write("Images & Media", 15, "B", 3, (30, 64, 175))
+        for name, raw in doc.images:
+            write(name, 10, "B", 1)
+            pdf.image(io.BytesIO(raw), w=width)
+            pdf.ln(3)
+        for note in doc.media_notes:
+            write(note, 9, "", 1.5, (55, 65, 81))
     return bytes(pdf.output())
 
 
@@ -574,6 +601,16 @@ def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
             out.add_paragraph(str(chart.get("title") or "Chart"))
             if chart.get("explanation"):
                 out.add_paragraph(str(chart["explanation"]))
+    if doc.images or doc.media_notes:
+        from docx.shared import Inches
+
+        out.add_page_break()  # type: ignore[no-untyped-call]
+        out.add_heading("Images & Media", level=1)
+        for name, raw in doc.images:
+            out.add_paragraph(name)
+            out.add_picture(io.BytesIO(raw), width=Inches(6))
+        for note in doc.media_notes:
+            out.add_paragraph(note)
     buf = io.BytesIO()
     out.save(buf)
     return buf.getvalue()
@@ -638,6 +675,13 @@ def _pptx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
             if chart.get("explanation"):
                 box = slide.shapes.add_textbox(Inches(0.7), Inches(6.4), Inches(8.5), Inches(0.9))
                 box.text_frame.text = str(chart["explanation"])
+    if doc.images or doc.media_notes:
+        for name, raw in doc.images:
+            slide = prs.slides.add_slide(prs.slide_layouts[5])
+            slide.shapes.title.text = name
+            slide.shapes.add_picture(io.BytesIO(raw), Inches(1.0), Inches(1.4), width=Inches(8.0))
+        if doc.media_notes:
+            bullets("Images & Media", doc.media_notes, 13)
     buf = io.BytesIO()
     prs.save(buf)
     return buf.getvalue()
