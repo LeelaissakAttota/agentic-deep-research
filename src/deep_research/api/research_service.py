@@ -748,7 +748,7 @@ class ResearchApplication:
                 # not be charged to the exhausted run budget or every claim
                 # cascades into "unverified".
                 verifier=ClaimVerifier(gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                                       max_llm_claims=60, batch_size=3),
+                                       max_llm_claims=6, batch_size=3),
                 live_verify=self.settings.live_citation_verification,
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,

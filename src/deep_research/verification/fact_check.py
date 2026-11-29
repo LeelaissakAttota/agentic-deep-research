@@ -245,7 +245,7 @@ class ClaimVerifier:
         try:
             reply, model_id = await ask_json(self.gateway, BATCH_JUDGE_PROMPT.format(
                 count=len(pairs), guard=UNTRUSTED_PREAMBLE, items=items),
-                max_tokens=min(900, 200 * len(pairs)), timeout_seconds=min(self.timeout_seconds, 12.0))
+                max_tokens=min(900, 200 * len(pairs)), timeout_seconds=min(self.timeout_seconds, 8.0))
         except AgentDecisionError as exc:
             return None, exc.reason
         except Exception as exc:

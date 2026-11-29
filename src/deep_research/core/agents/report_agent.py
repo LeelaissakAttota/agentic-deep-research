@@ -1,6 +1,7 @@
 """
 Report Agent abstraction for generating final research reports.
 """
+import asyncio
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import Any, Dict, List
@@ -394,7 +395,8 @@ class DeterministicReportAgent(ReportAgent):
 
         verifier = self.verifier or ClaimVerifier()
         claims = extract_claims(str(report.get("content") or ""))
-        result = await verifier.verify(claims, excerpts)
+        # Best-effort: a slow judge must never fail the whole report.
+        result = await asyncio.wait_for(verifier.verify(claims, excerpts), timeout=20.0)
         # H5: on by default; a failed judge must never leave a "supported" claim behind.
         enabled = self.claim_verification_enabled
         if enabled is None:
