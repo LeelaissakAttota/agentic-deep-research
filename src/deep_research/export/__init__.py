@@ -49,6 +49,88 @@ class Doc:
     charts: list[dict[str, Any]] = field(default_factory=list)
 
 
+def _count_chart(chart_id: str, title: str, source: object, labels: dict[str, str],
+                 keys: tuple[str, ...], kind: str, unit: str, explanation: str) -> dict[str, Any] | None:
+    data: list[dict[str, Any]] = []
+    if isinstance(source, dict):
+        for key in keys:
+            value = source.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+                data.append({"label": labels.get(key, key), "value": float(value)})
+    if not data:
+        return None
+    return {"id": chart_id, "title": title, "kind": kind, "unit": unit,
+            "data": data, "explanation": explanation}
+
+
+def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C901 - flat chart builders
+    """Extra pie/donut/bar views built from the finished advisory data."""
+    out: list[dict[str, Any]] = []
+    verification = report.get("verification")
+    if isinstance(verification, dict):
+        chart = _count_chart(
+            "verdict_pie", "Verdict mix (pie)", verification.get("counts"),
+            {"supported": "Supported", "partially_supported": "Partial", "unsupported": "Unsupported",
+             "contradicted": "Contradicted", "no_evidence": "No evidence", "unverified": "Unverified"},
+            ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence", "unverified"),
+            "pie", "claims",
+            "How the heuristic/LLM verdicts are distributed across cited claims. Advisory signal only — not a fact check.",
+        )
+        if chart:
+            out.append(chart)
+    credibility = report.get("source_credibility")
+    if isinstance(credibility, dict):
+        chart = _count_chart(
+            "credibility_donut", "Source credibility (donut)", credibility.get("summary"),
+            {"well_supported": "Well supported", "limited": "Limited", "insufficient_metadata": "Insufficient metadata"},
+            ("well_supported", "limited", "insufficient_metadata"),
+            "donut", "sources",
+            "Sources grouped by traceable metadata (authors, venue, year). A domain tier alone is never treated as proof.",
+        )
+        if chart:
+            out.append(chart)
+    freshness = report.get("freshness")
+    if isinstance(freshness, dict):
+        chart = _count_chart(
+            "freshness_pie", "Source freshness (pie)", freshness.get("summary"),
+            {"fresh": "Fresh", "stale": "Stale", "undated": "Undated", "time_sensitive": "Time-sensitive"},
+            ("fresh", "stale", "undated", "time_sensitive"),
+            "pie", "sources",
+            "Freshness relative to the report's reference time; undated or stale sources need human checking.",
+        )
+        if chart:
+            out.append(chart)
+    grounding = report.get("grounding")
+    if isinstance(grounding, dict):
+        chart = _count_chart(
+            "grounding_bar", "Grounding status (bar)", grounding.get("summary"),
+            {"supported": "Supported", "weakly_supported": "Weak", "contradicted": "Contradicted",
+             "unverified": "Unverified", "insufficient_evidence": "Insufficient"},
+            ("supported", "weakly_supported", "contradicted", "unverified", "insufficient_evidence"),
+            "bar", "claims",
+            "Claim-by-claim advisory grounding: whether linked evidence actually supports each claim.",
+        )
+        if chart:
+            out.append(chart)
+    scores = report.get("claim_scores")
+    if isinstance(scores, list):
+        bands: dict[str, float] = {}
+        for row in scores:
+            if isinstance(row, dict) and row.get("label"):
+                label = str(row["label"])
+                bands[label] = bands.get(label, 0) + 1
+        chart = _count_chart(
+            "confidence_bar", "Claim confidence bands (bar)", bands,
+            {"High": "High", "Medium": "Medium", "Low": "Low", "Unverified": "Unverified"},
+            ("High", "Medium", "Low", "Unverified"),
+            "bar", "claims",
+            "Heuristic, uncalibrated confidence bands from source count and credibility — not measured probabilities.",
+        )
+        if chart:
+            out.append(chart)
+    return out
+
+
 def _plain(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), text)
     text = re.sub(r"(?<!\w)[*_](\S[^*_]*?)[*_](?!\w)", r"\1", text)
@@ -109,6 +191,7 @@ def parse(report: dict[str, Any]) -> Doc:  # noqa: C901 - one linear markdown sc
         report = {**report, "claim_scores": claim_scores(str(report.get("content") or ""), doc.sources)}
     doc.claims = [c for c in report.get("claim_scores") or [] if isinstance(c, dict)]
     doc.charts = [c for c in report.get("charts") or [] if isinstance(c, dict)]
+    doc.charts.extend(advisory_charts(report))
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     models = ", ".join(str(m) for m in report.get("models_used") or [])
     doc.meta = [f"Generated {stamp} by Agentic Deep Research"]
@@ -140,29 +223,64 @@ _CHART_COLORS = (
 )
 
 
-def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:
-    """Render one saved chart spec as a coloured horizontal bar-chart PNG."""
+def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat PNG renderer
+    """Render a chart spec as a coloured PNG (bar, pie or donut)."""
     try:
         from PIL import Image, ImageDraw
     except ImportError:
         return None
-    rows = [(str(d.get("label") or ""), float(d.get("value") or 0))
-            for d in (chart.get("data") or []) if isinstance(d, dict)]
+    rows: list[tuple[str, float]] = []
+    for item in (chart.get("data") or []):
+        if not isinstance(item, dict):
+            continue
+        try:
+            value = float(item.get("value") or 0)
+        except (TypeError, ValueError):
+            continue
+        rows.append((str(item.get("label") or ""), value))
     if not rows:
         return None
     rows = rows[:12]
-    left, right, bar_h, gap = 250, 100, 22, 8
-    height = 40 + len(rows) * (bar_h + gap)
-    image = Image.new("RGB", (900, height), "white")
-    draw = ImageDraw.Draw(image)
-    peak = max(value for _, value in rows) or 1.0
-    draw.text((8, 8), str(chart.get("title") or "Chart"), fill=(30, 36, 45))
-    for index, (label, value) in enumerate(rows):
-        y = 30 + index * (bar_h + gap)
-        bar = max(2, int((900 - left - right) * value / peak))
-        draw.rectangle([left, y, left + bar, y + bar_h], fill=_CHART_COLORS[index % len(_CHART_COLORS)])
-        draw.text((8, y + 6), label[:34], fill=(30, 36, 45))
-        draw.text((left + bar + 6, y + 6), f"{value:g}", fill=(30, 36, 45))
+    title = str(chart.get("title") or "Chart")
+    kind = str(chart.get("kind") or "bar").lower()
+
+    if kind in ("pie", "donut"):
+        total = sum(value for _, value in rows) or 1.0
+        height = max(420, 70 + len(rows) * 36)
+        image = Image.new("RGB", (900, height), "white")
+        draw = ImageDraw.Draw(image)
+        radius = min(170, (height - 70) // 2)
+        cx, cy = 210, 45 + radius
+        draw.text((12, 10), title[:70], fill=(30, 36, 45))
+        angle = -90.0
+        for index, (_label, value) in enumerate(rows):
+            end = angle + 360.0 * value / total
+            draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
+                          start=angle, end=end, fill=_CHART_COLORS[index % len(_CHART_COLORS)],
+                          outline=(255, 255, 255), width=2)
+            angle = end
+        if kind == "donut":
+            inner = radius // 2
+            draw.ellipse([cx - inner, cy - inner, cx + inner, cy + inner], fill="white")
+        for index, (label, value) in enumerate(rows):
+            y = 45 + index * 36
+            color = _CHART_COLORS[index % len(_CHART_COLORS)]
+            draw.rectangle([440, y, 462, y + 20], fill=color)
+            draw.text((472, y + 3), f"{label[:28]}  {value:g} ({value / total * 100:.0f}%)",
+                      fill=(30, 36, 45))
+    else:
+        left, right, bar_h, gap = 250, 100, 22, 8
+        height = 40 + len(rows) * (bar_h + gap)
+        image = Image.new("RGB", (900, height), "white")
+        draw = ImageDraw.Draw(image)
+        peak = max(value for _, value in rows) or 1.0
+        draw.text((8, 8), title[:70], fill=(30, 36, 45))
+        for index, (label, value) in enumerate(rows):
+            y = 30 + index * (bar_h + gap)
+            bar = max(2, int((900 - left - right) * value / peak))
+            draw.rectangle([left, y, left + bar, y + bar_h], fill=_CHART_COLORS[index % len(_CHART_COLORS)])
+            draw.text((8, y + 6), label[:34], fill=(30, 36, 45))
+            draw.text((left + bar + 6, y + 6), f"{value:g}", fill=(30, 36, 45))
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     buf.seek(0)
@@ -314,6 +432,8 @@ def _pdf(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
                 continue
             write(str(chart.get("title") or "Chart"), 10, "B", 1)
             pdf.image(image, w=width)
+            if chart.get("explanation"):
+                write(str(chart["explanation"]), 8.5, "", 2, (90, 95, 105))
             pdf.ln(4)
     return bytes(pdf.output())
 
@@ -365,6 +485,8 @@ def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
                 continue
             out.add_picture(image, width=Inches(6))
             out.add_paragraph(str(chart.get("title") or "Chart"))
+            if chart.get("explanation"):
+                out.add_paragraph(str(chart["explanation"]))
     buf = io.BytesIO()
     out.save(buf)
     return buf.getvalue()
@@ -426,6 +548,9 @@ def _pptx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
             slide = prs.slides.add_slide(prs.slide_layouts[5])
             slide.shapes.title.text = str(chart.get("title") or "Chart")
             slide.shapes.add_picture(image, Inches(0.7), Inches(1.4), width=Inches(8.5))
+            if chart.get("explanation"):
+                box = slide.shapes.add_textbox(Inches(0.7), Inches(6.4), Inches(8.5), Inches(0.9))
+                box.text_frame.text = str(chart["explanation"])
     buf = io.BytesIO()
     prs.save(buf)
     return buf.getvalue()

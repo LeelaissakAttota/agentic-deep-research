@@ -66,6 +66,27 @@ def test_saved_charts_become_coloured_images_in_exports() -> None:
     assert any(name.startswith("word/media/") for name in names)
 
 
+def test_advisory_pie_donut_charts_and_bad_values() -> None:
+    report = {
+        **REPORT,
+        "verification": {"counts": {"supported": 7, "unverified": 52}},
+        "source_credibility": {"summary": {"sources_reviewed": 20, "well_supported": 15,
+                                           "limited": 0, "insufficient_metadata": 5}},
+        "freshness": {"summary": {"fresh": 5, "stale": 10, "undated": 5}},
+        "grounding": {"summary": {"supported": 6, "contradicted": 4, "unverified": 25}},
+    }
+    doc = parse(report)
+    kinds = {c.get("kind") for c in doc.charts}
+    assert {"pie", "donut", "bar"} <= kinds
+    for chart in doc.charts:
+        if chart.get("kind") in ("pie", "donut"):
+            assert chart.get("explanation")
+            png = chart_png(chart)
+            assert png is not None and png.getvalue().startswith(b"\x89PNG")
+    # Malformed values are ignored, never crash an export.
+    assert chart_png({"title": "broken", "data": [{"label": "x", "value": "x"}]}) is None
+
+
 def test_json_markdown_and_names() -> None:
     assert b'"title"' in export_report(REPORT, "json")
     md = to_markdown(REPORT)
