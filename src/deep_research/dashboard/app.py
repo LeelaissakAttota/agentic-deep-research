@@ -28,7 +28,7 @@ from deep_research.demo import DEMO_BANNER
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, REPO_URL, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
-    build_attachment, build_header_activity, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
+    build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
@@ -223,15 +223,6 @@ code { background:#f5ebdd !important; color:#a8452a !important; }
 .pop .item .it { font-size:.82rem; font-weight:600; line-height:1.3; }
 .pop .item .id { font-size:.7rem; color:var(--mut); margin-top:2px; line-height:1.3; }
 .pop .empty { padding:12px 14px; color:var(--mut); font-size:.8rem; }
-.act-ico { position:relative; overflow:hidden; background:#fff; border:1.5px solid rgba(109,90,154,.35); border-radius:50%; }
-.act-ico .face { width:30px; height:30px; display:block; }
-.act-ico .face .eyes { transform-box:view-box; transform-origin:19px 11px; }
-.act-ico .face .eye { transform-box:fill-box; transform-origin:center; }
-.act-ico.busy .face .eyes { animation:face-glance 4s ease-in-out infinite; }
-.act-ico.busy .face .eye { animation:face-blink 3.2s infinite; }
-@keyframes face-glance { 0%,40%,100% { transform:translate(0,0); } 55%,75% { transform:translate(-1.2px,.6px); } }
-@keyframes face-blink { 0%,90%,100% { transform:rotate(35deg) scaleY(1); } 94% { transform:rotate(35deg) scaleY(.15); } }
-@media (prefers-reduced-motion: reduce) { .act-ico.busy .face .eyes, .act-ico.busy .face .eye { animation:none; } }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -403,7 +394,6 @@ except Exception:  # noqa: BLE001
 notif_items = build_header_notifications(
     reminders=rem_items, notes=note_items, version=APP_VERSION,
     last_seen_version=str(pref_now.get("last_seen_version") or ""), waiting_runs=waiting_runs)
-activity_items = build_header_activity(runs_cache)
 n_count = len(notif_items)
 
 
@@ -421,15 +411,6 @@ def _notif_html(items: list[dict[str, str]]) -> str:
     return "".join(rows)
 
 
-def _activity_html(items: list[dict[str, str]]) -> str:
-    if not items:
-        return "<div class='empty'>No process running</div>"
-    return "".join(f"<div class='item'><div class='it'>{e(it['label'])}</div>"
-                   f"<div class='id'>{e(str(it.get('status') or '').replace('_', ' '))}</div></div>" for it in items)
-
-
-busy = bool(activity_items)
-act_summary = "; ".join(it["label"] for it in activity_items[:4]) if busy else "No process running"
 demo_html = f"<span class='badge b-wait'>🎤 {e(DEMO_BADGE)}</span>" if DEMO else ""
 active_mode = effective_mode()
 mode_label = "OFFLINE DEMO" if active_mode == "offline" else "LIVE"
@@ -449,9 +430,6 @@ st.markdown(
     f"<div class='ico' title='Notifications'>🔔"
     f"{f'<span class=n>{n_count}</span>' if n_count else ''}</div>"
     f"<div class='pop' role='menu'><div class='pop-h'>Notifications</div>{_notif_html(notif_items)}</div></div>"
-    f"<div class='ico-wrap' tabindex='0' aria-label='{e(act_summary)}' title='{e(act_summary)}'>"
-    f"<div class='ico act-ico {'busy' if busy else 'idle'}' aria-hidden='true'><svg class='face' viewBox='0 0 30 30' aria-hidden='true'><path d='M15 1.6 C23.4 1.4 28.6 7.2 28.4 15.3 C28.2 23.4 22.6 28.6 14.7 28.4 C6.8 28.2 1.5 22.9 1.6 14.8 C1.7 6.9 7 1.8 15 1.6 Z' fill='#000'/><g class='eyes'><rect class='eye' x='16.4' y='7.6' width='3' height='6.4' rx='1.5' fill='#fff' transform='rotate(35 17.9 10.8)'/><rect class='eye' x='21.2' y='9.4' width='3' height='6.4' rx='1.5' fill='#fff' transform='rotate(35 22.7 12.6)'/></g></svg></div>"
-    f"<div class='pop' role='status'><div class='pop-h'>Process activity</div>{_activity_html(activity_items)}</div></div>"
     f"</div></div>",
     unsafe_allow_html=True)
 

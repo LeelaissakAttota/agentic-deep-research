@@ -1,4 +1,4 @@
-"""Topbar bell notifications + live process indicator (no person/account icon)."""
+"""Topbar bell notifications; the ambiguous process-activity avatar was removed."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def test_prefs_tracks_last_seen_version(tmp_path: Path) -> None:
     assert prefs.load()["last_seen_version"] == "1.2.0"
 
 
-def test_topbar_replaces_person_with_activity_and_lists_bell_items(
+def test_topbar_lists_bell_items_without_process_avatar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     testing = pytest.importorskip("streamlit.testing.v1")
@@ -87,16 +87,11 @@ def test_topbar_replaces_person_with_activity_and_lists_bell_items(
     html = " ".join(m.value for m in at.markdown)
     assert "👤" not in html
     assert "Account and API keys" not in html
-    assert "act-ico" in html and "busy" in html
-    assert "class='face'" in html and "class='eye'" in html and "orbit" not in html
+    assert "act-ico" not in html and "class='face'" not in html
+    assert "Process activity" not in html
+    assert "Research running: Ongoing coral research question" not in html
     src = Path(APP).read_text(encoding="utf-8")
-    assert "face-blink" in src and "face-glance" in src and "prefers-reduced-motion" in src
-    assert "fill='#000'" in html and "fill='#fff'" in html
-    icon = html[html.index("<svg class='face'"):]
-    icon = icon[: icon.index("</svg>")]
-    assert "#6d5a9a" not in icon and "#fdf3ec" not in icon and "stroke=" not in icon and icon.count("class='eye'") == 2
-    assert "Process activity" in html
-    assert "Research running: Ongoing coral research question" in html
+    assert "build_header_activity" not in src and "face-blink" not in src
     assert "Notifications" in html
     assert "Call about version notice" in html
     assert "Message about the tea report" in html
