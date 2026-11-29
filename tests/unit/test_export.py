@@ -74,10 +74,12 @@ def test_advisory_pie_donut_charts_and_bad_values() -> None:
                                            "limited": 0, "insufficient_metadata": 5}},
         "freshness": {"summary": {"fresh": 5, "stale": 10, "undated": 5}},
         "grounding": {"summary": {"supported": 6, "contradicted": 4, "unverified": 25}},
+        "charts": [{"id": "section_citations", "title": "Citations per section", "unit": "citations",
+                    "data": [{"label": "A", "value": 3}, {"label": "B", "value": 7}]}],
     }
     doc = parse(report)
     kinds = {c.get("kind") for c in doc.charts}
-    assert {"pie", "donut", "bar"} <= kinds
+    assert {"pie", "donut", "bar", "line"} <= kinds
     for chart in doc.charts:
         if chart.get("kind") in ("pie", "donut"):
             assert chart.get("explanation")

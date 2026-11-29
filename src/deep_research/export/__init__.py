@@ -128,6 +128,14 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
         )
         if chart:
             out.append(chart)
+    for saved in (report.get("charts") or []):
+        if isinstance(saved, dict) and saved.get("id") == "section_citations" and saved.get("data"):
+            out.append({
+                "id": "citations_line", "title": "Citations trend (line graph)", "kind": "line",
+                "unit": "citations", "data": saved["data"],
+                "explanation": "Citation counts across report sections as a connected line — shows where evidence is concentrated.",
+            })
+            break
     return out
 
 
@@ -225,6 +233,19 @@ _CHARTS_PALETTES = (
 )
 
 
+def _title_font(size: int, bold: bool = True) -> Any:
+    """Small black bold title font; falls back to Pillow's default on any platform."""
+    try:
+        from PIL import ImageFont
+
+        name = "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf"
+        return ImageFont.truetype(name, size)
+    except Exception:
+        from PIL import ImageFont
+
+        return ImageFont.load_default()
+
+
 def _palette_for(chart: dict[str, Any]) -> tuple[tuple[int, int, int], ...]:
     """Pick and rotate a palette from the chart id so each graph looks different."""
     seed = sum(ord(char) for char in str(chart.get("id") or chart.get("title") or "chart"))
@@ -260,8 +281,8 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
         height = max(420, 70 + len(rows) * 36)
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
-        draw.rectangle([0, 0, 900, 28], fill=palette[0])
-        draw.text((12, 8), title[:70], fill=(255, 255, 255))
+        draw.rectangle([8, 4, min(890, 30 + len(title[:70]) * 9), 28], outline=(205, 205, 205), width=1)
+        draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
         radius = min(170, (height - 70) // 2)
         cx, cy = 210, 45 + radius
         angle = -90.0
@@ -279,13 +300,32 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
             draw.rectangle([440, y, 462, y + 20], fill=palette[index % len(palette)])
             draw.text((472, y + 3), f"{label[:28]}  {value:g} ({value / total * 100:.0f}%)",
                       fill=(30, 36, 45))
+    elif kind == "line":
+        height = 320
+        image = Image.new("RGB", (900, height), "white")
+        draw = ImageDraw.Draw(image)
+        draw.rectangle([8, 4, min(890, 30 + len(title[:70]) * 9), 28], outline=(205, 205, 205), width=1)
+        draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
+        left, right, top, bottom = 80, 25, 45, height - 45
+        peak = max(value for _, value in rows) or 1.0
+        plot_w = 900 - left - right
+        points = []
+        for index, (_label, value) in enumerate(rows):
+            px = float(left) + plot_w * index / max(1, len(rows) - 1)
+            py = float(bottom) - (bottom - top) * value / peak
+            points.append((px, py))
+        draw.line(points, fill=palette[0], width=3)
+        for index, (px, py) in enumerate(points):
+            color = palette[index % len(palette)]
+            draw.ellipse([px - 6, py - 6, px + 6, py + 6], fill=color, outline="white", width=2)
+            draw.text((px - 20, bottom + 8), rows[index][0][:12], fill=(70, 70, 70))
     else:
         left, right, bar_h, gap = 250, 100, 22, 8
         height = 48 + len(rows) * (bar_h + gap)
         image = Image.new("RGB", (900, height), "white")
         draw = ImageDraw.Draw(image)
-        draw.rectangle([0, 0, 900, 28], fill=palette[0])
-        draw.text((12, 8), title[:70], fill=(255, 255, 255))
+        draw.rectangle([8, 4, min(890, 30 + len(title[:70]) * 9), 28], outline=(205, 205, 205), width=1)
+        draw.text((12, 6), title[:70], fill=(20, 24, 33), font=_title_font(15))
         peak = max(value for _, value in rows) or 1.0
         for index, (label, value) in enumerate(rows):
             y = 36 + index * (bar_h + gap)
