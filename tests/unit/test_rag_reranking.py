@@ -103,7 +103,7 @@ def test_equal_scores_keep_input_order() -> None:
     assert [h.chunk.chunk_id for h in _rerank_hits(_Tie(), "q", hits)] == ["z", "a"]
 
 
-def test_lexical_fallback_and_reranker_failure_safe() -> None:
+def test_lexical_fallback_and_reranker_failure_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     class _Broken:
         name = "broken"
 
@@ -119,6 +119,14 @@ def test_lexical_fallback_and_reranker_failure_safe() -> None:
     hits = [Hit(_chunk("a", "solar"), 1.0, 0.0, None, 0.0), Hit(_chunk("b", "battery"), 0.9, 0.0, None, 0.0)]
     assert [h.chunk.chunk_id for h in _rerank_hits(_Broken(), "q", hits)] == ["a", "b"]
     assert [h.chunk.chunk_id for h in _rerank_hits(_BadOutput(), "q", hits)] == ["a", "b"]
+    # Force the optional model to be unavailable so this test does not depend
+    # on whether the `rag`/model extras happen to be installed.
+    import deep_research.rag.service as service_module
+
+    def unavailable(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("weights unavailable")
+
+    monkeypatch.setattr(service_module, "CrossEncoderReranker", unavailable)
     fallback = build_reranker(settings(Path("data") / "tmp", rerank="cross_encoder"))
     assert fallback is not None and fallback.name == "lexical"
 
