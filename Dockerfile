@@ -13,6 +13,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# F-05: apply the only Debian trixie-security fixes currently available for the
+# pinned base packages. Exact versions keep builds reproducible; fresh Trivy
+# 0.76.2 scan (2026-12-01): High 54 -> 53, Unknown 15 -> 13, Critical stays 0.
+# All other High findings have no upstream fix on this base (see
+# docs/SECURITY_SCAN_SUMMARY.md residual-risk record).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libzstd1=1.5.7+dfsg-1+deb13u1 \
+        passwd=1:4.17.4-2+deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install from the checked-in lockfile with a pinned uv version so the resulting
 # image does not depend on floating lower bounds in pyproject.toml.
 COPY pyproject.toml uv.lock README.md LICENSE ./
