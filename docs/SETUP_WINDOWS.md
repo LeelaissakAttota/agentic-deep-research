@@ -23,8 +23,8 @@ The settings prefix is now `DEEP_RESEARCH_` (the old 5-letter acronym prefix is 
 existing `.env` with one command:
 
 ```powershell
-(Get-Content .env) -replace '^[M]ADRA_', 'DEEP_RESEARCH_' | Set-Content .env -Encoding utf8
-Select-String -Path .env -Pattern '^[M]ADRA_'   # should print nothing
+(Get-Content .env) -replace '^ADRA_', 'DEEP_RESEARCH_' | Set-Content .env -Encoding utf8
+Select-String -Path .env -Pattern '^ADRA_'   # should print nothing
 ```
 
 Or copy a fresh template and fill it in: `Copy-Item .env.example .env -Force`.

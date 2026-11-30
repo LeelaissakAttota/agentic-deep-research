@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.2.0)
-![Tests](https://img.shields.io/badge/Tests-1936%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-2022%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
 ![P5–P8](https://img.shields.io/badge/P5--P8-28%2F28%20tasks-1F883D?style=for-the-badge&logo=checkmarx&logoColor=white)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
@@ -22,7 +22,7 @@ You give it a research question, and optionally PDFs, documents, images, web pag
 
 ## 🧠 Skills demonstrated
 
-This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + opt-in PITR helper, with live replay verified on a disposable instance) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository stays **private** until the owner completes and releases the project.
+This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + opt-in PITR helper, with live replay verified on a disposable instance) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository is **public** (verified with `gh repo view`).
 
 ## 🎯 The problem it solves
 
@@ -287,7 +287,7 @@ On a report page in the dashboard: **Ask this report** (grounded Q&A with citati
 | GraphRAG | `ADR_GRAPH_RAG=true` (Neo4j optional via `ADR_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
 | Trace timeline | `ADR_TRACE_STORE=postgres` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans in PostgreSQL |
 
-All `ADR_RAG_*` and `ADR_MEDIA_*` knobs (with their defaults) are listed in [.env.example](.env.example). RAG: `ADR_RAG_ENABLED`, `ADR_RAG_EMBEDDINGS` (`local`/`api`), `ADR_RAG_MODEL`, `ADR_RAG_API_BASE`, `ADR_RAG_API_MODEL`, `ADR_RAG_API_KEY`, `ADR_RAG_INDEX` (`auto`/`local`/`pgvector`), `ADR_RAG_INDEX_DIR`, `ADR_RAG_CHUNK_WORDS`, `ADR_RAG_OVERLAP_WORDS`, `ADR_RAG_TOP_K`, `ADR_RAG_MIN_SIMILARITY`, `ADR_RAG_TIMEOUT_SECONDS`, and the optional rerank flags `ADR_RAG_RERANK` (`off` default / `lexical` / `cross_encoder`) and `ADR_RAG_RERANK_MODEL`. Media: `ADR_MEDIA_ENABLED`, `ADR_MEDIA_TRANSCRIBER` (`local`/`api`), `ADR_MEDIA_WHISPER_MODEL`, `ADR_MEDIA_WHISPER_DEVICE`, `ADR_MEDIA_WHISPER_COMPUTE_TYPE`, `ADR_MEDIA_LANGUAGE`, `ADR_MEDIA_API_BASE`, `ADR_MEDIA_API_MODEL`, `ADR_MEDIA_API_KEY`, `ADR_MEDIA_PREFER_CAPTIONS`, `ADR_MEDIA_KEYFRAMES`, `ADR_MEDIA_YOUTUBE_FRAMES`, `ADR_MEDIA_WINDOW_SECONDS`, `ADR_MEDIA_MAX_DURATION_SECONDS`, `ADR_MEDIA_MAX_DOWNLOAD_MB`, `ADR_MEDIA_TIMEOUT_SECONDS`. Both features stay off and local until enabled. `docker compose up -d` also requires local passwords `ADR_PG_PASSWORD` and `ADR_MINIO_PASSWORD` (plus `ADR_NEO4J_PASSWORD` for the `graph` profile); no defaults are committed.
+All `ADR_RAG_*` and `ADR_MEDIA_*` knobs (with their defaults) are listed in [.env.example](.env.example). RAG: `ADR_RAG_ENABLED`, `ADR_RAG_EMBEDDINGS` (`local`/`api`), `ADR_RAG_MODEL`, `ADR_RAG_API_BASE`, `ADR_RAG_API_MODEL`, `ADR_RAG_API_KEY`, `ADR_RAG_INDEX` (`auto`/`local`/`pgvector`), `ADR_RAG_INDEX_DIR`, `ADR_RAG_CHUNK_WORDS`, `ADR_RAG_OVERLAP_WORDS`, `ADR_RAG_TOP_K`, `ADR_RAG_MIN_SIMILARITY`, `ADR_RAG_TIMEOUT_SECONDS`, and the optional rerank flags `ADR_RAG_RERANK` (`off` default / `lexical` / `cross_encoder`) and `ADR_RAG_RERANK_MODEL`. Media: `ADR_MEDIA_ENABLED`, `ADR_MEDIA_TRANSCRIBER` (`local`/`api`), `ADR_MEDIA_WHISPER_MODEL`, `ADR_MEDIA_WHISPER_DEVICE`, `ADR_MEDIA_WHISPER_COMPUTE_TYPE`, `ADR_MEDIA_LANGUAGE`, `ADR_MEDIA_API_BASE`, `ADR_MEDIA_API_MODEL`, `ADR_MEDIA_API_KEY`, `ADR_MEDIA_PREFER_CAPTIONS`, `ADR_MEDIA_KEYFRAMES`, `ADR_MEDIA_YOUTUBE_FRAMES`, `ADR_MEDIA_WINDOW_SECONDS`, `ADR_MEDIA_MAX_DURATION_SECONDS`, `ADR_MEDIA_MAX_DOWNLOAD_MB`, `ADR_MEDIA_TIMEOUT_SECONDS`. Both features stay off and local until enabled. `docker compose up -d` also requires local passwords `ADR_PG_PASSWORD` and `ADR_MINIO_PASSWORD` (plus `ADR_NEO4J_PASSWORD` for the `graph` profile); [.env.example](.env.example) contains clearly marked local-dev placeholder defaults — replace them before any real use.
 
 Speed: when step-by-step approval is off, a plan's independent research tasks run concurrently (about 4x faster per iteration in live tests), and if another iteration would exhaust the time budget the report is written from the evidence already gathered. Linux/macOS: `scripts/start-dashboard.sh` starts the control API and dashboard.
 
@@ -374,7 +374,7 @@ These are set with `DEEP_RESEARCH_*` environment variables. The defaults are:
 - time: 420 seconds per session, 30 seconds per tool call and 60 seconds per model call
 - 2 retries per operation
 
-`DEEP_RESEARCH_EMERGENCY_STOP=true` stops the run before the next operation. The per-client API rate limiter (when enabled) keys on the peer host by default; set `DEEP_RESEARCH_API_TRUSTED_PROXY_COUNT=N` to read the client from a validated `X-Forwarded-For` chain when the service sits behind N trusted proxies (default `0` ignores that header entirely, so it cannot be spoofed). Every setting is listed in [.env.example](.env.example).
+`DEEP_RESEARCH_EMERGENCY_STOP=true` stops the run before the next operation. The per-client API rate limiter (when enabled) keys on the peer host by default; set `DEEP_RESEARCH_API_TRUSTED_PROXY_COUNT=N` to read the client from a validated `X-Forwarded-For` chain when the service sits behind N trusted proxies (default `0` ignores that header entirely, so it cannot be spoofed). Most settings are listed in [.env.example](.env.example); some are not — see the source configuration module and the relevant feature docs.
 
 ## 🧪 Tests & validation
 
@@ -386,13 +386,14 @@ mypy src
 
 | Run | Result |
 | --- | --- |
-| Latest full run - feat/m11-rag-pgvector after merging main aaaf0e3 (Windows 11, Python 3.12, 2026-11-28) | **1936 passed**, 28 skipped (PostgreSQL 16.15 + pgvector in a disposable container) |
+| Latest full run (Windows 11, Python 3.12, 2026-11-30; local PostgreSQL 16.15 + pgvector 0.8.7) | **2022 passed**, 9 skipped (0 failures; 4 pre-existing pgvector-type SAWarnings) |
+| Earlier run - feat/m11-rag-pgvector after merging main aaaf0e3 (Windows 11, Python 3.12, 2026-11-28, historical) | **1936 passed**, 28 skipped (PostgreSQL 16.15 + pgvector in a disposable container) |
 | Earlier run — audit remediation + engineering follow-up (2026-11-25) | 1775 collected: 1747 passed, 28 skipped (historical) |
 | Earlier run — audit hardening + metering fix (Windows 11, Python 3.12, 2026-11-24) | 1765 collected: 1737 passed, 28 skipped (historical) |
 | Earlier run — audit hardening complete (Windows 11, Python 3.12, 2026-11-23) | 1758 collected: 1730 passed, 28 skipped (historical) |
-| Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical; current baseline: 1936 passed, 28 skipped, 2026-11-28) |
-| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1639 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **1936 passed**, 28 skipped, 2026-11-28) |
-| Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped (historical; current baseline: **1936 passed**, 28 skipped, 2026-11-28) |
+| Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical; current baseline: 2022 passed, 9 skipped, 2026-11-30) |
+| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1639 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
+| Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
 | Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
 | Local run (Windows 11, Python 3.12, all extras, Docker Postgres/Redis/MinIO/Neo4j up), 2026-11-12 | 1298 tests: **1287 passed**, 11 skipped |
 | Minimal install (`.[test]`, like CI) | 1194 passed, 50 skipped |
@@ -420,7 +421,7 @@ mypy src
 | `docs/` | architecture, decisions, policies, live mode, control API, setup, images |
 | `examples/` | sample request and response, demo output, ZetaCell demo data |
 
-> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified baseline is 1936 passed, 28 skipped (2026-11-28).
+> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified local baseline is 2022 passed, 9 skipped (2026-11-30, Windows 11 / Python 3.12 with local PostgreSQL + pgvector); remote CI results are shown only by the workflow badge.
 
 ## 🔒 Security and limitations
 
@@ -442,7 +443,7 @@ mypy src
 
 ## 🎬 Demo video
 
-TODO(Leela): record the demo walkthrough and add the link here.
+A verified walkthrough is recorded in [docs/DASHBOARD_VIDEO_WALKTHROUGH.md](docs/DASHBOARD_VIDEO_WALKTHROUGH.md) (with `internal-docs/interview-prep/Dashboard_Walkthrough.mp4`); no external video link is claimed here.
 
 ## 📄 License
 

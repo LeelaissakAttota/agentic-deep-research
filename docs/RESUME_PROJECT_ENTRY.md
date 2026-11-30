@@ -84,15 +84,15 @@ Bounded, evidence-first agentic research orchestration with FastAPI, PostgreSQL 
 
 | Metric | Verified value |
 |---|---|
-| Full suite (current verified run) | See [README.md test results table](../README.md) — latest dated row, real PostgreSQL with `ADR_REQUIRE_PG=1`; no count hardcoded here |
+| Full suite (current verified run) | See [README.md test results table](../README.md) — latest dated local run with PostgreSQL + pgvector; no count hardcoded here |
 | Locked runtime dependencies scanned | 32; 0 known vulnerabilities |
 | Critical vulnerabilities after rebuild | 0 in both Trivy and Docker Scout |
-| High findings after rebuild | 56 (Trivy), 14 (Scout) — unresolved |
-| Final image | non-root uid 10001; 443,513,536 bytes |
+| High findings after rebuild | Residual High findings remain unresolved; see [SECURITY_SCAN_SUMMARY.md](SECURITY_SCAN_SUMMARY.md) for the latest recorded scan |
+| Final image | non-root uid 10001; size depends on the digest-pinned build — see deployment evidence |
 | Cross-instance restore | 2 sessions, exact payload and schema match |
 | Backup integrity | 3,977 bytes, SHA-256 `210f0a89c40c38745baef6d81620aa934f9a331793ddb7b0b6e6650b7dd996d4` |
 | Delivery (historical) | PR #19 merged into `main` at `85041af765920dcf07fde48d99bb8b380485c08d` |
-| Current baseline | `main` at `4196373` (2026-11-28), after PRs #22–#30 listed below |
+| Current baseline | See `git log -1` and `git status` for the checked-out commit and working tree; the PR list below is historical |
 
 If a metric is not in this table, do not state it.
 

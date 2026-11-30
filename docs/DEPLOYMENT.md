@@ -13,7 +13,7 @@ application already runs offline by default and makes no paid API calls.
 | `redis` | — | `127.0.0.1:${ADR_REDIS_PORT:-6379}:6379` | Optional RQ queue | No |
 | `minio` / `minio-init` | — | `127.0.0.1:${ADR_MINIO_PORT:-9000}:9000` (+ console `9001`) | Optional S3 artifacts | No |
 | `otel-collector` | — | `127.0.0.1:${ADR_OTEL_PORT:-4318}:4318` | Optional tracing | No |
-| `neo4j` | `graph` | `127.0.0.1:${ADR_NEO4J_PORT_HTTP:-7474}:7474` | Optional GraphRAG | No |
+| `neo4j` | `graph` | `127.0.0.1:${ADR_NEO4J_HTTP_PORT:-7474}:7474` | Optional GraphRAG | No |
 | `api` | `api` | `127.0.0.1:${ADR_API_PORT:-8000}:8000` | FastAPI research API | Optional |
 
 Every published port is bound to loopback. The container's uvicorn binds
