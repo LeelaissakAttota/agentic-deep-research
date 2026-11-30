@@ -277,3 +277,36 @@ def test_migration_cli_export_import_and_copy(
     printed = capsys.readouterr().out
     assert "exported 1" in printed
     src.dispose()
+
+
+# --- F-04: citation source/evidence IDs survive PostgreSQL persistence ------------------------
+def test_citation_ids_survive_postgres_round_trip(repo: SQLAlchemyResearchRepository) -> None:
+    from deep_research.verification.citation_verification import build_citation_verification
+
+    source_id = "11111111-1111-4111-8111-111111111111"
+    evidence_id = "22222222-2222-4222-8222-222222222222"
+    claim = "Heat pumps keep COP above 2 at -15 C"
+    excerpt = "Field trials confirm heat pumps keep COP above 2 at -15 C."
+    report = {
+        "verification": {"claims": [{"claim": claim, "citations": [1], "section": "Findings",
+                                     "verdict": "supported"}], "counts": {}},
+        "citations": [{"number": 1, "source_id": source_id, "url": "https://example.test/heat-pumps",
+                       "title": "Field trial", "excerpt": excerpt}],
+        "claim_evidence_map": {
+            "claims": [{"claim_text": claim, "claim_id": evidence_id,
+                        "evidence": [{"evidence_id": evidence_id, "source_id": source_id,
+                                      "availability": "available", "relation": "supporting"}]}],
+            "unmapped_claims": [],
+        },
+    }
+    verification = build_citation_verification(report)
+    assert verification["claims"][0]["status"] == "verified"
+
+    snapshot = make_snapshot().model_copy(
+        update={"report_metadata": {"citation_verification": verification}})
+    repo.save_session(snapshot)
+    restored = repo.load_session(snapshot.state.id)
+    record = restored.report_metadata["citation_verification"]["claims"][0]["matched_records"][0]
+    assert record["source_id"] == source_id
+    assert record["evidence_id"] == evidence_id
+    assert record["evidence_id"] != record["source_id"]

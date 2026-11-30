@@ -1,8 +1,8 @@
 # Project Status
 
-> **SUPERSEDED (2026-11-25):** the dated status sections below are historical snapshots, kept for the record. They are superseded by the latest dated addendum in this file and by CHANGELOG.md; the current verified baseline is 1798 passed / 28 skipped. Do not read an older phase label or test count as current status.
+> **SUPERSEDED (2026-11-25):** the dated status sections below are historical snapshots, kept for the record. They are superseded by the latest dated addendum in this file and by CHANGELOG.md; the baseline at that time was 1798 passed / 28 skipped (2026-11-25). **Current verified status (2026-12-01): all 28 P5–P8 task IDs are implemented and merged into `main`; the full suite is 2022 passed / 9 skipped with Ruff and strict MyPy clean.** Do not read an older phase label or test count as current status; see README.md for the live baseline.
 
-> **OWNER DECISION (2026-11-25):** the GitHub repository stays **PRIVATE** until the project is complete and the owner publishes/releases it. "PUBLIC" below is historical. Deployment is deferred to the final stage on a free tier (no VPS); live/provider API keys are intentionally unused — offline-first, open-source.
+> **OWNER DECISION (2026-11-25, superseded):** the owner had decided to keep the repository **PRIVATE** until completion and release; `gh repo view` now reports **PUBLIC**, so "PUBLIC" below is current. Deployment is deferred to the final stage on a free tier (no VPS); live/provider API keys are intentionally unused — offline-first, open-source.
 
 > **FINAL STATE (2026-11-22, v1.2.0):** All 28 P5-P8 task IDs are IMPLEMENTED AND TESTED; PR #19 merged `feature/p4-remaining` into `main`; the repository is PUBLIC. Older status wording below (PROPOSED / NOT STARTED / not merged / earlier test counts) is retained as dated history and is superseded by the final closeout section at the end of this file and by `CHANGELOG.md` [1.2.0]. Authoritative verification: 1732 collected, 1674 passed, 58 skipped.
 

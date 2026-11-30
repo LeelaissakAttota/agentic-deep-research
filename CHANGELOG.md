@@ -10,6 +10,15 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ## [Unreleased]
 
+### 2026-12-01 audit closeout
+- Control API: replaced the deprecated `@app.on_event("startup")` hook with an async `lifespan` handler; the opt-in RAG backfill runs once and a failure is logged without stopping the API.
+- Citation verification: `source_id` and `evidence_id` are now separate fields. An evidence ID is only reported when a claim edge links it to the cited source; invalid, missing and unavailable edges never promote a source ID into an evidence ID. Added 10 unit tests plus a PostgreSQL snapshot round-trip test.
+- CI: pinned the `pgvector/pgvector:0.8.7-pg16` service image, added an explicit `CREATE EXTENSION vector` check, applied Alembic migrations before tests, and added a real pgvector insert/retrieve/cosine-ranking integration test. A missing extension now fails the required gate instead of silently skipping the positive path.
+- Docker: applied the only available Debian trixie-security fixes (`libzstd1`, `passwd`); Trivy High findings 54 -> 53, Critical remains 0.
+- Embedders: dimension lookup now uses `get_embedding_dimension` when available and falls back to `get_sentence_embedding_dimension`, removing the sentence-transformers FutureWarning.
+- CI validate job timeout raised from 10 to 15 minutes to cover install, migrations and the full suite on shared runners.
+- Full suite after these changes: **2022 passed, 9 skipped, 4 warnings** (Windows 11, Python 3.12, PostgreSQL 16.15 + pgvector 0.8.7); Ruff, strict MyPy, lock and whitespace checks clean.
+
 ### Engineering follow-up to the 2026-11-25 audit
 - Hardened trusted-proxy handling: duplicate, peer-mismatched and over-long `X-Forwarded-For` chains now fail closed to the authenticated peer; untrusted-content framing escapes closing-tag variants.
 - Live web search/fetch and `web_page_reader` now consume the external-API budget; the opt-in adaptive-iteration loop is wired via `DEEP_RESEARCH_AGENT_ADAPTIVE_EXTRA_ITERATIONS`.
@@ -19,7 +28,7 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 - Remaining audit engineering items closed: opt-in human-approval gate + finite supervisor permissions, registry-backed live source tools, opt-in (never automatic) ephemeral offline repository, claim scores on every report, fail-closed SSRF peer check, fragment-first share links, and documented RAG/media/compose flags. One legacy share test was updated for the fragment-first default. Final suite: **1826 collected, 1798 passed, 28 skipped** (6:48); MyPy clean on 180 source files.
 - Container base re-scanned per owner direction: digest-pinned `python:3.13-slim-trixie` plus removal of build-time pip artifacts. Trivy: **0 Critical / 53 High** (was 0/56 on bookworm; distroless trial was 2/119 and was rejected). Image smoke: `/health`, `/ready`, `/version` all 200 as uid 10001. README/dashboard now report 53 High.
 - Live WAL/PITR recovery validated on two disposable PostgreSQL 16 containers: base backup before probe rows, target time between two inserts, recovered exactly the pre-target row. Evidence in `docs/BACKUP_RESTORE_EVIDENCE.md`; full-cluster physical restore remains an operator procedure.
-- Repo stays **PRIVATE** until the owner completes and releases it. GitHub-ready description, topics, skills section and launch post are in `docs/GITHUB_REPO_POST.md`. Compose local-dev passwords now have clearly marked placeholder defaults in `.env.example`; live API keys remain unused by design.
+- Owner decision recorded on 2026-11-25 to keep the repo **PRIVATE** until release; this is superseded — `gh repo view` now reports the repository as **PUBLIC**. GitHub-ready description, topics, skills section and launch post are in `docs/GITHUB_REPO_POST.md`. Compose local-dev passwords now have clearly marked placeholder defaults in `.env.example`; live API keys remain unused by design.
 
 ### Audit hardening follow-up (2026-11-24)
 - Fixed token metering order: the per-run harness is now installed in the run context **before** the model gateway is built, so planning, evaluation, live analysis, verification and report calls are wrapped by `MeteredModelGateway` and their real `total_tokens` are charged to the run budget. The control step re-run path now creates a harness too.

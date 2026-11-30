@@ -146,7 +146,7 @@ Phase 7 does not change the frozen state graph or introduce a new provider bound
 
 API metadata has independent item/key/value bounds and rejects secret-like fields before orchestration. A shared data-safety helper reports only the offending structural path; the PostgreSQL repository uses the same helper before serialization. Tool exceptions are normalized to a stable public message plus exception type and failure category, never the raw exception message.
 
-The offline demo composes `ResearchApplication` and existing deterministic agents. Its ten-scenario maximum is separate from research-iteration, retry, fallback, and recovery bounds. GitHub Actions reproduces the repository's pytest, Ruff, and strict MyPy gates on Python 3.12.
+The offline demo composes `ResearchApplication` and existing deterministic agents. Its ten-scenario maximum is separate from research-iteration, retry, fallback, and recovery bounds. GitHub Actions reproduces the repository's pytest, Ruff, and strict MyPy gates on Python 3.11, 3.12 and 3.13.
 
 ### Phase 7 Limitations
 

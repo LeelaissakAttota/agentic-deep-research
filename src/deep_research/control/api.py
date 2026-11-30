@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -116,7 +117,27 @@ def build_control_app(  # noqa: C901 - flat route table
         if isinstance(result, api_tokens.AuthFailure):
             raise HTTPException(status_code=result.status_code, detail=result.detail)
 
-    app = FastAPI(title=f"{title} control API", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def _control_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        """Run the opt-in one-time RAG backfill, then serve until shutdown.
+
+        Replaces the deprecated ``@app.on_event("startup")`` hook. This app owns no
+        long-lived resources, so there is nothing to release on shutdown.
+        """
+        try:
+            from deep_research.rag.config import RagSettings
+
+            if RagSettings().backfill_on_start:
+                from deep_research.cli import rag_backfill
+
+                rag_backfill(None)
+        except Exception as exc:  # noqa: BLE001 - startup indexing must not stop the API
+            import logging
+
+            logging.getLogger(__name__).warning("rag_backfill_on_start_failed: %s", type(exc).__name__)
+        yield
+
+    app = FastAPI(title=f"{title} control API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_control_lifespan)
     install_error_handlers(app)
     auth = [Depends(require_token)]
 
@@ -285,21 +306,6 @@ def build_control_app(  # noqa: C901 - flat route table
     if clips is not None:
         _clip_routes(app, manager, auth, clips)
 
-    @app.on_event("startup")
-    def _rag_backfill_on_start() -> None:
-        """Opt-in one-time index of saved dashboard runs."""
-        try:
-            from deep_research.rag.config import RagSettings
-
-            if not RagSettings().backfill_on_start:
-                return
-            from deep_research.cli import rag_backfill
-
-            rag_backfill(None)
-        except Exception as exc:  # noqa: BLE001 - startup indexing must not stop the API
-            import logging
-
-            logging.getLogger(__name__).warning("rag_backfill_on_start_failed: %s", type(exc).__name__)
     return app
 
 

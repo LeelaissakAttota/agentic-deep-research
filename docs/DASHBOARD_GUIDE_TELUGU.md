@@ -34,12 +34,15 @@
 
 ## 2. Memory / Search memory
 
-- **Embeddings** — `sentence-transformers/all-MiniLM-L6-v2` (లోకల్ గా, ఫ్రీ).
-- **Reranker** — ఐచ్ఛికం; ఆఫ్ అయితే lexical fallback.
-- **Vector store** — pgvector లేదా లోకల్ FAISS/numpy.
-- **Indexable items** — గత రిపోర్ట్ల claims + sources ఎన్ని retrieval కి అందుబాటులో ఉన్నాయి.
-- **Report RAG** — RAG ఆన్ అయ్యిందా, ఏ index వాడుతోందా.
+- **Embeddings** — `sentence-transformers/all-MiniLM-L6-v2` (లోకల్ గా, ఫ్రీ); ప్యాకేజీ లేకపోతే hashing fallback.
+- **Memory reranker** — మెమరీ సెర్చ్ ఎప్పుడూ **lexical overlap** నే వాడుతుంది. `ms-marco` cross-encoder అనేది **Report RAG** కి చెందినది; అది `ADR_RAG_RERANK` తో మాత్రమే ఆన్ అవుతుంది (డిఫాల్ట్ `off`).
+- **Vector store** — `chromadb` ఉంటే Chroma, లేకపోతే **local JSON (fallback)**. ఇది మెమరీ సెర్చ్ కి; **pgvector అనేది Report RAG యొక్క వేరొక ఇండెక్స్** — రెండూ ఒకటి కాదు.
+- **Indexable items** — గత రిపోర్ట్ల claims + sources ఎన్ని retrieval కి అందుబాటులో ఉన్నాయి (స్క్రీన్ లో 316).
+- **Report RAG** — రిపోర్ట్ ఫాలో-అప్ కోసం hybrid BM25 + embeddings ఇండెక్స్; ఇది pgvector (migration-backed) లో ఉంటుంది.
 - **Search memory** — గత/rిపోర్ట్ claims మరియు sources లో ఒక ప్రశ్న వెతుకుతుంది. ఫలితాల్లోకి క్లిక్ చేస్తే ఆ రిపోర్ట్ కి వెళ్తుంది. ఇది **advisory retrieval** — కొత్త claim కి రుజువు కాదు.
+
+### ఇక్కడ "Set to memory" బటన్ ఎందుకు లేదు?
+ఈ ట్యాబ్ కేవలం **స్టేటస్ + సెర్చ్** మాత్రమే. మెమరీ సేవ్ అయిన రిపోర్ట్ల నుంచి **స్వయంగా** నిర్మితమవుతుంది — మాన్యువల్ గా ఇక్కడ ఏదీ సేవ్ చేయాల్సిన అవసరం లేదు. ఏజెంట్ భవిష్యత్తులో గుర్తుంచుకోవాలని మీరు కోరుకునే అంశాలుంటే **Settings → Profile & Preferences → Saved topics** లో ఒక్కో టాపిక్ ని ఒక్కో వరుసలో రాసి **Save profile** నొక్కండి. పేజీలో దీనికి సూటిగా లింక్ కూడా ఇచ్చాం.
 
 ---
 
@@ -106,7 +109,7 @@
 ## 7. Settings
 
 - **Theme** — ఇప్పుడు 4 థీములు: **Warm paper, Ocean, Forest, Slate**. మీరు ఎంచుకున్నది సేవ్ అయ్యి మళ్లీ లోడ్ అవుతుంది.
-- **Time zone** — ఇప్పటికీ system default (IST); ఇతర టైమ్‍జోన్లు ఎంచుకోలేరు — ఇది ఒక documented limitation.
+- **Time zone** — ఇప్పుడు అన్ని `available_timezones()` జాబితా నుంచి ఎంచుకోవచ్చు; డిఫాల్ట్ `Asia/Kolkata` (IST). ఇది డాష్‍బోర్డ్ లో చూపే అన్ని timestamp లకు వర్తిస్తుంది.
 - **Default research mode** — `offline` (synthetic demo) లేదా `live` (నిజ వెబ్ + ఫ్రీ మోడల్స్). మీరు ఇప్పుడు live లో ఉన్నారు.
 - **Items in Recent Researches** — “My Researches” లో ఎన్ని రోలు చూపాలి (3–15).
 - **Interview / Demo Mode** — మీ కోరిక మేరకు **టోగుల్ తీసేశాం**. గతంలో ఉన్న `demo_mode=True` ని కూడా `False` చేశాం.

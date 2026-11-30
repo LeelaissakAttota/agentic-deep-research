@@ -1,12 +1,12 @@
 # GitHub-ready repository post (evergreen)
 
-Owner decision 2026-11-25: keep the repository **PRIVATE** until the project is complete and the owner publishes/releases it. This file is the ready-to-paste content for that later moment. Nothing here is published yet.
+Owner decision recorded 2026-11-25 to keep the repository **PRIVATE** until completion and release; superseded — `gh repo view` now reports **PUBLIC**. This file stays evergreen ready-to-paste content for the repository description and launch post; no claim is made here that a GitHub Release was published.
 
 ---
 
 ## 1. GitHub repository description (paste in Settings → General → Description)
 
-> Offline-first agentic deep-research engine: bounded planning, tool use, evidence provenance, verified citations, self-critique and deterministic fallbacks. FastAPI + PostgreSQL + Python 3.11–3.13. No keys needed for the default offline mode; free models only in optional live mode. 1,798 tests green.
+> Offline-first agentic deep-research engine: bounded planning, tool use, evidence provenance, verified citations, self-critique and deterministic fallbacks. FastAPI + PostgreSQL + Python 3.11–3.13. No keys needed for the default offline mode; free models only in optional live mode. Full suite green (see README test-results table for the current count).
 
 **Topics (paste in Settings → General → Topics):**
 `agentic-ai` `deep-research` `llm` `rag` `multi-agent` `fastapi` `python` `postgresql` `citations` `evidence` `evaluation` `security` `offline-first` `open-source` `streamlit` `docker`
@@ -30,7 +30,7 @@ A trustworthy research workflow, not a chat wrapper. Give it a question and opti
 | Product engineering | FastAPI boundary, scoped tokens, per-client rate limiting, dashboard, Docker/compose, CI matrix |
 | Data engineering | PostgreSQL-only persistence, immutable history, checkpoints/recovery, logical backup/restore |
 | Security | SSRF guard with post-connect peer check, prompt-injection framing, secret redaction, free-model guard, non-root container |
-| Quality | 1,798 passing tests, strict MyPy, Ruff, reproducible lockfile, offline evaluation harness |
+| Quality | Full suite green (current count in README), strict MyPy, Ruff, reproducible lockfile, offline evaluation harness |
 
 ### Common questions a visitor may ask (answer them before they ask)
 
@@ -43,9 +43,9 @@ A trustworthy research workflow, not a chat wrapper. Give it a question and opti
 
 ---
 
-## 3. Release / launch post (paste when the repo goes public)
+## 3. Release / launch post (ready to paste; repository is already public)
 
-> I built an offline-first agentic research engine that plans, reads PDFs/images/audio/video, gathers evidence and writes cited reports — then grades and critiques its own work. Every claim links back to evidence; every loop has a hard budget. FastAPI + PostgreSQL, 1,798 passing tests, no keys required for the default offline run. MIT licensed.
+> I built an offline-first agentic research engine that plans, reads PDFs/images/audio/video, gathers evidence and writes cited reports — then grades and critiques its own work. Every claim links back to evidence; every loop has a hard budget. FastAPI + PostgreSQL, full suite green (current count in README), no keys required for the default offline run. MIT licensed.
 >
 > Repo: https://github.com/LeelaissakAttota/agentic-deep-research
 >
@@ -57,4 +57,4 @@ A trustworthy research workflow, not a chat wrapper. Give it a question and opti
 
 - Never publish `.env`, tokens, local database dumps, or personal filesystem paths.
 - Do not claim live/production deployment, "zero vulnerabilities", or verified physical/PITR restore — none is evidenced.
-- Keep the repo private until the owner explicitly flips visibility and creates the release.
+- Visibility is already PUBLIC; do not describe it as private. A GitHub Release is a separate owner action and is not claimed here.

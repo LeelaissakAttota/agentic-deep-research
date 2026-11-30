@@ -61,3 +61,34 @@ vendored `urllib3`/`msgpack`/`setuptools` copies are not shipped.
 The image is still **not** claimed to be vulnerability-free; 53 High findings are
 documented with compensating controls (non-root runtime, dropped capabilities,
 loopback publish, offline-first defaults).
+
+## 2026-12-01 update — fresh scan and F-05 package fix
+
+Fresh baseline (scanner Trivy **0.76.2**, `aquasec/trivy:0.76.2` digest
+`sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb`,
+fresh vulnerability DB, `image --scanners vuln --format json`, Debian 13.8):
+
+| Image | Manifest digest | Critical | High | Medium | Low | Unknown |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Before (`adr-f05-before:baseline`, original pinned base `7249d558…`) | `sha256:07f7c9704b95fbbbb73fb20907383eeee98fcfbcc0f834faae87a2809372bd6a` | 0 | 54 | 79 | 81 | 15 |
+| After (`adr-f05-after:remediated`, same pinned base + version-pinned OS fixes) | `sha256:f7ffadecd71ae5bb0be6895686f4de38e7b9b2193680f51955277b98f3dfbdbc` | 0 | 53 | 79 | 81 | 13 |
+
+Only three findings in the baseline scan had upstream fixes: `libzstd1`
+`1.5.7+dfsg-1` → `1.5.7+dfsg-1+deb13u1` (High, CVE-2026-124851) and
+`passwd`/`login.defs` `1:4.17.4-2` → `1:4.17.4-2+deb13u1` (Unknown,
+CVE-2026-135901). The Dockerfile now installs those **exact versions** from
+`trixie-security`; no floating `apt-get upgrade` or scanner exclusion was used.
+A rebuild on the newest upstream `python:3.13-slim-trixie` digest
+(`sha256:168d3a5d10f…`) was tested and produced identical package versions and
+counts, so the base digest was not changed.
+
+**Residual risk:** 53 High findings remain in Debian base packages
+(util-linux family CVE-2026-76642 / CVE-2026-78408–78410, OpenSSL
+CVE-2026-107494 / CVE-2026-124709, ncurses CVE-2025-69720, perl-base
+CVE-2026-9538, libacl1 CVE-2026-54369, systemd libraries CVE-2026-16742 and
+others) with `Candidate == Installed` and no upstream fix available on the
+pinned base. `libsqlite3-0` findings are Debian OS-package findings shipped by
+the base image; the application still uses only PostgreSQL and Ruff bans
+`sqlite3` / `aiosqlite` imports. Compensating controls remain: non-root uid
+10001, loopback-only publish, offline-first default and no claimed remote CI
+success. The image is **not** vulnerability-free.

@@ -1326,11 +1326,15 @@ def page_knowledge() -> None:
         ms = memory_status(Path(Settings().memory_dir) / "vector_store")
         st.markdown("<div class='panel'><div class='ph'>Long-term memory</div>" + "".join(
             f"<div class='row'><div class='tx'><div class='tt'>{e(k)}</div></div><div class='rt'>{e(str(v))}</div></div>"
-            for k, v in [("Embeddings", ms["embedder"]), ("Reranker", ms["reranker"]), ("Vector store", ms["vector_store"]),
+            for k, v in [("Embeddings", ms["embedder"]), ("Memory reranker", ms["reranker"]), ("Vector store", ms["vector_store"]),
                          ("Store path", sanitize_text(ms["path"], demo_mode=DEMO)), ("On disk", f"{ms['bytes_on_disk']:,} bytes"),
                          ("Indexable items", f"{len(memory_items(runs_cache))} claims + sources"),
                          ("Report RAG", rag_line(rag_service()))]) + "</div>",
             unsafe_allow_html=True)
+        st.markdown("<div class='muted'>Memory is built automatically from saved reports — this panel is read-only "
+                    "status. To make the agent remember topics for future runs, use "
+                    f"<a target='_self' href='{link('settings', tab='profile')}'>Settings → Profile &amp; "
+                    "Preferences → Saved topics ↗</a>.</div>", unsafe_allow_html=True)
         q = st.text_input("Search memory", placeholder="Search claims and sources across all saved researches")
         if q:
             hits = rag_search(rag_service(), runs_cache, q) or memory_search(runs_cache, q, vector_dir=Path(ms["path"]))

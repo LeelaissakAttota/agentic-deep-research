@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from pg_gate import pg_importorskip
+from pg_gate import pg_importorskip, pg_skip
 
 sa = pg_importorskip("sqlalchemy")
 pg_importorskip("alembic")
@@ -53,7 +53,9 @@ def _require_pgvector(url: str) -> None:
     engine = sa.create_engine(url)
     try:
         if not PgVectorStore.available(engine):
-            pytest.skip("pgvector extension not installed on the test server (RAG reports disabled)")
+            # In required CI (ADR_REQUIRE_PG=1) this is a failure with a clear
+            # diagnostic, never a silent skip of the positive path.
+            pg_skip("pgvector extension not installed on the test server")
     finally:
         engine.dispose()
 
@@ -118,6 +120,55 @@ def test_migration_backed_store_preserves_provenance(rag_schema) -> None:
         assert all(hit.chunk.citations for hit in hits)
         assert any(hit.chunk.source_url == "https://example.test/two" for hit in hits)
         assert store.count() == len(store.chunks("run-1"))
+    finally:
+        engine.dispose()
+
+
+def test_pgvector_insert_retrieve_and_similarity_ranking(rag_schema) -> None:
+    """Real PostgreSQL positive path: migrated table, vector insert, retrieval, cosine ranking."""
+    from deep_research.rag.chunking import Chunk
+
+    url, config = rag_schema
+    command.upgrade(config, "head")
+    _require_pgvector(url)
+    engine = sa.create_engine(url)
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(sa.text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")).first()
+        assert row is not None and row[0]
+        assert PgVectorStore.table_exists(engine) is True
+
+        store = PgVectorStore(engine, "deterministic-3d", session_id="ci-vector-session")
+        first = Chunk(chunk_id="vec-a", run_id="run-vector", kind="report", ord=0,
+                      text="Heat pumps keep COP above two in field trials", citations=[1],
+                      title="A", section="Findings", source_url="https://example.test/a")
+        second = Chunk(chunk_id="vec-b", run_id="run-vector", kind="report", ord=1,
+                       text="Federal credits cover thirty percent of heat pump cost", citations=[2],
+                       title="B", section="Findings", source_url="https://example.test/b")
+        store.replace_run("run-vector", [first, second], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+
+        assert store.count() == 2
+        stored = store.chunks("run-vector")
+        assert [chunk.chunk_id for chunk in stored] == ["vec-a", "vec-b"]
+        assert stored[0].text == first.text
+        assert stored[0].source_url == "https://example.test/a"
+        assert stored[1].citations == [2]
+
+        hits = store.vector_search([1.0, 0.0, 0.0], k=2, run_id="run-vector")
+        assert [chunk.chunk_id for chunk, _ in hits] == ["vec-a", "vec-b"]
+        assert hits[0][1] > hits[1][1]
+        assert hits[0][1] == pytest.approx(1.0, abs=1e-5)
+
+        other = Chunk(chunk_id="vec-other", run_id="run-other", kind="report", ord=0,
+                      text="An unrelated run", citations=[], title="O", section="Findings",
+                      source_url="https://example.test/other")
+        store.replace_run("run-other", [other], [[0.0, 0.0, 1.0]])
+        assert store.count() == 3
+        scoped = store.vector_search([0.0, 0.0, 1.0], k=2, run_id="run-vector")
+        assert {chunk.chunk_id for chunk, _ in scoped} == {"vec-a", "vec-b"}
+        unscoped = store.vector_search([0.0, 0.0, 1.0], k=2)
+        assert unscoped[0][0].chunk_id == "vec-other"
+        assert unscoped[0][1] == pytest.approx(1.0, abs=1e-5)
     finally:
         engine.dispose()
 
