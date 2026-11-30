@@ -14,10 +14,11 @@ import binascii
 import io
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 FORMATS: dict[str, tuple[str, str]] = {
     "pdf": ("application/pdf", "pdf"),
@@ -553,6 +554,18 @@ def _pdf(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
 
 
 # ---------------------------------------------------------------- DOCX
+def _add_page_break(document: Any) -> None:
+    """Insert a page break without depending on python-docx's typing state.
+
+    The locked python-docx release leaves ``add_page_break`` unannotated, but the
+    optional ``export`` extra is not installed in every environment (CI skips it),
+    where ``docx`` then resolves to ``Any``. Casting the method to a typed callable
+    keeps strict MyPy clean in both cases without a ``type: ignore`` that becomes
+    unused when the extra is absent.
+    """
+    cast("Callable[[], None]", document.add_page_break)()
+
+
 def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
     try:
         import docx
@@ -591,7 +604,7 @@ def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
     if doc.charts:
         from docx.shared import Inches
 
-        out.add_page_break()  # type: ignore[no-untyped-call]
+        _add_page_break(out)
         out.add_heading("Charts & Diagrams", level=1)
         for chart in doc.charts:
             image = chart_png(chart)
@@ -604,7 +617,7 @@ def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
     if doc.images or doc.media_notes:
         from docx.shared import Inches
 
-        out.add_page_break()  # type: ignore[no-untyped-call]
+        _add_page_break(out)
         out.add_heading("Images & Media", level=1)
         for name, raw in doc.images:
             out.add_paragraph(name)

@@ -49,6 +49,47 @@ def _citation_index(report: Mapping[str, Any]) -> dict[int, Mapping[str, Any]]:
     return index
 
 
+def _source_evidence_index(report: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Map a source ID to the evidence IDs of records actually linked to it.
+
+    ``claim_evidence_map`` is the only report structure that ties an evidence ID
+    to its source ID (``Evidence.source_id``). Report citation rows carry only a
+    ``source_id``. References marked invalid, missing or unavailable are ignored:
+    a source identifier is never promoted into an evidence identifier.
+    """
+    mapping = report.get("claim_evidence_map")
+    index: dict[str, list[str]] = {}
+    if not isinstance(mapping, Mapping):
+        return index
+
+    accepted: set[tuple[str, str]] = set()
+
+    def add(source_id: Any, evidence_id: Any, availability: Any = None) -> None:
+        source = _text(source_id)
+        evidence = _text(evidence_id)
+        if not source or not evidence:
+            return
+        if availability is not None and availability != "available":
+            return
+        ids = index.setdefault(source, [])
+        if evidence not in ids:
+            ids.append(evidence)
+        accepted.add((source, evidence))
+
+    for row in _rows(mapping.get("claims")):
+        for edge in _rows(row.get("evidence")):
+            add(edge.get("source_id"), edge.get("evidence_id"), edge.get("availability"))
+    # The reverse index is built from every edge, including unavailable ones, so
+    # it cannot vouch for an evidence record on its own. Mirror only pairs that a
+    # claim edge already accepted; never emit an unverified reference here.
+    for entry in _rows(mapping.get("evidence_to_claims")):
+        source = _text(entry.get("source_id"))
+        evidence = _text(entry.get("evidence_id"))
+        if (source, evidence) in accepted and evidence not in index[source]:
+            index[source].append(evidence)
+    return index
+
+
 def _claim_has_evidence(report: Mapping[str, Any], claim: str) -> bool:
     key = normalize_claim_text(claim)
     mapping = report.get("claim_evidence_map")
@@ -94,6 +135,7 @@ def build_citation_verification(report: Mapping[str, Any]) -> dict[str, Any]:
     """Return an additive ``citation_verification`` object for the report."""
     report = report if isinstance(report, Mapping) else {}
     citations = _citation_index(report)
+    source_evidence = _source_evidence_index(report)
     verification = report.get("verification")
     rows = _rows(verification.get("claims") if isinstance(verification, Mapping) else None)
 
@@ -116,9 +158,17 @@ def build_citation_verification(report: Mapping[str, Any]) -> dict[str, Any]:
             if not _relevant(claim, record):
                 reasons.append(f"citation [{number}] is not relevant to the claim text")
                 continue
-            matched.append({"number": number,
-                            "evidence_id": _text(record.get("source_id")) or None,
-                            "url": _text(record.get("url")) or None})
+            source_id = _text(record.get("source_id")) or None
+            evidence_ids = list(source_evidence.get(source_id, [])) if source_id else []
+            matched.append(
+                {
+                    "number": number,
+                    "source_id": source_id,
+                    "evidence_id": evidence_ids[0] if evidence_ids else None,
+                    "evidence_ids": evidence_ids,
+                    "url": _text(record.get("url")) or None,
+                }
+            )
         # H5 is authoritative: a mapped evidence edge must never promote a
         # claim whose verifier verdict is negative (fail closed, like grounding).
         h5_verdict = _text(row.get("verdict")).strip().casefold()

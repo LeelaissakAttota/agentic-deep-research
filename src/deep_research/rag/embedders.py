@@ -34,6 +34,19 @@ def free_api_model(api_base: str, model: str) -> bool:
     return model.endswith(":free") or host in _LOCAL_HOSTS
 
 
+def _embedding_dimension(model: Any) -> int:
+    """Read the vector size across ``sentence-transformers`` API versions.
+
+    Newer releases renamed ``get_sentence_embedding_dimension`` to
+    ``get_embedding_dimension``; the old name remains as a fallback for the
+    version range this project supports and for injected test models.
+    """
+    getter = getattr(model, "get_embedding_dimension", None)
+    if getter is None:
+        getter = model.get_sentence_embedding_dimension
+    return int(getter() or 0)
+
+
 class LocalSTEmbedder:
     """``sentence-transformers`` model run locally (``memory`` extra), L2-normalised vectors."""
 
@@ -44,7 +57,7 @@ class LocalSTEmbedder:
             model = SentenceTransformer(model_name)
         self._model = model
         self.name = model_name
-        self.dimension = int(model.get_sentence_embedding_dimension() or 0)
+        self.dimension = _embedding_dimension(model)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:

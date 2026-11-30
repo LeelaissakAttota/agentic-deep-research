@@ -279,6 +279,88 @@ def test_keys_masked_write_only_and_reloaded(ctl: tuple[TestClient, DeepResearch
     assert secret not in audit and "key_changed" in audit
 
 
+# --- application lifespan (F-02) ----------------------------------------------------
+
+
+def _app_for_lifespan(tmp_path: Path) -> Any:
+    control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path)
+    return build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="deep-research")
+
+
+def test_control_app_uses_lifespan_not_on_event(tmp_path: Path) -> None:
+    """No deprecated ``on_event`` registration may remain on the control app."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        app = _app_for_lifespan(tmp_path)
+    assert not [w for w in caught if "on_event" in str(w.message)]
+    # A bare FastAPI() also has a default, non-None lifespan_context; assert the
+    # custom migrator-supplied lifespan is actually installed instead.
+    assert "_control_lifespan" in app.router.lifespan_context.__qualname__
+
+
+def test_control_lifespan_backfill_runs_once_on_startup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The opt-in backfill runs exactly once during lifespan startup."""
+    import deep_research.cli as cli
+    import deep_research.rag.config as rag_config
+
+    calls: list[Any] = []
+
+    class _Settings:
+        backfill_on_start = True
+
+    monkeypatch.setattr(rag_config, "RagSettings", lambda: _Settings())
+    monkeypatch.setattr(cli, "rag_backfill", lambda runs: calls.append(runs))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with TestClient(_app_for_lifespan(tmp_path)) as client:
+            assert client.get("/control/health").status_code == 200
+    assert calls == [None]
+
+
+def test_control_lifespan_skips_backfill_when_disabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No backfill runs when the opt-in setting is disabled."""
+    import deep_research.cli as cli
+    import deep_research.rag.config as rag_config
+
+    calls: list[Any] = []
+
+    class _Settings:
+        backfill_on_start = False
+
+    monkeypatch.setattr(rag_config, "RagSettings", lambda: _Settings())
+    monkeypatch.setattr(cli, "rag_backfill", lambda runs: calls.append(runs))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with TestClient(_app_for_lifespan(tmp_path)) as client:
+            assert client.get("/control/health").status_code == 200
+    assert calls == []
+
+
+def test_control_lifespan_backfill_failure_does_not_stop_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A backfill exception is logged and never prevents the API from starting."""
+    import deep_research.cli as cli
+    import deep_research.rag.config as rag_config
+
+    class _Settings:
+        backfill_on_start = True
+
+    def _boom(runs: Any) -> None:
+        raise RuntimeError("index unavailable")
+
+    monkeypatch.setattr(rag_config, "RagSettings", lambda: _Settings())
+    monkeypatch.setattr(cli, "rag_backfill", _boom)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with caplog.at_level("WARNING"), TestClient(_app_for_lifespan(tmp_path)) as client:
+            assert client.get("/control/health").status_code == 200
+    assert "rag_backfill_on_start_failed" in caplog.text
+
+
 def test_export_endpoint_returns_files(ctl: tuple[TestClient, DeepResearchControl]) -> None:
     pytest.importorskip("fpdf")
     client, _ = ctl

@@ -764,7 +764,8 @@ def memory_status(vector_dir: Path | None = None) -> dict[str, Any]:
     has_chroma = importlib.util.find_spec("chromadb") is not None
     on_disk = sum(f.stat().st_size for f in vdir.rglob("*") if f.is_file()) if vdir.exists() else 0
     return {"embedder": "all-MiniLM-L6-v2 (local)" if has_st else "hashing (deterministic fallback)",
-            "reranker": "ms-marco-MiniLM-L-6-v2 (local)" if has_st else "lexical overlap (fallback)",
+            # memory_search() always uses LexicalReranker; a cross-encoder belongs to report RAG only.
+            "reranker": "lexical overlap (memory search)",
             "vector_store": "Chroma (local)" if has_chroma else "local JSON (fallback)",
             "path": str(vdir), "bytes_on_disk": on_disk}
 
