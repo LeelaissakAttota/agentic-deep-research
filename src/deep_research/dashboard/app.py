@@ -259,6 +259,7 @@ def rag_service() -> Any:
 
 store = RunStore(ROOT)
 prefs = Prefs(ROOT / "prefs.json", default_mode=Settings().research_mode)
+os.environ["DEEP_RESEARCH_DISPLAY_TZ"] = str(prefs.load().get("display_tz") or "Asia/Kolkata")
 _theme = _THEMES.get(str(prefs.load().get("theme") or ""), _THEMES["Warm paper"])
 st.markdown(
     "<style>:root {" + "".join(f"--{k}:{v};" for k, v in _theme.items()) + "}</style>",
@@ -1273,6 +1274,16 @@ def export_buttons(report: dict[str, Any], run_id: str) -> None:
     labels = {"pdf": "PDF", "docx": "Word", "pptx": "Slides", "json": "JSON", "md": "Markdown", "html": "HTML"}
     a, b = st.columns([2, 1], vertical_alignment="bottom")
     fmt = a.selectbox("Format", list(labels), format_func=labels.__getitem__, key=f"exp_fmt_{run_id}")
+    preview_dir = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
+    preview_path = preview_dir / "preview" / f"{run_id}.html"
+    base = os.environ.get("DEEP_RESEARCH_PREVIEW_BASE", "http://127.0.0.1:8765").rstrip("/")
+    try:
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        preview_path.write_bytes(export_report(report, "html"))
+        st.markdown(f"<a class='btn g' target='_blank' href='{base}/dashboard_runs/preview/{run_id}.html'>"
+                    "Open in browser (HTML preview) ↗</a>", unsafe_allow_html=True)
+    except Exception:  # noqa: BLE001 - preview is additive; download still works
+        pass
     try:
         data = export_report(report, fmt)
     except ExportUnavailable as exc:
@@ -1556,7 +1567,13 @@ def page_settings() -> None:
         themes = list(_THEMES)
         saved_theme = str(p.get("theme") or "Warm paper")
         theme = a.selectbox("Theme", themes, index=themes.index(saved_theme) if saved_theme in themes else 0)
-        b.selectbox("Time zone", [f"{zone} (system)"], disabled=True)
+        from zoneinfo import available_timezones
+
+        zones = sorted(available_timezones())
+        saved_zone = str(p.get("display_tz") or "Asia/Kolkata")
+        zone = b.selectbox("Time zone", zones,
+                           index=zones.index(saved_zone) if saved_zone in zones else zones.index("Asia/Kolkata"),
+                           help="Used for every timestamp shown in the dashboard.")
         mode = a.selectbox("Default research mode", ["offline", "live"],
                            index=["offline", "live"].index(p["default_mode"]),
                            format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)",
@@ -1571,7 +1588,7 @@ def page_settings() -> None:
                 chosen_tools.append(tool_id)
         if st.button("Save Changes", type="primary", key="savegen"):
             act(lambda: prefs.save(default_mode=mode, list_limit=int(lim), theme=theme,
-                                   enabled_tools=chosen_tools, demo_mode=False))
+                                   display_tz=zone, enabled_tools=chosen_tools, demo_mode=False))
     with t[1]:
         a, b = st.columns(2, gap="medium")
         with a, st.container(border=True):

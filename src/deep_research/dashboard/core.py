@@ -931,7 +931,8 @@ class Prefs:
 
     DEFAULTS: dict[str, Any] = {"default_mode": "offline", "step_approval": False, "list_limit": 5,
                                 "show_closed": True, "last_seen_version": "", "demo_mode": False,
-                                 "theme": "Warm paper", "enabled_tools": []}
+                                 "theme": "Warm paper", "enabled_tools": [],
+                                 "display_tz": "Asia/Kolkata"}
 
     def __init__(self, path: Path, default_mode: str | None = None) -> None:
         self.path = path
