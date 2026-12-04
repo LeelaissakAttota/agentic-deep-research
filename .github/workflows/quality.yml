@@ -162,7 +162,7 @@ jobs:
         run: uv run --no-sync -- python scripts/check_dependency_policy.py audit --report pip-audit.json --exceptions internal-docs/security-scans/dependency_exceptions.json --production-only --production-closure production-closure.json
       - name: Upload audit evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dependency-audit-evidence
           path: |
