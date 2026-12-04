@@ -13,7 +13,7 @@ import math
 from typing import Any
 from urllib.parse import urlparse
 
-from deep_research.memory.embeddings import Embedder
+from deep_research.memory.embeddings import Embedder, quiet_hf_defaults
 from deep_research.rag.config import RagSettings
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"})
@@ -52,6 +52,7 @@ class LocalSTEmbedder:
 
     def __init__(self, model_name: str, model: Any | None = None) -> None:
         if model is None:
+            quiet_hf_defaults()
             from sentence_transformers import SentenceTransformer
 
             model = SentenceTransformer(model_name)
@@ -126,6 +127,8 @@ def _api_key(settings: RagSettings) -> str:
 
 def embeddings_ready(settings: RagSettings) -> tuple[bool, str]:
     """Cheap check (no model load, no network): can the configured provider run here?"""
+    if settings.embeddings == "hashing":
+        return True, f"hashing-{settings.hashing_dim} (built-in, offline)"
     if settings.embeddings == "local":
         if importlib.util.find_spec("sentence_transformers") is None:
             return False, "sentence-transformers not installed (pip install -e '.[rag]')"
@@ -144,6 +147,11 @@ def build_embedder(settings: RagSettings) -> Embedder | None:
     if not ok:
         return None
     try:
+        if settings.embeddings == "hashing":
+            # Step 4: dependency-free deterministic embedder, so the demo RAG path needs no extra.
+            from deep_research.memory.embeddings import HashingEmbedder
+
+            return HashingEmbedder(settings.hashing_dim)
         if settings.embeddings == "local":
             return LocalSTEmbedder(settings.model)
         return OpenAICompatEmbedder(settings.api_base, settings.api_model, _api_key(settings),

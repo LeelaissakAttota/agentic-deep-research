@@ -245,7 +245,8 @@ class ClaimVerifier:
         try:
             reply, model_id = await ask_json(self.gateway, BATCH_JUDGE_PROMPT.format(
                 count=len(pairs), guard=UNTRUSTED_PREAMBLE, items=items),
-                max_tokens=min(900, 200 * len(pairs)), timeout_seconds=min(self.timeout_seconds, 8.0))
+                max_tokens=min(900, 200 * len(pairs)), timeout_seconds=min(self.timeout_seconds, 8.0),
+                operation="claim_verification")
         except AgentDecisionError as exc:
             return None, exc.reason
         except Exception as exc:
@@ -285,7 +286,8 @@ class ClaimVerifier:
             reply, model_id = await ask_json(self.gateway, JUDGE_PROMPT.format(
                 claim=wrap_untrusted(claim.text), evidence=wrap_untrusted(joined),
                 guard=UNTRUSTED_PREAMBLE),
-                                             max_tokens=300, timeout_seconds=self.timeout_seconds)
+                                             max_tokens=300, timeout_seconds=self.timeout_seconds,
+                                             operation="claim_verification")
         except AgentDecisionError as exc:
             return None, exc.reason
         except Exception as exc:  # budget exhaustion or provider bug: fall back, never fail the report

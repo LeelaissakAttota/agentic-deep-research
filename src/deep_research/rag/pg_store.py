@@ -1,10 +1,13 @@
 """A pgvector chunk index backed by Alembic revision 0002 (no runtime DDL).
 
 The legacy :class:`~deep_research.rag.index.PgVectorIndex` creates its own tables
-on first use. This store deliberately does not: the table and its index are
-created by ``0002_grounded_rag_chunks``, and when pgvector or that migration is
-missing :func:`open_grounded_index` falls back to the local index instead of
-crashing. Embeddings are stored with pgvector's ``<=>`` operator.
+on first use and is no longer selected by any RAG entry point. This store
+deliberately performs no runtime DDL: the table and its index are created by
+``0002_grounded_rag_chunks``. :func:`open_grounded_index` is the single backend
+selection policy used by both ``build_service`` and ``build_grounded_service``:
+``ADR_RAG_INDEX=pgvector`` fails closed with an actionable error when a
+prerequisite is missing, while ``auto`` may use the local index with an explicit
+reason. Embeddings are stored with pgvector's ``<=>`` operator.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from typing import Any
 import sqlalchemy as sa
 
 from deep_research.persistence.schema import rag_doc_chunks
+from deep_research.tenancy.db import tenant_transaction
 from deep_research.rag.chunking import Chunk
 from deep_research.rag.config import RagSettings
 from deep_research.rag.index import ChunkIndex, LocalIndex, _vec_literal
@@ -42,10 +46,11 @@ class PgVectorStore:
 
     name = "pgvector (migration-backed)"
 
-    def __init__(self, engine: Any, model: str, session_id: str = "") -> None:
+    def __init__(self, engine: Any, model: str, session_id: str = "", tenant_id: str | None = None) -> None:
         self.engine = engine
         self.model = model
         self.session_id = session_id
+        self.tenant_id = tenant_id
         self._type: str | None = None
 
     @staticmethod
@@ -103,34 +108,37 @@ class PgVectorStore:
         rows = [{
             "m": self.model, "s": session, "r": run_id, "id": c.chunk_id, "k": c.kind, "o": c.ord,
             "t": c.title, "sec": c.section, "u": c.source_url, "c": json.dumps(list(c.citations)),
-            "x": c.text, "e": _vec_literal(v),
+            "x": c.text, "e": _vec_literal(v), "tn": self.tenant_id,
         } for c, v in zip(chunks, vectors)]
-        with self.engine.begin() as conn:  # one transaction: no half-indexed run is visible
+        with tenant_transaction(self.engine, self.tenant_id or "") as conn:  # one transaction: no half-indexed run is visible
             conn.execute(sa.text(f"DELETE FROM {TABLE} WHERE model = :m AND session_id = :s AND run_id = :r"),
                          {"m": self.model, "s": session, "r": run_id})
             if rows:
                 conn.execute(sa.text(
-                    f"INSERT INTO {TABLE} (model, session_id, run_id, chunk_id, kind, ord, title, section, "
+                    f"INSERT INTO {TABLE} (model, tenant_id, session_id, run_id, chunk_id, kind, ord, title, section, "
                     f"source_url, citations, chunk_text, embedding) "
-                    f"VALUES (:m, :s, :r, :id, :k, :o, :t, :sec, :u, :c, :x, CAST(:e AS {vector_type}))"
+                    f"VALUES (:m, :tn, :s, :r, :id, :k, :o, :t, :sec, :u, :c, :x, CAST(:e AS {vector_type}))"
                 ), rows)
 
     def chunks(self, run_id: str | None = None) -> list[Chunk]:
         session = self.session_id or ""
         where = "model = :m"
         params: dict[str, Any] = {"m": self.model}
+        if self.tenant_id is not None:
+            where += " AND tenant_id = :tn"
+            params["tn"] = self.tenant_id
         if session:
             where += " AND session_id = :s"
             params["s"] = session
         if run_id is not None:
             where += " AND run_id = :r"
             params["r"] = run_id
-        with self.engine.connect() as conn:
+        with tenant_transaction(self.engine, self.tenant_id or "") as conn:
             rows = conn.execute(sa.text(f"SELECT {_COLS} FROM {TABLE} WHERE {where} ORDER BY run_id, ord"), params).all()
         return [self._chunk(row) for row in rows]
 
     def count(self) -> int:
-        with self.engine.connect() as conn:
+        with tenant_transaction(self.engine, self.tenant_id or "") as conn:
             return int(conn.execute(sa.text(f"SELECT count(*) FROM {TABLE} WHERE model = :m"),
                                     {"m": self.model}).scalar() or 0)
 
@@ -141,6 +149,9 @@ class PgVectorStore:
         distance = self._distance_op()
         where = f"model = :m AND {self._dims_fn()}(embedding) = :d"
         params: dict[str, Any] = {"m": self.model, "d": len(vector), "e": _vec_literal(vector), "k": int(k)}
+        if self.tenant_id is not None:
+            where += " AND tenant_id = :tn"
+            params["tn"] = self.tenant_id
         if self.session_id:
             where += " AND session_id = :s"
             params["s"] = self.session_id
@@ -151,34 +162,88 @@ class PgVectorStore:
             f"SELECT {_COLS}, 1 - (embedding {distance} CAST(:e AS {vector_type})) AS score FROM {TABLE} "
             f"WHERE {where} ORDER BY embedding {distance} CAST(:e AS {vector_type}) LIMIT :k"
         )
-        with self.engine.connect() as conn:
+        with tenant_transaction(self.engine, self.tenant_id or "") as conn:
             rows = conn.execute(sa.text(sql), params).all()
         return [(self._chunk(row), float(row._mapping["score"])) for row in rows]
 
 
+def _resolve_engine(engine: Any | None, database_url: str | None) -> tuple[Any | None, str]:
+    """Return ``(engine, reason)``; failures with driver text stay in the caller."""
+    if engine is not None:
+        return engine, ""
+    if database_url is None:
+        from deep_research.scale.config import ScaleSettings
+
+        database_url = ScaleSettings().secret("database_url")
+    if not database_url:
+        return None, "ADR_DATABASE_URL not set"
+    if importlib.util.find_spec("sqlalchemy") is None or importlib.util.find_spec("psycopg") is None:
+        return None, "postgres extra not installed"
+    from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+
+    return sa.create_engine(normalize_database_url(database_url), pool_pre_ping=True, future=True), ""
+
+
+def _probe_store(engine: Any) -> str:
+    """Return the first unmet prerequisite, or an empty string when usable."""
+    if not PgVectorStore.available(engine):
+        return "pgvector extension not available"
+    if not PgVectorStore.table_exists(engine):
+        return "Alembic 0002 not applied (adr_rag_doc_chunks missing)"
+    return ""
+
+
 def open_grounded_index(settings: RagSettings, model: str, *, session_id: str = "",
-                        database_url: str | None = None, engine: Any | None = None) -> tuple[ChunkIndex, str]:
-    """``(index, reason)``: migration-backed pgvector when usable, else local."""
+                        database_url: str | None = None, engine: Any | None = None,
+                        tenant_id: str | None = None) -> tuple[ChunkIndex, str]:
+    """The one authoritative backend policy for every RAG entry point.
+
+    * ``ADR_RAG_INDEX=local`` uses the local index by explicit opt-in.
+    * ``ADR_RAG_INDEX=pgvector`` requires ``ADR_DATABASE_URL``, the pgvector
+      extension and Alembic revision 0002. Any missing prerequisite raises
+      :class:`RagStorageUnavailable`; there is never a silent local fallback.
+    * ``ADR_RAG_INDEX=auto`` prefers the migration-backed store and may use the
+      local index, but always reports that choice in ``reason``.
+
+    * A tenant-scoped call (``tenant_id`` given, or the execution is marked
+      tenant-bound) never uses the local index: the local index has no tenant
+      column, so it could mix tenants' chunks (S-07 / D2). Such a call needs the
+      migration-backed store or fails closed with :class:`RagStorageUnavailable`.
+      A tenant-bound execution that lost its context raises ``PermissionError``.
+
+    The returned ``reason`` never contains a database URL or driver text.
+    """
+    from deep_research.tenancy.context import require_tenant_id, tenant_binding_required
+
+    if tenant_id is None and tenant_binding_required():
+        tenant_id = require_tenant_id()  # raises PermissionError when the context was lost
+    tenant_scoped = tenant_id is not None
+    if tenant_scoped and settings.index == "local":
+        raise RagStorageUnavailable(
+            "tenant-scoped RAG requires the migration-backed pgvector store; "
+            "ADR_RAG_INDEX=local has no tenant isolation"
+        )
     local = LocalIndex(Path(settings.index_dir), model)
     if settings.index == "local":
         return local, "ADR_RAG_INDEX=local"
+    strict = settings.index == "pgvector"
     try:
-        if engine is None:
-            if database_url is None:
-                from deep_research.scale.config import ScaleSettings
-
-                database_url = ScaleSettings().secret("database_url")
-            if not database_url:
-                return local, "ADR_DATABASE_URL not set"
-            if importlib.util.find_spec("sqlalchemy") is None or importlib.util.find_spec("psycopg") is None:
-                return local, "postgres extra not installed"
-            from deep_research.persistence.sqlalchemy_repository import normalize_database_url
-
-            engine = sa.create_engine(normalize_database_url(database_url), pool_pre_ping=True, future=True)
-        if not PgVectorStore.available(engine):
-            return local, "pgvector extension not available"
-        if not PgVectorStore.table_exists(engine):
-            return local, "Alembic 0002 not applied"
-        return PgVectorStore(engine, model, session_id), "pgvector (migration-backed)"
+        engine, reason = _resolve_engine(engine, database_url)
+        if engine is not None and not reason:
+            reason = _probe_store(engine)
     except Exception:  # noqa: BLE001 - never echo the URL or the original exception
-        return local, "pgvector storage unavailable"
+        engine, reason = None, "pgvector storage unavailable"
+    if not reason:
+        assert engine is not None  # narrowed above; both checks succeeded
+        return PgVectorStore(engine, model, session_id, tenant_id=tenant_id), "pgvector (migration-backed)"
+    if strict:
+        raise RagStorageUnavailable(
+            "ADR_RAG_INDEX=pgvector requires ADR_DATABASE_URL, the pgvector extension "
+            f"and Alembic revision 0002; unavailable: {reason}"
+        )
+    if tenant_scoped:
+        raise RagStorageUnavailable(
+            "tenant-scoped RAG requires ADR_DATABASE_URL, the pgvector extension and "
+            f"Alembic revision 0002 (no local fallback); unavailable: {reason}"
+        )
+    return local, f"ADR_RAG_INDEX=auto: {reason}; using local index"

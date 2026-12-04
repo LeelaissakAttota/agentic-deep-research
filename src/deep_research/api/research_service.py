@@ -21,7 +21,7 @@ from deep_research.demo.agent import DeterministicResearchAgent
 from deep_research.core.agents.research_agent import ResearchAgent
 from deep_research.core.agents.evaluation_agent import DeterministicEvaluationAgent, EvaluationAgent
 from deep_research.core.agents.planning_agent import DeterministicPlanningAgent, PlanningAgent
-from deep_research.core.agents.report_agent import DeterministicReportAgent
+from deep_research.core.agents.report_agent import DeterministicReportAgent, ReportAgent
 from deep_research.demo import DEMO_BANNER
 from deep_research.demo.tools import DEMO_TOOL_IDS
 from deep_research.verification.fact_check import ClaimVerifier
@@ -46,11 +46,24 @@ from deep_research.persistence.contracts import (
     ResearchSessionRepository,
 )
 from deep_research.runtime.contracts import OperationKind, RuntimeControlError
+from deep_research.runtime.token_ledger import TokenLedger, current_operation
 from deep_research.runtime.harness import ExecutionHarness, InMemoryRuntimeObserver
 from deep_research.security import find_sensitive_data_path
 
 # P3-05: bounded staleness window for the process-local read cache.
 _CACHE_TTL_SECONDS = 2.0
+
+
+def _current_tenant_id() -> str | None:
+    """Return the tenant id bound to this execution.
+
+    ``None`` means a genuine legacy/self-hosted execution. A tenant-bound
+    execution whose context was lost raises ``PermissionError`` instead of
+    silently degrading to unscoped access (D1).
+    """
+    from deep_research.tenancy.context import require_tenant_id
+
+    return require_tenant_id()
 
 
 # Sentinel: an omitted session_repository means "real engine"; only an explicit None is cache-only.
@@ -76,6 +89,7 @@ class _CacheEntry(NamedTuple):
     state: ResearchState
     token: str | None  # authoritative saved_at; None = warmed by submit, not yet validated
     inserted: float
+    tenant_id: str | None = None
 
     def __getattr__(self, name: str) -> Any:
         # Backward compatibility: existing callers read ResearchState fields from _states.
@@ -91,12 +105,16 @@ class _RunContext:
     hook, model limiter or learning run.
     """
 
+    tenant_id: str | None = None
     learning_run: Any = None
     gateway: ModelGateway | None = None
     budget_hook: Callable[[str], None] | None = None
     limiter: Any = None  # asyncio.Semaphore bound to the running loop
     harness: Any = None  # ExecutionHarness for this run, used for token metering
     gateways: list[Any] = field(default_factory=list)  # provider gateways to close at run end
+    rag_context_error: dict[str, str] | None = None  # advisory RAG failure (type only, never details)
+    rag_context_info: dict[str, Any] | None = None  # which retrieval fed the run (labels/counts only)
+    token_ledger: TokenLedger = field(default_factory=TokenLedger)  # Step 5: per-agent token counts
 
 
 # Per-run state lives in a ContextVar: concurrent submit() calls run in separate
@@ -116,16 +134,22 @@ def _current_run() -> _RunContext:
     return ctx if ctx is not None else _RunContext()
 
 
-def _rag_for_report_agent() -> Any | None:
+def _rag_for_report_agent(tenant_id: str | None = None) -> Any | None:
     """Build the default grounded RAG service for report generation.
 
     `ADR_RAG_ENABLED` defaults to false, so no model or network call happens in
     the default path. Any unavailable backend degrades to no grounded context.
+    A tenant-bound run passes its captured ``tenant_id`` so retrieval can never
+    fall back to unscoped chunks.
     """
     try:
         from deep_research.rag.service import build_grounded_service
 
-        return build_grounded_service()
+        if tenant_id is None:
+            return build_grounded_service()
+        return build_grounded_service(tenant_id=tenant_id)
+    except PermissionError:
+        raise  # a lost tenant context is an authorization failure, never "no RAG" (D1)
     except Exception:  # noqa: BLE001 - additive retrieval must never break a run
         return None
 
@@ -314,7 +338,10 @@ def _normalize_report(report: dict[str, Any]) -> dict[str, Any]:
 class ResearchSubmission(BaseModel):
     """Validated product request for one bounded research run."""
 
-    model_config = ConfigDict(extra="forbid")
+    # A-03: pydantic otherwise echoes the rejected input dict (which can hold
+    # credential values) in ``str(ValidationError)``. The HTTP handler already
+    # emits only loc/msg/type; this keeps raw exceptions equally non-leaking.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     objective: str = Field(min_length=1, max_length=10_000)
     metadata: dict[str, str | int | float | bool | None] = Field(
@@ -470,17 +497,21 @@ class ResearchApplication:
         ctx = _RunContext()
         run_token = _RUN_CONTEXT.set(ctx)
         try:
+            # Capture the authenticated tenant once. Every RAG/cache operation in
+            # this run uses this value, so an execution that loses its context
+            # mid-run can never fall back to unscoped access (D1).
+            ctx.tenant_id = _current_tenant_id()
             learning = self.learning
             sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
             ctx.learning_run = learning.before_run(submission.objective, sources) if learning else None
             orchestrator = self._build_orchestrator()
             try:
                 from deep_research.rag.config import RagSettings
-                from deep_research.rag.service import build_service
+                from deep_research.rag.service import build_grounded_service
 
                 rag_settings = RagSettings()
                 if rag_settings.enabled and rag_settings.research_context:
-                    service = build_service(rag_settings)
+                    service = build_grounded_service(rag_settings, tenant_id=ctx.tenant_id)
                     if service is not None:
                         lines: list[str] = []
                         used = 0
@@ -491,8 +522,16 @@ class ResearchApplication:
                             lines.append(text)
                             used += len(text)
                         orchestrator.prior_work = lines
-            except Exception:  # noqa: BLE001 - advisory context must never fail a run
+                        # Step 4: say which retrieval fed the run (labels and counts only).
+                        ctx.rag_context_info = {"retrieval": str(getattr(service, "label", "unknown")),
+                                                "kg": bool(getattr(rag_settings, "kg", False)),
+                                                "advisory_hits": len(lines)}
+            except PermissionError:
+                raise  # lost tenant context: fail closed (D1), never an unscoped fallback
+            except Exception as exc:  # noqa: BLE001 - advisory context must never fail a run
                 orchestrator.prior_work = []
+                # Only the exception type is kept: no URL, driver text or chunk content (S-07).
+                ctx.rag_context_error = {"error_type": type(exc).__name__}
             # A-08: an explicit gate (control API) always wins; otherwise use the
             # injected application gate or the opt-in human gate from settings.
             orchestrator.step_gate = self._effective_step_gate(step_gate)
@@ -515,6 +554,13 @@ class ResearchApplication:
                 # H1/M10: report the mode that actually ran, not a hard-coded label.
                 report["agent_mode"] = self.resolved_agent_mode
                 report["research_mode"] = self.settings.research_mode
+                if ctx.rag_context_error is not None:
+                    report["rag_context_error"] = dict(ctx.rag_context_error)
+                if ctx.rag_context_info is not None:
+                    report["rag_context"] = dict(ctx.rag_context_info)
+                token_usage = self._token_usage_report(ctx, str(run_id or state.id))
+                if token_usage is not None:
+                    report["token_usage"] = token_usage
                 report["synthetic"] = bool(
                     report.get("synthetic", self.settings.research_mode != "live")
                 )
@@ -523,13 +569,15 @@ class ResearchApplication:
                 # as advisory prior work. Retrieval never changes this report.
                 try:
                     from deep_research.rag.config import RagSettings
-                    from deep_research.rag.service import build_service
+                    from deep_research.rag.service import build_grounded_service
 
                     rag_settings = RagSettings()
                     if rag_settings.enabled and rag_settings.auto_index:
-                        service = build_service(rag_settings)
+                        service = build_grounded_service(rag_settings, tenant_id=ctx.tenant_id)
                         if service is not None:
                             service.index_report(str(run_id or state.id), report, title=request.objective)
+                except PermissionError:
+                    raise  # lost tenant context: fail closed (D1)
                 except Exception as exc:  # noqa: BLE001 - optional index must never fail a report
                     report["rag_index_error"] = {"error_type": type(exc).__name__}
             if learning is not None and ctx.learning_run is not None:
@@ -549,7 +597,7 @@ class ResearchApplication:
                 # Re-insert so a hit/refresh moves the entry to the tail:
                 # dict preserves insertion order, making eviction LRU, not FIFO.
                 self._states.pop(state.id, None)
-                self._states[state.id] = _CacheEntry(state.model_copy(deep=True), None, time.monotonic())
+                self._states[state.id] = _CacheEntry(state.model_copy(deep=True), None, time.monotonic(), ctx.tenant_id)
                 while len(self._states) > self.max_sessions:
                     oldest_session_id = next(iter(self._states))
                     del self._states[oldest_session_id]
@@ -567,12 +615,35 @@ class ResearchApplication:
                         pass
             _RUN_CONTEXT.reset(run_token)
 
+    def _verified_session_owner(self, session_id: UUID) -> str | None:
+        """Return the persisted owner, or fail closed when it cannot be verified.
+
+        A repository without the ownership hook is treated exactly like a
+        foreign/NULL owner under an active tenant: access is denied (D2/R1).
+        """
+        owner_check = getattr(self.session_repository, "session_tenant_id", None)
+        if not callable(owner_check):
+            raise PermissionError("cross-tenant session access denied")
+        owner = owner_check(session_id)
+        return None if owner is None else str(owner)
+
+    def _assert_resume_ownership(self, session_id: UUID) -> None:
+        """Fail closed when resuming a session owned by another tenant (F-04)."""
+        tenant_id = _current_tenant_id()
+        if tenant_id is None:
+            return
+        if self._verified_session_owner(session_id) != tenant_id:
+            # Missing, legacy/NULL-owner and foreign sessions all fail closed
+            # before the orchestrator can load or overwrite them.
+            raise PermissionError("cross-tenant session access denied")
+
     async def _resume_or_start(
         self, orchestrator: MasterResearchOrchestrator, submission: ResearchSubmission, request: ResearchRequest
     ) -> ResearchState:
         """Normalize resume failures to typed client errors; never to a database outage."""
         if submission.resume_session_id is None or not self.settings.resume_from_checkpoint:
             return await orchestrator.start_research(request)
+        self._assert_resume_ownership(submission.resume_session_id)
         try:
             return await orchestrator.resume_research(submission.resume_session_id)
         except ResumeNotAllowedError as exc:
@@ -657,16 +728,40 @@ class ResearchApplication:
             return value if value is None else str(value)
         return self.session_repository.load_session(session_id).saved_at.isoformat()
 
+    def _deny_tenant_access(self, detail: str) -> None:
+        self._record_cache_event("denied")
+        raise PermissionError(detail)
+
+    def _assert_visible_to_tenant(
+        self, session_id: UUID, entry: _CacheEntry | None, tenant_id: str | None
+    ) -> None:
+        """Reject NULL/legacy or foreign cache entries and re-verify the owner (D2)."""
+        if entry is None or tenant_id is None:
+            return
+        if entry.tenant_id != tenant_id:
+            self._deny_tenant_access("cross-tenant cache access denied")
+        # Ownership is re-verified against PostgreSQL on every cache read.
+        if self._verified_session_owner(session_id) != tenant_id:
+            self._deny_tenant_access("cross-tenant cache access denied")
+
+    def _assert_session_owner(self, session_id: UUID, tenant_id: str | None) -> None:
+        if tenant_id is not None and self._verified_session_owner(session_id) != tenant_id:
+            self._deny_tenant_access("cross-tenant session access denied")
+
     def get(self, session_id: UUID) -> ResearchRunResponse | None:
         """Read with bounded coherence: fresh + token-valid entries are served from cache.
 
         PostgreSQL remains authoritative. A stale token, expired TTL or cold cache
         triggers a full reload; database failures propagate (fail closed). The public
-        API contract is unchanged.
+        API contract is unchanged. A tenant-bound caller can only ever read entries
+        and rows owned by its own tenant: NULL/legacy owners and entries written by
+        another tenant are denied (D2).
         """
         now = time.monotonic()
+        tenant_id = _current_tenant_id()
         with self._cache_lock:
             entry = self._states.get(session_id)
+        self._assert_visible_to_tenant(session_id, entry, tenant_id)
         if entry is not None and (now - entry.inserted) < self._cache_ttl_seconds:
             try:
                 token = self._authoritative_token(session_id)
@@ -680,17 +775,24 @@ class ResearchApplication:
         else:
             self._record_cache_event("miss")  # cold / TTL expired
 
+        # Checked before loading so an unknown id and a foreign id are
+        # indistinguishable (both 403), preserving tenant-enumeration resistance.
+        self._assert_session_owner(session_id, tenant_id)
+
         try:
             snapshot = self.session_repository.load_session(session_id)
         except PersistenceNotFoundError:
             with self._cache_lock:
                 self._states.pop(session_id, None)
             return None
+        # The repository also checks ownership in the same statement as the
+        # payload read; this guards simpler repository implementations.
+        self._assert_session_owner(session_id, tenant_id)
         response = self._response(snapshot.state)
         with self._cache_lock:
             self._states.pop(session_id, None)  # refresh recency before eviction
             self._states[session_id] = _CacheEntry(
-                snapshot.state.model_copy(deep=True), snapshot.saved_at.isoformat(), time.monotonic()
+                snapshot.state.model_copy(deep=True), snapshot.saved_at.isoformat(), time.monotonic(), tenant_id
             )
             while len(self._states) > self.max_sessions:
                 oldest_session_id = next(iter(self._states))
@@ -726,6 +828,7 @@ class ResearchApplication:
 
         def charge_model_call(operation: str) -> None:
             harness.budget.before_call(OperationKind.MODEL, operation=operation)
+            self._check_run_spend(ctx, operation)
 
         # The harness must be visible in the run context BEFORE the gateway is
         # built: _bounded_gateway() only wraps a gateway with MeteredModelGateway
@@ -769,13 +872,16 @@ class ResearchApplication:
         # and index snapshots. PostgreSQL checkpointing is mandatory regardless of memory mode:
         # with memory off the orchestrator still receives the plain repository.
         memory = self.long_term_memory
+        # Prefer the tenant captured by submit(); a direct builder call resolves
+        # the ambient binding (and fails closed when it is bound but missing).
+        rag_tenant_id = ctx.tenant_id if ctx.tenant_id is not None else _current_tenant_id()
 
         return MasterResearchOrchestrator(
             planning_agent=planning_agent,
             research_agent=self._wrap_research_agent(self._build_research_agent()),
             analysis_agent=self._analysis_agent(gateway, charge_model_call, preamble),
             evaluation_agent=evaluation_agent,
-            report_agent=DeterministicReportAgent(
+            report_agent=self._report_agent(gateway, charge_model_call)(
                 # Verification runs last, when the run budget is spent and the
                 # free-model judge is unreliable/slow. Use the deterministic
                 # offline heuristic (clearly labelled advisory, never verified)
@@ -786,7 +892,7 @@ class ResearchApplication:
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,
                 synthetic=self.settings.research_mode != "live",
-                rag=_rag_for_report_agent(),
+                rag=_rag_for_report_agent(rag_tenant_id),
             ),
             max_iterations=limits.max_research_iterations,
             live_mode=self.settings.research_mode == "live",
@@ -869,6 +975,20 @@ class ResearchApplication:
                                              max_lessons=self.settings.self_improvement_max_lessons)
         return self._learning
 
+    def _report_agent(self, gateway: Any, charge: Any) -> Callable[..., ReportAgent]:
+        """Step 3: the LLM report agent when a gateway exists, else the deterministic one.
+
+        Returned as a factory so both receive the same verification/RAG arguments.
+        """
+        if gateway is None:
+            return DeterministicReportAgent
+        from functools import partial
+
+        from deep_research.core.agents.llm_report_agent import LlmReportAgent
+
+        return partial(LlmReportAgent, gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
+                       budget_hook=charge)
+
     def _analysis_agent(self, gateway: Any, charge: Any, preamble: str = "") -> AnalysisAgent:
         """Live runs get source-grounded claims (LLM when configured, extractive otherwise)."""
         if self.settings.research_mode != "live":
@@ -900,6 +1020,7 @@ class ResearchApplication:
 
             def charge(operation: str) -> None:
                 harness.budget.before_call(OperationKind.MODEL, operation=operation)
+                self._check_run_spend(ctx, operation)
 
             ctx.harness, ctx.budget_hook = harness, charge
         if self._model_limiter is None:
@@ -921,8 +1042,15 @@ class ResearchApplication:
         """True when LLM agents decide planning, evaluation and tool choice for this run."""
         if self.settings.research_mode != "live" or self.settings.agent_mode == "deterministic":
             return False
-        key = self.settings.openrouter_api_key
-        return bool(key and key.get_secret_value().strip())
+        # Step 3 / F-10: any configured text provider enables the LLM agents, not only
+        # OpenRouter. Paid native providers additionally require the explicit
+        # ``DEEP_RESEARCH_AGENT_MODE=llm`` so a stray key can never start paid calls.
+        from deep_research.core.provider_wiring import PAID_TEXT_PROVIDERS, text_provider_name
+
+        provider = text_provider_name(self.settings)
+        if provider is None:
+            return False
+        return provider not in PAID_TEXT_PROVIDERS or self.settings.agent_mode == "llm"
 
     def _agent_gateway(self) -> ModelGateway | None:
         if not self.agentic:
@@ -964,9 +1092,47 @@ class ResearchApplication:
         bounded: ModelGateway = BoundedModelGateway(gateway, limiter=limiter)
         if ctx.harness is not None:
             bounded = MeteredModelGateway(
-                bounded, lambda tokens: self._record_run_tokens(ctx, tokens)
+                bounded, lambda tokens: self._record_run_tokens(ctx, tokens),
+                record_usage=lambda model_id, usage: ctx.token_ledger.record(current_operation(), model_id, usage),
             )
         return bounded
+
+    def _price_catalog(self) -> Any:
+        from deep_research.runtime.cost import load_catalog
+
+        return load_catalog(self.settings.cost_catalog_path)
+
+    def _check_run_spend(self, ctx: _RunContext, operation: str) -> None:
+        """Step 5: stop the run before the next model call once known spend reaches the cap.
+
+        Raises :class:`CostBudgetExceeded` (``FailureKind.BUDGET``), the same run-level
+        stop the token budget uses: the orchestrator ends the run safely and keeps
+        what it already has. ``cost_hard_cap_usd=0`` (default) disables this.
+        """
+        cap = self.settings.cost_hard_cap_usd
+        if cap <= 0 or not len(ctx.token_ledger):
+            return
+        from deep_research.runtime.cost import CostBudgetExceeded
+
+        spent = ctx.token_ledger.spent_usd(self._price_catalog())
+        if spent >= cap - 1e-12:
+            raise CostBudgetExceeded(spent, 0.0, cap, operation=f"run_budget.{operation}")
+
+    def _token_usage_report(self, ctx: _RunContext, run_id: str) -> dict[str, Any] | None:
+        """Per-agent token/cost table for the report (+ optional PostgreSQL ledger)."""
+        if not len(ctx.token_ledger):
+            return None
+        summary = ctx.token_ledger.summary(self._price_catalog())
+        summary["budget_usd"] = self.settings.cost_hard_cap_usd or None
+        if self.settings.token_usage_store == "postgres":
+            from deep_research.persistence.token_usage_store import persist
+            from deep_research.tenancy.db import tenancy_engine
+
+            error = persist(tenancy_engine, ctx.tenant_id, run_id, summary["rows"])
+            summary["persisted"] = error is None
+            if error is not None:
+                summary["persist_error"] = error
+        return summary
 
     @staticmethod
     def _record_run_tokens(ctx: _RunContext, tokens: int) -> None:

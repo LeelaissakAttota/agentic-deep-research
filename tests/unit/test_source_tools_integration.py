@@ -207,7 +207,12 @@ def test_citation_rows_and_lines_label_source_type() -> None:
 
 
 def test_end_to_end_live_run_cites_academic_source(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = ResearchApplication(Settings(research_mode="live", agent_mode="deterministic"))
+    # A-05: provider retries and fallback backends now count toward the
+    # external-request budget. This multi-provider scenario needs more than the
+    # default 10 units; the budget itself is still enforced.
+    app = ResearchApplication(Settings(
+        research_mode="live", agent_mode="deterministic", max_external_api_calls=40
+    ))
     monkeypatch.setattr(app, "_build_research_agent",
                         lambda: live_agent({"academic_search": AcademicSearchTool(http_client=client())}))
     resp = asyncio.run(app.submit(ResearchSubmission(objective="What do clinical studies say about fasting?")))

@@ -9,6 +9,7 @@ once, with the token count the provider actually reported.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
 
@@ -22,8 +23,11 @@ class MeteredModelGateway(ModelGateway):
         record_tokens: Callable[[int], None],
         *,
         fallback_tokens: int = 1,
+        record_usage: Callable[[Any, Any], None] | None = None,
     ) -> None:
         self.inner = inner
+        # Step 5: optional per-call ledger hook (model id + usage dict); never fails a call.
+        self._record_usage_hook = record_usage
         self._record_tokens = record_tokens
         if fallback_tokens < 1:
             raise ValueError("fallback_tokens must be at least 1")
@@ -54,4 +58,9 @@ class MeteredModelGateway(ModelGateway):
         # A provider that omits or reformats usage must not silently bypass the
         # token budget. Charge the smallest conservative unit and let the next
         # before_call enforce the cap; request-count/time limits still apply.
+        if self._record_usage_hook is not None:
+            try:
+                self._record_usage_hook(getattr(response, "model_id", None), usage)
+            except Exception:  # noqa: BLE001 - accounting must never fail an answered call
+                pass
         self._record_tokens(tokens if tokens is not None else self._fallback_tokens)

@@ -1,0 +1,10 @@
+{"qid": "q01", "type": "direct", "query": "Which company develops the Aurora Cell sodium-ion battery?", "relevant": ["d01"]}
+{"qid": "q02", "type": "direct", "query": "What powers the Kestrel Plant?", "relevant": ["d03"]}
+{"qid": "q03", "type": "direct", "query": "Who designed the Pulsar Charger?", "relevant": ["d06"]}
+{"qid": "q04", "type": "direct", "query": "Why do sodium-ion batteries avoid cobalt?", "relevant": ["d09"]}
+{"qid": "q05", "type": "direct", "query": "How efficient are heat pumps?", "relevant": ["d14"]}
+{"qid": "q06", "type": "multi_hop", "query": "Which factory builds Helios Labs products?", "relevant": ["d02"]}
+{"qid": "q07", "type": "multi_hop", "query": "Who funds the maker of the charger used by Orion Grid?", "relevant": ["d07"]}
+{"qid": "q08", "type": "multi_hop", "query": "Who operates the dam that supplies the Kestrel Plant?", "relevant": ["d04"]}
+{"qid": "q09", "type": "multi_hop", "query": "Who takes back Aurora Cell units at end of life?", "relevant": ["d11"]}
+{"qid": "q10", "type": "multi_hop", "query": "Where is the Helios Labs battery made?", "relevant": ["d02"]}

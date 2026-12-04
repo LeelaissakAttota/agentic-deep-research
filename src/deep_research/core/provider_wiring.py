@@ -55,7 +55,171 @@ from deep_research.models.openrouter_catalog import (
     OpenRouterFreeModelCatalog,
     default_cache_path,
 )
+from deep_research.models.providers.anthropic_gateway import AnthropicModelGateway
+from deep_research.models.providers.gemini_gateway import GeminiModelGateway
+from deep_research.models.providers.openai_compat_gateway import OpenAICompatModelGateway
+from deep_research.models.providers.openai_gateway import OpenAIModelGateway
 from deep_research.models.providers.openrouter_gateway import OpenRouterModelGateway
+
+
+def _build_local_gateway(
+    settings: Settings,
+    capability: ModelCapability,
+    guard: FreeModelGuard | None,
+    metrics: Any | None,
+) -> GuardedModelGateway | None:
+    local_base = (settings.local_base_url or "").strip()
+    local_model = (settings.local_model or "").strip()
+    if not (local_base and local_model):
+        return None
+    raw_gateway: ModelGateway = OpenAICompatModelGateway(
+        base_url=local_base,
+        model=local_model,
+        api_key=settings.local_api_key,
+    )
+    return GuardedModelGateway(
+        raw_gateway,
+        model_id=local_model,
+        provider="local",
+        capability=capability,
+        guard=guard or FreeModelGuard(),
+        metrics=metrics,
+    )
+
+
+def _build_native_gateway(
+    settings: Settings,
+    capability: ModelCapability,
+    guard: FreeModelGuard | None,
+    metrics: Any | None,
+) -> GuardedModelGateway | None:
+    is_vision = capability == ModelCapability.VISION
+    # OpenAI
+    if settings.openai_api_key is not None and settings.openai_api_key.get_secret_value().strip():
+        model = settings.openai_vision_model if is_vision else settings.openai_model
+        raw: ModelGateway = OpenAIModelGateway(
+            api_key=settings.openai_api_key,
+            model=model,
+            vision_model=settings.openai_vision_model,
+            base_url=settings.openai_base_url,
+        )
+        return GuardedModelGateway(
+            raw,
+            model_id=model,
+            provider="openai",
+            capability=capability,
+            guard=guard or FreeModelGuard(allowed_paid_providers=frozenset({"openai"})),
+            metrics=metrics,
+        )
+    # Anthropic
+    if settings.anthropic_api_key is not None and settings.anthropic_api_key.get_secret_value().strip():
+        model = settings.anthropic_vision_model if is_vision else settings.anthropic_model
+        raw = AnthropicModelGateway(
+            api_key=settings.anthropic_api_key,
+            model=model,
+            vision_model=settings.anthropic_vision_model,
+            base_url=settings.anthropic_base_url,
+        )
+        return GuardedModelGateway(
+            raw,
+            model_id=model,
+            provider="anthropic",
+            capability=capability,
+            guard=guard or FreeModelGuard(allowed_paid_providers=frozenset({"anthropic"})),
+            metrics=metrics,
+        )
+    # Gemini
+    if settings.gemini_api_key is not None and settings.gemini_api_key.get_secret_value().strip():
+        model = settings.gemini_vision_model if is_vision else settings.gemini_model
+        raw = GeminiModelGateway(
+            api_key=settings.gemini_api_key,
+            model=model,
+            vision_model=settings.gemini_vision_model,
+            base_url=settings.gemini_base_url,
+        )
+        return GuardedModelGateway(
+            raw,
+            model_id=model,
+            provider="gemini",
+            capability=capability,
+            guard=guard or FreeModelGuard(allowed_paid_providers=frozenset({"gemini"})),
+            metrics=metrics,
+        )
+    return None
+
+
+def _build_text_vision_gateway(
+    settings: Settings,
+    capability: ModelCapability,
+    guard: FreeModelGuard | None,
+    metrics: Any | None,
+) -> ModelGateway | None:
+    # Native paid providers (opt-in via credentials + user/org policy).
+    native = _build_native_gateway(settings, capability, guard, metrics)
+    if native is not None:
+        return native
+
+    local_gateway = _build_local_gateway(settings, capability, guard, metrics)
+    if local_gateway is not None:
+        return local_gateway
+
+    if settings.openrouter_api_key is None:
+        return None
+    key_value = settings.openrouter_api_key.get_secret_value()
+    if not key_value.strip():
+        return None
+
+    configured = (
+        settings.openrouter_vision_model
+        if capability == ModelCapability.VISION
+        else settings.openrouter_model
+    )
+    configured = (configured or AUTO_MODEL_ID).strip() or AUTO_MODEL_ID
+    kind = "vision" if capability == ModelCapability.VISION else "text"
+    raw_gateway: ModelGateway = OpenRouterModelGateway(
+        api_key=settings.openrouter_api_key,
+        model=configured,
+        base_url=settings.openrouter_base_url,
+        catalog=_shared_catalog(settings, metrics=metrics),
+        kind=kind,  # type: ignore[arg-type]
+    )
+    guard_model = AUTO_GUARD_MODEL_ID if configured == AUTO_MODEL_ID else configured
+    return GuardedModelGateway(
+        raw_gateway,
+        model_id=guard_model,
+        provider="openrouter",
+        capability=capability,
+        guard=guard or FreeModelGuard(),
+        metrics=metrics,
+    )
+
+
+PAID_TEXT_PROVIDERS = frozenset({"openai", "anthropic", "gemini"})
+
+
+def _has_secret(value: Any) -> bool:
+    return bool(value is not None and value.get_secret_value().strip())
+
+
+def text_provider_name(settings: Settings) -> str | None:
+    """Which text provider ``build_provider_gateway`` would use, without building anything.
+
+    Same precedence as :func:`_build_text_vision_gateway`: native paid providers
+    (openai, anthropic, gemini), then a local OpenAI-compatible endpoint, then
+    OpenRouter (free-model guarded). Reads configuration only - no network, no
+    client construction - and never returns or logs a key value.
+    """
+    if _has_secret(settings.openai_api_key):
+        return "openai"
+    if _has_secret(settings.anthropic_api_key):
+        return "anthropic"
+    if _has_secret(settings.gemini_api_key):
+        return "gemini"
+    if (settings.local_base_url or "").strip() and (settings.local_model or "").strip():
+        return "local"
+    if _has_secret(settings.openrouter_api_key):
+        return "openrouter"
+    return None
 
 
 def build_provider_gateway(
@@ -137,38 +301,9 @@ def build_provider_gateway(
             metrics=metrics,
         )
 
-    # ----- TEXT_GENERATION / VISION: existing OpenRouter-only path -----
+    # ----- TEXT_GENERATION / VISION -----
     if capability in (ModelCapability.TEXT_GENERATION, ModelCapability.VISION):
-        if settings.openrouter_api_key is None:
-            return None
-        key_value = settings.openrouter_api_key.get_secret_value()
-        if not key_value.strip():
-            return None
-
-        configured = (
-            settings.openrouter_vision_model
-            if capability == ModelCapability.VISION
-            else settings.openrouter_model
-        )
-        configured = (configured or AUTO_MODEL_ID).strip() or AUTO_MODEL_ID
-        kind = "vision" if capability == ModelCapability.VISION else "text"
-        raw_gateway = OpenRouterModelGateway(
-            api_key=settings.openrouter_api_key,
-            model=configured,
-            base_url=settings.openrouter_base_url,
-            catalog=_shared_catalog(settings, metrics=metrics),
-            kind=kind,  # type: ignore[arg-type]
-        )
-        # Guard sees auto:free (or a pinned :free id); the concrete model is chosen at call time.
-        guard_model = AUTO_GUARD_MODEL_ID if configured == AUTO_MODEL_ID else configured
-        return GuardedModelGateway(
-            raw_gateway,
-            model_id=guard_model,
-            provider="openrouter",
-            capability=capability,
-            guard=guard or FreeModelGuard(),
-            metrics=metrics,
-        )
+        return _build_text_vision_gateway(settings, capability, guard, metrics)
 
     # ----- all other capabilities: no live provider -----
     return None

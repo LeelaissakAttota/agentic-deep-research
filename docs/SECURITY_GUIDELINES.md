@@ -12,7 +12,7 @@
 - Bind public-facing processes to loopback (`127.0.0.1`) unless a deliberate, reviewed ingress is configured; the research API requires a `DEEP_RESEARCH_CONTROL_TOKEN` of at least 16 characters and rejects missing/short tokens with 503/401.
 - `/research`, `/research/{id}` and the opt-in `/metrics` route share the bearer-token boundary and validate every request body; `/metrics` is additionally loopback-only and disabled unless `ADR_METRICS_SCRAPE_ENABLED=true`.
 - Use a real secret manager in production (Vault, AWS Secrets Manager); never place credentials in repository files, benchmark artifacts or metric labels.
-- CI `validate` stays offline and $0. The dependency audit is a **separate, opt-in, non-blocking** job gated by repo variable `ADR_DEPENDENCY_AUDIT_ENABLED=true` or manual `workflow_dispatch`, with `continue-on-error: true`. It requires network for a vulnerability database and must never be treated as a security guarantee; no offline vulnerability database is shipped.
+- CI `validate` stays offline and $0. The dependency audit is a **separate, opt-in, non-blocking** job gated by repo variable `ADR_DEPENDENCY_AUDIT_ENABLED=true` or manual `workflow_dispatch`. The job previously used `continue-on-error: true`; it now enforces the severity-based policy in `docs/policies/DEPENDENCY_SECURITY_POLICY.md` (Critical and qualifying High findings are release-blocking). It requires network for a vulnerability database and must never be treated as a security guarantee; no offline vulnerability database is shipped.
 
 ## Environment Variables
 - Prefix environment variables with `DEEP_RESEARCH_` (Agentic Deep Research) to avoid collisions.

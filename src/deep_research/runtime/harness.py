@@ -11,7 +11,11 @@ from typing import Any, TypeVar
 
 from deep_research.observability.redaction import exception_where, redact_text
 
-from deep_research.runtime.budget import RuntimeBudgetManager
+from deep_research.runtime.budget import (
+    RuntimeBudgetManager,
+    _active_external_scope,
+    _ExternalRequestScope,
+)
 from deep_research.runtime.contracts import (
     FailureKind,
     OperationKind,
@@ -292,7 +296,7 @@ class ExecutionHarness:
                 self._record_terminal_failure(error)
                 raise error
             try:
-                result = await self._execute_once(call, timeout)
+                result = await self._execute_attempt(call, timeout, external_api)
             except _AttemptFailure as failure:
                 failure_kind = failure.failure_kind
                 retryable = failure.retryable
@@ -362,6 +366,27 @@ class ExecutionHarness:
 
         raise AssertionError("Bounded execution loop exited without a result")
 
+    async def _execute_attempt(
+        self,
+        call: Callable[[], Awaitable[T]],
+        timeout: float,
+        external_api: bool,
+    ) -> T:
+        """Run one attempt with an active external-request scope when charged.
+
+        The ``before_call`` charge pays for the first provider request of this
+        attempt; nested retries/fallbacks consume more of the same budget via
+        the context-local scope. The scope is always reset, including on
+        cancellation, so concurrent attempts cannot leak state.
+        """
+        if not external_api:
+            return await self._execute_once(call, timeout)
+        token = _active_external_scope.set(_ExternalRequestScope(self.budget))
+        try:
+            return await self._execute_once(call, timeout)
+        finally:
+            _active_external_scope.reset(token)
+
     @staticmethod
     async def _execute_once(
         call: Callable[[], Awaitable[T]], timeout: float
@@ -373,6 +398,12 @@ class ExecutionHarness:
         except (TransientExecutionError, ConnectionError) as exc:
             raise _AttemptFailure(FailureKind.TRANSIENT, True, exc) from exc
         except PermanentExecutionError as exc:
+            raise _AttemptFailure(FailureKind.PERMANENT, False, exc) from exc
+        except RuntimeControlError as exc:
+            # Run-level stops are control results, not retryable provider
+            # failures. Preserve the true kind (and message) for callers.
+            if exc.failure_kind in (FailureKind.BUDGET, FailureKind.EMERGENCY_STOP):
+                raise
             raise _AttemptFailure(FailureKind.PERMANENT, False, exc) from exc
         except Exception as exc:
             raise _AttemptFailure(FailureKind.PERMANENT, False, exc) from exc

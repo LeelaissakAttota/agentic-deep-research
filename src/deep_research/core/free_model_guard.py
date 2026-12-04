@@ -28,8 +28,13 @@ _FREE_ROUTER_PROVIDERS: frozenset[str] = frozenset({"free_stt_router"})
 class FreeModelGuard:
     """Reject unknown/paid models and capability mismatches before a call."""
 
-    def __init__(self, extra_allowed: frozenset[tuple[str, str]] | None = None) -> None:
+    def __init__(
+        self,
+        extra_allowed: frozenset[tuple[str, str]] | None = None,
+        allowed_paid_providers: frozenset[str] | None = None,
+    ) -> None:
         self._extra_allowed = extra_allowed or frozenset()
+        self._allowed_paid = allowed_paid_providers or frozenset()
 
     def is_free(self, provider: str, model_id: str) -> bool:
         if (provider, model_id) in self._extra_allowed:
@@ -42,6 +47,12 @@ class FreeModelGuard:
                 or model_id == "openrouter/free"
                 or model_id == "auto"
             )
+        # Self-hosted/local endpoints are free by definition (operator-owned).
+        if provider == "local":
+            return True
+        # User/org-opted paid providers.
+        if provider in self._allowed_paid:
+            return True
         return False
 
     def check(

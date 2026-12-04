@@ -1,0 +1,14 @@
+--- a/docs/project/PROJECT_STATUS.md
++++ b/docs/project/PROJECT_STATUS.md
+@@ -51,3 +51,11 @@
+ F5 HNSW, F6 NAS adapter, F8 real-engine media completion, F9 public SaaS deployment (blocked by F7 live verification, A-08 High findings, and operational readiness), paid/subscription providers, live OIDC verification, automatic release enforcement, Python 3.13 compatibility evidence.
+ 
+ See `CAPABILITY_MATRIX.md`, `NINE_FEATURE_CAPABILITY_MATRIX.md`, `IMPLEMENTATION_GAP_PLAN.md`, `KNOWN_LIMITATIONS.md`, `FINAL_VALIDATION_REPORT.md`, and the three A-11/A-07 review and remediation reports.
++
++## Governance status (Stage 0 / 0.2, 2026-12-04)
++
++- Stage 0 (scope & dependency governance audit): **APPROVED — CONDITIONAL** (owner D-01). This does not authorize P0–P6; P0–P6 are NOT STARTED.
++- Stage 0.2 (closure & owner decision execution): deliverables produced, awaiting owner review.
++- U-5 (Future Scope removal of Features 13/14/17/18): **HOLD — NOT APPROVED** (D-02). Those features remain listed in all documents.
++- chromadb: removal **planning only** (D-03). Existing local vector data (`data/vector_store/`) is preserved.
++- Evidence came from a box copy of the repository. Differences from the laptop working tree are UNRESOLVED. No tests were executed in Stage 0/0.2.

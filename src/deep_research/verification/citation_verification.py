@@ -131,6 +131,29 @@ def _numbers(value: Any) -> list[int]:
     return out
 
 
+def _h5_unverified_reason(
+    row: Mapping[str, Any],
+    *,
+    report: Mapping[str, Any],
+    claim: str,
+    cited: list[int],
+    matched: list[dict[str, Any]],
+) -> str | None:
+    """Return the first fail-closed reason for this H5 row, if any."""
+    h5_verdict = _text(row.get("verdict")).strip().casefold()
+    h5_method = _text(row.get("method")).strip().casefold()
+    if h5_verdict in {"unsupported", "no_evidence", "unverified"} or row.get("verified") is False:
+        return f"verification verdict is {h5_verdict or 'unverified'}; claim stays unverified"
+    if h5_method and not h5_method.startswith("llm:"):
+        # Fail closed: heuristic/lexical verdicts never count as verified.
+        return f"verification method is {h5_method}; claim stays unverified (requires LLM verification)"
+    if not cited:
+        return "claim has no citation"
+    if not _claim_has_evidence(report, claim) and matched:
+        return "claim has no mapped evidence link"
+    return None
+
+
 def build_citation_verification(report: Mapping[str, Any]) -> dict[str, Any]:
     """Return an additive ``citation_verification`` object for the report."""
     report = report if isinstance(report, Mapping) else {}
@@ -171,13 +194,11 @@ def build_citation_verification(report: Mapping[str, Any]) -> dict[str, Any]:
             )
         # H5 is authoritative: a mapped evidence edge must never promote a
         # claim whose verifier verdict is negative (fail closed, like grounding).
-        h5_verdict = _text(row.get("verdict")).strip().casefold()
-        if h5_verdict in {"unsupported", "no_evidence", "unverified"} or row.get("verified") is False:
-            reasons.append(f"verification verdict is {h5_verdict or 'unverified'}; claim stays unverified")
-        elif not cited:
-            reasons.append("claim has no citation")
-        elif not _claim_has_evidence(report, claim) and matched:
-            reasons.append("claim has no mapped evidence link")
+        h5_reason = _h5_unverified_reason(
+            row, report=report, claim=claim, cited=cited, matched=matched
+        )
+        if h5_reason:
+            reasons.append(h5_reason)
         status = "verified" if not reasons else "unverified"
         results.append({
             "claim": _clean(claim),

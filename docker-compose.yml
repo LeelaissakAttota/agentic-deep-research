@@ -6,6 +6,12 @@
 #   docker compose --profile graph up -d      # + neo4j
 #   docker compose --profile demo-live up --build api-demo-live  # live web demo on :8001
 #   docker compose --profile api up --build api                  # default offline API on :8000
+#   docker compose --profile demo up --build api-demo            # ONE-COMMAND DEMO (see below)
+#
+# One-command demo (Step 6): copy .env.example to .env, set DEEP_RESEARCH_CONTROL_TOKEN (16+ chars),
+# then run the api-demo command above. It starts PostgreSQL+pgvector (database adr_demo), applies the
+# Alembic migrations once (`migrate`), and serves the offline API on 127.0.0.1:${ADR_DEMO_API_PORT:-8000}
+# with hybrid RAG + knowledge-graph retrieval on (hashing embeddings: no model download, no keys).
 #
 # Then set the matching ADR_* variables in .env (see docs/SCALE.md). The passwords below are local
 # development defaults; override them with environment variables or a compose .env file.
@@ -135,6 +141,47 @@ services:
       DEEP_RESEARCH_AGENT_MODE: auto
       DEEP_RESEARCH_SEARCH_PROVIDER: ${DEEP_RESEARCH_SEARCH_PROVIDER:-auto}
       DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:-}
+
+  migrate:
+    # One-shot: `alembic upgrade head` against the bundled adr_demo database, then exit.
+    # D6: migrations are the only schema authority; the API containers never run DDL.
+    profiles: ["demo"]
+    build: .
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    pids_limit: 256
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      # Built from the local-dev password at runtime; no URL or password is stored in this file.
+      ADR_DATABASE_URL: postgresql+psycopg://adr:${ADR_PG_PASSWORD:?}@postgres:5432/adr_demo
+      DEEP_RESEARCH_DISABLE_DOTENV: "1"
+    command: ["/app/.venv/bin/alembic", "upgrade", "head"]
+    restart: "no"
+
+  api-demo:
+    # Offline demo API: no model keys, no web calls. RAG prior-work context uses the
+    # tenant-scoped pgvector store with hybrid BM25 + vector + KG ranking.
+    profiles: ["demo"]
+    build: .
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    pids_limit: 256
+    ports: ["127.0.0.1:${ADR_DEMO_API_PORT:-8000}:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    environment:
+      ADR_DATABASE_URL: postgresql+psycopg://adr:${ADR_PG_PASSWORD:?}@postgres:5432/adr_demo
+      DEEP_RESEARCH_DISABLE_DOTENV: "1"
+      DEEP_RESEARCH_RESEARCH_MODE: offline
+      DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:?set DEEP_RESEARCH_CONTROL_TOKEN (16+ characters) in .env}
+      ADR_RAG_ENABLED: "true"
+      ADR_RAG_RESEARCH_CONTEXT: "true"
+      ADR_RAG_AUTO_INDEX: "true"
+      ADR_RAG_EMBEDDINGS: hashing
+      ADR_RAG_INDEX: pgvector
+      ADR_RAG_KG: "true"
 
 volumes:
   redis-data:

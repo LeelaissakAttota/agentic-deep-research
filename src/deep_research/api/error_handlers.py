@@ -1,6 +1,8 @@
 """Safe API error handlers shared by the research API and the control API.
 
 * 422 responses list field + reason only; the submitted input value is never echoed.
+* ``PermissionError`` maps to a fixed 403, never the generic 500.
+* 403 tenant denials return one fixed detail; tenant ids and session ids are never echoed.
 * 4xx are logged with route, method and status; crashes log exception_where.
 """
 
@@ -25,6 +27,13 @@ from deep_research.persistence.contracts import (
 )
 
 logger = get_logger("deep_research.api.errors")
+
+# One fixed detail for every permission denial; it must not reveal tenant/session ids
+# or which check failed. Shared constant (D7/F-09): a single generic body.
+PERMISSION_DENIED_DETAIL = "permission denied"
+
+# Backwards-compatible alias for the previous name; both point at the same value.
+_TENANT_DENIED_DETAIL = PERMISSION_DENIED_DETAIL
 
 # Client errors must never be retried as outages. Only fixed, credential-free
 # details are returned; driver text, URLs and session ids are never echoed.
@@ -87,6 +96,40 @@ def safe_validation_details(exc: RequestValidationError) -> list[dict[str, Any]]
     ]
 
 
+
+# OpenAPI schema for the shared 403 permission-denied response (D7/F-09).
+PERMISSION_DENIED_RESPONSE = {
+    "description": "permission denied",
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "object",
+                "properties": {"detail": {"type": "string", "example": PERMISSION_DENIED_DETAIL}},
+                "required": ["detail"],
+            }
+        }
+    },
+}
+
+
+def _install_permission_openapi(app: FastAPI) -> None:
+    """Document the shared 403 ``permission denied`` response on every operation."""
+    original_openapi = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        schema = original_openapi()
+        for path_item in schema.get("paths", {}).values():
+            if not isinstance(path_item, dict):
+                continue
+            for operation in path_item.values():
+                if not isinstance(operation, dict):
+                    continue
+                responses = operation.setdefault("responses", {})
+                responses.setdefault("403", PERMISSION_DENIED_RESPONSE)
+        return schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -132,6 +175,19 @@ def install_error_handlers(app: FastAPI) -> None:
         )
         return JSONResponse(status_code=status_code, content={"detail": detail})
 
+    @app.exception_handler(PermissionError)
+    async def _permission_denied(request: Request, exc: PermissionError) -> JSONResponse:
+        # Authorization failures are client-visible 403s, not crashes. The detail
+        # is fixed (PERMISSION_DENIED_DETAIL): OS paths, tenant ids and driver text
+        # are never echoed, so a caller cannot learn which check failed.
+        logger.warning(
+            "permission_denied",
+            route=_route(request),
+            method=request.method,
+            status_code=403,
+        )
+        return JSONResponse(status_code=403, content={"detail": PERMISSION_DENIED_DETAIL})
+
     @app.exception_handler(Exception)
     async def _crash(request: Request, exc: Exception) -> JSONResponse:
         logger.error(
@@ -142,3 +198,4 @@ def install_error_handlers(app: FastAPI) -> None:
             exception_where=exception_where(exc.__traceback__),
         )
         return JSONResponse(status_code=500, content={"detail": "internal server error"})
+    _install_permission_openapi(app)

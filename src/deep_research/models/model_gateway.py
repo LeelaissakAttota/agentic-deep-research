@@ -4,6 +4,8 @@ Model Gateway abstraction.
 from abc import ABC, abstractmethod
 from typing import Any
 
+from typing import AsyncIterator
+
 from pydantic import BaseModel, Field
 
 from deep_research.errors.base import ModelError
@@ -65,5 +67,23 @@ class ModelGateway(ABC):
         raise ModelError(
             f"{type(self).__name__} does not support audio transcription",
             error_code="transcription_not_supported",
+            details={"gateway": type(self).__name__},
+        )
+
+    def capabilities(self, model_id: str | None = None) -> Any:
+        """Return normalized capability metadata (default: None = unknown)."""
+        return None
+
+    async def generate_stream(self, request: ModelRequest) -> AsyncIterator[str]:
+        """Default streaming fallback: yield the full generated text once."""
+        response = await self.generate(request)
+        if response.text:
+            yield response.text
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Default: embeddings not supported."""
+        raise ModelError(
+            f"{type(self).__name__} does not support embeddings",
+            error_code="embeddings_not_supported",
             details={"gateway": type(self).__name__},
         )

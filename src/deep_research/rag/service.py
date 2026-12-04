@@ -13,7 +13,7 @@ from deep_research.rag.chunking import Chunk, chunk_report, report_hash
 from deep_research.rag.config import RagSettings
 from deep_research.rag.embedders import build_embedder, embeddings_ready
 from deep_research.rag.hybrid import bm25_scores, rank_by, rrf
-from deep_research.rag.index import ChunkIndex, LocalIndex, open_index
+from deep_research.rag.index import ChunkIndex
 
 log = logging.getLogger(__name__)
 VECTOR_POOL = 50
@@ -62,6 +62,7 @@ class Hit:
     bm25: float
     cosine: float | None  # None when the chunk came only from BM25
     overlap: float  # share of query terms present in the chunk (0..1)
+    graph: float = 0.0  # entity-graph score (0 when ADR_RAG_KG is off)
 
 
 def _terms(text: str) -> set[str]:
@@ -83,7 +84,8 @@ class RagService:
 
     @property
     def label(self) -> str:
-        return f"hybrid BM25 + {self.embedder.name} on {self.index.name}"
+        kg = " + KG" if self.settings.kg else ""
+        return f"hybrid BM25 + {self.embedder.name}{kg} on {self.index.name}"
 
     def index_report(self, run_id: str, report: dict[str, Any], *, title: str = "", force: bool = False) -> int:
         """(Re)index one report; returns chunks written, 0 when the stored copy is already current."""
@@ -112,10 +114,20 @@ class RagService:
         bm_of = dict(zip(ids, bm))
         vec_hits = self.index.vector_search(self.embedder.embed([query])[0], VECTOR_POOL, run_id)
         cos_of = {c.chunk_id: s for c, s in vec_hits if c.chunk_id in by_id}
-        fused = rrf([rank_by(ids, bm), [c.chunk_id for c, _ in vec_hits if c.chunk_id in by_id]])
+        rankings = [rank_by(ids, bm), [c.chunk_id for c, _ in vec_hits if c.chunk_id in by_id]]
+        graph_of: dict[str, float] = {}
+        if self.settings.kg:
+            # Step 4: third ranking from the entity graph of this (tenant-scoped) pool.
+            from deep_research.rag.kg import build_entity_graph, graph_scores
+
+            g_scores = graph_scores(query, build_entity_graph(pool), ids)
+            graph_of = dict(zip(ids, g_scores))
+            rankings.append(rank_by(ids, g_scores))
+        fused = rrf(rankings)
         ranked = sorted(fused.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
         hits = [Hit(by_id[cid], score, bm_of.get(cid, 0.0), cos_of.get(cid),
-                    len(q & _terms(by_id[cid].text)) / len(q) if q else 0.0) for cid, score in ranked]
+                    len(q & _terms(by_id[cid].text)) / len(q) if q else 0.0, graph_of.get(cid, 0.0))
+                for cid, score in ranked]
         if self.reranker is None:
             return hits
         return _rerank_hits(self.reranker, query, hits)[:k]
@@ -134,26 +146,25 @@ def build_service(settings: RagSettings | None = None, *, require_enabled: bool 
     embedder = build_embedder(settings)
     if embedder is None:
         return None
-    if settings.index != "local":
-        # All writers (dashboard, CLI, backfill, follow-up) must use the same
-        # Alembic-backed table that the report step reads from. Legacy index
-        # selection remains the fallback when 0002/pgvector is unavailable.
-        from deep_research.rag.pg_store import open_grounded_index
+    # Single authoritative backend policy: writers (dashboard, CLI, backfill,
+    # follow-up) and the report step all resolve through open_grounded_index.
+    # No legacy runtime-DDL index may be selected here. Imported lazily so the
+    # shared policy is patchable at one place in tests.
+    from deep_research.rag.pg_store import open_grounded_index
 
-        grounded, reason = open_grounded_index(settings, embedder.name)
-        if not isinstance(grounded, LocalIndex):
-            return RagService(settings, embedder, grounded, reason)
-    index, reason = open_index(settings, embedder.name)
+    index, reason = open_grounded_index(settings, embedder.name)
     return RagService(settings, embedder, index, reason)
 
 
 def build_grounded_service(settings: RagSettings | None = None, *, session_id: str = "",
-                           engine: Any | None = None, require_enabled: bool = True) -> RagService | None:
-    """RAG service using the Alembic-backed pgvector store when it is usable.
+                           engine: Any | None = None, require_enabled: bool = True,
+                           tenant_id: str | None = None) -> RagService | None:
+    """RAG service resolved by the same policy as :func:`build_service`.
 
-    Disabled config, unavailable embeddings, a missing extension or an unapplied
-    0002 migration all return ``None`` (or the local index) without touching the
-    network. Never reads a key from the shell; keys come from settings/.env.
+    Disabled config and unavailable embeddings return ``None`` without touching
+    the network. Backend prerequisites are resolved by ``open_grounded_index``:
+    ``pgvector`` mode fails closed with an actionable error; ``auto`` may use
+    the local index and says so. Never reads a key from the shell.
     """
     settings = settings or RagSettings()
     if require_enabled and not settings.enabled:
@@ -163,7 +174,9 @@ def build_grounded_service(settings: RagSettings | None = None, *, session_id: s
         return None
     from deep_research.rag.pg_store import open_grounded_index
 
-    index, reason = open_grounded_index(settings, embedder.name, session_id=session_id, engine=engine)
+    index, reason = open_grounded_index(
+        settings, embedder.name, session_id=session_id, engine=engine, tenant_id=tenant_id
+    )
     return RagService(settings, embedder, index, reason)
 
 

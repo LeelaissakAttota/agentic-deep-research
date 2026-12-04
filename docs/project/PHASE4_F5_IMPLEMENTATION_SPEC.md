@@ -2,7 +2,7 @@
 
 **Status:** Preparation only. No implementation authorized or performed.  
 **Branch snapshot:** `adr-completion-integration` at `e6d78cc` (2026-12-01).  
-**Primary dependency:** F7 Multi-Tenant Isolation & SSO (release gate for SaaS; tenant filter must be available for tenant-scoped HNSW).  
+**Primary dependency:** F7 tenant isolation (tenant filter must be available for tenant-scoped HNSW in tenant-bound deployments).  
 **Readiness conclusion:** PASS WITH LIMITATIONS.
 
 ## 1. Objective
@@ -157,5 +157,5 @@ Proposed environment variables (names subject to owner approval):
 ## 12. Estimated complexity
 
 - Medium to large (M-L): requires migration, benchmarking, tuning, and tenant-aware validation.
-- Not implementable safely without F7 for SaaS-grade tenant isolation.
+- Not implementable safely without F7 tenant isolation for tenant-bound deployments.
 - Self-hosted exact-only path can proceed earlier if owner approves.

@@ -173,7 +173,7 @@ class LiveAnalysisAgent(AnalysisAgent):
         self._charge_model_call()
         assert self.gateway is not None  # _llm is only called when a model gateway is configured
         reply, model_id = await ask_json(self.gateway, prompt, max_tokens=900,
-                                         timeout_seconds=self.timeout_seconds)
+                                         timeout_seconds=self.timeout_seconds, operation="analysis")
         return self._validate(reply, state, sources), model_id
 
     def _charge_model_call(self) -> None:

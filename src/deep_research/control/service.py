@@ -88,18 +88,24 @@ class ControlGate:
 
 
 class DeepResearchControl:
+    def _hitl_stores(self, base_settings: Settings) -> tuple[Any, Any]:
+        """Step 3: file stores by default; PostgreSQL when DEEP_RESEARCH_HITL_STORE=postgres (fail closed)."""
+        if base_settings.hitl_store != "postgres":
+            return (ControlSettings(self.config_dir / "control_settings.json"),
+                    AuditLog(self.config_dir / "audit.jsonl"))
+        from deep_research.control.pg_state import PgAuditLog, PgControlSettings, build_hitl_engine
+
+        engine = build_hitl_engine(ScaleSettings().secret("database_url"))
+        return PgControlSettings(engine), PgAuditLog(engine)
+
     def __init__(self, base_settings: Settings, config_dir: Path | None = None, assistant_db: Path | None = None,
                  *, with_queue: bool = True, queue: JobQueue | None = None) -> None:
         self.config_dir = config_dir or default_config_dir("deep-research")
         self.base_settings = base_settings
         self.assistant_db = assistant_db or default_db_path(base_settings.memory_dir)
         self.secrets = SecretStore(self.config_dir / "secrets.json", tuple(KEY_FIELDS))
-        self.manager = RunManager(
-            self._worker,
-            self._rerun,
-            ControlSettings(self.config_dir / "control_settings.json"),
-            AuditLog(self.config_dir / "audit.jsonl"),
-        )
+        settings_store, audit_store = self._hitl_stores(base_settings)
+        self.manager = RunManager(self._worker, self._rerun, settings_store, audit_store)
         # Optional background queue (ADR_REDIS_URL); None = in-process runs exactly as before.
         self.queue: JobQueue | None = queue
         self.queue_error: str | None = None

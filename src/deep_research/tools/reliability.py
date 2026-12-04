@@ -32,6 +32,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from deep_research.observability.redaction import redact_search_query, redact_text
+from deep_research.runtime.budget import charge_active_external_request
 from deep_research.runtime.contracts import RetryPolicy
 
 # Mirrors the challenge markers already used by the live search tool; kept local
@@ -289,6 +290,10 @@ class SearchReliability:
             if attempt_timeout is None:
                 failures.append(_budget_exhausted(provider, attempt))
                 return SearchOutcome(success=False, provider=provider, attempts=attempt, failures=failures)
+            # A-05: charge BEFORE the HTTP call and outside the provider-error
+            # handler, so a budget failure is never retried or hidden as a
+            # provider failure. No request is sent once the budget is spent.
+            charge_active_external_request(f"search:{provider}")
             try:
                 payload = await asyncio.wait_for(call(), timeout=attempt_timeout)
             except Exception as exc:  # provider failures are data, never evidence

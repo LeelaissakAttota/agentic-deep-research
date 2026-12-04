@@ -303,7 +303,7 @@ class LiveResearchAgent(ResearchAgent):
         reply, model_id = await ask_json(
             self.tool_gateway,
             self._tool_prompt(run, objective=objective, focus=focus, steps_left=self.tool_steps - step),
-            max_tokens=400, timeout_seconds=min(self.decision_timeout_seconds, remaining),
+            max_tokens=400, timeout_seconds=min(self.decision_timeout_seconds, remaining), operation="tool_choice",
         )
         run.model_id = model_id
         action = str(reply.get("action") or "").strip().lower()

@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from deep_research.memory.embeddings import Embedder
 from deep_research.rag.chunking import chunk_report
 from deep_research.rag.config import RagSettings
@@ -98,18 +100,23 @@ def test_disabled_rag_reports_disabled_without_any_retrieval() -> None:
     assert "disabled" in context["reason"].lower()
 
 
-def test_open_grounded_index_falls_back_cleanly_when_extension_is_unavailable(tmp_path: Path) -> None:
+def test_grounded_index_fails_closed_in_pgvector_mode_when_extension_is_unavailable(tmp_path: Path) -> None:
+    """A-06: pgvector mode is strict; ``auto`` is the only explicit local fallback."""
     from deep_research.rag.index import LocalIndex
-    from deep_research.rag.pg_store import open_grounded_index
+    from deep_research.rag.pg_store import RagStorageUnavailable, open_grounded_index
 
     class NoExtension:
         def connect(self) -> Any:
             raise RuntimeError("pgvector extension not installed")
 
-    index, reason = open_grounded_index(settings(tmp_path, index="pgvector", enabled=True), "m",
+    with pytest.raises(RagStorageUnavailable, match="Alembic revision 0002"):
+        open_grounded_index(settings(tmp_path, index="pgvector", enabled=True), "m",
+                            engine=NoExtension())
+
+    index, reason = open_grounded_index(settings(tmp_path, index="auto", enabled=True), "m",
                                         engine=NoExtension())
     assert isinstance(index, LocalIndex)
-    assert "pgvector" in reason.lower()
+    assert "using local index" in reason and "pgvector" in reason.lower()
 
 
 def test_retrieved_context_never_changes_h5_verification_verdicts(tmp_path: Path) -> None:

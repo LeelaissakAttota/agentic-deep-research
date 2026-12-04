@@ -2,7 +2,7 @@
 
 **Status:** Preparation only. No implementation authorized or performed.  
 **Branch snapshot:** `adr-completion-integration` at `e6d78cc` (2026-12-01).  
-**Primary dependency:** F7 for tenant path scoping in SaaS; self-hosted can use operator-managed mounts.  
+**Primary dependency:** F7 for tenant path scoping in tenant-bound deployments; self-hosted can use operator-managed mounts.  
 **Readiness conclusion:** PASS WITH LIMITATIONS.
 
 ## 1. Objective
@@ -145,7 +145,7 @@ Mounted NFS/SMB volumes can already be targeted by `LocalArtifactStore` if the m
 ## 10. Dependencies
 
 - Existing `ArtifactStore` contract.
-- F7 tenant context for SaaS.
+- F7 tenant context for tenant-bound deployments.
 - Configuration and control API.
 - Optional test mount environment.
 

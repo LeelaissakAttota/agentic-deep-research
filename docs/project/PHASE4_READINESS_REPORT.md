@@ -1,8 +1,10 @@
 # Phase 4 Readiness Report — F5, F6, and F8
 
+> **Scope revision — U-5 APPROVED 2026-12-04 (proposed edit; apply only via the approved OpenCode task).** Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (`tenancy/jobs.py`, table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate migration (0007) that needs its own approval and is not applied. Status of the uncommitted F7 code: *exists, uncommitted, pending independent review + owner acceptance*. PostgreSQL remains the only supported database.
+
 **Status:** Preparation only. No implementation authorized or performed.  
 **Branch snapshot:** `adr-completion-integration` at `e6d78cc` (2026-12-01).  
-**Primary session ownership:** F7 Multi-Tenant Isolation & SSO. This report does not modify F7 or any shared implementation file.  
+**Primary session ownership:** F7 Multi-Tenant Isolation. This report does not modify F7 or any shared implementation file.  
 **Architecture constraints:** PostgreSQL only; provider-neutral architecture; exact vector retrieval preserved; ArtifactStore abstraction preserved; tenant isolation preserved; HNSW not default without benchmark evidence; no mandatory Redis without justification.
 
 ## 1. Current capability assessment
@@ -68,7 +70,7 @@
 
 ## 4. Dependencies between the three features
 
-- F5 depends on F7 for tenant-scoped ANN in SaaS; self-hosted exact search can proceed earlier.
+- F5 depends on F7 for tenant-scoped ANN in tenant-bound deployments (SaaS removed, U-5); self-hosted exact search can proceed earlier.
 - F6 depends on F7 for tenant path scoping; self-hosted mounted volumes can use `LocalArtifactStore`.
 - F8 depends on F1–F3 for vision providers, F6 for media artifact storage, and F7 for tenant isolation.
 - F5 and F6 are otherwise independent at the code level.
@@ -76,12 +78,12 @@
 
 ## 5. Recommended implementation order
 
-1. F7 completion and verification (primary session).
+1. F7 independent review, verification and owner acceptance (existing code; no F7 expansion).
 2. F5 exact-search benchmark evidence and opt-in HNSW evaluation.
 3. F6 adapter evaluation and, if justified, implementation.
 4. F8 validation of existing partial implementation.
 5. F8 async job persistence and tenant integration.
-6. F9 SaaS deployment only after F7 verification.
+6. F9 SaaS deployment: removed (U-5, Feature 13).
 
 ## 6. Technical architecture
 
@@ -143,7 +145,7 @@
 
 ## 11. Risks and blockers
 
-- F7 incomplete; tenant-scoped features cannot be fully validated.
+- F7 exists, uncommitted, pending independent review + owner acceptance; tenant-scoped features cannot be fully validated until then.
 - Optional engines and providers are absent in CI.
 - Real NAS and media tests require environment access.
 - HNSW recall may not meet threshold; exact search remains default.
@@ -155,7 +157,7 @@
 - F5: Medium to large (M-L).
 - F6: Medium (M).
 - F8: Large (L).
-- Total Phase 4 preparation indicates significant scope, with F7 as the release gate for SaaS.
+- Total Phase 4 preparation indicates significant scope, with F7 as the release gate for tenant-bound deployments (SaaS removed, U-5).
 
 ## Readiness conclusions
 
@@ -163,4 +165,4 @@
 - F6: PASS WITH LIMITATIONS.
 - F8: PASS WITH LIMITATIONS.
 
-No feature is ready for immediate implementation without owner authorization and, for SaaS-grade behavior, F7 completion.
+No feature is ready for immediate implementation without owner authorization and, for tenant-isolation-grade behavior, F7 independent review and owner acceptance (SaaS removed, U-5).

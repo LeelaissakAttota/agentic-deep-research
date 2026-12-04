@@ -23,6 +23,9 @@ from typing import Final
 MIN_TOKEN_CHARS: Final = 16
 CONTROL_TOKEN_ENV: Final = "DEEP_RESEARCH_CONTROL_TOKEN"
 SCOPED_TOKENS_ENV: Final = "DEEP_RESEARCH_API_TOKENS"
+# Optional F7 mapping: token -> {"tenant_id": ..., "user_id": ...}. It is never
+# inferred from a client-supplied header and is validated against membership.
+TENANT_IDENTITIES_ENV: Final = "DEEP_RESEARCH_API_TOKEN_TENANTS"
 
 SCOPE_SUBMIT: Final = "research:submit"
 SCOPE_READ: Final = "research:read"
@@ -35,10 +38,24 @@ UNCONFIGURED_DETAIL: Final = "bearer token is not configured"
 
 
 @dataclass(frozen=True)
+class TenantIdentity:
+    """Authenticated tenant/user binding for a bearer token (F7).
+
+    Both values come from server-side configuration, never from request headers.
+    ``user_id`` is required for membership validation; a token bound to a tenant
+    but with no user is denied rather than granted implicit access.
+    """
+
+    tenant_id: str
+    user_id: str | None = None
+
+
+@dataclass(frozen=True)
 class Authorized:
     """Successful authorization; scopes are exposed for auditing only (never logged)."""
 
     scopes: frozenset[str]
+    tenant: TenantIdentity | None = None
 
 
 @dataclass(frozen=True)
@@ -83,12 +100,49 @@ def _bearer_token(authorization: str | None) -> str | None:
     return supplied or None
 
 
+def parse_tenant_identities(raw: str | None) -> dict[str, TenantIdentity]:
+    """Parse ``DEEP_RESEARCH_API_TOKEN_TENANTS`` safely.
+
+    Expected shape::
+
+        {"token-with-16-chars": {"tenant_id": "t1", "user_id": "u1"}}
+
+    Malformed entries are ignored. A token bound to a tenant but without a
+    user is still kept (tenant-only) so the caller can deny it explicitly
+    instead of silently falling back to self-hosted mode.
+    """
+    if not raw or not raw.strip():
+        return {}
+    try:
+        payload = json.loads(raw)
+    except (ValueError, TypeError):
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    out: dict[str, TenantIdentity] = {}
+    for token, value in payload.items():
+        if not isinstance(token, str) or len(token) < MIN_TOKEN_CHARS:
+            continue
+        if isinstance(value, dict):
+            tid = value.get("tenant_id")
+            uid = value.get("user_id")
+        elif isinstance(value, str):
+            tid, uid = value, None
+        else:
+            continue
+        if not isinstance(tid, str) or not tid.strip():
+            continue
+        out[token] = TenantIdentity(tenant_id=tid.strip(), user_id=uid.strip() if isinstance(uid, str) else None)
+    return out
+
+
 @dataclass(frozen=True)
 class TokenRegistry:
     """Per-request snapshot of configured tokens (never stored or logged)."""
 
     single: str
     scoped: Mapping[str, frozenset[str]]
+    tenants: Mapping[str, TenantIdentity]
 
     @property
     def configured(self) -> bool:
@@ -100,6 +154,7 @@ class TokenRegistry:
         return cls(
             single=env.get(CONTROL_TOKEN_ENV, ""),
             scoped=parse_scoped_tokens(env.get(SCOPED_TOKENS_ENV)),
+            tenants=parse_tenant_identities(env.get(TENANT_IDENTITIES_ENV)),
         )
 
 
@@ -127,10 +182,12 @@ def authorize(
     supplied = _bearer_token(authorization)
     if supplied is not None:
         if len(single) >= MIN_TOKEN_CHARS and hmac.compare_digest(supplied.encode(), single.encode()):
-            return Authorized(ALL_SCOPES)  # legacy caller: full admin scope
+            # Legacy caller: full admin scope, no tenant binding. Self-hosted
+            # deployments keep their existing single-tenant behaviour.
+            return Authorized(ALL_SCOPES)
         for token, scopes in reg.scoped.items():
             if hmac.compare_digest(supplied.encode(), token.encode()):
                 if required_scope in scopes:
-                    return Authorized(scopes)
+                    return Authorized(scopes, tenant=reg.tenants.get(token))
                 return AuthFailure(403, FORBIDDEN_DETAIL)
     return AuthFailure(401, AUTH_DETAIL)
