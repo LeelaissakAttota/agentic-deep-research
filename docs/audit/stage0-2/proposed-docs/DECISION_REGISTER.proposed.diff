@@ -1,0 +1,23 @@
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -145,3 +145,20 @@
+ - **Decision**: The platform does not enforce a global preference for free or paid APIs. Each user or organization independently chooses providers, models, credentials, and spending limits. Free, paid, local, and self-hosted providers are supported through the provider-neutral `ModelGateway`. Paid usage requires explicit opt-in, consent, and budget. No silent switching from free/local to paid. Provider capability discovery must not trigger billable requests. Credentials are encrypted where persisted, masked, and never logged.
+ - **Rationale**: User and organizational autonomy over AI spend and provider choice; prevents forced free-only or paid-only operation; preserves free/local-only enforcement when chosen. See `docs/policies/PROVIDER_SELECTION_AND_SPENDING_POLICY.md`.
+ - **Supersedes**: The global free-only default mandate (Decision 005-era free-model guard remains as a default, now user-configurable).
++
++## Governance Decisions (Stage 0)
++
++### Decision 026: Stage 0 Closed Conditionally
++- **Date**: 2026-12-04
++- **Decision**: Stage 0 scope & dependency governance audit is APPROVED — CONDITIONAL. It does not authorize P0–P6. Open conditions: box/laptop reconciliation, verified laptop backup of the integration worktree, P0-2 runtime evidence for F-01/S-07, U-5 and C9 decisions.
++- **Rationale**: Audit evidence came from a box copy; implementation must wait for verified state and backups.
++
++### Decision 027: U-5 Future-Scope Removal on Hold
++- **Date**: 2026-12-04
++- **Decision**: U-5 (removal of Features 13/14/17/18 from Future Scope) is HOLD — NOT APPROVED. No documentation change is applied; a proposed diff package with per-change evidence is prepared for review. Feature references must not be removed.
++- **Rationale**: Owner review of the full package, including the OIDC wording conflict, is required first.
++
++### Decision 028: chromadb Controlled Removal — Planning Only
++- **Date**: 2026-12-04
++- **Decision**: Removal of the optional `chromadb` dependency is approved for planning only. No dependency, lock or code change yet. Existing `data/vector_store/chroma.sqlite3` and segment files are preserved untouched. Each transitive package is verified individually; removability is final only after an approved re-lock.
++- **Rationale**: chromadb 1.5.9 has unfixed critical advisories; `LocalVectorStore` is an interface-compatible fallback, but parity and durability must be proven first.

@@ -22,6 +22,25 @@
                                 "schema": {}
                             }
                         }
+                    },
+                    "403": {
+                        "description": "permission denied",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "permission denied"
+                                        }
+                                    },
+                                    "required": [
+                                        "detail"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -42,6 +61,25 @@
                                 "schema": {}
                             }
                         }
+                    },
+                    "403": {
+                        "description": "permission denied",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "permission denied"
+                                        }
+                                    },
+                                    "required": [
+                                        "detail"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -60,6 +98,25 @@
                         "content": {
                             "application/json": {
                                 "schema": {}
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "permission denied",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "detail": {
+                                            "type": "string",
+                                            "example": "permission denied"
+                                        }
+                                    },
+                                    "required": [
+                                        "detail"
+                                    ]
+                                }
                             }
                         }
                     }
@@ -85,6 +142,9 @@
                     },
                     "401": {
                         "description": "Invalid or missing bearer token"
+                    },
+                    "403": {
+                        "description": "Tenant authorization failed (access denied)"
                     },
                     "503": {
                         "description": "Bearer token is not configured"
@@ -129,6 +189,9 @@
                     "401": {
                         "description": "Invalid or missing bearer token"
                     },
+                    "403": {
+                        "description": "Tenant authorization failed (access denied)"
+                    },
                     "503": {
                         "description": "Bearer token is not configured"
                     },
@@ -162,7 +225,7 @@
                     "research"
                 ],
                 "summary": "Get Research",
-                "description": "Return a process-local research result without exposing agent internals.",
+                "description": "Return a process-local research result without exposing agent internals.\n\nCross-tenant access fails closed with a generic 403 (see the error handlers);\nthe response never reveals whether the session exists under another tenant.",
                 "operationId": "get_research_research__session_id__get",
                 "security": [
                     {
@@ -194,6 +257,9 @@
                     },
                     "401": {
                         "description": "Invalid or missing bearer token"
+                    },
+                    "403": {
+                        "description": "Tenant authorization failed (access denied)"
                     },
                     "503": {
                         "description": "Bearer token is not configured"

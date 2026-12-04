@@ -136,4 +136,12 @@ _No further phases are planned; the P5-P8 register is complete as of v1.2.0._
 ### Decision 024: Secure Opt-In Metrics Design
 - **Date**: 2026-11-20
 - **Decision**: Any P2 observability output (P2-06) must be disabled by default, use optional dependencies only, and never include credentials, prompts, tool inputs, provider responses, or user content in labels or logs. Existing secret-redaction and sanitized-event conventions remain authoritative.
-- **Rationale**: Metrics are process-wide and easily exported; they must not widen the project's secret or data-exposure boundary. This decision does not alter P1 Decisions 020–022: PostgreSQL remains the sole persistence backend with forward-only migrations and real-database integration tests.
+- **Rationale**: Metrics are process-wide and easily exported; they must not widen the project's secret or data-exposure boundary. This decision does not alter P1 Decisions 20–22: PostgreSQL remains the sole persistence backend with forward-only migrations and real-database integration tests.
+
+## Dual-Deployment (Nine-Feature) Decisions
+
+### Decision 025: User/Organization-Controlled Provider Selection and Spending
+- **Date**: 2026-12-01
+- **Decision**: The platform does not enforce a global preference for free or paid APIs. Each user or organization independently chooses providers, models, credentials, and spending limits. Free, paid, local, and self-hosted providers are supported through the provider-neutral `ModelGateway`. Paid usage requires explicit opt-in, consent, and budget. No silent switching from free/local to paid. Provider capability discovery must not trigger billable requests. Credentials are encrypted where persisted, masked, and never logged.
+- **Rationale**: User and organizational autonomy over AI spend and provider choice; prevents forced free-only or paid-only operation; preserves free/local-only enforcement when chosen. See `docs/policies/PROVIDER_SELECTION_AND_SPENDING_POLICY.md`.
+- **Supersedes**: The global free-only default mandate (Decision 005-era free-model guard remains as a default, now user-configurable).

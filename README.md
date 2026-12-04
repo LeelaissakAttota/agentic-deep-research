@@ -130,15 +130,17 @@ flowchart TD
     Research --> Tools["🧰 Tools: web, papers, YouTube, PDF/DOCX/PPTX, OCR, image, audio/video"]
     Tools --> Evidence["📎 Evidence + sources (provenance)"]
     Orch --> Analysis["🧠 Analysis agent: claims linked to evidence"]
-    Analysis -. "optional" .-> RAG["RAG / GraphRAG (FAISS, pgvector, Neo4j)"]
+    Analysis -. "optional" .-> RAG["RAG: BM25 + vector + KG, tenant-scoped pgvector (GraphRAG: Neo4j)"]
     Orch --> Eval["⚖️ Evaluation agent: COMPLETE / CONTINUE / FAILED + gaps"]
     Eval -- "CONTINUE (bounded)" --> Plan
     Orch --> Report["📝 Report agent: Markdown + [n] citations"]
     Report --> Reflect["🔁 Reflection: score run, write lessons"]
     Reflect --> Learn
-    Orch -. "optional step gate" .-> Control["🎛️ Control API: approve / reject / audit"]
+    Orch -. "optional step gate" .-> Control["🎛️ Control API: approve / reject / audit (file or PostgreSQL)"]
     Plan & Analysis & Eval --> Guard["🆓 Free-model guard + OpenRouter router"]
     Orch --> Harness["⏱️ Harness: budgets, retries, timeouts"]
+    Harness --> Ledger["💰 Token ledger: per-agent tokens, cost estimate, run budget"]
+    Report -. "LLM mode" .-> CiteGuard["🔒 Citation guard: keep only cited, relevant sentences"]
     Orch --> Store["💾 PostgreSQL session store"]
 ```
 
@@ -287,7 +289,7 @@ On a report page in the dashboard: **Ask this report** (grounded Q&A with citati
 | GraphRAG | `ADR_GRAPH_RAG=true` (Neo4j optional via `ADR_NEO4J_URI`, `graph` extra) | chat hits expanded through contradicting, shared-source and shared-entity claims; local graph fallback |
 | Trace timeline | `ADR_TRACE_STORE=postgres` (`tracing` extra) | a **⏱ Trace** waterfall tab per run with redacted spans in PostgreSQL |
 
-All `ADR_RAG_*` and `ADR_MEDIA_*` knobs (with their defaults) are listed in [.env.example](.env.example). RAG: `ADR_RAG_ENABLED`, `ADR_RAG_EMBEDDINGS` (`local`/`api`), `ADR_RAG_MODEL`, `ADR_RAG_API_BASE`, `ADR_RAG_API_MODEL`, `ADR_RAG_API_KEY`, `ADR_RAG_INDEX` (`auto`/`local`/`pgvector`), `ADR_RAG_INDEX_DIR`, `ADR_RAG_CHUNK_WORDS`, `ADR_RAG_OVERLAP_WORDS`, `ADR_RAG_TOP_K`, `ADR_RAG_MIN_SIMILARITY`, `ADR_RAG_TIMEOUT_SECONDS`, and the optional rerank flags `ADR_RAG_RERANK` (`off` default / `lexical` / `cross_encoder`) and `ADR_RAG_RERANK_MODEL`. Media: `ADR_MEDIA_ENABLED`, `ADR_MEDIA_TRANSCRIBER` (`local`/`api`), `ADR_MEDIA_WHISPER_MODEL`, `ADR_MEDIA_WHISPER_DEVICE`, `ADR_MEDIA_WHISPER_COMPUTE_TYPE`, `ADR_MEDIA_LANGUAGE`, `ADR_MEDIA_API_BASE`, `ADR_MEDIA_API_MODEL`, `ADR_MEDIA_API_KEY`, `ADR_MEDIA_PREFER_CAPTIONS`, `ADR_MEDIA_KEYFRAMES`, `ADR_MEDIA_YOUTUBE_FRAMES`, `ADR_MEDIA_WINDOW_SECONDS`, `ADR_MEDIA_MAX_DURATION_SECONDS`, `ADR_MEDIA_MAX_DOWNLOAD_MB`, `ADR_MEDIA_TIMEOUT_SECONDS`. Both features stay off and local until enabled. `docker compose up -d` also requires local passwords `ADR_PG_PASSWORD` and `ADR_MINIO_PASSWORD` (plus `ADR_NEO4J_PASSWORD` for the `graph` profile); [.env.example](.env.example) contains clearly marked local-dev placeholder defaults — replace them before any real use.
+All `ADR_RAG_*` and `ADR_MEDIA_*` knobs (with their defaults) are listed in [.env.example](.env.example). RAG: `ADR_RAG_ENABLED`, `ADR_RAG_EMBEDDINGS` (`local`/`api`/`hashing`), `ADR_RAG_HASHING_DIM`, `ADR_RAG_KG` (entity-graph ranking, see [docs/benchmarks/GRAPHRAG_BENCHMARK.md](docs/benchmarks/GRAPHRAG_BENCHMARK.md)), `ADR_RAG_MODEL`, `ADR_RAG_API_BASE`, `ADR_RAG_API_MODEL`, `ADR_RAG_API_KEY`, `ADR_RAG_INDEX` (`auto`/`local`/`pgvector`), `ADR_RAG_INDEX_DIR`, `ADR_RAG_CHUNK_WORDS`, `ADR_RAG_OVERLAP_WORDS`, `ADR_RAG_TOP_K`, `ADR_RAG_MIN_SIMILARITY`, `ADR_RAG_TIMEOUT_SECONDS`, and the optional rerank flags `ADR_RAG_RERANK` (`off` default / `lexical` / `cross_encoder`) and `ADR_RAG_RERANK_MODEL`. Media: `ADR_MEDIA_ENABLED`, `ADR_MEDIA_TRANSCRIBER` (`local`/`api`), `ADR_MEDIA_WHISPER_MODEL`, `ADR_MEDIA_WHISPER_DEVICE`, `ADR_MEDIA_WHISPER_COMPUTE_TYPE`, `ADR_MEDIA_LANGUAGE`, `ADR_MEDIA_API_BASE`, `ADR_MEDIA_API_MODEL`, `ADR_MEDIA_API_KEY`, `ADR_MEDIA_PREFER_CAPTIONS`, `ADR_MEDIA_KEYFRAMES`, `ADR_MEDIA_YOUTUBE_FRAMES`, `ADR_MEDIA_WINDOW_SECONDS`, `ADR_MEDIA_MAX_DURATION_SECONDS`, `ADR_MEDIA_MAX_DOWNLOAD_MB`, `ADR_MEDIA_TIMEOUT_SECONDS`. Both features stay off and local until enabled. `docker compose up -d` also requires local passwords `ADR_PG_PASSWORD` and `ADR_MINIO_PASSWORD` (plus `ADR_NEO4J_PASSWORD` for the `graph` profile); [.env.example](.env.example) contains clearly marked local-dev placeholder defaults — replace them before any real use.
 
 Speed: when step-by-step approval is off, a plan's independent research tasks run concurrently (about 4x faster per iteration in live tests), and if another iteration would exhaust the time budget the report is written from the evidence already gathered. Linux/macOS: `scripts/start-dashboard.sh` starts the control API and dashboard.
 
@@ -345,6 +347,20 @@ docker compose --profile api up --build api      # API on 127.0.0.1:8000
 # http://127.0.0.1:8000/docs
 ```
 
+#### One-command demo (Docker)
+
+```bash
+cp .env.example .env    # then set DEEP_RESEARCH_CONTROL_TOKEN (16+ chars) and local passwords
+docker compose --profile demo up --build api-demo
+# http://127.0.0.1:8000/docs  (offline research: no keys, no web calls, $0)
+```
+
+This starts PostgreSQL + pgvector (database `adr_demo`), runs `alembic upgrade head` once in a
+`migrate` container (the API never runs DDL), then serves the offline API with hybrid
+BM25 + vector + knowledge-graph retrieval over earlier reports (`ADR_RAG_KG=true`,
+hashing embeddings, tenant-scoped pgvector). See [docs/benchmarks/GRAPHRAG_BENCHMARK.md](docs/benchmarks/GRAPHRAG_BENCHMARK.md)
+and [docs/COST_TRACKING.md](docs/COST_TRACKING.md).
+
 `<...>` values are placeholders — generate your own; never commit `.env` or real
 credentials. See [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) for the complete
 Compose variable list and a PowerShell walkthrough.
@@ -386,13 +402,14 @@ mypy src
 
 | Run | Result |
 | --- | --- |
+| Box verification after Steps 2-6 (2026-12-04, Linux, Python 3.12, scratch PostgreSQL 17 + pgvector; test+dashboard extras only, not CI) | 2295 tests collected: **2265 passed**, 30 skipped, 0 failed |
 | Latest full run (Windows 11, Python 3.12, 2026-11-30; local PostgreSQL 16.15 + pgvector 0.8.7) | **2022 passed**, 9 skipped (0 failures; 4 pre-existing pgvector-type SAWarnings) |
 | Earlier run - feat/m11-rag-pgvector after merging main aaaf0e3 (Windows 11, Python 3.12, 2026-11-28, historical) | **1936 passed**, 28 skipped (PostgreSQL 16.15 + pgvector in a disposable container) |
 | Earlier run — audit remediation + engineering follow-up (2026-11-25) | 1775 collected: 1747 passed, 28 skipped (historical) |
 | Earlier run — audit hardening + metering fix (Windows 11, Python 3.12, 2026-11-24) | 1765 collected: 1737 passed, 28 skipped (historical) |
 | Earlier run — audit hardening complete (Windows 11, Python 3.12, 2026-11-23) | 1758 collected: 1730 passed, 28 skipped (historical) |
 | Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical; current baseline: 2022 passed, 9 skipped, 2026-11-30) |
-| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1639 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
+| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1713 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
 | Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
 | Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
 | Local run (Windows 11, Python 3.12, all extras, Docker Postgres/Redis/MinIO/Neo4j up), 2026-11-12 | 1298 tests: **1287 passed**, 11 skipped |
@@ -441,9 +458,10 @@ mypy src
 - **Logging:** the same secret-redaction processor covers structlog and plain stdlib loggers.
 - **Runtime budgets:** every model call (including planning and evaluation) is counted and its real token usage metered, so the per-call, per-session, model-call and external-API caps are enforced on the live path. Per-run state is isolated with `contextvars` so concurrent submissions cannot contaminate each other.
 
-## 🎬 Demo video
+## 🎬 Demo
 
-A verified walkthrough is recorded in [docs/DASHBOARD_VIDEO_WALKTHROUGH.md](docs/DASHBOARD_VIDEO_WALKTHROUGH.md) (with `internal-docs/interview-prep/Dashboard_Walkthrough.mp4`); no external video link is claimed here.
+No public demo video is published yet. To see it working, use the screenshots in
+[See it working](#-see-it-working) or start the [one-command demo](#one-command-demo-docker).
 
 ## 📄 License
 

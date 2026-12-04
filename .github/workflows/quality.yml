@@ -6,6 +6,19 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      expected_digest:
+        description: 'Immutable image digest intended for release (sha256:...)'
+        required: false
+        type: string
+      actual_digest:
+        description: 'Digest of the image actually scanned'
+        required: false
+        type: string
+      scan_evidence:
+        description: 'Path to scan evidence JSON (scanner version, db metadata, timestamp, command, raw ref)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -83,6 +96,15 @@ jobs:
         env:
           ADR_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
         run: uv run --no-sync -- alembic upgrade head
+      - name: Restricted-role lane (F-01, D1)
+        # The CI service user is a superuser (it must create extensions/roles), so it can
+        # never prove RLS on its own. This lane asserts the migrated runtime role is
+        # restricted and runs the RLS/role tests that connect as throwaway restricted roles.
+        env:
+          ADR_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
+        run: |
+          uv run --no-sync -- python scripts/check_app_role.py
+          uv run --no-sync -- pytest -q tests/integration/test_step2_restricted_role.py tests/integration/test_f7_pg_role_isolation.py
       - name: Run tests
         run: uv run --no-sync -- pytest
       - name: Run Ruff
@@ -90,11 +112,9 @@ jobs:
       - name: Run MyPy
         run: uv run --no-sync -- mypy src && uv run --no-sync -- mypy --platform win32 src
 
-  # P4-05: opt-in, non-blocking. Network access is confined to this job; the
-  # mandatory validate job above remains fully offline and $0.
+  # Dependency audit (A-11): mandatory on PRs and main. Scanner failures or
+  # Critical/High findings fail the job; no failure masking.
   dependency-audit:
-    if: ${{ vars.ADR_DEPENDENCY_AUDIT_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -110,5 +130,161 @@ jobs:
           enable-cache: true
       - name: Install locked dependencies
         run: uv sync --frozen --extra test
-      - name: advisory dependency audit (network, non-blocking)
-        run: uvx --from pip-audit pip-audit --progress-spinner off || true
+      - name: Build production dependency closure (includes transitive deps)
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes --format requirements.txt --output-file requirements-prod.txt
+          uv run --no-sync -- python - <<'PY'
+          import json, tomllib
+          with open('pyproject.toml','rb') as f:
+              data = tomllib.load(f)
+          manifest = {
+              'production': data['project']['dependencies'],
+              'build': data['build-system']['requires'],
+              **data['project'].get('optional-dependencies', {}),
+          }
+          with open('dependency-manifest.json','w',encoding='utf-8') as f:
+              json.dump(manifest, f, indent=2)
+          packages = []
+          for raw in open('requirements-prod.txt', encoding='utf-8'):
+              line = raw.strip()
+              if line and not line.startswith(('#', '-')):
+                  packages.append(line.split('==')[0].split('>=')[0].strip())
+          if not packages:
+              raise SystemExit('FATAL: empty production closure; refusing to audit')
+          with open('production-closure.json','w',encoding='utf-8') as f:
+              json.dump({'packages': packages}, f, indent=2)
+          print(f'production closure: {len(packages)} packages (transitive included)')
+          PY
+      - name: Run pinned pip-audit on production artifact (machine-readable)
+        id: pip_audit
+        run: uvx --from pip-audit==2.9.0 pip-audit -r requirements-prod.txt --format json --output pip-audit.json --progress-spinner off
+      - name: Enforce dependency security policy
+        run: uv run --no-sync -- python scripts/check_dependency_policy.py audit --report pip-audit.json --exceptions internal-docs/security-scans/dependency_exceptions.json --production-only --production-closure production-closure.json
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-evidence
+          path: |
+            pip-audit.json
+            dependency-manifest.json
+            requirements-prod.txt
+            production-closure.json
+
+
+  # Optional-feature coverage (A-07): installs RAG/media/ocr/s3 extras and runs
+  # their tests, keeping the mandatory validate job's optional isolation intact.
+  optional-features:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Validate covers 3.11; optional extras with native wheels are verified
+        # on 3.12/3.13 where the declared range supports them.
+        python-version: ["3.12", "3.13"]
+    services:
+      postgres:
+        image: docker.io/pgvector/pgvector:0.8.7-pg16-bookworm@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a
+        env:
+          POSTGRES_USER: adr
+          POSTGRES_PASSWORD: ${{ secrets.ADR_PG_PASSWORD || 'adr' }}
+          POSTGRES_DB: adr_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U adr -d adr_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ADR_TEST_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
+      ADR_REQUIRE_PG: '1'
+      # Step 6: this job installs every extra, so the A-07 "all optional packages installed"
+      # assertion runs (and fails, never skips) here. Jobs that install a subset skip it.
+      ADR_REQUIRE_ALL_EXTRAS: '1'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - name: Install project with all optional features
+        run: uv sync --frozen --extra test --extra dashboard --extra export --extra rag --extra media --extra ocr --extra s3 --extra memory --extra queue --extra tracing --extra graph
+      - name: Verify pgvector extension
+        run: |
+          uv run --no-sync -- python - <<'PY'
+          import os, psycopg
+          url = os.environ["ADR_TEST_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
+          with psycopg.connect(url, connect_timeout=10) as conn:
+              with conn.cursor() as cur:
+                  cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
+                  cur.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
+                  row = cur.fetchone()
+          if not row:
+              raise SystemExit("FATAL: pgvector extension unavailable")
+          print(f"pgvector ready: {row[0]}")
+          PY
+      - name: Apply Alembic migrations
+        env:
+          ADR_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
+        run: uv run --no-sync -- alembic upgrade head
+      - name: Assert optional dependencies are installed
+        run: uv run --no-sync -- pytest tests/unit/test_optional_features.py -q
+      - name: Run all optional-feature tests
+        run: |
+          uv run --no-sync -- pytest -q \
+            tests/unit/test_optional_features.py \
+            tests/unit/test_rag.py tests/unit/test_rag_deep.py tests/unit/test_rag_edge_cases.py \
+            tests/unit/test_rag_grounding.py tests/unit/test_rag_reranking.py \
+            tests/unit/test_media.py tests/unit/test_media_fixes.py tests/unit/test_media_edge_cases.py \
+            tests/unit/test_multimodal_tools.py tests/unit/test_ocr.py \
+            tests/unit/test_youtube_tool.py tests/unit/test_audio_transcription_tool.py \
+            tests/unit/test_dashboard.py tests/unit/test_dashboard_charts.py tests/unit/test_export.py \
+            tests/unit/test_memory_embeddings.py tests/unit/test_memory_reranker.py tests/unit/test_memory_vector_store.py \
+            tests/unit/test_scale_queue.py tests/unit/test_scale_multiworker.py \
+            tests/unit/test_observability_metrics.py tests/unit/test_metrics_scrape.py \
+            tests/unit/test_graphrag.py tests/unit/test_graphrag_spanstore_edge_cases.py \
+            tests/unit/test_scale_storage.py
+
+
+  # Manual pre-flight digest check (A-11.5 / A11-F5). This repository has NO
+  # release/publish workflow, so this is NOT automatic release enforcement.
+  # It verifies that the scanned digest is the artifact intended for release
+  # and that scan evidence is complete. Automatic release enforcement remains
+  # NOT IMPLEMENTED until a release workflow exists and calls this check.
+  release-audit:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - name: Install validation tools
+        run: uv sync --frozen --extra test
+      - name: Verify release digest and scan evidence
+        env:
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          ACTUAL_DIGEST: ${{ inputs.actual_digest }}
+          SCAN_EVIDENCE: ${{ inputs.scan_evidence }}
+        run: uv run --no-sync -- python scripts/check_dependency_policy.py digest --expected "$EXPECTED_DIGEST" --actual "$ACTUAL_DIGEST" --evidence "$SCAN_EVIDENCE"
+      - name: Interpret A-08 baseline
+        run: uv run --no-sync -- python scripts/check_dependency_policy.py a08 --scan internal-docs/security-scans/trivy_2026-12-02_adr-f05-after_remediated_f7ffadec_native.json
+      - name: Reject unresolved High findings
+        run: |
+          echo "A-08 records 53 High findings with no available fix."
+          echo "Release remains blocked until High findings are remediated or an approved, specific, non-expired exception exists."
+          exit 1
