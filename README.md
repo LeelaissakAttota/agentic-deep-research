@@ -355,6 +355,11 @@ docker compose --profile demo up --build api-demo
 # http://127.0.0.1:8000/docs  (offline research: no keys, no web calls, $0)
 ```
 
+Keys needed in `.env`: `DEEP_RESEARCH_CONTROL_TOKEN` (16+ chars), `ADR_PG_PASSWORD`,
+`ADR_MINIO_PASSWORD`, `ADR_NEO4J_PASSWORD` (Compose parses every service's variables
+even with `--profile demo`). `ADR_PG_PORT` is optional — set `5434` if host port `5433`
+is busy. No LLM keys needed; the demo runs offline.
+
 This starts PostgreSQL + pgvector (database `adr_demo`), runs `alembic upgrade head` once in a
 `migrate` container (the API never runs DDL), then serves the offline API with hybrid
 BM25 + vector + knowledge-graph retrieval over earlier reports (`ADR_RAG_KG=true`,
