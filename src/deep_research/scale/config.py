@@ -42,6 +42,11 @@ class ScaleSettings(BaseSettings):
     db_pool_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     db_pool_recycle_seconds: int = Field(default=1800, ge=0, le=86_400)
     db_connect_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    # F-01 (D1): opt-in runtime guard. When true the application refuses to start its
+    # persistence layer on a SUPERUSER or BYPASSRLS connection, so row-level security
+    # is never silently bypassed. Recommended in every deployed/demo environment
+    # (connect as the restricted ``adr_app`` role; run Alembic as ``adr_migrator``).
+    db_require_restricted_role: bool = Field(default=False)
 
     # 3) Artifact/object storage for saved exports. Unset bucket = local folder.
     s3_bucket: str = Field(default="", max_length=63)

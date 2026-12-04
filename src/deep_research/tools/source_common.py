@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 from pydantic import Field
 
+from deep_research.runtime.budget import charge_active_external_request
 from deep_research.tools.definition import ToolInput, ToolOutput
 from deep_research.tools.tool import ToolResult
 
@@ -98,6 +99,9 @@ async def get_with_backoff(client: httpx.AsyncClient, url: str, *, params: dict[
     import asyncio
 
     for attempt in range(retries + 1):
+        # A-05: every actual provider GET (including 429/503 retries) is
+        # charged against the shared external-request budget.
+        charge_active_external_request("source_search")
         response = await client.get(url, params=params, headers=headers, timeout=timeout)
         if response.status_code not in (429, 503) or attempt == retries:
             response.raise_for_status()

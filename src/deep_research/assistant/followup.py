@@ -242,7 +242,8 @@ async def answer_question(question: str, report: dict[str, Any], gateway: ModelG
         return base
     allowed = {n for p in base.passages for n in p.citations}
     try:
-        reply, _ = await ask_json(gateway, _prompt(question, base.passages), max_tokens=400, timeout_seconds=timeout_seconds)
+        reply, _ = await ask_json(gateway, _prompt(question, base.passages), max_tokens=400, timeout_seconds=timeout_seconds,
+                                  operation="followup")
     except AgentDecisionError as exc:
         base.reason = f"model fallback: {exc.reason}"
         return base

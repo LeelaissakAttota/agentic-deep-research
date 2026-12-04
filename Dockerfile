@@ -28,6 +28,10 @@ RUN apt-get update \
 # image does not depend on floating lower bounds in pyproject.toml.
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
+# Step 6: ship the Alembic scripts so the compose `migrate` one-shot can run
+# `alembic upgrade head` from the same image (D6: the API itself never runs DDL).
+COPY alembic.ini ./
+COPY alembic ./alembic
 RUN pip install --no-cache-dir uv==0.13.4 \
     && uv sync --frozen --no-dev --no-editable \
     && (python -m pip uninstall -y pip setuptools wheel >/dev/null 2>&1 || true)

@@ -1,11 +1,13 @@
-"""Vector index for RAG chunks: pgvector on Postgres, or a local FAISS/numpy store.
+"""Vector index for RAG chunks: local store, plus a legacy pgvector index.
 
-Both backends keep chunks of different embedding models apart (``model`` key), replace a run's
-chunks atomically on re-index, and answer exact cosine-similarity queries (vectors are unit length,
-so inner product == cosine). ``auto`` picks pgvector only when ``ADR_DATABASE_URL`` is set and the
-``vector`` extension exists (or can be created); otherwise the local store under ``ADR_RAG_INDEX_DIR``.
+:class:`PgVectorIndex` and :func:`open_index` are RETIRED from application entry
+points: they create tables/extension at runtime in ``adr_rag_chunks``. All RAG
+builders now resolve through :func:`deep_research.rag.pg_store.open_grounded_index`,
+which only uses the Alembic 0002 table ``adr_rag_doc_chunks``. The legacy class
+remains solely for direct/legacy test use. The local store lives under
+``ADR_RAG_INDEX_DIR``.
 
-pgvector schema (one table, created on first use)::
+Legacy pgvector schema (one table, created on first use)::
 
     adr_rag_chunks(model text, chunk_id text, run_id text, kind text, ord int, text text,
                     citations text /* JSON list */, title text, section text, doc_hash text,

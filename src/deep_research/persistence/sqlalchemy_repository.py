@@ -21,13 +21,15 @@ from deep_research.persistence.contracts import (
     PersistenceNotFoundError,
     ResearchSessionSnapshot,
 )
-from deep_research.persistence.migrations import migrate
+from deep_research.persistence.migrations import ensure_restricted_role, ensure_schema_at_head
 from deep_research.persistence.rules import (
     deserialize_snapshot,
     ensure_history_is_immutable,
     serialize_snapshot,
 )
 from deep_research.persistence.schema import research_sessions
+from deep_research.tenancy.context import require_tenant_id
+from deep_research.tenancy.db import tenant_transaction
 
 DEFAULT_POOL_SIZE = 5
 DEFAULT_MAX_OVERFLOW = 10
@@ -215,6 +217,13 @@ def _create_engine(url: str, **kwargs: Any) -> Any:
     return sa.create_engine(url, **kwargs)
 
 
+def _restricted_role_required() -> bool:
+    """``ADR_DB_REQUIRE_RESTRICTED_ROLE`` (F-01); read lazily so tests/env changes apply."""
+    from deep_research.scale.config import ScaleSettings
+
+    return bool(ScaleSettings().db_require_restricted_role)
+
+
 class SQLAlchemyResearchRepository:
     """One JSON aggregate per session in PostgreSQL table ``research_sessions``.
 
@@ -292,7 +301,9 @@ class SQLAlchemyResearchRepository:
         if self._initialized:
             return
         try:
-            migrate(self.engine)
+            ensure_schema_at_head(self.engine)
+            if _restricted_role_required():
+                ensure_restricted_role(self.engine)
         except PersistenceError:
             raise
         except sa.exc.SQLAlchemyError as exc:
@@ -316,6 +327,19 @@ class SQLAlchemyResearchRepository:
                 exc,
             ) from exc
 
+    @staticmethod
+    def _assert_tenant_owner(owner_value: Any, tenant_id: str | None) -> None:
+        """Deny a tenant-bound write onto a foreign or legacy/NULL-owned row.
+
+        The owner is read from the same ``SELECT ... FOR UPDATE`` row as the
+        payload, so the check cannot race a concurrent ownership change.
+        """
+        if tenant_id is None:
+            return
+        owner = str(owner_value) if owner_value is not None else None
+        if owner != tenant_id:
+            raise PermissionError("cross-tenant session access denied")
+
     def save_session(self, snapshot: ResearchSessionSnapshot) -> None:
         self.initialize()
         payload = serialize_snapshot(snapshot)
@@ -326,10 +350,19 @@ class SQLAlchemyResearchRepository:
             "saved_at": snapshot.saved_at.isoformat(),
             "payload": payload,
         }
+
+
+        tenant_id = require_tenant_id()
+        if tenant_id is not None:
+            values["tenant_id"] = tenant_id
         key = str(snapshot.state.id)
         try:
-            with self.engine.begin() as conn:
-                query = sa.select(self.sessions.c.payload).where(self.sessions.c.session_id == key).with_for_update()
+            with tenant_transaction(self.engine, tenant_id or "") as conn:
+                query = (
+                    sa.select(self.sessions.c.payload, self.sessions.c.tenant_id)
+                    .where(self.sessions.c.session_id == key)
+                    .with_for_update()
+                )
                 row = conn.execute(query).first()
                 if row is None:
                     try:
@@ -339,13 +372,17 @@ class SQLAlchemyResearchRepository:
                             conn.execute(self.sessions.insert().values(session_id=key, **values))
                     except sa.exc.IntegrityError:
                         # Re-read under the row lock; this blocks until the concurrent insert
-                        # commits, then applies the same immutable-history check.
+                        # commits, then applies the same immutable-history and tenant checks.
                         existing = conn.execute(query).first()
                         if existing is None:
                             raise
+                        self._assert_tenant_owner(existing[1], tenant_id)
                         ensure_history_is_immutable(deserialize_snapshot(str(existing[0])), snapshot)
                         conn.execute(self.sessions.update().where(self.sessions.c.session_id == key).values(**values))
                 else:
+                    # A tenant-bound caller may never overwrite another tenant's
+                    # (or a legacy NULL-owner) row, even if a resume check raced.
+                    self._assert_tenant_owner(row[1], tenant_id)
                     ensure_history_is_immutable(deserialize_snapshot(str(row[0])), snapshot)
                     conn.execute(self.sessions.update().where(self.sessions.c.session_id == key).values(**values))
         except PersistenceError:
@@ -359,10 +396,13 @@ class SQLAlchemyResearchRepository:
 
     def load_session(self, session_id: UUID) -> ResearchSessionSnapshot:
         self.initialize()
+        tenant_id = require_tenant_id() or ""
         try:
-            with self.engine.connect() as conn:
+            with tenant_transaction(self.engine, tenant_id) as conn:
                 row = conn.execute(
-                    sa.select(self.sessions.c.payload).where(self.sessions.c.session_id == str(session_id))
+                    sa.select(self.sessions.c.payload, self.sessions.c.tenant_id).where(
+                        self.sessions.c.session_id == str(session_id)
+                    )
                 ).first()
         except sa.exc.SQLAlchemyError as exc:
             raise self._fail(
@@ -372,13 +412,41 @@ class SQLAlchemyResearchRepository:
             ) from exc
         if row is None:
             raise PersistenceNotFoundError(f"Research session not found: {session_id}", error_code="session_not_found")
+        # Ownership and payload are read in one statement: a tenant-bound resume
+        # can never pass a separate check and then load a row that changed owner
+        # (F-04/R1). Missing/legacy NULL owners fail closed under a tenant context.
+
+
+        self._assert_tenant_owner(row[1], tenant_id or None)
         return deserialize_snapshot(str(row[0]))
+
+    def session_tenant_id(self, session_id: UUID) -> str | None:
+        """Return the owning tenant for a session, or None for legacy rows (F7).
+
+        Reads through a tenant-scoped transaction. Under strict RLS a caller
+        without a matching trusted tenant sees no row (fails closed upstream).
+        """
+        self.initialize()
+        tenant_id = require_tenant_id() or ""
+        try:
+            with tenant_transaction(self.engine, tenant_id) as conn:
+                row = conn.execute(
+                    sa.select(self.sessions.c.tenant_id).where(self.sessions.c.session_id == str(session_id))
+                ).first()
+        except sa.exc.SQLAlchemyError as exc:
+            raise self._fail(
+                f"Unable to read tenant ownership from {self.display_url}",
+                "persistence_read_failed",
+                exc,
+            ) from exc
+        return str(row[0]) if row is not None and row[0] is not None else None
 
     def session_saved_at(self, session_id: UUID) -> str | None:
         """Cheap change token for read-cache validation (P3-05); no payload deserialization."""
         self.initialize()
+        tenant_id = require_tenant_id() or ""
         try:
-            with self.engine.connect() as conn:
+            with tenant_transaction(self.engine, tenant_id) as conn:
                 row = conn.execute(
                     sa.select(self.sessions.c.saved_at).where(self.sessions.c.session_id == str(session_id))
                 ).first()
@@ -394,8 +462,9 @@ class SQLAlchemyResearchRepository:
         if limit < 1:
             raise ValueError("limit must be at least 1")
         self.initialize()
+        tenant_id = require_tenant_id() or ""
         try:
-            with self.engine.connect() as conn:
+            with tenant_transaction(self.engine, tenant_id) as conn:
                 rows = conn.execute(
                     sa.select(self.sessions.c.payload)
                     .order_by(self.sessions.c.saved_at.desc(), self.sessions.c.session_id.asc())
@@ -411,8 +480,9 @@ class SQLAlchemyResearchRepository:
 
     def delete_session(self, session_id: UUID) -> bool:
         self.initialize()
+        tenant_id = require_tenant_id() or ""
         try:
-            with self.engine.begin() as conn:
+            with tenant_transaction(self.engine, tenant_id) as conn:
                 result = conn.execute(self.sessions.delete().where(self.sessions.c.session_id == str(session_id)))
                 return bool(result.rowcount)
         except sa.exc.SQLAlchemyError as exc:

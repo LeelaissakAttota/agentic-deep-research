@@ -37,6 +37,8 @@ class ArtifactStore(Protocol):
 
     def list(self, prefix: str = "") -> list[dict[str, Any]]: ...
 
+    def delete(self, key: str) -> bool: ...
+
 
 class LocalArtifactStore:
     """Files under ``root`` (default ``data/artifacts``; ``data/`` is git-ignored). Windows-safe paths."""
@@ -68,6 +70,13 @@ class LocalArtifactStore:
         if not path.is_file():
             raise KeyError(key)
         return path.read_bytes()
+
+    def delete(self, key: str) -> bool:
+        path = self._path(key)
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
 
     def list(self, prefix: str = "") -> list[dict[str, Any]]:
         if not self.root.is_dir():
@@ -174,19 +183,34 @@ class S3ArtifactStore:
             token = page.get("NextContinuationToken")
         return out
 
+    def delete(self, key: str) -> bool:
+        try:
+            self.client.delete_object(Bucket=self.bucket, Key=self.prefix + safe_key(key))
+        except Exception as exc:
+            return self._degrade("delete", exc).delete(safe_key(key))
+        return True
+
     def ping(self) -> None:
         self.client.head_bucket(Bucket=self.bucket)
 
 
-def build_artifact_store(scale: ScaleSettings | None = None) -> ArtifactStore:
+def build_artifact_store(scale: ScaleSettings | None = None, tenant_id: str | None = None) -> ArtifactStore:
     s = scale or ScaleSettings()
+    if tenant_id and s.s3_bucket:
+        try:
+            s.s3_prefix = f"tenant/{tenant_id}/{s.s3_prefix}".strip("/")
+        except Exception:  # noqa: BLE001
+            pass
     if s.s3_bucket:
         try:
             return S3ArtifactStore.from_settings(s)
         except ImportError:
             logger.warning("ADR_S3_BUCKET is set but boto3 is not installed (pip install '.[scale]'); "
                            "using local artifact store at %s", s.artifacts_dir)
-    return LocalArtifactStore(Path(s.artifacts_dir))
+    base = Path(s.artifacts_dir)
+    if tenant_id:
+        base = base / "tenant" / tenant_id
+    return LocalArtifactStore(base)
 
 
 def save_export(store: ArtifactStore, run_id: str, report: dict[str, Any], fmt: str) -> dict[str, Any]:

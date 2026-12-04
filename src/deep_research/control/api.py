@@ -117,6 +117,26 @@ def build_control_app(  # noqa: C901 - flat route table
         if isinstance(result, api_tokens.AuthFailure):
             raise HTTPException(status_code=result.status_code, detail=result.detail)
 
+    def require_permission(permission: str) -> Any:
+        """P0-4: a tenant-bound control token also needs the member role for ``permission``.
+
+        The legacy admin token and untenanted scoped tokens keep the bearer-scope
+        model (``control:admin``). A token bound to a tenant is resolved against
+        its active membership; any failure (no user, no engine, no membership,
+        insufficient role) raises ``PermissionError`` -> the generic 403 (D7).
+        """
+
+        def dependency(authorization: str | None = Header(default=None)) -> None:
+            result = api_tokens.authorize(authorization, api_tokens.SCOPE_ADMIN, single_token=admin_token)
+            if isinstance(result, api_tokens.AuthFailure):
+                raise HTTPException(status_code=result.status_code, detail=result.detail)
+            identity = result.tenant
+            if identity is None:
+                return
+            _check_tenant_permission(identity, permission)
+
+        return Depends(dependency)
+
     @asynccontextmanager
     async def _control_lifespan(_app: FastAPI) -> AsyncIterator[None]:
         """Run the opt-in one-time RAG backfill, then serve until shutdown.
@@ -151,11 +171,11 @@ def build_control_app(  # noqa: C901 - flat route table
     def health() -> dict[str, str]:
         return {"status": "ok", "service": title}
 
-    @app.get("/control/settings", dependencies=auth)
+    @app.get("/control/settings", dependencies=[*auth, require_permission("provider.configure")])
     def get_settings() -> dict[str, bool]:
         return manager.settings.load()
 
-    @app.put("/control/settings", dependencies=auth)
+    @app.put("/control/settings", dependencies=[*auth, require_permission("provider.configure")])
     def put_settings(body: SettingsBody, x_operator: str | None = Header(default=None)) -> dict[str, bool]:
         updated = manager.settings.update(
             approval_mode=body.approval_mode, auto_approve_low_risk=body.auto_approve_low_risk
@@ -284,11 +304,11 @@ def build_control_app(  # noqa: C901 - flat route table
     def audit(limit: int = Query(default=200, ge=1, le=1000)) -> list[dict[str, Any]]:
         return manager.audit.tail(limit)
 
-    @app.get("/control/keys", dependencies=auth)
+    @app.get("/control/keys", dependencies=[*auth, require_permission("provider.configure")])
     def keys() -> dict[str, Any]:
         return {"store": "local-file", "keys": secrets.masked()}
 
-    @app.put("/control/keys/{name}", dependencies=auth)
+    @app.put("/control/keys/{name}", dependencies=[*auth, require_permission("provider.configure")])
     def put_key(name: str, body: KeyBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         try:
             secrets.set(name, body.value)
@@ -307,6 +327,27 @@ def build_control_app(  # noqa: C901 - flat route table
         _clip_routes(app, manager, auth, clips)
 
     return app
+
+
+def _check_tenant_permission(identity: api_tokens.TenantIdentity, permission: str) -> None:
+    """Resolve a tenant-bound control token to its membership role and enforce ``permission``."""
+    from deep_research.tenancy.api import build_tenant_context
+    from deep_research.tenancy.db import tenancy_engine
+    from deep_research.tenancy.rbac import check_permission
+
+    if not identity.user_id:
+        raise PermissionError("permission denied")
+    engine = tenancy_engine()
+    if engine is None:
+        raise PermissionError("permission denied")
+    try:
+        ctx = build_tenant_context(engine, tenant_id=identity.tenant_id, user_id=identity.user_id)
+    except PermissionError:
+        raise
+    except Exception:  # noqa: BLE001 - an unverifiable membership fails closed, never echoes driver text
+        raise PermissionError("permission denied") from None
+    if not check_permission(ctx.role, permission):
+        raise PermissionError("permission denied")
 
 
 def _clip_routes(app: FastAPI, manager: RunManager, auth: list[Any], clips: Any) -> None:
@@ -339,8 +380,10 @@ def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: 
         if store is not None:
             return store
         from deep_research.scale.storage import build_artifact_store
+        from deep_research.tenancy.context import get_tenant_context
 
-        return build_artifact_store()
+        ctx = get_tenant_context()
+        return build_artifact_store(tenant_id=ctx.tenant_id if ctx is not None else None)
 
     @app.post("/control/runs/{run_id}/artifacts", dependencies=auth, status_code=201)
     def save_artifact(run_id: str, body: ArtifactBody, format: str = Query(default="md", pattern="^(pdf|docx|pptx|json|md|html)$"),

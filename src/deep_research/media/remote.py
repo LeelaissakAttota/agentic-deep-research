@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -15,6 +16,9 @@ from deep_research.media.timecode import Segment
 _CAPTION_EXTS = ("json3", "vtt")
 _VTT_TIME = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})")
 _TAG = re.compile(r"<[^>]+>")
+
+# A-04: bounded caption download limit (default 10 MB, configurable via settings)
+DEFAULT_MAX_CAPTION_MB = 10
 
 
 def ytdlp_available() -> bool:
@@ -44,11 +48,84 @@ def check_redirect_target(base: str, location: str, validator: UrlValidator | No
     return target
 
 
+def _peer_host(response: Any) -> Any:
+    """Find the connected peer host on an httpx, urllib or yt-dlp response.
+
+    ``None`` means the transport exposes no peer metadata (injected transports);
+    the pre-flight URL guard remains the only check available there. A malformed
+    or present-but-unreadable peer is reported as ``"<unreadable>"`` so the
+    caller fails closed.
+    """
+    extensions = getattr(response, "extensions", None)
+    if isinstance(extensions, dict) and "network_stream" in extensions:
+        stream = extensions["network_stream"]
+        if stream is None:
+            return "<unreadable>"
+        try:
+            addr = stream.get_extra_info("server_addr")
+        except Exception:  # noqa: BLE001 - transport-specific
+            return "<unreadable>"
+        if not addr:
+            return "<unreadable>"
+        return addr[0] if isinstance(addr, (tuple, list)) else addr
+
+    return _socket_peer_host(response)
+
+
+def _socket_peer_host(response: Any) -> Any:
+    """Walk a bounded fp/raw/_sock chain to find getpeername() on urllib responses."""
+    queue = [response]
+    seen: set[int] = set()
+    for _ in range(12):
+        if not queue:
+            break
+        current = queue.pop(0)
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        getter = getattr(current, "getpeername", None)
+        if callable(getter):
+            return _peer_from_getter(getter)
+        for attr in ("fp", "raw", "_sock", "sock"):
+            child = getattr(current, attr, None)
+            if child is not None and not isinstance(child, (bytes, str, int, float)):
+                queue.append(child)
+    return None
+
+
+def _peer_from_getter(getter: Any) -> Any:
+    try:
+        addr = getter()
+    except Exception:  # noqa: BLE001 - a closed/unreadable socket fails closed
+        return "<unreadable>"
+    if not addr:
+        return "<unreadable>"
+    return addr[0] if isinstance(addr, (tuple, list)) else addr
+
+
+def _validate_peer_ip(response: Any, validator: UrlValidator | None = None) -> None:
+    """Validate the connected peer IP after connection is established (DNS-rebinding guard).
+
+    Raises ``MediaError`` with a ``blocked_url`` kind for private/non-public
+    peers. Works for both httpx responses and urllib/yt-dlp responses.
+    """
+    host = _peer_host(response)
+    if host is None:
+        return  # injected transport: pre-flight URL guard only
+    try:
+        ip = ipaddress.ip_address(str(host))
+    except (TypeError, ValueError):
+        raise MediaError("Blocked a media connection to an unreadable peer.", "blocked_url") from None
+    if not ip.is_global or ip.is_multicast:
+        raise MediaError("Blocked a media connection to a private or non-public peer.", "blocked_url")
+
+
 def _ydl(options: dict[str, Any], validator: UrlValidator | None = None) -> Any:
     """A YoutubeDL whose every HTTP request (extractor, captions, media) is SSRF-checked.
 
     The request URL is checked before it is sent, every redirect hop is validated before
-    the next request is issued, and the final URL is checked before any body is read.
+    the next request is issued, the final URL is checked before any body is read,
+    AND the connected peer IP is validated after the connection is established.
     Native downloaders are forced so ffmpeg never fetches URLs on its own.
     """
 
@@ -66,6 +143,8 @@ def _ydl(options: dict[str, Any], validator: UrlValidator | None = None) -> Any:
             if final != url and not (validator or public_url)(final):
                 response.close()
                 raise MediaError("Blocked a media redirect to a private or non-public address.", "blocked_url")
+            # A-01: validate connected peer IP (DNS-rebinding / TOCTOU guard)
+            _validate_peer_ip(response, validator)
             return response
 
         def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
@@ -112,11 +191,40 @@ def pick_caption(info: dict[str, Any], language: str | None) -> tuple[str, str, 
     return None
 
 
-def download_caption(url: str, validator: UrlValidator | None = None) -> bytes:
+def download_caption(url: str, validator: UrlValidator | None = None, max_bytes: int | None = None) -> bytes:
+    """Download a caption file with bounded streaming read.
+
+    Args:
+        url: Caption URL to download.
+        validator: Optional URL validator (SSRF guard).
+        max_bytes: Maximum bytes to read (default: ``DEFAULT_MAX_CAPTION_MB`` MB).
+
+    Returns:
+        Caption content as bytes.
+
+    Raises:
+        MediaError: If the download fails, exceeds the size limit, or the peer is not public.
+    """
+    if max_bytes is None:
+        max_bytes = DEFAULT_MAX_CAPTION_MB * 1024 * 1024
+
     try:
         with _ydl({}, validator) as ydl:
             check_url(url, validator)
-            return bytes(ydl.urlopen(url).read())
+            response = ydl.urlopen(url)
+            # A-01: validate connected peer IP before reading any body
+            _validate_peer_ip(response, validator)
+
+            # A-04: bounded streaming read
+            chunks = []
+            total = 0
+            for chunk in iter(lambda: response.read(8192), b""):
+                total += len(chunk)
+                if total > max_bytes:
+                    response.close()
+                    raise MediaError(f"Caption download exceeds {max_bytes} bytes limit.", "caption_too_large")
+                chunks.append(chunk)
+            return b"".join(chunks)
     except MediaError:
         raise
     except Exception as exc:

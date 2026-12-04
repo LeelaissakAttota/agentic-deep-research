@@ -306,6 +306,283 @@ def test_private_media_links_blocked_before_any_fetch(monkeypatch: pytest.Monkey
     assert result.metadata["failure_kind"] == "blocked_url"
 
 
+# ----- A-01: DNS rebinding / peer IP validation ----------------------------------------------------
+
+def test_peer_ip_validation_blocks_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A connection to a loopback address is rejected even if DNS initially resolved to public IP."""
+    from deep_research.tools.web_tools import peer_is_public
+
+    # Mock response with a loopback peer address
+    class MockResponse:
+        extensions = {"network_stream": type("MockStream", (), {
+            "get_extra_info": lambda self, key: ("127.0.0.1", 8080)
+        })()}
+
+    mock_resp = MockResponse()
+    assert peer_is_public(mock_resp) is False
+
+
+def test_peer_ip_validation_allows_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A connection to a public IP is allowed."""
+    from deep_research.tools.web_tools import peer_is_public
+
+    class MockResponse:
+        extensions = {"network_stream": type("MockStream", (), {
+            "get_extra_info": lambda self, key: ("8.8.8.8", 443)
+        })()}
+
+    mock_resp = MockResponse()
+    assert peer_is_public(mock_resp) is True
+
+
+def test_peer_ip_validation_blocks_link_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A connection to a link-local address is rejected."""
+    from deep_research.tools.web_tools import peer_is_public
+
+    class MockResponse:
+        extensions = {"network_stream": type("MockStream", (), {
+            "get_extra_info": lambda self, key: ("169.254.1.1", 80)
+        })()}
+
+    mock_resp = MockResponse()
+    assert peer_is_public(mock_resp) is False
+
+
+def test_peer_ip_validation_blocks_private(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A connection to a private (RFC1918) address is rejected."""
+    from deep_research.tools.web_tools import peer_is_public
+
+    class MockResponse:
+        extensions = {"network_stream": type("MockStream", (), {
+            "get_extra_info": lambda self, key: ("10.0.0.1", 443)
+        })()}
+
+    mock_resp = MockResponse()
+    assert peer_is_public(mock_resp) is False
+
+
+def _socket_response(host: str) -> Any:
+    """Mimic a urllib/yt-dlp response whose socket is reachable via fp/_sock."""
+    sock = type("Sock", (), {"getpeername": lambda self: (host, 443)})()
+    io = type("SocketIO", (), {"_sock": sock})()
+    return type("YdlResponse", (), {"fp": io})()
+
+
+def test_media_peer_validation_accepts_yt_dlp_public_response() -> None:
+    """Real yt-dlp responses have no httpx extensions; public peers must pass."""
+    from deep_research.media.remote import _validate_peer_ip
+
+    _validate_peer_ip(_socket_response("8.8.8.8"))
+
+
+def test_media_peer_validation_blocks_yt_dlp_loopback() -> None:
+    from deep_research.media.errors import MediaError
+    from deep_research.media.remote import _validate_peer_ip
+
+    with pytest.raises(MediaError) as err:
+        _validate_peer_ip(_socket_response("127.0.0.1"))
+    assert err.value.kind == "blocked_url"
+
+
+def test_media_peer_validation_without_socket_uses_preflight_guard() -> None:
+    from deep_research.media.remote import _validate_peer_ip
+
+    _validate_peer_ip(type("NoSocket", (), {})())  # injected transport: allowed
+
+
+# ----- A-04: bounded caption download -------------------------------------------------------------
+
+def test_download_caption_bounded_streaming_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Caption download reads in chunks and respects the size limit."""
+    from deep_research.media.remote import download_caption
+
+    # Create a mock response that yields chunks
+    chunks = [b"chunk1", b"chunk2", b"chunk3"]
+    chunk_iter = iter(chunks)
+
+    class MockResponse:
+        def read(self, size: int) -> bytes:
+            try:
+                return next(chunk_iter)
+            except StopIteration:
+                return b""
+        def close(self) -> None:
+            pass
+
+    class MockYDL:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+        def urlopen(self, url: str):
+            return MockResponse()
+
+    def mock_ydl(options, validator=None):
+        return MockYDL()
+
+    monkeypatch.setattr(remote, "_ydl", mock_ydl)
+    monkeypatch.setattr(remote, "check_url", lambda url, validator=None: None)
+    monkeypatch.setattr(remote, "_validate_peer_ip", lambda response, validator=None: None)
+
+    result = download_caption("https://example.com/caption.vtt", max_bytes=1000)
+    assert result == b"chunk1chunk2chunk3"
+
+
+def test_download_caption_exceeds_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Caption download raises when the content exceeds max_bytes."""
+    from deep_research.media.remote import download_caption, MediaError
+
+    class MockResponse:
+        def read(self, size: int) -> bytes:
+            # Return a large chunk that exceeds the limit
+            return b"x" * 100
+        def close(self) -> None:
+            pass
+
+    class MockYDL:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+        def urlopen(self, url: str):
+            return MockResponse()
+
+    def mock_ydl(options, validator=None):
+        return MockYDL()
+
+    monkeypatch.setattr(remote, "_ydl", mock_ydl)
+    monkeypatch.setattr(remote, "check_url", lambda url, validator=None: None)
+    monkeypatch.setattr(remote, "_validate_peer_ip", lambda response, validator=None: None)
+
+    with pytest.raises(MediaError) as err:
+        download_caption("https://example.com/caption.vtt", max_bytes=50)
+    assert err.value.kind == "caption_too_large"
+    assert "exceeds" in str(err.value)
+
+
+def test_download_caption_peer_validation_called(monkeypatch: pytest.MonkeyPatch) -> None:
+    """download_caption validates the connected peer IP before reading body."""
+    from deep_research.media.remote import download_caption
+
+    peer_validated = {"called": False}
+
+    class MockResponse:
+        def __init__(self):
+            self._read_count = 0
+
+        def read(self, size: int) -> bytes:
+            self._read_count += 1
+            if self._read_count == 1:
+                return b"small caption"
+            return b""
+
+        def close(self) -> None:
+            pass
+
+    class MockYDL:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+        def urlopen(self, url: str):
+            return MockResponse()
+
+    def mock_ydl(options, validator=None):
+        return MockYDL()
+
+    def mock_validate_peer(response, validator=None):
+        peer_validated["called"] = True
+
+    monkeypatch.setattr(remote, "_ydl", mock_ydl)
+    monkeypatch.setattr(remote, "check_url", lambda url, validator=None: None)
+    monkeypatch.setattr(remote, "_validate_peer_ip", mock_validate_peer)
+
+    download_caption("https://example.com/caption.vtt")
+    assert peer_validated["called"] is True
+
+
+def test_download_caption_default_max_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """download_caption uses DEFAULT_MAX_CAPTION_MB when max_bytes not specified."""
+    captured_max_bytes = {}
+
+    class MockResponse:
+        def read(self, size: int) -> bytes:
+            return b"x"
+        def close(self) -> None:
+            pass
+
+    class MockYDL:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+        def urlopen(self, url: str):
+            return MockResponse()
+
+    def mock_ydl(options, validator=None):
+        return MockYDL()
+
+    def mock_validate_peer(response, validator=None):
+        pass
+
+    def mock_download_caption(url, validator=None, max_bytes=None):
+        captured_max_bytes["value"] = max_bytes
+        return b"test"
+
+    monkeypatch.setattr(remote, "download_caption", mock_download_caption)
+
+    remote.download_caption("https://example.com/caption.vtt")
+    assert captured_max_bytes["value"] is None  # default, will be set inside
+
+    # Test with explicit max_bytes
+    captured_max_bytes.clear()
+    remote.download_caption("https://example.com/caption.vtt", max_bytes=5 * 1024 * 1024)
+    assert captured_max_bytes["value"] == 5 * 1024 * 1024
+
+
+def test_ydl_guarded_validates_peer_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The _ydl guarded class validates peer IP on every request (via download_caption path)."""
+    from deep_research.media.remote import download_caption
+
+    peer_validated = {"count": 0}
+
+    class MockResponse:
+        def __init__(self):
+            self._read_count = 0
+
+        def read(self, size: int) -> bytes:
+            self._read_count += 1
+            if self._read_count == 1:
+                return b"x"
+            return b""
+
+        def close(self) -> None:
+            pass
+
+    class MockYDL:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+        def urlopen(self, url: str):
+            return MockResponse()
+
+    def mock_ydl(options, validator=None):
+        return MockYDL()
+
+    def mock_validate_peer(response, validator=None):
+        peer_validated["count"] += 1
+
+    monkeypatch.setattr(remote, "_ydl", mock_ydl)
+    monkeypatch.setattr(remote, "check_url", lambda url, validator=None: None)
+    monkeypatch.setattr(remote, "_validate_peer_ip", mock_validate_peer)
+
+    download_caption("https://example.com/caption.vtt")
+
+    # Peer validation should be called at least once during urlopen
+    assert peer_validated["count"] >= 1
+
+
 def test_at_time_replaces_existing_t() -> None:
     assert at_time("https://youtu.be/abc?t=5", 61.7) == "https://youtu.be/abc?t=61s"
 

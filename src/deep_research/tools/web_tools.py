@@ -28,6 +28,7 @@ import httpx
 from pydantic import Field, SecretStr
 
 from deep_research.domain.modality import Modality
+from deep_research.runtime.budget import charge_active_external_request
 from deep_research.tools.definition import ToolCapability, ToolDefinition, ToolInput, ToolOutput
 from deep_research.tools.reliability import SearchFailureKind, SearchReliability, SearchReliabilityConfig
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
@@ -746,6 +747,9 @@ class WebFetchTool(Tool):
     async def _download(self, client: httpx.AsyncClient, url: str, start: float) -> tuple[str, str] | ToolResult:
         """Follow validated redirects; return (final_url, body) or a failure."""
         for _ in range(self._max_redirects + 1):
+            # A-05: the first GET is covered by the harness charge; each
+            # redirect is another real HTTP request and consumes budget.
+            charge_active_external_request("live_web_fetch")
             async with client.stream("GET", url, headers={"User-Agent": _USER_AGENT}, timeout=self._timeout,
                                      follow_redirects=False) as response:
                 if not peer_is_public(response):

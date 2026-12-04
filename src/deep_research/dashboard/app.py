@@ -28,12 +28,13 @@ from deep_research.demo import DEMO_BANNER
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
-    build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
+    build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, entity_graph, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
     needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
     strip_section, verdict_label, verification_line, verification_rows,
     source_rows, source_catalog, SOURCE_TOOL_ROWS, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
     STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
     DEMO_BADGE, HONEST_STATUS_LINE, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
+    token_usage_table,
 )
 
 _THEMES = {
@@ -948,7 +949,7 @@ def _render_chart(chart: dict[str, Any]) -> None:
     kind = str(chart.get("kind") or "bar").lower()
     try:
         import altair as alt
-        import pandas as pd  # type: ignore[import-untyped]
+        import pandas as pd
 
         df = pd.DataFrame(frame)
         palette = ["#c2593a", "#1e40af", "#2e8b57", "#955a9a", "#d6a028", "#3c8ca0", "#a05050", "#5a783c"]
@@ -1063,6 +1064,11 @@ def verification_panel(run: dict[str, Any], report: dict[str, Any]) -> None:
     st.markdown("<div class='panel'><div class='ph'>Verification / Evidence</div>" + "".join(
         f"<div class='kv'><span>{e(k)}</span><span title='{e(value)}'>{e(value)}</span></div>" for k, value in items)
         + f"<div class='muted' style='margin-top:8px'>{e(v['test_suite'])}</div></div>", unsafe_allow_html=True)
+    tokens = token_usage_table(report)
+    if tokens is not None:
+        st.markdown("#### Token usage and cost per agent")
+        st.caption(tokens["line"])
+        st.dataframe(tokens["rows"], hide_index=True, width="stretch")
 
 
 def report_view(run_id: str) -> None:
@@ -1387,6 +1393,15 @@ def graph_tab() -> None:
         return
     limit = st.slider("Max nodes shown", 20, 200, 80, step=10)
     st.graphviz_chart(to_dot(graph, max_nodes=limit), width="stretch")
+    with st.expander("Entity graph used by knowledge-graph retrieval (RAG KG flag)"):
+        from deep_research.rag.kg import to_dot as entity_dot
+
+        entities = entity_graph(runs_cache)
+        ec = entities.counts
+        st.caption(f"{ec['entities']} entities · {ec['edges']} co-occurrence links across {ec['chunks']} chunks. "
+                   "Retrieval boosts chunks that mention a query entity or its one-hop neighbours.")
+        if ec["entities"]:
+            st.graphviz_chart(entity_dot(entities, max_nodes=min(limit, 120)), width="stretch")
     tops = top_sources(graph)
     if tops:
         st.markdown("<div class='panel'><div class='ph'>Most supporting sources</div>" + "".join(

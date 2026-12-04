@@ -173,6 +173,41 @@ def test_pgvector_insert_retrieve_and_similarity_ranking(rag_schema) -> None:
         engine.dispose()
 
 
+def test_pgvector_store_isolates_prior_work_by_tenant(rag_schema) -> None:
+    """F-02 on real PostgreSQL: tenant-scoped reads and non-null tenant writes."""
+    from deep_research.rag.chunking import Chunk
+
+    url, config = rag_schema
+    command.upgrade(config, "head")
+    _require_pgvector(url)
+    engine = sa.create_engine(url)
+    try:
+        tenant_a = PgVectorStore(engine, "deterministic-3d", session_id="session-a", tenant_id="tenant-a")
+        tenant_b = PgVectorStore(engine, "deterministic-3d", session_id="session-b", tenant_id="tenant-b")
+        chunk_a = Chunk(
+            chunk_id="chunk-a", run_id="run-a", kind="report", ord=0, text="tenant-a prior finding", title="A", section="Findings"
+        )
+        chunk_b = Chunk(
+            chunk_id="chunk-b", run_id="run-b", kind="report", ord=0, text="tenant-b secret", title="B", section="Findings"
+        )
+        tenant_a.replace_run("run-a", [chunk_a], [[1.0, 0.0, 0.0]])
+        tenant_b.replace_run("run-b", [chunk_b], [[1.0, 0.0, 0.0]])
+
+        # Same-tenant retrieval still works and never returns the other tenant.
+        assert [c.chunk_id for c in tenant_a.chunks()] == ["chunk-a"]
+        assert [c.chunk_id for c, _ in tenant_a.vector_search([1.0, 0.0, 0.0], k=5)] == ["chunk-a"]
+        assert [c.chunk_id for c, _ in tenant_b.vector_search([1.0, 0.0, 0.0], k=5)] == ["chunk-b"]
+
+        # Every auto-index write carries an explicit tenant, never NULL.
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sa.text(f"SELECT tenant_id, count(*) FROM {TABLE} WHERE model = 'deterministic-3d' GROUP BY tenant_id")
+            ).all()
+        assert dict(rows) == {"tenant-a": 1, "tenant-b": 1}
+    finally:
+        engine.dispose()
+
+
 def test_extension_missing_guard_is_a_no_op() -> None:
     import importlib.util
 

@@ -26,7 +26,8 @@ os.environ["DEEP_RESEARCH_DISABLE_DOTENV"] = "1"
 if not os.environ.get("ADR_TEST_DATABASE_URL"):
     _env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
     try:
-        with open(_env_path, encoding="utf-8") as _env_file:
+        # utf-8-sig: an editor-saved BOM must not hide the first key from this reader.
+        with open(_env_path, encoding="utf-8-sig") as _env_file:
             for _line in _env_file:
                 if _line.strip().startswith("ADR_TEST_DATABASE_URL="):
                     os.environ["ADR_TEST_DATABASE_URL"] = (
@@ -96,6 +97,10 @@ def pg_schema(pg_test_url: str):
             cursor.execute(f'SET search_path TO "{schema}"')
         finally:
             cursor.close()
+        # psycopg opens an implicit transaction for the SET; without a commit the
+        # pool's reset-on-return rolls it back and later checkouts silently use the
+        # default search_path (the shared ``public`` schema), breaking isolation.
+        dbapi_connection.commit()
 
     try:
         yield engine, schema
@@ -109,12 +114,38 @@ def pg_schema(pg_test_url: str):
             cleanup.dispose()
 
 
+def _alembic_upgrade_head(schema_url: str) -> None:
+    """Apply Alembic to head on a schema (D6: no runtime DDL; test setup only)."""
+    from alembic import command
+    from alembic.config import Config
+
+    root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "alembic"))
+    prev = os.environ.get("ADR_DATABASE_URL")
+    os.environ["ADR_DATABASE_URL"] = schema_url
+    try:
+        command.upgrade(cfg, "head")
+    finally:
+        if prev is None:
+            os.environ.pop("ADR_DATABASE_URL", None)
+        else:
+            os.environ["ADR_DATABASE_URL"] = prev
+
+
 @pytest.fixture
 def postgres_repo(pg_schema, pg_test_url: str):
-    """A PostgreSQL repository backed by a fresh, isolated schema (no file/in-memory fallback)."""
+    """A PostgreSQL repository backed by a fresh, isolated schema (no file/in-memory fallback).
+
+    Schema is created by Alembic ``upgrade head`` (D6); ``repo.initialize()``
+    only verifies the head, it performs no DDL.
+    """
     from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository
 
-    engine, _ = pg_schema
+    engine, schema = pg_schema
+    separator = "&" if "?" in pg_test_url else "?"
+    schema_url = f"{pg_test_url}{separator}options=-csearch_path%3D{schema}"
+    _alembic_upgrade_head(schema_url)
     repo = SQLAlchemyResearchRepository(pg_test_url, engine=engine)
     repo.initialize()
     return repo

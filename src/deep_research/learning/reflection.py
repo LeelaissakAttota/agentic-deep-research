@@ -165,7 +165,7 @@ async def reflect(signals: RunSignals, *, gateway: Any = None, preamble: str = "
             reply, _ = await ask_json(gateway, REFLECT_PROMPT.format(
                 preamble=preamble, guard=UNTRUSTED_PREAMBLE,
                 signals=wrap_untrusted(json.dumps(signals.as_dict()))),
-                                      max_tokens=400, timeout_seconds=timeout_seconds)
+                                      max_tokens=400, timeout_seconds=timeout_seconds, operation="reflection")
             raw = reply.get("lessons")
             if not isinstance(raw, list):
                 raise AgentDecisionError("schema", "lessons is not a list")

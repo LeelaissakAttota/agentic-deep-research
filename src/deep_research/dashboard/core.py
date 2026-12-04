@@ -720,6 +720,21 @@ def knowledge_graph(runs: list[dict[str, Any]]) -> Any:
     return build_graph(graph_inputs(runs))
 
 
+def entity_graph(runs: list[dict[str, Any]], max_chunks: int = 2_000) -> Any:
+    """Step 4: the entity graph the KG retrieval uses, built from saved reports (no model, no network)."""
+    from deep_research.rag.chunking import chunk_report
+    from deep_research.rag.kg import build_entity_graph
+
+    chunks: list[Any] = []
+    for r in runs:
+        report = report_of(r)
+        if report:
+            chunks.extend(chunk_report(str(r.get("run_id") or ""), report, title=title_of(r)))
+        if len(chunks) >= max_chunks:
+            break
+    return build_entity_graph(chunks[:max_chunks])
+
+
 def _aggregate(verified: list[dict[str, Any]]) -> dict[str, Any]:
     counts: dict[str, int] = {}
     for v in verified:
@@ -1441,8 +1456,12 @@ def verification_stats(run: dict[str, Any], report: dict[str, Any] | None = None
         cost = "₹0 in offline mode"
     else:
         estimate = runtime.get("cost_estimate") or usage.get("cost_estimate")
+        ledger_cost = ((rep.get("token_usage") or {}).get("cost") or {}) if isinstance(rep.get("token_usage"), dict) else {}
         if isinstance(estimate, dict) and isinstance(estimate.get("total"), (int, float)):
             cost = f"{estimate.get('currency') or 'USD'} {float(estimate['total']):.4f} (estimated)"
+        elif isinstance(ledger_cost, dict) and isinstance(ledger_cost.get("total_usd"), (int, float)):
+            label = "estimated" if ledger_cost.get("status") == "estimated" else "partial: some prices unknown"
+            cost = f"{ledger_cost.get('currency') or 'USD'} {float(ledger_cost['total_usd']):.4f} ({label})"
         else:
             cost = NOT_RECORDED
 
@@ -1452,3 +1471,36 @@ def verification_stats(run: dict[str, Any], report: dict[str, Any] | None = None
             "support": str(ver["score"]) if ver["score"] is not None else NOT_RECORDED,
             "contradictions": str(len(ver["contradictions"])) if verified else NOT_RECORDED,
             "external_api_calls": external_calls, "cost": cost, "test_suite": TEST_SUITE_LINE}
+
+
+def token_usage_table(report: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Step 5: per-agent token/cost rows from ``report["token_usage"]`` (None when not recorded).
+
+    Costs are shown exactly as recorded: ``0`` for free models, a catalog estimate,
+    or "unknown" when no price evidence exists - never invented.
+    """
+    usage = (report or {}).get("token_usage") if isinstance(report, dict) else None
+    if not isinstance(usage, dict) or not isinstance(usage.get("rows"), list):
+        return None
+    rows: list[dict[str, Any]] = []
+    for row in usage["rows"]:
+        if not isinstance(row, dict):
+            continue
+        cost = row.get("cost_usd")
+        rows.append({
+            "agent": str(row.get("agent", "")), "model": str(row.get("model_id", "")),
+            "calls": int(row.get("calls", 0) or 0), "prompt tokens": int(row.get("prompt_tokens", 0) or 0),
+            "completion tokens": int(row.get("completion_tokens", 0) or 0),
+            "total tokens": int(row.get("total_tokens", 0) or 0),
+            "cost (USD)": "unknown" if not isinstance(cost, (int, float)) else f"{float(cost):.6f}",
+            "price": str(row.get("price_source", "unknown")),
+        })
+    raw_cost = usage.get("cost")
+    cost_info: dict[str, Any] = raw_cost if isinstance(raw_cost, dict) else {}
+    total = cost_info.get("total_usd")
+    budget = usage.get("budget_usd")
+    line = (f"{usage.get('calls', 0)} model calls · {usage.get('total_tokens', 0)} tokens · cost "
+            + (f"USD {float(total):.6f}" if isinstance(total, (int, float)) else "unknown")
+            + f" ({cost_info.get('status', 'unknown')})"
+            + (f" · run budget USD {float(budget):.2f}" if isinstance(budget, (int, float)) else ""))
+    return {"rows": rows, "line": line}

@@ -28,6 +28,11 @@ from deep_research.persistence.sqlalchemy_repository import (  # noqa: E402
     SQLAlchemyResearchRepository,
 )
 from deep_research.scale.migrate import copy_sessions, export_sessions, import_sessions, main as migrate_main  # noqa: E402
+from deep_research.tenancy.context import (  # noqa: E402
+    TenantContext,
+    reset_tenant_context,
+    set_tenant_context,
+)
 from tests.unit.test_research_intelligence import make_snapshot  # noqa: E402
 
 
@@ -57,6 +62,9 @@ def pg_scope(pg_test_url: str):
 @pytest.fixture
 def repo(pg_scope) -> SQLAlchemyResearchRepository:
     url, _ = pg_scope
+    from tests.conftest import _alembic_upgrade_head
+
+    _alembic_upgrade_head(url)  # D6: schema via Alembic; initialize() does no DDL
     r = SQLAlchemyResearchRepository(url, pool_size=2, max_overflow=1, pool_timeout=5)
     r.initialize()
     yield r
@@ -99,6 +107,9 @@ def test_repository_crud_constraints_and_queries(repo: SQLAlchemyResearchReposit
 # --- B. Persistence: survives shutdown and restart -------------------------------------------
 def test_state_survives_repository_restart(pg_scope) -> None:
     url, _ = pg_scope
+    from tests.conftest import _alembic_upgrade_head
+
+    _alembic_upgrade_head(url)  # D6: schema via Alembic; initialize() does no DDL
     first = SQLAlchemyResearchRepository(url)
     snap = make_snapshot()
     first.save_session(snap)
@@ -178,6 +189,9 @@ def test_concurrent_sessions_and_duplicate_submissions(repo: SQLAlchemyResearchR
 
 def test_pool_exhaustion_times_out_then_recovers(pg_test_url: str, pg_scope) -> None:
     url, _ = pg_scope
+    from tests.conftest import _alembic_upgrade_head
+
+    _alembic_upgrade_head(url)  # D6: schema via Alembic; no runtime DDL
     repo = SQLAlchemyResearchRepository(url, pool_size=1, max_overflow=0, pool_timeout=1)
     repo.initialize()
     from threading import Event
@@ -212,6 +226,9 @@ def test_connection_failure_fails_closed_and_recovery_succeeds(pg_scope) -> None
     assert "ADR_DATABASE_URL" in str(err.value) and "pw" not in str(err.value)
     bad.dispose()
 
+    from tests.conftest import _alembic_upgrade_head
+
+    _alembic_upgrade_head(url)  # D6: schema via Alembic; no runtime DDL
     good = SQLAlchemyResearchRepository(url)
     good.ping()  # health check reports real connectivity
     good.save_session(make_snapshot(session_id=UUID(int=40_001), request_id=UUID(int=40_002)))
@@ -230,29 +247,36 @@ def test_missing_url_never_creates_a_local_store(pg_test_url: str, monkeypatch, 
 # --- F. Migrations: fresh setup, validation, safe forward upgrade -----------------------------
 def test_migration_validation_and_forward_upgrade(pg_scope) -> None:
     url, _ = pg_scope
+    from tests.conftest import _alembic_upgrade_head
+
+    # D6: Alembic-only. An empty schema is rejected (not silently created).
     engine = sa.create_engine(url)
     assert schema_version(engine) == 0
+    with pytest.raises(PersistenceSchemaError):
+        SQLAlchemyResearchRepository(url, engine=engine).initialize()
     engine.dispose()
 
+    # Schema is applied by Alembic upgrade head, not runtime DDL.
+    _alembic_upgrade_head(url)
     repo = SQLAlchemyResearchRepository(url)
-    repo.initialize()
+    repo.initialize()  # verifies head; performs no DDL
     assert schema_version(repo.engine) == 1
     repo.save_session(make_snapshot(session_id=UUID(int=50_001), request_id=UUID(int=50_002)))
 
-    # A database left at version 0 with existing data upgrades forward without losing rows.
-    with repo.engine.begin() as conn:
-        conn.execute(sa.text("UPDATE schema_metadata SET version = 0 WHERE component = 'research_sessions'"))
+    # initialize() is read-only; a re-run does not rewrite data and keeps version 1.
     fresh = SQLAlchemyResearchRepository(url)
-    fresh.initialize()  # re-applies idempotent DDL
+    fresh.initialize()
     assert schema_version(fresh.engine) == 1
     assert len(fresh.list_sessions()) == 1
 
-    # A newer/unknown version is rejected; no data is deleted or reset.
+    # A database stopped at Alembic 0004 is rejected; no data is deleted or reset.
     with fresh.engine.begin() as conn:
-        conn.execute(sa.text("UPDATE schema_metadata SET version = 99 WHERE component = 'research_sessions'"))
+        conn.execute(sa.text("UPDATE alembic_version SET version_num = '0004_tenant_jobs'"))
     newer = SQLAlchemyResearchRepository(url)
     with pytest.raises(PersistenceSchemaError):
         newer.initialize()
+    with fresh.engine.begin() as conn:
+        conn.execute(sa.text("UPDATE alembic_version SET version_num = '0006_p0_2_tenant_context_rls'"))
     assert len(fresh.list_sessions()) == 1
     fresh.dispose()
     newer.dispose()
@@ -263,6 +287,9 @@ def test_migration_cli_export_import_and_copy(
     pg_scope, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     url, _ = pg_scope
+    from tests.conftest import _alembic_upgrade_head
+
+    _alembic_upgrade_head(url)  # D6: schema via Alembic; no runtime DDL
     src = SQLAlchemyResearchRepository(url)
     snap = make_snapshot(session_id=UUID(int=60_001), request_id=UUID(int=60_002))
     src.save_session(snap)
@@ -310,3 +337,60 @@ def test_citation_ids_survive_postgres_round_trip(repo: SQLAlchemyResearchReposi
     assert record["source_id"] == source_id
     assert record["evidence_id"] == evidence_id
     assert record["evidence_id"] != record["source_id"]
+
+
+# --- G. Tenant ownership on the real PostgreSQL repository ----------------------------------
+def _as_tenant(tenant_id: str):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _ctx():
+        token = set_tenant_context(TenantContext(tenant_id=tenant_id, user_id="user-1"))
+        try:
+            yield
+        finally:
+            reset_tenant_context(token)
+
+    return _ctx()
+
+
+def test_tenant_owned_session_round_trips_and_foreign_access_is_denied(
+    repo: SQLAlchemyResearchRepository,
+) -> None:
+    snap = make_snapshot(session_id=UUID(int=70_001), request_id=UUID(int=70_002))
+    with _as_tenant("tenant-a"):
+        repo.save_session(snap)
+        assert repo.load_session(snap.state.id) == snap
+    assert repo.session_tenant_id(snap.state.id) == "tenant-a"
+
+    with _as_tenant("tenant-b"):
+        with pytest.raises(PermissionError, match="cross-tenant"):
+            repo.load_session(snap.state.id)
+        with pytest.raises(PermissionError, match="cross-tenant"):
+            repo.save_session(snap)
+
+
+def test_legacy_null_owner_row_is_denied_to_tenant_caller(repo: SQLAlchemyResearchRepository) -> None:
+    snap = make_snapshot(session_id=UUID(int=71_001), request_id=UUID(int=71_002))
+    repo.save_session(snap)  # no tenant context: legacy row with NULL owner
+    assert repo.session_tenant_id(snap.state.id) is None
+
+    with _as_tenant("tenant-a"):
+        with pytest.raises(PermissionError, match="cross-tenant"):
+            repo.load_session(snap.state.id)
+        with pytest.raises(PermissionError, match="cross-tenant"):
+            repo.save_session(snap)
+
+
+def test_ownership_is_rechecked_when_the_row_owner_changes(repo: SQLAlchemyResearchRepository) -> None:
+    snap = make_snapshot(session_id=UUID(int=72_001), request_id=UUID(int=72_002))
+    with _as_tenant("tenant-a"):
+        repo.save_session(snap)
+    with repo.engine.begin() as conn:
+        conn.execute(
+            sa.text("UPDATE research_sessions SET tenant_id = :tid WHERE session_id = :sid"),
+            {"tid": "tenant-b", "sid": str(snap.state.id)},
+        )
+    with _as_tenant("tenant-a"):
+        with pytest.raises(PermissionError, match="cross-tenant"):
+            repo.load_session(snap.state.id)

@@ -19,6 +19,7 @@ from deep_research.core.free_model_guard import ModelCapability
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.errors.base import ModelError
 from deep_research.models.model_gateway import ModelGateway, ModelRequest
+from deep_research.runtime.token_ledger import attributed
 
 DECISIONS_KEY = "agent_decisions"
 MAX_DECISION_LOG = 50
@@ -64,6 +65,7 @@ async def ask_json(
     *,
     max_tokens: int,
     timeout_seconds: float,
+    operation: str | None = None,
 ) -> tuple[dict[str, Any], str]:
     """One bounded LLM call that must return a JSON object. Raises ``AgentDecisionError``."""
     request = ModelRequest(
@@ -71,7 +73,9 @@ async def ask_json(
         parameters={"max_tokens": max_tokens, "required_capability": ModelCapability.TEXT_GENERATION.value},
     )
     try:
-        response = await asyncio.wait_for(gateway.generate(request), timeout=timeout_seconds)
+        # Step 5: attribute the metered tokens of this call to the calling agent.
+        with attributed(operation):
+            response = await asyncio.wait_for(gateway.generate(request), timeout=timeout_seconds)
     except asyncio.TimeoutError as exc:
         raise AgentDecisionError("timeout", f"no reply within {timeout_seconds:g}s") from exc
     except ModelError as exc:

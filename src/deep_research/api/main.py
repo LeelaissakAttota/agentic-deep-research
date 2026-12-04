@@ -23,11 +23,13 @@ from deep_research.api.research_service import (
     ResearchRunResponse,
     ResearchSubmission,
 )
-from deep_research.api.error_handlers import install_error_handlers
+from deep_research.api.error_handlers import PERMISSION_DENIED_DETAIL, install_error_handlers
 from deep_research.core.config import settings
 from deep_research.observability.logging import configure_logging, get_logger
 from deep_research.scale.config import ScaleSettings
 from deep_research.security import api_tokens
+from deep_research.tenancy.context import bind_tenant_context, reset_tenant_context
+from deep_research.tenancy.authz import enforce_permission
 
 # Configure logging
 configure_logging()
@@ -51,6 +53,16 @@ def _required_scope(path: str, method: str) -> str:
     return api_tokens.SCOPE_SUBMIT  # POST /research
 
 
+_TENANT_DENIED_DETAIL = PERMISSION_DENIED_DETAIL
+
+
+def research_authorization(
+    authorization: str | None, required_scope: str = api_tokens.SCOPE_SUBMIT
+) -> api_tokens.Authorized | api_tokens.AuthFailure:
+    """Authorize a header without turning the result into an HTTP error."""
+    return api_tokens.authorize(authorization, required_scope)
+
+
 def research_auth_failure(
     authorization: str | None, required_scope: str = api_tokens.SCOPE_SUBMIT
 ) -> HTTPException | None:
@@ -61,11 +73,43 @@ def research_auth_failure(
     the listed scopes: a recognized token without the required scope gets 403, an
     unknown token 401, and an unconfigured server 503 (fail closed, /health stays up).
     """
-    result = api_tokens.authorize(authorization, required_scope)
+    result = research_authorization(authorization, required_scope)
     if isinstance(result, api_tokens.Authorized):
         return None
     detail = _UNCONFIGURED_DETAIL if result.status_code == 503 else result.detail
     return HTTPException(status_code=result.status_code, detail=detail)
+
+
+def _establish_tenant_context(scope: Scope, authorized: api_tokens.Authorized) -> Any | None:
+    """Bind an authenticated token to a verified tenant context.
+
+    Tenant identity comes only from server-side token configuration. A client
+    ``X-Tenant-Id`` header is accepted only when it matches that binding and the
+    user has active membership; otherwise the request is denied. Returns a
+    binding token (tenant context + tenant-bound marker) when a context was
+    installed, or ``None`` for legacy self-hosted requests with no tenant binding.
+    """
+    identity = authorized.tenant
+    if identity is None:
+        return None
+    if not identity.user_id:
+        raise PermissionError(_TENANT_DENIED_DETAIL)
+    from deep_research.tenancy.api import build_tenant_context
+    from deep_research.tenancy.db import tenancy_engine
+
+    engine = tenancy_engine()
+    if engine is None:
+        raise PermissionError(_TENANT_DENIED_DETAIL)
+    ctx = build_tenant_context(
+        engine,
+        tenant_id=identity.tenant_id,
+        user_id=identity.user_id,
+        requested_tenant=_header(scope, b"x-tenant-id"),
+    )
+    # Mark the execution tenant-bound together with the context. If a later
+    # caller loses the context, tenant-scoped operations fail closed instead of
+    # silently degrading to unscoped/legacy access.
+    return bind_tenant_context(ctx)
 
 
 def require_research_token(
@@ -348,51 +392,68 @@ class ResearchGuardMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:  # noqa: C901 - tenant middleware
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
         if not isinstance(path, str):
             path = ""
-        if _requires_bearer(path):
-            method = scope.get("method", "")
-            method = method if isinstance(method, str) else ""
-            failure = research_auth_failure(_header(scope, b"authorization"), _required_scope(path, method))
-            if failure is not None:
-                logger.warning("research_auth_rejected", route=path, status_code=failure.status_code)
-                await _send_json(send, failure.status_code, str(failure.detail))
-                return
-            # P6-08: per-client rate limiting, only after authentication succeeds.
-            # Client identity is the authenticated ASGI peer host (the shared
-            # bearer token cannot distinguish clients; X-Forwarded-For is ignored).
-            # Clients behind one reverse proxy share a host and therefore a bucket.
-            # This runs before the body cap so rejected requests do no extra work.
-            if settings.api_rate_limit_per_client > 0:
-                try:
-                    allowed = _client_limiter.allow(_peer_client_key(scope))
-                except Exception as exc:
-                    # Fail closed without leaking exception details or identity.
-                    logger.warning(
-                        "rate_limit_error", route=path, status_code=429, error_type=type(exc).__name__
-                    )
-                    allowed = False
-                if not allowed:
-                    logger.warning("rate_limit_rejected", route=path, status_code=429)
-                    await _send_json(send, 429, "too many requests for this client")
+        tenant_token: Any | None = None
+        try:
+            if _requires_bearer(path):
+                method = scope.get("method", "")
+                method = method if isinstance(method, str) else ""
+                result = research_authorization(_header(scope, b"authorization"), _required_scope(path, method))
+                if isinstance(result, api_tokens.AuthFailure):
+                    detail = _UNCONFIGURED_DETAIL if result.status_code == 503 else result.detail
+                    logger.warning("research_auth_rejected", route=path, status_code=result.status_code)
+                    await _send_json(send, result.status_code, detail)
                     return
-        max_bytes = int(settings.api_max_body_bytes)
-        announced = _content_length(scope)
-        if announced is not None and announced > max_bytes:
-            logger.warning("request_body_rejected", route=path, status_code=413, limit=max_bytes)
-            await _send_json(send, 413, _body_too_large(max_bytes))
-            return
-        body = await _read_body(receive, max_bytes)
-        if body is None:
-            logger.warning("request_body_rejected", route=path, status_code=413, limit=max_bytes)
-            await _send_json(send, 413, _body_too_large(max_bytes))
-            return
-        await self.app(scope, _replay(body), send)
+                try:
+                    tenant_token = _establish_tenant_context(scope, result)
+                except PermissionError:
+                    logger.warning("tenant_auth_rejected", route=path, status_code=403)
+                    await _send_json(send, 403, _TENANT_DENIED_DETAIL)
+                    return
+                except Exception:
+                    # Database or membership lookup failure: fail closed, never leak detail.
+                    logger.warning("tenant_auth_error", route=path, status_code=403)
+                    await _send_json(send, 403, _TENANT_DENIED_DETAIL)
+                    return
+                # P6-08: per-client rate limiting, only after authentication succeeds.
+                # Client identity is the authenticated ASGI peer host (the shared
+                # bearer token cannot distinguish clients; X-Forwarded-For is ignored).
+                # Clients behind one reverse proxy share a host and therefore a bucket.
+                # This runs before the body cap so rejected requests do no extra work.
+                if settings.api_rate_limit_per_client > 0:
+                    try:
+                        allowed = _client_limiter.allow(_peer_client_key(scope))
+                    except Exception as exc:
+                        # Fail closed without leaking exception details or identity.
+                        logger.warning(
+                            "rate_limit_error", route=path, status_code=429, error_type=type(exc).__name__
+                        )
+                        allowed = False
+                    if not allowed:
+                        logger.warning("rate_limit_rejected", route=path, status_code=429)
+                        await _send_json(send, 429, "too many requests for this client")
+                        return
+            max_bytes = int(settings.api_max_body_bytes)
+            announced = _content_length(scope)
+            if announced is not None and announced > max_bytes:
+                logger.warning("request_body_rejected", route=path, status_code=413, limit=max_bytes)
+                await _send_json(send, 413, _body_too_large(max_bytes))
+                return
+            body = await _read_body(receive, max_bytes)
+            if body is None:
+                logger.warning("request_body_rejected", route=path, status_code=413, limit=max_bytes)
+                await _send_json(send, 413, _body_too_large(max_bytes))
+                return
+            await self.app(scope, _replay(body), send)
+        finally:
+            if tenant_token is not None:
+                reset_tenant_context(tenant_token)
 
 
 def _dispose_research_engine() -> None:
@@ -437,6 +498,7 @@ research_application = ResearchApplication(settings)
 
 _RESEARCH_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: {"description": "Invalid or missing bearer token"},
+    403: {"description": "Tenant authorization failed (access denied)"},
     503: {"description": "Bearer token is not configured"},
 }
 
@@ -531,6 +593,9 @@ async def prometheus_metrics(request: Request) -> PlainTextResponse:
 )
 async def submit_research(submission: ResearchSubmission) -> ResearchRunResponse:
     """Execute one bounded, zero-network deterministic research run."""
+    # P0-4: a tenant-bound member needs ``research.create`` (RESEARCHER+). Checked
+    # before a run slot is taken so a denied caller cannot consume capacity.
+    enforce_permission("research.create")
     if not _runs.acquire():
         raise HTTPException(status_code=429, detail="too many concurrent research runs")
     try:
@@ -561,7 +626,12 @@ async def submit_research(submission: ResearchSubmission) -> ResearchRunResponse
     responses=_RESEARCH_RESPONSES,
 )
 async def get_research(session_id: UUID) -> ResearchRunResponse:
-    """Return a process-local research result without exposing agent internals."""
+    """Return a process-local research result without exposing agent internals.
+
+    Cross-tenant access fails closed with a generic 403 (see the error handlers);
+    the response never reveals whether the session exists under another tenant.
+    """
+    enforce_permission("research.read")  # P0-4: VIEWER+ for tenant-bound members
     result = research_application.get(session_id)
     if result is None:
         logger.warning("research_session_not_found", session_id=str(session_id))

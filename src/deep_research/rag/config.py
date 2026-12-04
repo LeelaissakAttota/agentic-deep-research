@@ -18,7 +18,7 @@ DEFAULT_API_MODEL = "nvidia/nemotron-3-embed-1b:free"
 
 class RagSettings(BaseSettings):
     enabled: bool = Field(default=False, description="turn hybrid RAG on for follow-up chat and the Knowledge Base")
-    embeddings: Literal["local", "api"] = Field(default="local", description="local sentence-transformers or an "
+    embeddings: Literal["local", "api", "hashing"] = Field(default="local", description="local sentence-transformers or an "
                                                 "OpenAI-compatible /embeddings endpoint (free models only)")
     model: str = Field(default=DEFAULT_LOCAL_MODEL, min_length=1, max_length=200)
     api_base: str = Field(default=DEFAULT_API_BASE, max_length=300)
@@ -36,6 +36,8 @@ class RagSettings(BaseSettings):
     rerank: Literal["off", "lexical", "cross_encoder"] = Field(default="off", description="off keeps existing ranking")
     rerank_model: str = Field(default=DEFAULT_RERANK_MODEL, min_length=1, max_length=200)
     # Deeper research: reuse prior reports as advisory context before planning.
+    hashing_dim: int = Field(default=256, ge=8, le=4096, description="dimension for embeddings=hashing")
+    kg: bool = Field(default=False, description="add entity-graph (KG) ranking to hybrid retrieval")
     research_context: bool = Field(default=False, description="inject prior-run RAG hits into the research context")
     auto_index: bool = Field(default=False, description="index each finished report automatically")
     backfill_on_start: bool = Field(default=False, description="index saved dashboard runs on service startup")

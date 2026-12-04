@@ -83,11 +83,27 @@ def _embedding_dimension(model: Any) -> int:
     return int(getter() or 0)
 
 
+def quiet_hf_defaults() -> None:
+    """Step 6: default Hugging Face env knobs before a local model loads (user values always win).
+
+    * ``TOKENIZERS_PARALLELISM=false`` silences the "process just got forked after
+      parallelism has already been used" tokenizers warning (dashboard/worker forks).
+    * ``HF_HUB_DISABLE_TELEMETRY=1`` / ``HF_HUB_DISABLE_PROGRESS_BARS=1`` keep model
+      loading quiet and telemetry-free. No token is read, required or logged.
+    """
+    import os
+
+    for name, value in (("TOKENIZERS_PARALLELISM", "false"), ("HF_HUB_DISABLE_TELEMETRY", "1"),
+                        ("HF_HUB_DISABLE_PROGRESS_BARS", "1")):
+        os.environ.setdefault(name, value)
+
+
 class SentenceTransformerEmbedder:
     """Free local sentence-transformers model (optional ``memory`` extra)."""
 
     def __init__(self, model_name: str = DEFAULT_LOCAL_MODEL, model: Any | None = None) -> None:
         if model is None:
+            quiet_hf_defaults()
             from sentence_transformers import SentenceTransformer
 
             model = SentenceTransformer(model_name)

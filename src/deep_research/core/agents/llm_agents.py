@@ -128,6 +128,7 @@ class LlmPlanningAgent(PlanningAgent):
                 self._prompt(request, state, gaps),
                 max_tokens=self.max_tokens,
                 timeout_seconds=self.timeout_seconds,
+                operation="planning",
             )
             web_tasks, rationale = self._validate(reply, request, state)
         except AgentDecisionError as exc:
@@ -247,7 +248,7 @@ class LlmEvaluationAgent(EvaluationAgent):
                 self.budget_hook("evaluation")
             reply, model_id = await ask_json(
                 self.gateway, self._prompt(state, plan),
-                max_tokens=self.max_tokens, timeout_seconds=self.timeout_seconds,
+                max_tokens=self.max_tokens, timeout_seconds=self.timeout_seconds, operation="evaluation",
             )
             result, guard = self._validate(reply, state)
         except AgentDecisionError as exc:

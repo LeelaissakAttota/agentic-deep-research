@@ -139,7 +139,8 @@ exclude = ["tests", ".git", "__pycache__", "build", "dist"]
 module = ["numpy", "streamlit", "streamlit.*", "fpdf", "fpdf.*", "docx", "docx.*", "pptx", "pptx.*", "rapidocr_onnxruntime", "pytesseract", "chromadb", "sentence_transformers", "defusedxml", "defusedxml.*",
           "rq", "rq.*", "boto3", "botocore", "botocore.*", "networkx", "networkx.*", "faiss",
           "faster_whisper", "faster_whisper.*", "yt_dlp", "yt_dlp.*", "av", "av.*",
-          "neo4j", "neo4j.*", "redis", "redis.*", "sqlalchemy", "sqlalchemy.*", "opentelemetry", "opentelemetry.*"]
+          "neo4j", "neo4j.*", "redis", "redis.*", "sqlalchemy", "sqlalchemy.*", "opentelemetry", "opentelemetry.*",
+          "altair", "altair.*", "pandas", "pandas.*"]
 ignore_missing_imports = true
 
 # Optional extras (streamlit, opentelemetry) are not installed in CI, so their types resolve to Any there.

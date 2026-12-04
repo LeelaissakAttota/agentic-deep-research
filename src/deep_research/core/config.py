@@ -91,6 +91,31 @@ class Settings(BaseSettings):
     nvidia_api_key: SecretStr | None = Field(default=None)
     huggingface_api_key: SecretStr | None = Field(default=None)
 
+    # Optional local/self-hosted OpenAI-compatible chat endpoint (Ollama, LM
+    # Studio, llama.cpp server, vLLM, ...). Opt-in: set ``local_base_url``.
+    # Self-hosted models are treated as free (no paid-provider path).
+    local_base_url: str | None = Field(default=None, description="OpenAI-compatible base URL, e.g. http://127.0.0.1:11434/v1")
+    local_model: str = Field(default="", description="Model id served by the local endpoint")
+    local_api_key: SecretStr | None = Field(default=None, description="Optional bearer token for the local endpoint")
+
+    # Native paid provider credentials (opt-in; subject to user/org policy + budget).
+    openai_api_key: SecretStr | None = Field(default=None)
+    openai_base_url: str = Field(default="https://api.openai.com/v1")
+    openai_model: str = Field(default="gpt-4o-mini")
+    openai_vision_model: str = Field(default="gpt-4o")
+    openai_embedding_model: str = Field(default="text-embedding-3-small")
+
+    anthropic_api_key: SecretStr | None = Field(default=None)
+    anthropic_base_url: str = Field(default="https://api.anthropic.com")
+    anthropic_model: str = Field(default="claude-3-5-sonnet-20241022")
+    anthropic_vision_model: str = Field(default="claude-3-5-sonnet-20241022")
+
+    gemini_api_key: SecretStr | None = Field(default=None)
+    gemini_base_url: str = Field(default="https://generativelanguage.googleapis.com")
+    gemini_model: str = Field(default="gemini-1.5-flash")
+    gemini_vision_model: str = Field(default="gemini-1.5-pro")
+    gemini_embedding_model: str = Field(default="text-embedding-004")
+
     # Research mode: "offline" (deterministic, default, no network) or "live"
     research_mode: Literal["offline", "live"] = Field(default="offline")
     search_provider: Literal["auto", "duckduckgo", "tavily"] = Field(default="auto")
@@ -116,6 +141,9 @@ class Settings(BaseSettings):
     # stable). "llm" forces the LLM agents in live mode; "deterministic" never uses them.
     # Every LLM decision falls back to the deterministic rule on failure.
     agent_mode: Literal["auto", "llm", "deterministic"] = Field(default="auto")
+    # Step 3: where HITL approval state lives. "file" (default) = JSON/JSONL in the control
+    # config dir; "postgres" = adr_hitl_audit / adr_control_settings (Alembic 0006b, fails closed).
+    hitl_store: Literal["file", "postgres"] = Field(default="file")
     agent_llm_timeout_seconds: float = Field(default=40.0, gt=0, le=120)
     # P2-05: cap concurrent model calls across parallel research tasks (1 = sequential).
     agent_max_parallel_model_calls: int = Field(default=2, ge=1, le=8)
@@ -151,6 +179,11 @@ class Settings(BaseSettings):
     # (default, backward compatible); a positive value pre-reserves a worst-case
     # cost at submission and rejects the run before it would exceed the cap.
     cost_hard_cap_usd: float = Field(default=0.0, ge=0, le=1_000_000)
+    # Step 5: the same cap is also enforced on the run's ACTUAL metered spend: before every model
+    # call the known spend (free models = 0, catalog prices) is checked and the run stops with a
+    # BUDGET failure once it reaches the cap. Unknown prices are reported, never guessed.
+    # Optional PostgreSQL ledger of per-agent token usage ("postgres" needs Alembic 0006c).
+    token_usage_store: Literal["off", "postgres"] = Field(default="off")
     # H5: claim verification is ON by default and fail-closed. A claim whose check
     # failed (error, timeout, invalid judge reply or budget cap) stays unverified;
     # set DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED=false for the legacy advisory behaviour.

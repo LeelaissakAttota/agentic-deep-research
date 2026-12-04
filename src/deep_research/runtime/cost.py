@@ -27,6 +27,8 @@ class PriceCatalog(BaseModel):
     as_of: str
     currency: str = "USD"
     prices_per_million_tokens: dict[str, float] = Field(default_factory=dict)
+    # Step 5: model ids that cost nothing (besides any id ending in ":free").
+    free_models: list[str] = Field(default_factory=list)
 
 
 def load_catalog(path: str | Path) -> PriceCatalog | None:
