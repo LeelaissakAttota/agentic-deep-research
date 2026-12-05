@@ -34,9 +34,11 @@ documents=30 queries=15 embedder=hashing-256 seed=0
 | Mode | recall@5 | recall@10 | MRR@10 | nDCG@10 |
 |---|---:|---:|---:|---:|
 | bm25 | 0.7889 | 0.7889 | 0.9333 | 0.8898 |
-| vector | 0.6556 | 0.7222 | 0.7041 | 0.7076 |
-| hybrid | 0.7556 | 0.8444 | 0.8667 | 0.8627 |
-| graphrag | 0.7556 | 0.8444 | 0.8667 | 0.8627 |
+| vector | 0.6556 | 0.7222 | 0.7067 | 0.7079 |
+| hybrid | 0.7556 | 0.8444 | 0.8667 | 0.8633 |
+| graphrag | 0.7556 | 0.8444 | 0.8667 | 0.8633 |
+
+Re-run 2026-12-05 for the dashboard; values differ from the first run only in the 3rd–4th decimal (likely due to the dependency updates merged in #55; not investigated further).
 
 ## Honest caveats
 

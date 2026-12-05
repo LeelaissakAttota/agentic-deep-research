@@ -1,0 +1,131 @@
+{
+  "suite": "load",
+  "generated_at": "2026-12-05T00:00:00+00:00",
+  "git_sha": "78fdc3adc88c4fd809461c8e8a215bcd4c29cd21",
+  "env": {
+    "os": "Windows 11",
+    "python": "3.12.10"
+  },
+  "results": [
+    {
+      "capability": "health",
+      "metric": "p50_ms_c10",
+      "value": 6.14,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "req_per_s_c10",
+      "value": 288.2,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "success_rate_c10",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "concurrency_c10",
+      "value": 10,
+      "unit": "workers",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ready",
+      "metric": "p50_ms_c10",
+      "value": 34.16,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ready",
+      "metric": "req_per_s_c10",
+      "value": 154.15,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ready",
+      "metric": "success_rate_c10",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ready",
+      "metric": "concurrency_c10",
+      "value": 10,
+      "unit": "workers",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "p50_ms_c50",
+      "value": 30.55,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "req_per_s_c50",
+      "value": 277.64,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "success_rate_c50",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "health",
+      "metric": "concurrency_c50",
+      "value": 50,
+      "unit": "workers",
+      "higher_is_better": true,
+      "fixture": "LOAD_SMOKE.md 2026-12-05, local laptop",
+      "status": "measured",
+      "reason": null
+    }
+  ]
+}

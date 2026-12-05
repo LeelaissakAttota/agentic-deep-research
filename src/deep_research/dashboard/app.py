@@ -26,6 +26,7 @@ from deep_research.assistant.store import AssistantStore, default_db_path
 from deep_research.core.config import Settings
 from deep_research.demo import DEMO_BANNER
 from deep_research.tools.registry import SOURCE_TOOLS
+from deep_research.dashboard.benchmarks import SUITE_LABELS, BenchmarkRow, load_benchmarks
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
     build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, entity_graph, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
@@ -50,7 +51,8 @@ _THEMES = {
 
 NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"),
        ("researches", "My Researches", "☰"), ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"),
-       ("tools", "Tools & Integration", "⚙"), ("learning", "Identity & Learning", "✦"), ("settings", "Settings", "⚒")]
+       ("tools", "Tools & Integration", "⚙"), ("learning", "Identity & Learning", "✦"), ("benchmarks", "Benchmarks", "▤"),
+       ("settings", "Settings", "⚒")]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
 EXAMPLES = [
     ("⚛️", "Small modular reactors", "Benefits, risks and costs of SMRs",
@@ -1566,6 +1568,50 @@ def profile_form() -> None:
             blocked_sources=blocked, blocked_domains=[d for d in domains.split(",") if d.strip()], default_depth=depth))))
 
 
+def _bench_value(row: BenchmarkRow) -> str:
+    """Measured rows show a real number; skipped rows say skipped and never a fake 0."""
+    if row.status != "measured" or row.value is None:
+        return "<span class='muted'>skipped</span>"
+    return f"{e(str(row.value))} <span class='muted'>{e(row.unit)}</span>"
+
+
+def _bench_row(row: BenchmarkRow) -> str:
+    reason = sanitize_text(row.reason or "", demo_mode=DEMO)
+    if row.status == "measured":
+        status = "<span class='b-ok badge'>measured</span>"
+    else:
+        status = f"<span class='b-off badge'>skipped</span><div class='muted'>{e(reason)}</div>"
+    style = " style='color:var(--mut)'" if row.status != "measured" else ""
+    return (
+        f"<tr{style}><td>{e(row.capability)}</td><td>{e(row.metric)}</td><td>{_bench_value(row)}</td>"
+        f"<td>{e(sanitize_text(row.fixture, demo_mode=DEMO))}</td><td>{status}</td></tr>"
+    )
+
+
+def page_benchmarks() -> None:
+    """Read-only view of every committed benchmark result file."""
+    head("Benchmarks", "Measured results committed under docs/benchmarks/results/. Read-only: this page never runs a benchmark or calls a database.")
+    st.caption("Synthetic fixtures, local laptop measurements; not production or real-world accuracy claims. Details: docs/benchmarks/*.md")
+    data = load_benchmarks()
+    for message in data.errors:
+        st.warning(f"Benchmark results issue: {message}")
+    if not data.suites:
+        st.info("No benchmark result files could be read. Expected docs/benchmarks/results/*.json.")
+        return
+    for suite in data.suites:
+        label = SUITE_LABELS.get(suite.suite, suite.suite)
+        rows = "".join(_bench_row(row) for row in suite.results)
+        st.markdown(
+            "<div class='panel'>"
+            f"<div class='ph'>{e(label)} <span class='muted'>generated {e(suite.generated_at)} · sha {e(suite.git_sha[:7])}</span></div>"
+            "<table style='width:100%;border-collapse:collapse;font-size:.78rem'>"
+            "<thead><tr><th align='left'>capability</th><th align='left'>metric</th><th align='left'>value</th>"
+            "<th align='left'>fixture</th><th align='left'>status</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table></div>",
+            unsafe_allow_html=True,
+        )
+
+
 SETTINGS_TABS = {"general": "General", "research": "Research", "profile": "Profile & Preferences",
                  "reminders": "Reminders", "account": "Account"}
 
@@ -1679,6 +1725,6 @@ try:
     else:
         {"dashboard": page_dashboard, "new": page_new, "researches": page_researches,
          "knowledge": page_knowledge, "sources": page_sources, "tools": page_tools, "learning": page_learning,
-         "settings": page_settings}[page]()
+         "benchmarks": page_benchmarks, "settings": page_settings}[page]()
 finally:
     _loader.empty()
