@@ -1,7 +1,7 @@
 # Load smoke test (local API)
 
-Status: a **smoke test**, not a load test and not capacity planning. No performance
-numbers have been measured for this change — the results table says so explicitly.
+Status: a **smoke test**, not a load test and not capacity planning. Real local
+numbers were measured on 2026-12-05 on one Windows laptop; see **Results** below.
 
 ## What this is
 
@@ -17,8 +17,8 @@ network and no database.
 ## HTTP client
 
 `httpx` is already a core dependency (`pyproject.toml`: `httpx>=0.27.0`; resolved
-0.28.1 in the worktree environment). No new dependency was added, and
-`pyproject.toml` / `uv.lock` were not modified.
+0.29.0 in this worktree after `uv sync --frozen --extra test` picked up the merged
+dependabot lock). No new dependency was added for this measurement.
 
 ## Endpoints worth targeting
 
@@ -93,16 +93,42 @@ non-loopback target, refused before any request is sent.
 
 ## Results
 
-| Scenario | Command | Result |
-| --- | --- | --- |
-| Local smoke, 100 requests / concurrency 10 on `/health` | `uv run python scripts/load_smoke.py --base-url http://127.0.0.1:8000 --requests 100 --concurrency 10` | not yet measured — run locally and paste output |
+Measured 2026-12-05 on one Windows 11 laptop (11th Gen Intel Core i3-1115G4 @ 3.00 GHz,
+4 logical CPUs, 11.7 GB RAM, Python 3.12.10, httpx 0.29.0). The API ran locally on
+`127.0.0.1:8765` in offline research mode with a process-scoped test-database override
+(the URL is not recorded here). `monitor_health.py --once` confirmed `/health` and
+`/ready` both returned 200 before any smoke run.
 
-No latency or throughput figures are recorded here because none were measured. Paste
-the real output (or the `--json` object) below when you run it.
+Exact commands (from the repository root; `--no-sync` avoided re-resolving dependencies):
 
-```text
-# paste local output here — no numbers are claimed in this document until then
+```bash
+uv run --no-sync python -m uvicorn deep_research.api.main:app --host 127.0.0.1 --port 8765
+uv run --no-sync python scripts/monitor_health.py --base-url http://127.0.0.1:8765 --once
+
+# three runs each, documented defaults (100 requests, concurrency 10)
+uv run --no-sync python scripts/load_smoke.py --base-url http://127.0.0.1:8765 --requests 100 --concurrency 10 --endpoint /health --json
+uv run --no-sync python scripts/load_smoke.py --base-url http://127.0.0.1:8765 --requests 100 --concurrency 10 --endpoint /ready --json
+
+# one run at the documented max concurrency bound
+uv run --no-sync python scripts/load_smoke.py --base-url http://127.0.0.1:8765 --requests 100 --concurrency 50 --endpoint /health --json
 ```
+
+| Scenario | Runs | Requests | Concurrency | Success | p50 ms | p95 ms | p99 ms | max ms | req/s |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| `/health`, defaults | median of 3 | 100 | 10 | 100% | 6.14 | 13.32 | 16.12 | 19.17 | 288.20 |
+| `/ready`, defaults | median of 3 | 100 | 10 | 100% | 34.16 | 41.96 | 76.82 | 87.21 | 154.15 |
+| `/health`, max concurrency | single run | 100 | 50 | 100% | 30.55 | 63.84 | 68.88 | 74.33 | 277.64 |
+
+Every run returned 100/100 HTTP 200 responses with zero transport exceptions. The p50/p95/p99/max
+columns are per-request wall-clock latencies; `req/s` is total requests divided by wall-clock
+elapsed. The per-run spread is visible in the numbers (for example `/health` p95 ranged 13.17–16.29 ms
+across the three default runs), which is why these are samples rather than stable figures.
+
+Caveats: this is loopback only, read-only `GET` only, and no research run, model call or paid API
+call was involved. `/ready` pings the database, so its numbers depend on DB round trips; `/health`
+does not. Raising concurrency from 10 to 50 raised tail latency on `/health` without raising
+throughput here. These figures come from one machine, one time, one small bounded sample: they are
+**not** a capacity claim, a production estimate, or a comparison baseline across machines.
 
 ## What this is not, and future work
 
