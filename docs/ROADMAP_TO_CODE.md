@@ -67,6 +67,7 @@ Status vocabulary:
 | P0-4 · F-03 — route-level RBAC | DONE | `src/deep_research/control/api.py` — 8 RESEARCHER routes (`run_mutation`/`research.create`: create, pause, resume, stop, cancel, step approve/reject/retry) and 10 ADMIN routes (`admin_guard`/`provider.configure`: logs, log stream, approvals, audit, artifacts, shares); `src/deep_research/tenancy/rbac.py` + `src/deep_research/tenancy/authz.py` | `tests/unit/test_step2_rbac_routes.py` (route matrix + mutation-checked). Unchanged by design: `/control/health`, GET run reads, loopback-only `/control/clips`, public token-based `/share/{id}`. |
 | P0-5 · F-05 — security-event audit logging | DONE | `src/deep_research/tenancy/audit.py` (`record_security_event` / `record_audit`; best-effort, tenant-scoped) wired from `src/deep_research/api/error_handlers.py` (`permission_denied`) and `src/deep_research/api/main.py` (`cross_tenant_denied`, `tenant_auth_rejected`) | `tests/unit/test_p05_audit_events.py`; `tests/integration/test_p05_audit_pg.py` |
 | P0-6 · Security E2E — demo/full stack on PostgreSQL + pgvector | DONE | `src/deep_research/api/research_service.py`, `src/deep_research/rag/pg_store.py`, `src/deep_research/core/orchestration/master_research_orchestrator.py` | `tests/integration/test_step6_demo_e2e.py`; `tests/integration/test_phase7_final_integration.py` |
+| P0-6 addendum — demo API runtime as restricted `adr_app` (PR #53) | DONE | `docker-compose.yml` (`api-demo` uses the `adr_app` URL + `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`; `migrate` stays owner); `docs/DEMO.md` | `tests/unit/test_demo_compose_roles.py`; `tests/unit/test_step6_demo_stack.py` |
 
 ### U-5 removed from scope (2026-12-04)
 
@@ -106,6 +107,7 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 | Contradictions, coverage, claim-to-evidence map | DONE | `src/deep_research/verification/contradictions.py`, `coverage.py`, `claim_evidence_map.py` | `tests/unit/test_contradictions.py`; `tests/unit/test_evidence_coverage.py`; `tests/unit/test_claim_evidence_map.py` |
 | Source deduplication | DONE | `src/deep_research/verification/source_dedup.py` | `tests/unit/test_source_dedup.py` |
 | Benchmarks (pgvector exact, GraphRAG) | DONE | `scripts/benchmark_pgvector.py`, `scripts/benchmark_graphrag.py` | `tests/unit/test_performance_benchmark.py` |
+| Offline retrieval-quality numbers — BM25 / vector / hybrid / GraphRAG (PR #48) | DONE | `scripts/eval_retrieval.py`; `docs/benchmarks/RETRIEVAL_EVAL.md` | `tests/unit/test_eval_retrieval.py`; GraphRAG tied hybrid on the fixture and stays opt-in |
 
 ## P4 — Performance & Reliability
 
@@ -117,8 +119,9 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 | Cost and per-run token accounting | DONE | `src/deep_research/runtime/cost.py`; `src/deep_research/persistence/token_usage_store.py` | `tests/unit/test_cost_estimation.py`; `tests/unit/test_step5_token_cost.py` |
 | Checkpoint resume / budget restore | DONE | `src/deep_research/core/orchestration/master_research_orchestrator.py`; `src/deep_research/runtime/harness.py`; `src/deep_research/runtime/budget.py` | `tests/unit/test_resume_checkpoint.py` |
 | Read-cache coherence (PostgreSQL-authoritative) | DONE | `src/deep_research/api/research_service.py` cache path | `tests/unit/test_cache_coherence.py` |
-| Load smoke test (local, read-only) | DONE (smoke only) | `scripts/load_smoke.py` | `tests/unit/test_load_smoke.py` |
-| Continuous monitoring / OTel production dashboards | NOT DONE | — | — |
+| Load smoke test (local, read-only; measured PR #52) | DONE (smoke only, not capacity) | `scripts/load_smoke.py`; `docs/benchmarks/LOAD_SMOKE.md` | `tests/unit/test_load_smoke.py` |
+| Failure-recovery tests + audit write rate limit (PR #50) | DONE | `src/deep_research/tenancy/audit.py` | `tests/integration/test_failure_recovery.py`; `tests/unit/test_audit_rate_limit.py` |
+| Continuous monitoring / OTel production dashboards | Partial (#51 local monitor) | `scripts/monitor_health.py`; `docs/AUTOMATION.md` | `tests/unit/test_monitor_health.py`; OTel production dashboards still NOT DONE |
 | Production monitoring dashboards (Streamlit exists) | NOT DONE (as a monitoring stack) | `src/deep_research/dashboard/app.py` is the product UI, not an ops metrics dashboard | — |
 
 ## P5 — Testing & Production Readiness
@@ -129,6 +132,7 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 | Alembic head / drift / baseline / no-op downgrade tests | DONE | `alembic/versions/`; `alembic/env.py` | `tests/integration/test_alembic_baseline.py` |
 | PostgreSQL integration suite (RLS, persistence, demo, full stack) | DONE | `src/deep_research/persistence/`, `src/deep_research/rag/pg_store.py` | `tests/integration/test_postgres_persistence.py`; `test_tenant_isolation.py`; `test_step6_demo_e2e.py` |
 | Docker / security baseline (documented residual findings) | DONE (residual risk documented) | `Dockerfile`; `docker-compose.yml`; `scripts/check_dependency_policy.py` | `tests/unit/test_deployment_architecture.py`; `tests/unit/test_dependency_gate.py` |
+| OpenAPI snapshot contract (PR #49) | DONE | `scripts/export_openapi.py`; `docs/api/openapi.json`; `docs/api/control_openapi.json` | `tests/unit/test_openapi_contract.py` |
 | Backup / restore (logical + PITR) | DONE (logical + PITR verified); full-cluster physical restore NOT DONE | `src/deep_research/persistence/backup.py`, `persistence/pitr.py` | `tests/unit/test_backup_recovery.py`; `tests/unit/test_pitr_backup.py`; `docs/BACKUP_RESTORE_EVIDENCE.md` |
 | A-11 / A-07 acceptance with documented limitations | DONE (accepted with limitations) | `docs/project/A11_A07_FINAL_INDEPENDENT_REREVIEW.md` | — |
 
@@ -141,7 +145,7 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 | Security evidence tracking (Trivy / CI evidence files) | DONE | `internal-docs/security-scans/`; `docs/A08_TRIVY_HIGH_FINDINGS_SECURITY_ASSESSMENT.md` | — |
 | Scheduled research runner | DONE | `scripts/scheduled_research.py` | `tests/unit/test_scheduled_research.py`; `docs/AUTOMATION.md` |
 | Automated release gating (A-11-F5) | NOT DONE | No release workflow exists; A-11-F5 is NEEDS MORE EVIDENCE | — |
-| Continuous monitoring | NOT DONE | — | — |
+| Continuous monitoring | Partial (#51 local health monitor) | `scripts/monitor_health.py`; `docs/AUTOMATION.md` → “Health monitoring” | `tests/unit/test_monitor_health.py` |
 | Load smoke test (local, read-only) | DONE (smoke only) | `scripts/load_smoke.py` | `tests/unit/test_load_smoke.py` |
 
 ## Future work (not claimed here)
@@ -161,3 +165,16 @@ The statuses above are claims about this branch only. A path that exists is not 
 a passing test; every DONE row names a test path that was checked to exist, and the
 full-suite result is reported separately in the task gate log. Do not read "DONE" as
 "verified in production" or "live paid provider verified".
+
+## Dec 5 2026 roadmap-gap close-out (PRs #48–#53)
+
+| Gap closed | PR | Evidence on this branch |
+|---|---|---|
+| P1 — demo API runs as restricted `adr_app` (RLS enforced); migrations remain owner | #53 | `docker-compose.yml` (`api-demo` URL + `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`), `docs/DEMO.md`, `tests/unit/test_demo_compose_roles.py`, `tests/unit/test_step6_demo_stack.py` |
+| P3 — measured offline retrieval quality (BM25 / vector / hybrid RRF / GraphRAG) | #48 | `scripts/eval_retrieval.py`, `docs/benchmarks/RETRIEVAL_EVAL.md`, `tests/unit/test_eval_retrieval.py`; GraphRAG tied hybrid and stays opt-in |
+| P4 — real local load-smoke numbers | #52 | `docs/benchmarks/LOAD_SMOKE.md` (median of 3 runs + max-concurrency run), `scripts/load_smoke.py`, `tests/unit/test_load_smoke.py` |
+| P4 — failure-recovery tests and audit write rate limiting | #50 | `tests/integration/test_failure_recovery.py`, `tests/unit/test_audit_rate_limit.py`, `src/deep_research/tenancy/audit.py` |
+| P5 — OpenAPI snapshot contract (any route/schema change fails CI) | #49 | `scripts/export_openapi.py --check`, `docs/api/openapi.json` (6 paths), `docs/api/control_openapi.json` (26 paths), `tests/unit/test_openapi_contract.py` |
+| P6 — local health monitor for OS schedulers | #51 | `scripts/monitor_health.py`, `docs/AUTOMATION.md` → “Health monitoring”, `tests/unit/test_monitor_health.py` |
+
+These are offline/local measurements and guards, not production or live-provider verification.
