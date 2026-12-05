@@ -405,9 +405,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. The authoritative result is the GitHub Actions
-`quality` workflow (Python 3.11/3.12/3.13); see the CI badge above. Historical
-dated runs are recorded in `internal-docs/PROJECT_STATUS.md` and `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 1863 tests (static `def test_` count; approximate — see CI for the current collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 
