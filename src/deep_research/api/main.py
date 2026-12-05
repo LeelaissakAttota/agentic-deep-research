@@ -112,6 +112,35 @@ def _establish_tenant_context(scope: Scope, authorized: api_tokens.Authorized) -
     return bind_tenant_context(ctx)
 
 
+def _audit_tenant_denial(authorized: api_tokens.Authorized | None, action: str) -> None:
+    """Best-effort security-audit row for a tenant-bound middleware rejection.
+
+    Engine creation and the insert are fully contained: an audit failure never
+    changes the 403 status/body nor introduces retries. Only the fixed event
+    type and the error class are logged; tenant/user ids are never logged.
+    """
+    try:
+        from deep_research.tenancy.audit import record_security_event
+        from deep_research.tenancy.db import tenancy_engine
+
+        engine = tenancy_engine()
+        if engine is None:
+            return
+        identity = getattr(authorized, "tenant", None)
+        record_security_event(
+            engine,
+            tenant_id=getattr(identity, "tenant_id", None),
+            actor_user_id=getattr(identity, "user_id", None),
+            action=action,
+        )
+    except Exception as exc:  # noqa: BLE001 - never affect the client's 403
+        logger.warning(
+            "security_audit_write_failed",
+            error_type=type(exc).__name__,
+            action=action,
+        )
+
+
 def require_research_token(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
@@ -414,11 +443,13 @@ class ResearchGuardMiddleware:
                     tenant_token = _establish_tenant_context(scope, result)
                 except PermissionError:
                     logger.warning("tenant_auth_rejected", route=path, status_code=403)
+                    _audit_tenant_denial(result, "cross_tenant_denied")
                     await _send_json(send, 403, _TENANT_DENIED_DETAIL)
                     return
                 except Exception:
                     # Database or membership lookup failure: fail closed, never leak detail.
                     logger.warning("tenant_auth_error", route=path, status_code=403)
+                    _audit_tenant_denial(result, "tenant_auth_rejected")
                     await _send_json(send, 403, _TENANT_DENIED_DETAIL)
                     return
                 # P6-08: per-client rate limiting, only after authentication succeeds.

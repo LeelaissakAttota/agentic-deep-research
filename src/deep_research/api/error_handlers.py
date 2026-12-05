@@ -85,6 +85,38 @@ def _route(request: Request) -> str:
     return path if isinstance(path, str) else "unmatched"
 
 
+def _audit_permission_denial() -> None:
+    """Best-effort security-audit row for a tenant-bound permission denial.
+
+    Everything is contained: engine creation, context lookup and the insert may
+    all fail without changing the 403 status, body or timing-relevant behaviour.
+    Legacy (unbound) denials produce no row. No identifiers are logged.
+    """
+    try:
+        from deep_research.tenancy.audit import record_security_event
+        from deep_research.tenancy.context import get_tenant_context, tenant_binding_required
+        from deep_research.tenancy.db import tenancy_engine
+
+        ctx = get_tenant_context()
+        if ctx is None and not tenant_binding_required():
+            return
+        engine = tenancy_engine()
+        if engine is None:
+            return
+        record_security_event(
+            engine,
+            tenant_id=ctx.tenant_id if ctx is not None else None,
+            actor_user_id=ctx.user_id if ctx is not None else None,
+            action="permission_denied",
+        )
+    except Exception as exc:  # noqa: BLE001 - never affect the client's 403
+        logger.warning(
+            "security_audit_write_failed",
+            error_type=type(exc).__name__,
+            action="permission_denied",
+        )
+
+
 def safe_validation_details(exc: RequestValidationError) -> list[dict[str, Any]]:
     return [
         {
@@ -186,6 +218,7 @@ def install_error_handlers(app: FastAPI) -> None:
             method=request.method,
             status_code=403,
         )
+        _audit_permission_denial()
         return JSONResponse(status_code=403, content={"detail": PERMISSION_DENIED_DETAIL})
 
     @app.exception_handler(Exception)
