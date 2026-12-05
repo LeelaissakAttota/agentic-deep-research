@@ -142,3 +142,62 @@ Verify with `schtasks /Query /TN "DeepResearch Nightly"` and run once manually w
   live provider is configured.
 - Only the jobs file schema and structured stdout logs are produced; no separate result store
   or dashboard integration is added here.
+
+## Health monitoring
+
+`scripts/monitor_health.py` is a small loopback-only health monitor an OS scheduler can call. Each
+cycle does `GET /health` (liveness, always 200 when the process answers) and `GET /ready` (200 only
+when PostgreSQL answers; 503 when it cannot), plus optional `GET /metrics` with
+`--include-metrics`. It prints one JSON line per HTTP check — UTC timestamp, endpoint, status code,
+latency in ms, ok/fail and the consecutive failed-cycle count — and appends the same lines to
+`--out` when given. No headers, tokens or response bodies are logged.
+
+Run one check from the repository root:
+
+```sh
+uv run python scripts/monitor_health.py --once
+```
+
+Run continuously, appending a JSONL log and stopping after three consecutive failed cycles:
+
+```sh
+uv run python scripts/monitor_health.py --interval 300 --max-consecutive-failures 3 --out /var/log/deep-research-health.jsonl
+```
+
+If an endpoint needs a bearer token, put the token in an environment variable and pass **only its
+name**. The value is never accepted on the command line and never printed:
+
+```sh
+ADR_MONITOR_TOKEN=... uv run python scripts/monitor_health.py --once --token-env ADR_MONITOR_TOKEN --include-metrics
+```
+
+### Windows Task Scheduler example (every 5 minutes)
+
+```bat
+schtasks /Create /TN "DeepResearch Health" /SC MINUTE /MO 5 /F ^
+  /TR "cmd /c \"cd /d C:\path\to\agentic-deep-research && uv run python scripts\monitor_health.py --once >> C:\path\to\health.log 2>&1\""
+```
+
+### cron example (every 5 minutes)
+
+```cron
+*/5 * * * * cd /path/to/agentic-deep-research && uv run python scripts/monitor_health.py --once >> /var/log/deep-research-health.log 2>&1
+```
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Healthy: all required checks returned 2xx. |
+| `1` | Unhealthy: a `--once` check failed, or `--max-consecutive-failures` cycles failed in a row. |
+| `2` | Bad arguments: non-loopback `--base-url`, invalid timeout/interval/count, or missing token env var. |
+
+### Limitations
+
+- Local only: the target host must be `127.0.0.1`, `localhost` or `::1`; non-loopback URLs are
+  rejected before any request. There is no alert delivery, webhook, email or external notification —
+  the OS scheduler must act on the exit code or on the JSONL log.
+- `/metrics` is opt-in at the server (`ADR_METRICS_SCRAPE_ENABLED`) and needs a bearer token; when
+  disabled the server answers 404 and the monitor counts that check as failed.
+- This is a liveness/readiness signal, not an accuracy or performance benchmark. The script makes
+  no writes to the API and sends no request bodies.
