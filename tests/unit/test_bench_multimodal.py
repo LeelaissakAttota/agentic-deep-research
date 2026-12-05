@@ -56,6 +56,16 @@ def _payload(*rows: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _ffmpeg_available() -> bool:
+    """Same detection as the bench fixture generator: ffmpeg and ffprobe on PATH."""
+
+    return bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+def _is_skipped(row: dict[str, Any]) -> bool:
+    return row["status"] == "skipped" and row["value"] is None and bool(row["reason"])
+
+
 def test_metric_functions_hand_computed(bench: Any) -> None:
     assert bench.cer("the cat sat", "the cat fat") == pytest.approx(1 / 11)
     assert bench.wer("the cat sat", "the cat fat") == pytest.approx(1 / 3)
@@ -114,12 +124,15 @@ def test_fixture_generation_is_deterministic(bench: Any, tmp_path: Path) -> None
     assert len(gt_a["pdfs"]) == 10
     assert all(len(pdf["pages"]) == 2 for pdf in gt_a["pdfs"])
     assert len(gt_a["images"]) == 10
-    have_ffmpeg = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+    have_ffmpeg = _ffmpeg_available()
     assert gt_a["ffmpeg"] is have_ffmpeg
     if have_ffmpeg:
         assert len(gt_a["videos"]) == 3
         assert sum(len(video["segments"]) for video in gt_a["videos"]) == 12
         assert len(gt_a["audio"]) == 3
+    else:
+        assert gt_a["videos"] == []
+        assert gt_a["audio"] == []
     for pdf in gt_a["pdfs"]:
         assert (first / pdf["file"]).read_bytes() == (second / pdf["file"]).read_bytes()
     for image in gt_a["images"]:
@@ -154,13 +167,20 @@ def test_end_to_end_reports_skips_as_skipped_and_is_deterministic(
     }
     assert {"page_exact_match", "char_accuracy", "ms_per_page"} <= pdf_metrics
 
-    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
-        video_metrics = {
-            row["metric"]
-            for row in first["results"]
-            if row["capability"] == "video" and row["status"] == "measured"
-        }
-        assert {"frame_match_ratio", "duration_accuracy", "ms_per_second"} <= video_metrics
+    video_rows = [row for row in first["results"] if row["capability"] == "video"]
+    audio_rows = [row for row in first["results"] if row["capability"] == "audio"]
+    if _ffmpeg_available():
+        assert len(video_rows) == 3
+        assert all(row["status"] == "measured" and row["value"] is not None for row in video_rows)
+        audio_duration = [row for row in audio_rows if row["metric"] == "duration_accuracy"]
+        assert len(audio_duration) == 1
+        assert audio_duration[0]["status"] == "measured"
+        assert audio_duration[0]["value"] is not None
+    else:
+        assert len(video_rows) == 3
+        assert all(_is_skipped(row) for row in video_rows)
+        assert len(audio_rows) == 3
+        assert all(_is_skipped(row) for row in audio_rows)
 
     ocr_rows = [row for row in first["results"] if row["capability"] == "ocr"]
     assert ocr_rows
