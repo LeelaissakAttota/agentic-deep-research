@@ -1,0 +1,17 @@
+[
+  {"qid": "q01", "type": "paraphrase", "topic": "urban_gardening", "query": "Where can renters raise vegetables without a yard?"},
+  {"qid": "q02", "type": "exact_term", "topic": "urban_gardening", "query": "drip irrigation timer water use city garden"},
+  {"qid": "q03", "type": "paraphrase", "topic": "urban_gardening", "query": "worms convert leftovers into potting soil for window containers"},
+  {"qid": "q04", "type": "entity", "topic": "battery_storage", "query": "Which plant assembles the Solstice Cell?"},
+  {"qid": "q05", "type": "exact_term", "topic": "battery_storage", "query": "thermal runaway hot gas cell neighbors"},
+  {"qid": "q06", "type": "paraphrase", "topic": "battery_storage", "query": "storing sunshine for after dusk in a home cabinet"},
+  {"qid": "q07", "type": "exact_term", "topic": "battery_storage", "query": "salt water flow batteries tanks"},
+  {"qid": "q08", "type": "paraphrase", "topic": "battery_storage", "query": "how long do cell makers guarantee their packs"},
+  {"qid": "q09", "type": "exact_term", "topic": "bird_migration", "query": "banding stations warblers wing length mass"},
+  {"qid": "q10", "type": "paraphrase", "topic": "bird_migration", "query": "night birds use the starry sky as a map under clouds"},
+  {"qid": "q11", "type": "paraphrase", "topic": "bird_migration", "query": "resting wetlands let shorebirds eat before the desert crossing"},
+  {"qid": "q12", "type": "exact_term", "topic": "bird_migration", "query": "bar-tailed godwits nonstop Pacific flight"},
+  {"qid": "q13", "type": "paraphrase", "topic": "bird_migration", "query": "illuminated towers trap migrants in thick fog"},
+  {"qid": "q14", "type": "exact_term", "topic": "sourdough_baking", "query": "banneton final rise shaped loaf"},
+  {"qid": "q15", "type": "paraphrase", "topic": "sourdough_baking", "query": "microbes in the jar foam when the culture wakes"}
+]
