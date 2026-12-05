@@ -1,6 +1,6 @@
 # Roadmap → Code Map
 
-> Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (main, PR #38, 2026-12-04).
+> Base: `b9f46ac4c917e809973ab606807e8e038a47d1f3` (main, PR #46, 2026-12-05).
 > Updated: 2026-12-05. Docs only; no code, migration, dependency, CI or test changes.
 > Every path below was checked to exist on this branch (`test -f` / source read). Line
 > numbers refer to this base. "DONE" means the code and at least one supporting path
@@ -12,7 +12,7 @@ Status vocabulary:
 
 - **DONE** — implemented, with code and at least one supporting path (code or test) on
   this branch.
-- **PARTIAL** — in progress elsewhere on this repo (named worktree) or intentionally
+- **Partial** — implemented elsewhere on this repo (named worktree) or intentionally
   opt-in with a documented gap.
 - **NOT DONE** — not implemented; listed in Future work or as an explicit gap.
 - **OUT OF SCOPE (U-5)** — removed from scope by the 2026-12-04 owner decision.
@@ -62,10 +62,10 @@ Status vocabulary:
 |---|---|---|---|
 | P0-1 · F-02 — tenant-scoped prior-work RAG and auto-index | DONE | `src/deep_research/api/research_service.py:503-514, 572-576` (`build_grounded_service(tenant_id=…)`); `src/deep_research/rag/service.py:113-126` | `tests/unit/test_p0_cross_tenant_isolation.py:113-171` |
 | P0-1 · F-04 — resume ownership / `session_tenant_id` | DONE | `src/deep_research/api/research_service.py:629-637, 664` (`_assert_resume_ownership`) | `tests/unit/test_p0_cross_tenant_isolation.py:188-218, 275-418`; `tests/unit/test_f7_api_isolation.py:57-79` |
-| P0-2 · F-01 + RLS — tenant context, restricted `adr_app`, RLS policies | DONE | `src/deep_research/tenancy/db.py:41-78`; `src/deep_research/persistence/sqlalchemy_repository.py:306`; `alembic/versions/0005_app_role_and_rls.py`, `0006_p0_2_tenant_context_rls.py` | `tests/integration/test_step2_restricted_role.py`; `tests/integration/test_f7_pg_role_isolation.py`; `tests/integration/test_s13_app_metadata_read.py:55` |
+| P0-2 · F-01 + RLS — tenant context, restricted `adr_app`, RLS policies | DONE | `src/deep_research/tenancy/db.py:41-78`; `src/deep_research/persistence/sqlalchemy_repository.py:306`; `alembic/versions/0005_app_role_and_rls.py`, `0006_p0_2_tenant_context_rls.py`; `scripts/provision_app_role.sql`, `scripts/seed_demo_tenant.py`, `scripts/check_app_role.py` | `tests/integration/test_step2_restricted_role.py`; `tests/integration/test_f7_pg_role_isolation.py`; `tests/integration/test_s13_app_metadata_read.py:55`; `tests/integration/test_seed_demo_tenant.py` |
 | P0-3 · F-09 — `PermissionError` → generic 403, no leakage | DONE | `src/deep_research/api/error_handlers.py:178-189` | `tests/unit/test_p0_cross_tenant_isolation.py:418`; `tests/unit/test_p0_2_merged_app_permission.py` |
-| P0-4 · F-03 — route-level RBAC | PARTIAL — in progress (WP-B) | `src/deep_research/tenancy/rbac.py:24`; `src/deep_research/control/api.py:336-349` (in-progress wiring: `run_mutation` / `admin_guard`) | `tests/unit/test_step2_rbac_routes.py` (offline route stubs; live control wiring still in WP-B) |
-| P0-5 · F-05 — security-event audit logging | PARTIAL — in progress (WP-A) | `src/deep_research/tenancy/audit.py:11-55` (`record_audit` only; WP-A adds `record_security_event` and wires it into `api/error_handlers.py` / `api/main.py`) | `— (WP-A in progress; the WP-A `test_p05_audit_*.py` files are not on this branch)` |
+| P0-4 · F-03 — route-level RBAC | DONE | `src/deep_research/control/api.py` — 8 RESEARCHER routes (`run_mutation`/`research.create`: create, pause, resume, stop, cancel, step approve/reject/retry) and 10 ADMIN routes (`admin_guard`/`provider.configure`: logs, log stream, approvals, audit, artifacts, shares); `src/deep_research/tenancy/rbac.py` + `src/deep_research/tenancy/authz.py` | `tests/unit/test_step2_rbac_routes.py` (route matrix + mutation-checked). Unchanged by design: `/control/health`, GET run reads, loopback-only `/control/clips`, public token-based `/share/{id}`. |
+| P0-5 · F-05 — security-event audit logging | DONE | `src/deep_research/tenancy/audit.py` (`record_security_event` / `record_audit`; best-effort, tenant-scoped) wired from `src/deep_research/api/error_handlers.py` (`permission_denied`) and `src/deep_research/api/main.py` (`cross_tenant_denied`, `tenant_auth_rejected`) | `tests/unit/test_p05_audit_events.py`; `tests/integration/test_p05_audit_pg.py` |
 | P0-6 · Security E2E — demo/full stack on PostgreSQL + pgvector | DONE | `src/deep_research/api/research_service.py`, `src/deep_research/rag/pg_store.py`, `src/deep_research/core/orchestration/master_research_orchestrator.py` | `tests/integration/test_step6_demo_e2e.py`; `tests/integration/test_phase7_final_integration.py` |
 
 ### U-5 removed from scope (2026-12-04)
@@ -117,7 +117,7 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 | Cost and per-run token accounting | DONE | `src/deep_research/runtime/cost.py`; `src/deep_research/persistence/token_usage_store.py` | `tests/unit/test_cost_estimation.py`; `tests/unit/test_step5_token_cost.py` |
 | Checkpoint resume / budget restore | DONE | `src/deep_research/core/orchestration/master_research_orchestrator.py`; `src/deep_research/runtime/harness.py`; `src/deep_research/runtime/budget.py` | `tests/unit/test_resume_checkpoint.py` |
 | Read-cache coherence (PostgreSQL-authoritative) | DONE | `src/deep_research/api/research_service.py` cache path | `tests/unit/test_cache_coherence.py` |
-| Load testing | NOT DONE | — | — |
+| Load smoke test (local, read-only) | DONE (smoke only) | `scripts/load_smoke.py` | `tests/unit/test_load_smoke.py` |
 | Continuous monitoring / OTel production dashboards | NOT DONE | — | — |
 | Production monitoring dashboards (Streamlit exists) | NOT DONE (as a monitoring stack) | `src/deep_research/dashboard/app.py` is the product UI, not an ops metrics dashboard | — |
 
@@ -139,9 +139,10 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 | CI automation + Dependabot | DONE | `.github/workflows/quality.yml`; `.github/dependabot.yml` | `tests/unit/test_quality_workflow.py` |
 | Dependency policy / advisory gate | DONE | `scripts/check_dependency_policy.py` | `tests/unit/test_dependency_gate.py` |
 | Security evidence tracking (Trivy / CI evidence files) | DONE | `internal-docs/security-scans/`; `docs/A08_TRIVY_HIGH_FINDINGS_SECURITY_ASSESSMENT.md` | — |
+| Scheduled research runner | DONE | `scripts/scheduled_research.py` | `tests/unit/test_scheduled_research.py`; `docs/AUTOMATION.md` |
 | Automated release gating (A-11-F5) | NOT DONE | No release workflow exists; A-11-F5 is NEEDS MORE EVIDENCE | — |
 | Continuous monitoring | NOT DONE | — | — |
-| Load testing | NOT DONE | — | — |
+| Load smoke test (local, read-only) | DONE (smoke only) | `scripts/load_smoke.py` | `tests/unit/test_load_smoke.py` |
 
 ## Future work (not claimed here)
 

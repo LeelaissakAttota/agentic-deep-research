@@ -12,7 +12,7 @@
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
 
-[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🎤 Interview guide](docs/INTERVIEW_GUIDE.md) · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md) · [🐙 GitHub-ready post & skills](docs/GITHUB_REPO_POST.md)
+[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🎤 Interview guide](docs/INTERVIEW_GUIDE.md) · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md) · [🐙 GitHub-ready post & skills](docs/GITHUB_REPO_POST.md) · [🔐 Security model](docs/SECURITY_MODEL.md) · [🗺️ Roadmap → code](docs/ROADMAP_TO_CODE.md) · [⚙️ Automation](docs/AUTOMATION.md) · [📊 Load smoke](docs/benchmarks/LOAD_SMOKE.md)
 
 </div>
 
@@ -405,21 +405,7 @@ ruff check .
 mypy src
 ```
 
-| Run | Result |
-| --- | --- |
-| Box verification after Steps 2-6 (2026-12-04, Linux, Python 3.12, scratch PostgreSQL 17 + pgvector; test+dashboard extras only, not CI) | 2295 tests collected: **2265 passed**, 30 skipped, 0 failed |
-| Latest full run (Windows 11, Python 3.12, 2026-11-30; local PostgreSQL 16.15 + pgvector 0.8.7) | **2022 passed**, 9 skipped (0 failures; 4 pre-existing pgvector-type SAWarnings) |
-| Earlier run - feat/m11-rag-pgvector after merging main aaaf0e3 (Windows 11, Python 3.12, 2026-11-28, historical) | **1936 passed**, 28 skipped (PostgreSQL 16.15 + pgvector in a disposable container) |
-| Earlier run — audit remediation + engineering follow-up (2026-11-25) | 1775 collected: 1747 passed, 28 skipped (historical) |
-| Earlier run — audit hardening + metering fix (Windows 11, Python 3.12, 2026-11-24) | 1765 collected: 1737 passed, 28 skipped (historical) |
-| Earlier run — audit hardening complete (Windows 11, Python 3.12, 2026-11-23) | 1758 collected: 1730 passed, 28 skipped (historical) |
-| Earlier run — all P5–P8 tasks closed (Windows 11, Python 3.12, 2026-11-22) | 1732 collected: 1674 passed, 58 skipped (historical; current baseline: 2022 passed, 9 skipped, 2026-11-30) |
-| Earlier run (2026-11-22, commit `f3fa547`, historical) | 1713 tests collected: **1581 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
-| Earlier disposable-PostgreSQL run (2026-11-22, commit `85041af`, historical) | 1638 tests collected: **1580 passed**, 58 skipped (historical; current baseline: **2022 passed**, 9 skipped, 2026-11-30) |
-| Full run: all extras + live Neo4j, Postgres, Redis, MinIO/S3, YouTube (`ADR_LIVE_TESTS=1`) | 1253 tests: **1250 passed**, 3 skipped (node not installed, a POSIX-only check, fakeredis not installed) |
-| Local run (Windows 11, Python 3.12, all extras, Docker Postgres/Redis/MinIO/Neo4j up), 2026-11-12 | 1298 tests: **1287 passed**, 11 skipped |
-| Minimal install (`.[test]`, like CI) | 1194 passed, 50 skipped |
-| CI (GitHub Actions) | Ruff + strict mypy + pytest on Python 3.11, 3.12 and 3.13 |
+Test counts are not hardcoded here. **Snapshot:** 1863 tests (static `def test_` count; approximate — see CI for the current collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 
