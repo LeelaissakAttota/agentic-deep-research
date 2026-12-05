@@ -8,16 +8,23 @@ Last updated: 2026-12-05 · Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (ma
 
 ## Database role and RLS
 
-- The documented demo (`docs/DEMO.md`, `docker-compose.yml` default) connects as the
-  owner/superuser role `adr`, which bypasses RLS. RLS is not enforced by the demo
-  connection.
+- The documented Docker demo (`docs/DEMO.md`, `docker-compose.yml` `api-demo`) now runs the
+  runtime as the restricted `adr_app` role with `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`, so RLS is
+  enforced. Migrations run as the owner `adr` on a fresh database (0006 creates `adr_migrator`);
+  production should run migrations as `adr_migrator` and the runtime as `adr_app`.
+- Existing demo databases created before this change still need a one-time provisioning step:
+  run `scripts/provision_app_role.sql` as the owner with `psql -v app_password=...`, then re-run
+  `scripts/seed_demo_tenant.py` if the demo tenant is missing. Both are idempotent. The
+  non-Docker Python path still uses whatever `ADR_DATABASE_URL` points to; point it at the
+  provisioned `adr_app` URL for RLS, or keep the owner URL for local-only development.
 - RLS is proven in tests under `SET ROLE adr_app` on a restricted, non-owner,
   NOBYPASSRLS role: `tests/integration/test_s13_app_metadata_read.py:55` and
   `tests/integration/test_step5_token_usage_pg.py:49`. `adr_app` owns no table and has
   no admin-only grants (`scripts/check_app_role.py`).
-- A production deployment must connect the runtime as `adr_app` and run migrations as
-  `adr_migrator`; that split is designed in migrations 0005–0006 but the demo does not
-  exercise it.
+- The Docker demo now exercises the split for the initial migration (`migrate` as owner `adr`)
+  and the runtime (`api-demo` as `adr_app`); production should use `adr_migrator` for all
+  migrations/DDL. The `adr_migrator` role is created by migration 0006, so a fresh database
+  still needs the owner for the initial upgrade.
 
 ## CI and Python versions
 

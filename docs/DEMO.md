@@ -53,6 +53,60 @@ python -m pip install -e ".[test]"
 deep-research-demo
 ```
 
+### Docker demo as the restricted `adr_app` role (RLS enforced)
+
+Use this path for the Docker demo when you want RLS enforced: PostgreSQL runs migrations as
+the owner `adr`, then the app runs as the restricted `adr_app` role with
+`ADR_DB_REQUIRE_RESTRICTED_ROLE=1`. On a fresh database, migration 0006 creates `adr_migrator`;
+the initial migration still needs the owner `adr` (or a pre-created `adr_migrator` with the right
+ownership). The `adr_app` password is not stored in the compose file; it is supplied through the
+environment and passed to `provision_app_role.sql` via psql.
+
+Set local placeholders in the terminal (generate unique values for any shared/deployed setup):
+
+```powershell
+$env:DEEP_RESEARCH_CONTROL_TOKEN = "<locally-generated-token-16-plus-chars>"
+$env:ADR_PG_PASSWORD = "<owner-password>"
+$env:ADR_APP_PASSWORD = "<adr_app-password>"
+$env:ADR_OWNER_URL = "postgresql://adr:***@127.0.0.1:5433/adr_demo"
+$env:ADR_APP_URL = "postgresql://adr_app:***@127.0.0.1:5433/adr_demo"
+```
+
+Then, in order:
+
+1. Start PostgreSQL only:
+   ```powershell
+   docker compose --profile demo up -d postgres
+   ```
+2. Run the migrations as the owner/superuser:
+   ```powershell
+   docker compose --profile demo run --rm migrate
+   ```
+3. Provision the restricted app role as the owner (idempotent; the password is never written to the SQL file):
+   ```powershell
+   psql "$env:ADR_OWNER_URL" -v app_password="$env:ADR_APP_PASSWORD" -f scripts/provision_app_role.sql
+   ```
+4. Seed the demo tenant as the owner (the seed needs admin-only `adr_tenants`/`adr_users`):
+   ```powershell
+   $env:ADR_DATABASE_URL = $env:ADR_OWNER_URL
+   uv run python scripts/seed_demo_tenant.py
+   ```
+5. Start the app as `adr_app` (compose builds the runtime URL from `ADR_APP_PASSWORD` and sets the restricted-role guard):
+   ```powershell
+   docker compose --profile demo up api-demo
+   ```
+6. Verify the runtime role (read-only; connects as `adr_app`):
+   ```powershell
+   $env:ADR_DATABASE_URL = $env:ADR_APP_URL
+   uv run python scripts/check_app_role.py
+   ```
+   Expected: `OK: adr_app is NOSUPERUSER NOBYPASSRLS, owns no table, no admin-only grants; tenant tables FORCE RLS`.
+
+For an existing demo database, repeat steps 3-4 once (both are idempotent; the seed reuses the tenant)
+before starting the app as `adr_app`. The non-Docker `deep-research-demo` / uvicorn path below still
+uses whatever `ADR_DATABASE_URL` points to; point it at the `adr_app` URL to run it under RLS, or
+keep the owner URL for local-only development.
+
 Or run the FastAPI server and exercise the API:
 
 ```powershell

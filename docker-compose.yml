@@ -6,18 +6,23 @@
 #   docker compose --profile graph up -d      # + neo4j
 #   docker compose --profile demo-live up --build api-demo-live  # live web demo on :8001
 #   docker compose --profile api up --build api                  # default offline API on :8000
-#   docker compose --profile demo up --build api-demo            # ONE-COMMAND DEMO (see below)
+#   docker compose --profile demo up --build api-demo  # Docker demo (see below)
 #
-# One-command demo (Step 6): copy .env.example to .env, set DEEP_RESEARCH_CONTROL_TOKEN (16+ chars),
-# then run the api-demo command above. It starts PostgreSQL+pgvector (database adr_demo), applies the
-# Alembic migrations once (`migrate`), and serves the offline API on 127.0.0.1:${ADR_DEMO_API_PORT:-8000}
-# with hybrid RAG + knowledge-graph retrieval on (hashing embeddings: no model download, no keys).
+# Docker demo (Step 6): copy .env.example to .env, set DEEP_RESEARCH_CONTROL_TOKEN (16+ chars),
+# then follow docs/DEMO.md: start PostgreSQL, run migrate as the owner, provision adr_app, seed
+# the tenant, and start api-demo. It starts PostgreSQL+pgvector (database adr_demo), applies the
+# Alembic migrations once (`migrate`, as the owner `adr`), requires the one-time `adr_app`
+# provisioning step in docs/DEMO.md, and serves the offline API on
+# 127.0.0.1:${ADR_DEMO_API_PORT:-8000} as the restricted runtime role (RLS enforced) with hybrid
+# RAG + knowledge-graph retrieval on (hashing embeddings: no model download, no keys).
 #
 # Then set the matching ADR_* variables in .env (see docs/SCALE.md). The passwords below are local
 # development defaults; override them with environment variables or a compose .env file.
-# The bundled postgres is the demo database: in your (uncommitted) compose .env set
-#   ADR_DATABASE_URL=postgresql+psycopg://adr:${ADR_PG_PASSWORD}@postgres:5432/adr_demo
-# using the same ADR_PG_PASSWORD as the postgres service below. Never commit that URL.
+# The bundled postgres is the demo database: `migrate` uses the owner URL
+#   postgresql+psycopg://adr:${ADR_PG_PASSWORD}@postgres:5432/adr_demo
+# while api-demo uses the restricted runtime URL
+#   postgresql+psycopg://adr_app:${ADR_APP_PASSWORD}@postgres:5432/adr_demo
+# Never commit either URL or either password.
 # The database name is adr_demo, matching the local demo database in docs and .env.example.
 #
 # Host ports are configurable and always bound to 127.0.0.1 only. Postgres defaults to host port 5433 so it
@@ -144,7 +149,9 @@ services:
 
   migrate:
     # One-shot: `alembic upgrade head` against the bundled adr_demo database, then exit.
-    # D6: migrations are the only schema authority; the API containers never run DDL.
+    # Owner/superuser `adr`: on a fresh DB this must own the initial migrations (0006 creates
+    # adr_migrator); production should use adr_migrator for subsequent DDL. D6: migrations are
+    # the only schema authority; the API containers never run DDL.
     profiles: ["demo"]
     build: .
     security_opt: ["no-new-privileges:true"]
@@ -172,7 +179,10 @@ services:
       postgres: {condition: service_healthy}
       migrate: {condition: service_completed_successfully}
     environment:
-      ADR_DATABASE_URL: postgresql+psycopg://adr:${ADR_PG_PASSWORD:?}@postgres:5432/adr_demo
+      # Runtime as the restricted adr_app role (RLS enforced); never the owner.
+      # ADR_APP_PASSWORD is interpolated from the environment; no secret is stored here.
+      ADR_DATABASE_URL: postgresql+psycopg://adr_app:${ADR_APP_PASSWORD:?}@postgres:5432/adr_demo
+      ADR_DB_REQUIRE_RESTRICTED_ROLE: "1"
       DEEP_RESEARCH_DISABLE_DOTENV: "1"
       DEEP_RESEARCH_RESEARCH_MODE: offline
       DEEP_RESEARCH_CONTROL_TOKEN: ${DEEP_RESEARCH_CONTROL_TOKEN:?set DEEP_RESEARCH_CONTROL_TOKEN (16+ characters) in .env}
