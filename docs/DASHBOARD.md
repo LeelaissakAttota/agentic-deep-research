@@ -22,6 +22,10 @@ The script creates a control token for the session if `DEEP_RESEARCH_CONTROL_TOK
 All counts come from the control API and the runs saved under `dashboard_runs/`. Audio and video analysis shows its real state (off / not installed / on) from `ADR_MEDIA_*` and the installed `media` extra; uploads of MP3/WAV/M4A/OGG/FLAC/MP4/WEBM/MOV/MKV and YouTube links are accepted only when it is on. Chat history, profile, notes, reminders and shares are stored in PostgreSQL (logical store id `data/assistant.db`; see [ASSISTANT.md](ASSISTANT.md)).
 
 Credibility badges (High / Medium / Unverified / Low, or Provided for your own files) come from a domain heuristic; hover for the reason. Claim confidence scores each cited statement by the number of distinct sources and their credibility, lowered for hedged wording. Times are shown in IST (`DEEP_RESEARCH_DISPLAY_TZ` to change).
+## Benchmarks page
+
+The **Benchmarks** page (`?page=benchmarks`) is a read-only view of the committed result files in `docs/benchmarks/results/`: retrieval, load, performance and multimodal. It reads and validates each JSON file in the shared schema, never reads `.env`, calls a database or the network, and never re-runs a benchmark. Measured rows show their real value and unit; skipped rows are greyed out, say "skipped" and show the full reason rather than a fake `0`. Start the dashboard with `.\scripts\start-dashboard.ps1` and open `http://127.0.0.1:8502/?page=benchmarks` (or use the sidebar). The results are synthetic-fixture, local-laptop measurements, not production or real-world accuracy claims.
+
 ## Live Research View
 
 On a run's live screen, the left panel stacks the real sources the agents read (web pages from search hits and fetched pages, plus attached files) as overlapping cards that slide in as they arrive; the right panel is a green terminal tailing the run log: plan tasks, search queries, fetched sources, evaluator verdicts and step approvals. Everything comes from `/control/runs/{id}/logs`; the orchestrator emits these events through an optional `trace()` hook on the step gate. Offline mode has no web sources, so the card stack stays empty there.
