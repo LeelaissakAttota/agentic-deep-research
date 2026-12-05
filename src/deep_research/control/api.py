@@ -183,7 +183,11 @@ def build_control_app(  # noqa: C901 - flat route table
         manager.audit.record({"event": "settings_changed", "by": _operator(x_operator), **updated})
         return updated
 
-    @app.post("/control/runs", dependencies=auth, status_code=201)
+    # D2: every tenant-bound run mutation needs RESEARCHER+. The legacy admin
+    # token and untenanted scoped tokens keep the bearer-scope path unchanged.
+    run_mutation = require_permission("research.create")
+
+    @app.post("/control/runs", dependencies=[*auth, run_mutation], status_code=201)
     def create_run(body: RunBody) -> dict[str, Any]:
         return manager.create(body.params, approval_mode=body.approval_mode).to_dict()
 
@@ -224,19 +228,19 @@ def build_control_app(  # noqa: C901 - flat route table
         manager.audit.record({"event": f"run_{action}", "run_id": run_id})
         return dict(run.to_dict(include_steps=False))
 
-    @app.post("/control/runs/{run_id}/pause", dependencies=auth)
+    @app.post("/control/runs/{run_id}/pause", dependencies=[*auth, run_mutation])
     def pause(run_id: str) -> dict[str, Any]:
         return _lifecycle(run_id, "pause")
 
-    @app.post("/control/runs/{run_id}/resume", dependencies=auth)
+    @app.post("/control/runs/{run_id}/resume", dependencies=[*auth, run_mutation])
     def resume(run_id: str) -> dict[str, Any]:
         return _lifecycle(run_id, "resume")
 
-    @app.post("/control/runs/{run_id}/stop", dependencies=auth)
+    @app.post("/control/runs/{run_id}/stop", dependencies=[*auth, run_mutation])
     def stop(run_id: str) -> dict[str, Any]:
         return _lifecycle(run_id, "stop")
 
-    @app.post("/control/runs/{run_id}/cancel", dependencies=auth)
+    @app.post("/control/runs/{run_id}/cancel", dependencies=[*auth, run_mutation])
     def cancel(run_id: str) -> dict[str, Any]:
         """Cooperatively cancel a run via its cancellation token (P8-06)."""
         return _lifecycle(run_id, "cancel")
@@ -254,15 +258,15 @@ def build_control_app(  # noqa: C901 - flat route table
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return dict(step.to_dict())
 
-    @app.post("/control/runs/{run_id}/steps/{step_id}/approve", dependencies=auth)
+    @app.post("/control/runs/{run_id}/steps/{step_id}/approve", dependencies=[*auth, run_mutation])
     def approve(run_id: str, step_id: str, body: DecisionBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         return _decide(run_id, step_id, "approve", body, _operator(x_operator))
 
-    @app.post("/control/runs/{run_id}/steps/{step_id}/reject", dependencies=auth)
+    @app.post("/control/runs/{run_id}/steps/{step_id}/reject", dependencies=[*auth, run_mutation])
     def reject(run_id: str, step_id: str, body: DecisionBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         return _decide(run_id, step_id, "reject", body, _operator(x_operator))
 
-    @app.post("/control/runs/{run_id}/steps/{step_id}/retry", dependencies=auth)
+    @app.post("/control/runs/{run_id}/steps/{step_id}/retry", dependencies=[*auth, run_mutation])
     def retry(run_id: str, step_id: str, body: DecisionBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         run_or_404(run_id)
         try:
@@ -273,13 +277,18 @@ def build_control_app(  # noqa: C901 - flat route table
             raise HTTPException(status_code=409, detail=str(exc)) from None
         return dict(step.to_dict())
 
-    @app.get("/control/runs/{run_id}/logs", dependencies=auth)
+    # D2: audit history, logs, artifacts, shares, settings and keys are ADMIN+
+    # for tenant-bound tokens. ``audit.read`` was removed (U-5), so the existing
+    # ADMIN-level ``provider.configure`` permission is the gate for these routes.
+    admin_guard = require_permission("provider.configure")
+
+    @app.get("/control/runs/{run_id}/logs", dependencies=[*auth, admin_guard])
     def logs(run_id: str, after: int = Query(default=0, ge=0)) -> dict[str, Any]:
         run = run_or_404(run_id)
         items = [x for x in run.logs if x["seq"] >= after]
         return {"run_id": run_id, "status": run.status.value, "logs": items}
 
-    @app.get("/control/runs/{run_id}/logs/stream", dependencies=auth)
+    @app.get("/control/runs/{run_id}/logs/stream", dependencies=[*auth, admin_guard])
     def log_stream(run_id: str, after: int = Query(default=0, ge=0), max_seconds: float = Query(default=30, le=300)) -> StreamingResponse:
         run = run_or_404(run_id)
 
@@ -296,11 +305,11 @@ def build_control_app(  # noqa: C901 - flat route table
 
         return StreamingResponse(events(), media_type="text/event-stream")
 
-    @app.get("/control/approvals", dependencies=auth)
+    @app.get("/control/approvals", dependencies=[*auth, admin_guard])
     def approvals(run_id: str | None = None, limit: int = Query(default=100, ge=1, le=1000)) -> list[dict[str, Any]]:
         return [e for e in manager.audit.tail(limit * 3, run_id) if e.get("event") == "step_decision"][:limit]
 
-    @app.get("/control/audit", dependencies=auth)
+    @app.get("/control/audit", dependencies=[*auth, admin_guard])
     def audit(limit: int = Query(default=200, ge=1, le=1000)) -> list[dict[str, Any]]:
         return manager.audit.tail(limit)
 
@@ -321,8 +330,8 @@ def build_control_app(  # noqa: C901 - flat route table
         return {"name": name, "configured": bool(body.value.strip()), "masked": mask(body.value.strip())}
 
     if assistant is not None:
-        _share_routes(app, manager, assistant, auth, share_ttl_days)
-    _artifact_routes(app, manager, auth, artifacts)
+        _share_routes(app, manager, assistant, auth, admin_guard, share_ttl_days)
+    _artifact_routes(app, manager, auth, artifacts, admin_guard)
     if clips is not None:
         _clip_routes(app, manager, auth, clips)
 
@@ -373,7 +382,9 @@ def _clip_routes(app: FastAPI, manager: RunManager, auth: list[Any], clips: Any)
         return list(clips.list(limit))
 
 
-def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: Any | None) -> None:  # noqa: C901 - flat route table
+def _artifact_routes(  # noqa: C901 - flat route table
+    app: FastAPI, manager: RunManager, auth: list[Any], store: Any | None, admin_guard: Any
+) -> None:
     """Save exports to the artifact store (local folder by default, S3/MinIO via ADR_S3_*)."""
 
     def get_store() -> Any:
@@ -385,7 +396,7 @@ def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: 
         ctx = get_tenant_context()
         return build_artifact_store(tenant_id=ctx.tenant_id if ctx is not None else None)
 
-    @app.post("/control/runs/{run_id}/artifacts", dependencies=auth, status_code=201)
+    @app.post("/control/runs/{run_id}/artifacts", dependencies=[*auth, admin_guard], status_code=201)
     def save_artifact(run_id: str, body: ArtifactBody, format: str = Query(default="md", pattern="^(pdf|docx|pptx|json|md|html)$"),
                       x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         from deep_research.export import ExportUnavailable
@@ -410,14 +421,14 @@ def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: 
                               "by": _operator(x_operator)})
         return info
 
-    @app.get("/control/artifacts", dependencies=auth)
+    @app.get("/control/artifacts", dependencies=[*auth, admin_guard])
     def list_artifacts(run_id: str | None = Query(default=None, pattern="^[A-Za-z0-9_-]{1,64}$")) -> list[dict[str, Any]]:
         try:
             return list(get_store().list(f"runs/{run_id}/" if run_id else ""))
         except Exception as exc:
             raise HTTPException(status_code=503, detail=f"artifact store unavailable ({type(exc).__name__})") from None
 
-    @app.get("/control/artifacts/{key:path}", dependencies=auth)
+    @app.get("/control/artifacts/{key:path}", dependencies=[*auth, admin_guard])
     def get_artifact(key: str) -> Response:
         try:
             data = get_store().get(key)
@@ -429,8 +440,10 @@ def _artifact_routes(app: FastAPI, manager: RunManager, auth: list[Any], store: 
         return Response(data, media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
-def _share_routes(app: FastAPI, manager: RunManager, assistant: Any, auth: list[Any], ttl_days: float = 7.0) -> None:  # noqa: C901 - flat route table
-    """Revocable read-only share links: create/list/revoke need the bearer token, viewing needs the share token."""
+def _share_routes(  # noqa: C901 - flat route table
+    app: FastAPI, manager: RunManager, assistant: Any, auth: list[Any], admin_guard: Any, ttl_days: float = 7.0
+) -> None:
+    """Revocable read-only share links: create/list/revoke need ADMIN, viewing needs the share token."""
     from deep_research.assistant.share import SHARE_HEADERS, ShareService
 
     shares = ShareService(assistant, ttl_days)
@@ -447,7 +460,7 @@ def _share_routes(app: FastAPI, manager: RunManager, assistant: Any, auth: list[
             raise HTTPException(status_code=409, detail="run has no report to share")
         return report
 
-    @app.post("/control/runs/{run_id}/shares", dependencies=auth, status_code=201)
+    @app.post("/control/runs/{run_id}/shares", dependencies=[*auth, admin_guard], status_code=201)
     def create_share(run_id: str, body: ShareBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", run_id):
             raise HTTPException(status_code=422, detail="invalid run id")
@@ -468,11 +481,11 @@ def _share_routes(app: FastAPI, manager: RunManager, assistant: Any, auth: list[
             "legacy_path": f"/share/{info['id']}?token={token}",
         }
 
-    @app.get("/control/shares", dependencies=auth)
+    @app.get("/control/shares", dependencies=[*auth, admin_guard])
     def list_shares(run_id: str | None = None) -> list[dict[str, Any]]:
         return list(shares.list(run_id))
 
-    @app.post("/control/shares/{share_id}/revoke", dependencies=auth)
+    @app.post("/control/shares/{share_id}/revoke", dependencies=[*auth, admin_guard])
     def revoke_share(share_id: str, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         try:
             info = shares.revoke(share_id)
