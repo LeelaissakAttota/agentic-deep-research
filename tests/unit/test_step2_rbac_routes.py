@@ -276,3 +276,164 @@ def test_reading_keys_never_returns_raw_values(control: TestClient) -> None:
     assert control.put(f"/control/keys/{name}", json={"value": secret}, headers=_auth(LEGACY)).status_code == 200
     body = control.get("/control/keys", headers=_auth("admin-token-0000000001")).text
     assert secret not in body
+
+
+# --- D2: control-plane route role matrix (tenant-bound tokens) --------------------------------
+#
+# RESEARCHER-level (D2 run mutations): POST /control/runs, pause/resume/stop,
+# approve/reject. ADMIN-level (D2): logs, approvals, audit, artifacts, shares.
+# The legacy single admin token (DEEP_RESEARCH_CONTROL_TOKEN) keeps the old
+# bearer-scope path: every allow case below still succeeds for it.
+
+RID = "run-abc123"
+SID = "step-xyz"
+SHARE_REPORT: dict[str, Any] = {"title": "T", "content": "# T\n\nbody", "citations": []}
+
+
+def _denied_without_ids(resp: httpx.Response, *ids: str) -> None:
+    assert resp.status_code == 403
+    assert resp.json() == DENIED
+    for value in ids:
+        assert value not in resp.text
+
+
+class _StubRun:
+    def to_dict(self) -> dict[str, Any]:
+        return {"run_id": "stub", "status": "created"}
+
+
+@pytest.fixture()
+def stub_create(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Avoid starting a real background run when testing the POST /control/runs guard."""
+    from deep_research.control.runtime import RunManager
+
+    monkeypatch.setattr(RunManager, "create", lambda self, params, approval_mode=None: _StubRun())
+
+
+class _FakeArtifactStore:
+    def __init__(self) -> None:
+        self._items = {"runs/r1/a.md": b"# hi"}
+
+    def list(self, prefix: str = "") -> list[dict[str, Any]]:
+        return [{"key": key, "size": len(value)} for key, value in self._items.items() if key.startswith(prefix)]
+
+    def get(self, key: str) -> bytes:
+        if key not in self._items:
+            raise KeyError(key)
+        return self._items[key]
+
+
+@pytest.fixture()
+def control_full(tmp_path: Path) -> TestClient:
+    """Control app with a share store and a deterministic artifact store."""
+    from deep_research.assistant.store import AssistantStore
+    from deep_research.control.api import build_control_app
+    from deep_research.control.service import DeepResearchControl
+    from deep_research.core.config import Settings
+
+    ctl = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path,
+                             assistant_db=tmp_path / "assistant.db")
+    app = build_control_app(ctl.manager, ctl.secrets, admin_token=LEGACY, title="t",
+                           assistant=AssistantStore(ctl.assistant_db), artifacts=_FakeArtifactStore())
+    return TestClient(app, raise_server_exceptions=False)
+
+
+# D2 run mutations: RESEARCHER-level. A missing run yields 404 after the guard,
+# which proves the role check passed (a 403 would mean the guard denied).
+RUN_MUTATIONS = [
+    ("POST", "/control/runs/{rid}/pause", {}),
+    ("POST", "/control/runs/{rid}/resume", {}),
+    ("POST", "/control/runs/{rid}/stop", {}),
+    ("POST", "/control/runs/{rid}/steps/{sid}/approve", {"json": {}}),
+    ("POST", "/control/runs/{rid}/steps/{sid}/reject", {"json": {}}),
+    ("POST", "/control/runs/{rid}/cancel", {}),
+    ("POST", "/control/runs/{rid}/steps/{sid}/retry", {"json": {}}),
+]
+
+# D2 admin-level reads/writes. Expected post-guard status for a valid admin token.
+ADMIN_ROUTES = [
+    ("GET", "/control/runs/{rid}/logs", {}, 404),
+    ("GET", "/control/runs/{rid}/logs/stream?max_seconds=0.1", {}, 404),
+    ("GET", "/control/approvals", {}, 200),
+    ("GET", "/control/audit", {}, 200),
+    ("POST", "/control/runs/{rid}/artifacts", {"json": {}}, 404),
+    ("GET", "/control/artifacts", {}, 200),
+    ("GET", "/control/artifacts/runs/r1/a.md", {}, 200),
+]
+
+
+@pytest.mark.parametrize("method,path,kwargs", RUN_MUTATIONS)
+def test_viewer_cannot_run_run_mutations(control: TestClient, method: str, path: str, kwargs: dict[str, Any]) -> None:
+    resp = control.request(method, path.format(rid=RID, sid=SID), headers=_auth("viewer-token-000000001"), **kwargs)
+    _denied_without_ids(resp, RID, SID)
+
+
+@pytest.mark.parametrize("method,path,kwargs", RUN_MUTATIONS)
+@pytest.mark.parametrize("token", ["researcher-token-00001", "admin-token-0000000001",
+                                 "owner-token-0000000001", LEGACY])
+def test_researcher_and_above_can_run_mutations(control: TestClient, method: str, path: str, token: str,
+                                               kwargs: dict[str, Any]) -> None:
+    resp = control.request(method, path.format(rid=RID, sid=SID), headers=_auth(token), **kwargs)
+    assert resp.status_code == 404  # guard passed, then run not found
+
+
+@pytest.mark.parametrize("token,expected", [
+    ("viewer-token-000000001", 403),
+    ("researcher-token-00001", 201),
+    ("admin-token-0000000001", 201),
+    ("owner-token-0000000001", 201),
+    (LEGACY, 201),
+])
+def test_create_run_role_matrix(control: TestClient, stub_create: None, token: str, expected: int) -> None:
+    resp = control.post("/control/runs", json={}, headers=_auth(token))
+    assert resp.status_code == expected
+    if expected == 403:
+        assert resp.json() == DENIED
+
+
+@pytest.mark.parametrize("method,path,kwargs,expected", ADMIN_ROUTES)
+@pytest.mark.parametrize("token", ["viewer-token-000000001", "researcher-token-00001"])
+def test_below_admin_cannot_use_admin_routes(control_full: TestClient, method: str, path: str, kwargs: dict[str, Any],
+                                            expected: int, token: str) -> None:
+    resp = control_full.request(method, path.format(rid=RID, sid=SID), headers=_auth(token), **kwargs)
+    _denied_without_ids(resp, RID)
+
+
+@pytest.mark.parametrize("method,path,kwargs,expected", ADMIN_ROUTES)
+@pytest.mark.parametrize("token", ["admin-token-0000000001", "owner-token-0000000001", LEGACY])
+def test_admin_and_legacy_can_use_admin_routes(control_full: TestClient, method: str, path: str, kwargs: dict[str, Any],
+                                              expected: int, token: str) -> None:
+    resp = control_full.request(method, path.format(rid=RID, sid=SID), headers=_auth(token), **kwargs)
+    assert resp.status_code == expected
+
+
+def test_admin_can_create_list_and_revoke_shares(control_full: TestClient) -> None:
+    admin = _auth("admin-token-0000000001")
+    created = control_full.post("/control/runs/r1/shares", json={"report": SHARE_REPORT}, headers=admin)
+    assert created.status_code == 201
+    share_id = created.json()["id"]
+    # The public share view is intentionally NOT admin-guarded: it works by token.
+    token = created.json()["legacy_path"].split("token=")[1]
+    assert control_full.get(f"/share/{share_id}?token={token}").status_code == 200
+    listed = control_full.get("/control/shares", headers=admin)
+    assert listed.status_code == 200 and [s["id"] for s in listed.json()] == [share_id]
+    revoked = control_full.post(f"/control/shares/{share_id}/revoke", headers=admin)
+    assert revoked.status_code == 200 and revoked.json()["active"] is False
+
+
+@pytest.mark.parametrize("method,path,kwargs", [
+    ("POST", "/control/runs/{rid}/shares", {"json": {"report": SHARE_REPORT}}),
+    ("GET", "/control/shares", {}),
+    ("POST", "/control/shares/{sid}/revoke", {}),
+])
+@pytest.mark.parametrize("token", ["viewer-token-000000001", "researcher-token-00001"])
+def test_below_admin_cannot_manage_shares(control_full: TestClient, method: str, path: str, token: str,
+                                          kwargs: dict[str, Any]) -> None:
+    resp = control_full.request(method, path.format(rid=RID, sid="share-1"), headers=_auth(token), **kwargs)
+    _denied_without_ids(resp, RID)
+
+
+@pytest.mark.parametrize("token", ["admin-token-0000000001", LEGACY])
+def test_admin_and_legacy_can_create_share(control_full: TestClient, token: str) -> None:
+    resp = control_full.post("/control/runs/r1/shares", json={"report": SHARE_REPORT}, headers=_auth(token))
+    assert resp.status_code == 201
