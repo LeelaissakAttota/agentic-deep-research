@@ -16,7 +16,6 @@ import argparse
 import asyncio
 import hashlib
 import json
-import logging
 import os
 import sys
 import tempfile
@@ -38,7 +37,26 @@ DEFAULT_LOCK_TIMEOUT_SECONDS = 3600.0
 JOB_KEYS = frozenset({"name", "query", "tenant_id", "enabled"})
 REQUIRED_JOB_KEYS = frozenset({"name", "query", "enabled"})
 
-logger = structlog.get_logger("scheduled_research")
+class _StdoutLogger:
+    """Resolve ``sys.stdout`` on every emit; never cache a captured (then closed) stream."""
+
+    def msg(self, message: str, **_kwargs: Any) -> None:
+        print(message, file=sys.stdout, flush=True)
+
+    log = debug = info = warning = warn = error = critical = exception = fatal = failure = err = msg
+
+
+# A private logger avoids mutating the process-wide structlog configuration: a global
+# configure() would capture pytest's capsys stream and break every later test on close.
+logger = structlog.wrap_logger(
+    _StdoutLogger(),
+    processors=[
+        structlog.processors.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        redact_event,
+        structlog.processors.JSONRenderer(),
+    ],
+)
 
 
 class JobsFileError(ValueError):
@@ -76,21 +94,6 @@ class Lock:
 
     def __exit__(self, *_exc: object) -> None:
         self.release()
-
-
-def configure_logging() -> None:
-    """One JSON object per log line, with the project's secret redaction applied."""
-    structlog.configure(
-        processors=[
-            structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            redact_event,
-            structlog.processors.JSONRenderer(),
-        ],
-        wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stdout),
-        cache_logger_on_first_use=False,
-    )
 
 
 def _require_string(value: Any, label: str, *, max_length: int) -> str:
@@ -265,7 +268,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901 - flat CLI dispatch
     args = build_parser().parse_args(argv)
-    configure_logging()
     if args.lock_timeout <= 0:
         print("error: --lock-timeout must be greater than zero", file=sys.stderr)
         return EXIT_BAD_INPUT

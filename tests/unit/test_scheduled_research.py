@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,16 @@ assert _SPEC is not None and _SPEC.loader is not None
 scheduled_research = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = scheduled_research
 _SPEC.loader.exec_module(scheduled_research)
+
+
+@pytest.fixture(autouse=True)
+def _never_call_real_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Guard: no test may call run_once or start a real event loop."""
+
+    def forbidden(_job: Any) -> None:
+        raise AssertionError("real runner must not be called in unit tests")
+
+    monkeypatch.setattr(scheduled_research, "run_research_job", forbidden)
 
 
 class Recorder:
@@ -194,3 +205,20 @@ def test_bad_lock_timeout_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[s
     jobs_path = write_jobs(tmp_path / "jobs.json", sample_jobs())
     assert scheduled_research.main([str(jobs_path), "--lock-timeout", "0"]) == 2
     assert "lock-timeout" in capsys.readouterr().err
+
+
+def test_logging_does_not_cache_a_captured_stream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression: a closed capsys stream must not poison logs in later tests."""
+    jobs_path = write_jobs(tmp_path / "jobs.json", sample_jobs())
+    monkeypatch.setattr(scheduled_research, "run_research_job", Recorder())
+    captured = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", captured)
+    assert scheduled_research.main([
+        str(jobs_path), "--execute", "--state-dir", str(tmp_path / "state"),
+    ]) == 0
+    assert '"event": "run_summary"' in captured.getvalue()
+    captured.close()
+    replacement = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", replacement)
+    scheduled_research.logger.info("after_capture", job="next")
+    assert '"event": "after_capture"' in replacement.getvalue()
