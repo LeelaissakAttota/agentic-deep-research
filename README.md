@@ -20,6 +20,55 @@
 
 You give it a research question, and optionally PDFs, documents, images, web pages, audio or video. It plans the research, runs the right tools, collects evidence, writes a Markdown report with numbered `[n]` citations, and then judges whether the report is good enough. If it is not, it replans and goes again, within strict budgets. After every run it reflects, stores a few validated lessons, and uses them on the next similar question. Offline mode needs no keys and makes no external network/LLM calls (a local PostgreSQL connection is still required); live mode uses free OpenRouter models and free search sources.
 
+This is a GitHub-only portfolio project for developers who want to see an agentic research pipeline end to end: bounded planning, tool use, cited reports, retrieval, supervised control and repeatable local verification. Start with the highlights and the five-minute quickstart below; the rest of this README and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) hold the detailed evidence.
+
+## ✨ Highlights
+
+- **PostgreSQL + pgvector** — the sole authoritative session, checkpoint and retrieval store, with exact vector search and tenant-scoped RAG chunks (`src/deep_research/persistence/`, `src/deep_research/rag/pg_store.py`).
+- **Tenant RLS + RBAC** — restricted `adr_app` runtime role, route-level permissions and generic 403s; see [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md).
+- **Hybrid retrieval with measured numbers** — BM25, vector and RRF fusion evaluated offline against a graded fixture; GraphRAG tied hybrid and stays opt-in. See [docs/benchmarks/RETRIEVAL_EVAL.md](docs/benchmarks/RETRIEVAL_EVAL.md).
+- **OpenAPI contract** — committed schemas for both the research and control apps; route or schema changes fail CI until regenerated. See [docs/api/](docs/api/).
+- **Failure-recovery tests** — recovery and audit-write rate-limit coverage in [tests/integration/test_failure_recovery.py](tests/integration/test_failure_recovery.py) and [tests/unit/test_audit_rate_limit.py](tests/unit/test_audit_rate_limit.py).
+- **Local health monitor** — loopback `GET /health` and `/ready` checks with JSONL output for an OS scheduler; see [docs/AUTOMATION.md](docs/AUTOMATION.md).
+- **Load smoke** — real local loopback GET numbers, not a capacity claim; see [docs/benchmarks/LOAD_SMOKE.md](docs/benchmarks/LOAD_SMOKE.md).
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    Client["FastAPI / CLI / Dashboard"] --> API["API: src/deep_research/api/main.py"]
+    API --> Pipeline["Research pipeline: orchestrator + agents"]
+    Pipeline --> Retrieval["Retrieval: BM25 + vector -> hybrid RRF"]
+    Retrieval --> DB[("PostgreSQL + pgvector")]
+    Pipeline --> DB
+    Control["Control API: src/deep_research/control/api.py"] --> DB
+    Scheduler["scripts/scheduled_research.py"] --> API
+    Monitor["scripts/monitor_health.py"] --> API
+```
+
+Every box maps to source that exists in this repository: the API (`src/deep_research/api/main.py`), orchestrator (`src/deep_research/core/orchestration/master_research_orchestrator.py`), retrieval (`src/deep_research/rag/`), PostgreSQL layer (`src/deep_research/persistence/`, `src/deep_research/rag/pg_store.py`), control API (`src/deep_research/control/api.py`), scheduler (`scripts/scheduled_research.py`) and monitor (`scripts/monitor_health.py`).
+
+## ⏱️ Quickstart (5 minutes)
+
+Prerequisites: Python 3.11–3.13, `uv`, and Docker with Compose. Offline mode needs no API keys; the placeholder values below are generated locally and never committed.
+
+```bash
+git clone https://github.com/LeelaissakAttota/agentic-deep-research.git
+cd agentic-deep-research
+uv sync --frozen --extra test
+
+# Start PostgreSQL only, then migrate as owner (set a local placeholder first)
+# PowerShell: $env:ADR_PG_PASSWORD = "<owner-password>"
+# POSIX:      export ADR_PG_PASSWORD="<owner-password>"
+docker compose --profile demo up -d postgres
+docker compose --profile demo run --rm migrate
+
+uv run pytest -q          # offline, free, no external services
+uv run deep-research-demo # one offline research run, JSON output
+```
+
+The full Docker demo (restricted `adr_app` role, seed and role check) is in [docs/DEMO.md](docs/DEMO.md).
+
 ## 🧠 Skills demonstrated
 
 This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + opt-in PITR helper, with live replay verified on a disposable instance) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository is **public** (verified with `gh repo view`).
