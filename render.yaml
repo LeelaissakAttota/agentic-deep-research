@@ -1,7 +1,7 @@
-# Render Blueprint — Agentic Deep Research (public portfolio demo)
+# Render Blueprint — Agentic Deep Research (self-hosted demo)
 # Docs: https://render.com/docs/blueprint-spec
 #
-# This manifest deliberately makes the public demo SAFE BY DEFAULT:
+# This manifest deliberately makes the self-hosted demo SAFE BY DEFAULT:
 #   - the local, git-ignored .env (live mode + provider key) is never loaded;
 #   - research stays offline, so external API spend is always zero;
 #   - the operator token and database URL are injected as secrets, never committed;

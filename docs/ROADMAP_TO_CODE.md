@@ -1,0 +1,162 @@
+# Roadmap → Code Map
+
+> Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (main, PR #38, 2026-12-04).
+> Updated: 2026-12-05. Docs only; no code, migration, dependency, CI or test changes.
+> Every path below was checked to exist on this branch (`test -f` / source read). Line
+> numbers refer to this base. "DONE" means the code and at least one supporting path
+> (code or test) exist on this branch; it does not mean production-hardened,
+> live-provider-verified, or free of residual risk. Test counts are not hardcoded
+> here — see `README.md` and the GitHub Actions `quality` workflow on `main`.
+
+Status vocabulary:
+
+- **DONE** — implemented, with code and at least one supporting path (code or test) on
+  this branch.
+- **PARTIAL** — in progress elsewhere on this repo (named worktree) or intentionally
+  opt-in with a documented gap.
+- **NOT DONE** — not implemented; listed in Future work or as an explicit gap.
+- **OUT OF SCOPE (U-5)** — removed from scope by the 2026-12-04 owner decision.
+
+## Architecture map
+
+```
+                    ┌──────────────────────────────┐
+                    │ API (FastAPI) · CLI · Control │
+                    │ API/CLI/UI; bearer + tenant  │
+                    └───────────────┬──────────────┘
+                                    │
+                    ┌───────────────▼──────────────┐
+                    │ MasterResearchOrchestrator   │
+                    │ 9-state graph, checkpoints   │
+                    └───┬────┬────┬────┬────┬──────┘
+              Planning  │    │    │    │    │  Report
+                        ▼    ▼    ▼    ▼    ▼
+                 Planning Research Analysis Evaluation
+                  Agent   Agent   Agent     Agent
+                        │    │    │    │    │
+                        └────┴────┴────┴────┴──────┐
+                             Evidence Engine       │
+                             (claim/evidence map,  │
+                              scoring, contradiction│
+                              coverage, dedup)     │
+                             ▼                    ▼
+                    HITL step gate        PostgreSQL + pgvector
+                    (opt-in)              (RLS under adr_app)
+```
+
+| Box | Code path | Entry / notes |
+|---|---|---|
+| Planning Agent | `src/deep_research/core/agents/planning_agent.py`, `llm_agents.py` | `LlmPlanningAgent` / `DeterministicPlanningAgent` |
+| Research Agent | `src/deep_research/core/agents/research_agent.py`, `live_research_agent.py`, `deterministic_research_agent.py` | LLM tool loop or deterministic fallback |
+| Analysis Agent | `src/deep_research/core/agents/analysis_agent.py`, `live_analysis_agent.py` | `AnalysisAgent` implementations |
+| Evaluation Agent | `src/deep_research/core/agents/evaluation_agent.py`, `llm_agents.py` | `EvaluationAgent` implementations |
+| Report Agent | `src/deep_research/core/agents/report_agent.py`, `llm_report_agent.py` | Template/LLM report |
+| Evidence Engine | `src/deep_research/evidence/evidence.py`, `claim.py`, `scoring.py`; `src/deep_research/verification/coverage.py`, `claim_evidence_map.py`, `contradictions.py`, `source_dedup.py` | Claim-to-evidence mapping, credibility, contradictions, coverage, dedup |
+| HITL | `src/deep_research/core/orchestration/step_gate.py`, `src/deep_research/control/pg_state.py` | Opt-in approval; off by default |
+| PostgreSQL | `src/deep_research/persistence/sqlalchemy_repository.py`, `migrations.py`, `src/deep_research/tenancy/db.py`; `alembic/versions/` | Sole authoritative store; RLS under `adr_app` |
+| API / CLI / UI | `src/deep_research/api/main.py`, `api/research_service.py`, `cli.py`, `dashboard/app.py` | REST/CLI/Streamlit; dashboard is a product UI, not a monitoring stack |
+
+## P1 — Foundation & Security (P0-1 … P0-6)
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| P0-1 · F-02 — tenant-scoped prior-work RAG and auto-index | DONE | `src/deep_research/api/research_service.py:503-514, 572-576` (`build_grounded_service(tenant_id=…)`); `src/deep_research/rag/service.py:113-126` | `tests/unit/test_p0_cross_tenant_isolation.py:113-171` |
+| P0-1 · F-04 — resume ownership / `session_tenant_id` | DONE | `src/deep_research/api/research_service.py:629-637, 664` (`_assert_resume_ownership`) | `tests/unit/test_p0_cross_tenant_isolation.py:188-218, 275-418`; `tests/unit/test_f7_api_isolation.py:57-79` |
+| P0-2 · F-01 + RLS — tenant context, restricted `adr_app`, RLS policies | DONE | `src/deep_research/tenancy/db.py:41-78`; `src/deep_research/persistence/sqlalchemy_repository.py:306`; `alembic/versions/0005_app_role_and_rls.py`, `0006_p0_2_tenant_context_rls.py` | `tests/integration/test_step2_restricted_role.py`; `tests/integration/test_f7_pg_role_isolation.py`; `tests/integration/test_s13_app_metadata_read.py:55` |
+| P0-3 · F-09 — `PermissionError` → generic 403, no leakage | DONE | `src/deep_research/api/error_handlers.py:178-189` | `tests/unit/test_p0_cross_tenant_isolation.py:418`; `tests/unit/test_p0_2_merged_app_permission.py` |
+| P0-4 · F-03 — route-level RBAC | PARTIAL — in progress (WP-B) | `src/deep_research/tenancy/rbac.py:24`; `src/deep_research/control/api.py:336-349` (in-progress wiring: `run_mutation` / `admin_guard`) | `tests/unit/test_step2_rbac_routes.py` (offline route stubs; live control wiring still in WP-B) |
+| P0-5 · F-05 — security-event audit logging | PARTIAL — in progress (WP-A) | `src/deep_research/tenancy/audit.py:11-55` (`record_audit` only; WP-A adds `record_security_event` and wires it into `api/error_handlers.py` / `api/main.py`) | `— (WP-A in progress; the WP-A `test_p05_audit_*.py` files are not on this branch)` |
+| P0-6 · Security E2E — demo/full stack on PostgreSQL + pgvector | DONE | `src/deep_research/api/research_service.py`, `src/deep_research/rag/pg_store.py`, `src/deep_research/core/orchestration/master_research_orchestrator.py` | `tests/integration/test_step6_demo_e2e.py`; `tests/integration/test_phase7_final_integration.py` |
+
+### U-5 removed from scope (2026-12-04)
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| OIDC / SSO | OUT OF SCOPE (U-5) | None; no OIDC code remains | — |
+| Org admin / invitations | OUT OF SCOPE (U-5) | None; `adr_organizations` / `adr_invitations` drop deferred as 0007 | — |
+| Public SaaS deployment / SaaS profile (F9) | OUT OF SCOPE (U-5) | None; `render.yaml` is a self-hosted demo blueprint | — |
+| Tenant job store (`tenancy/jobs.py`, table `adr_jobs`) | OUT OF SCOPE (U-5) | Removed; drop deferred as migration 0007 | — |
+
+Migration 0007 (drop unused enterprise tables) is **deferred**: it requires a backup
+and owner approval, and is not applied. See `docs/MIGRATIONS.md`.
+
+## P2 — Core Research Engine
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| Planning | DONE | `src/deep_research/core/agents/planning_agent.py`, `llm_agents.py` | `tests/unit/test_autonomous_planner.py` |
+| Research | DONE | `src/deep_research/core/agents/research_agent.py`, `live_research_agent.py`, `deterministic_research_agent.py` | `tests/unit/test_deterministic_research_agent.py`; `tests/unit/test_live_research.py` |
+| Analysis | DONE | `src/deep_research/core/agents/analysis_agent.py`, `live_analysis_agent.py` | `tests/unit/test_analysis_budget_m3.py` |
+| Evaluation | DONE | `src/deep_research/core/agents/evaluation_agent.py`, `llm_agents.py` | `tests/unit/test_agentic_agents.py` |
+| Report | DONE | `src/deep_research/core/agents/report_agent.py`, `llm_report_agent.py` | `tests/unit/test_full_polish.py` (report rendering); `tests/unit/test_agentic_agents.py` (pipeline/evaluator) |
+| Orchestration / 9-state graph / checkpoints | DONE | `src/deep_research/core/orchestration/master_research_orchestrator.py`, `runtime/harness.py`, `runtime/budget.py` | `tests/unit/test_bounded_parallel_orchestration.py`; `tests/unit/test_resume_checkpoint.py` |
+| Evidence assembly and citations | DONE | `src/deep_research/evidence/evidence.py`, `citation.py`; `src/deep_research/verification/quality_evaluation.py` | `tests/unit/test_citation.py`; `tests/unit/test_evidence.py` |
+| HITL step gate (opt-in, off by default) | DONE | `src/deep_research/core/orchestration/step_gate.py`; `src/deep_research/control/pg_state.py` | `tests/integration/test_step3_hitl_pg_state.py` |
+
+The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIED**
+(they require credentials and an explicit product decision; see Future work).
+
+## P3 — Advanced Intelligence
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| Hybrid RAG: BM25 + vector, RRF fusion | DONE | `src/deep_research/rag/hybrid.py`; `src/deep_research/rag/service.py:108-130` | `tests/unit/test_rag.py`; `tests/unit/test_rag_deep.py` |
+| Optional GraphRAG (entity-graph ranking, opt-in `kg`) | DONE (opt-in) | `src/deep_research/rag/kg.py`; `scripts/benchmark_graphrag.py` | `tests/unit/test_graphrag.py` |
+| Evidence ranking / credibility scoring | DONE | `src/deep_research/evidence/scoring.py` | `tests/unit/test_evidence.py`; `tests/unit/test_credibility.py` |
+| Contradictions, coverage, claim-to-evidence map | DONE | `src/deep_research/verification/contradictions.py`, `coverage.py`, `claim_evidence_map.py` | `tests/unit/test_contradictions.py`; `tests/unit/test_evidence_coverage.py`; `tests/unit/test_claim_evidence_map.py` |
+| Source deduplication | DONE | `src/deep_research/verification/source_dedup.py` | `tests/unit/test_source_dedup.py` |
+| Benchmarks (pgvector exact, GraphRAG) | DONE | `scripts/benchmark_pgvector.py`, `scripts/benchmark_graphrag.py` | `tests/unit/test_performance_benchmark.py` |
+
+## P4 — Performance & Reliability
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| Benchmark harness | DONE | `src/deep_research/performance/benchmark.py` | `tests/unit/test_performance_benchmark.py` |
+| Metrics registry + scrape endpoint | DONE | `src/deep_research/observability/metrics.py` | `tests/unit/test_observability_metrics.py`; `tests/unit/test_metrics_scrape.py` |
+| Provider recovery / fallback / reliability | DONE | `src/deep_research/models/provider_recovery.py`; `src/deep_research/tools/reliability.py` | `tests/unit/test_provider_fallback.py`; `tests/unit/test_provider_isolation.py`; `tests/unit/test_live_search_reliability.py` |
+| Cost and per-run token accounting | DONE | `src/deep_research/runtime/cost.py`; `src/deep_research/persistence/token_usage_store.py` | `tests/unit/test_cost_estimation.py`; `tests/unit/test_step5_token_cost.py` |
+| Checkpoint resume / budget restore | DONE | `src/deep_research/core/orchestration/master_research_orchestrator.py`; `src/deep_research/runtime/harness.py`; `src/deep_research/runtime/budget.py` | `tests/unit/test_resume_checkpoint.py` |
+| Read-cache coherence (PostgreSQL-authoritative) | DONE | `src/deep_research/api/research_service.py` cache path | `tests/unit/test_cache_coherence.py` |
+| Load testing | NOT DONE | — | — |
+| Continuous monitoring / OTel production dashboards | NOT DONE | — | — |
+| Production monitoring dashboards (Streamlit exists) | NOT DONE (as a monitoring stack) | `src/deep_research/dashboard/app.py` is the product UI, not an ops metrics dashboard | — |
+
+## P5 — Testing & Production Readiness
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| CI quality gates (ruff, strict mypy, pytest on 3.11/3.12/3.13) | DONE | `.github/workflows/quality.yml` | `tests/unit/test_quality_workflow.py` |
+| Alembic head / drift / baseline / no-op downgrade tests | DONE | `alembic/versions/`; `alembic/env.py` | `tests/integration/test_alembic_baseline.py` |
+| PostgreSQL integration suite (RLS, persistence, demo, full stack) | DONE | `src/deep_research/persistence/`, `src/deep_research/rag/pg_store.py` | `tests/integration/test_postgres_persistence.py`; `test_tenant_isolation.py`; `test_step6_demo_e2e.py` |
+| Docker / security baseline (documented residual findings) | DONE (residual risk documented) | `Dockerfile`; `docker-compose.yml`; `scripts/check_dependency_policy.py` | `tests/unit/test_deployment_architecture.py`; `tests/unit/test_dependency_gate.py` |
+| Backup / restore (logical + PITR) | DONE (logical + PITR verified); full-cluster physical restore NOT DONE | `src/deep_research/persistence/backup.py`, `persistence/pitr.py` | `tests/unit/test_backup_recovery.py`; `tests/unit/test_pitr_backup.py`; `docs/BACKUP_RESTORE_EVIDENCE.md` |
+| A-11 / A-07 acceptance with documented limitations | DONE (accepted with limitations) | `docs/project/A11_A07_FINAL_INDEPENDENT_REREVIEW.md` | — |
+
+## P6 — Automation
+
+| Item | Status | Code path | Test path |
+|---|---|---|---|
+| CI automation + Dependabot | DONE | `.github/workflows/quality.yml`; `.github/dependabot.yml` | `tests/unit/test_quality_workflow.py` |
+| Dependency policy / advisory gate | DONE | `scripts/check_dependency_policy.py` | `tests/unit/test_dependency_gate.py` |
+| Security evidence tracking (Trivy / CI evidence files) | DONE | `internal-docs/security-scans/`; `docs/A08_TRIVY_HIGH_FINDINGS_SECURITY_ASSESSMENT.md` | — |
+| Automated release gating (A-11-F5) | NOT DONE | No release workflow exists; A-11-F5 is NEEDS MORE EVIDENCE | — |
+| Continuous monitoring | NOT DONE | — | — |
+| Load testing | NOT DONE | — | — |
+
+## Future work (not claimed here)
+
+- NAS / external-drive adapter (`NASArtifactStore`).
+- HNSW / approximate pgvector retrieval (exact search retained; recall/latency evidence absent).
+- Continuous monitoring and load testing.
+- Operational dashboards / OTel production monitoring.
+- Live paid-LLM verification (native OpenAI/Anthropic/Gemini gateways exist, opt-in via credentials + policy, and never run in CI).
+- Migration 0007 (drop unused enterprise tables) — backup + owner approval required.
+- Full-cluster physical restore (logical + PITR verified; physical remains an operator procedure).
+- A-11-F5 automatic release enforcement.
+
+## Verification note
+
+The statuses above are claims about this branch only. A path that exists is not proof of
+a passing test; every DONE row names a test path that was checked to exist, and the
+full-suite result is reported separately in the task gate log. Do not read "DONE" as
+"verified in production" or "live paid provider verified".

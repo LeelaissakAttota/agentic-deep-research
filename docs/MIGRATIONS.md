@@ -43,6 +43,33 @@ alembic check                 # no autogenerate diff
 `alembic_version` row. The baseline `downgrade()` is deliberately a no-op, so
 `alembic downgrade base` never drops a table, index or row.
 
+## Revision history (0001–0006c)
+
+| Revision | One-line change |
+|---|---|
+| `0001_baseline` | Initial PostgreSQL research schema (`research_sessions`, `schema_metadata`) from hand-reviewed autogeneration; `downgrade` is a deliberate no-op. |
+| `0002_grounded_rag_chunks` | Adds the grounded RAG chunk table with pgvector and guarded extension creation. |
+| `0003_tenants_and_rls` | Tenant/organization tables, `tenant_id` columns, and tenant RLS policies (F7). |
+| `0004_tenant_jobs` | Persistent tenant-aware job table (F7-C5). |
+| `0005_app_role_and_rls` | Creates the restricted `adr_app` role, strict tenant policies, and least-privilege DML grants. |
+| `0006_p0_2_tenant_context_rls` | `adr_app` LOGIN NOSUPERUSER NOBYPASSRLS, separate `adr_migrator`, admin-only identity tables, NULL-tenant quarantine, additive tenant indexes. |
+| `0006a_s13_app_metadata_read` | SELECT-only grants on `alembic_version` / `schema_metadata` for `adr_app` so runtime head checks work. |
+| `0006b_hitl_state` | `adr_hitl_audit` (append-only) and `adr_control_settings`; control-plane tables with no `tenant_id`/RLS. |
+| `0006c_run_token_usage` | Per-run/per-agent token ledger; tenant-owned RLS; `adr_app` may SELECT/INSERT (append-only). |
+
+`0006b` and `0006c` are in the Alembic head chain (`alembic heads` →
+`0006c_run_token_usage`). Their file docstrings still carry a
+“NEEDS OWNER APPROVAL before it is applied to any real database” note; this document
+does not treat that note as cleared. Confirm the approval gate before applying the
+head to a production database.
+
+### Deferred: 0007 (drop unused enterprise tables)
+
+A proposed migration that drops the unused enterprise tables (organizations,
+invitations, and the tenant job store remnants) is **not** in `alembic/versions/`.
+It is deferred and REQUIRES a backup and owner approval. Do not hand-write it against
+production without a tested restore path.
+
 ## Offline SQL
 
 ```bash
