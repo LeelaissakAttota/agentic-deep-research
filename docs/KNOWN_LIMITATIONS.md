@@ -1,8 +1,7 @@
 # Known Limitations
 
-Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate
-migration (0007) that needs its own approval and is not applied. PostgreSQL remains
-the only supported database.
+Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. Migration 0007 (drop unused enterprise tables) is **Not planned (GitHub-only project scope)** —
+the unused tables are deliberately left in place. PostgreSQL remains the only supported database.
 
 Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (main, Dec 5 merges through PR #55).
 
@@ -25,11 +24,9 @@ Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (ma
   runtime as the restricted `adr_app` role with `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`, so RLS is
   enforced. Migrations run as the owner `adr` on a fresh database (0006 creates `adr_migrator`);
   production should run migrations as `adr_migrator` and the runtime as `adr_app`.
-- Existing demo databases created before this change still need a one-time provisioning step:
-  run `scripts/provision_app_role.sql` as the owner with `psql -v app_password=...`, then re-run
-  `scripts/seed_demo_tenant.py` if the demo tenant is missing. Both are idempotent. The
-  non-Docker Python path still uses whatever `ADR_DATABASE_URL` points to; point it at the
-  provisioned `adr_app` URL for RLS, or keep the owner URL for local-only development.
+- Automating the one-time provisioning of pre-existing demo databases is **Not planned (GitHub-only
+  project scope)**: fresh Docker demos follow `docs/DEMO.md`, and the non-Docker path uses whatever
+  `ADR_DATABASE_URL` points to.
 - RLS is proven in tests under `SET ROLE adr_app` on a restricted, non-owner,
   NOBYPASSRLS role: `tests/integration/test_s13_app_metadata_read.py:55` and
   `tests/integration/test_step5_token_usage_pg.py:49`. `adr_app` owns no table and has
@@ -84,8 +81,8 @@ Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (ma
 - Public deployment and hosted URL (self-hosted demo only; F9 removed under U-5).
 - Full-cluster physical restore (logical + PITR verified; physical remains an operator procedure).
 - Live paid-LLM verification (adapters exist but are opt-in and never run in CI).
-- Migration 0007 (drop unused enterprise tables) — deferred and REQUIRES a backup and owner approval.
-- Automatic release enforcement (A-11-F5 needs more evidence; no release workflow exists).
+- Migration 0007 (drop unused enterprise tables) — Not planned (GitHub-only project scope): the tables stay in place.
+- Automatic release enforcement (A-11-F5) — Not planned (GitHub-only project scope): no release workflow will be added.
 
 ## Operational gaps
 
@@ -95,9 +92,8 @@ Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (ma
   with **no alert delivery**; the scheduler must act on the exit code or JSONL log.
 - Load-smoke numbers (PR #52) are local loopback `GET` samples on `/health` and
   `/ready`, not a capacity claim or production estimate.
-- There is still no automated release-gate workflow (A-11-F5); migration 0007
-  remains pending owner approval; HNSW, NAS, OTel dashboards and paid-LLM quality
-  verification remain out of scope.
+- Not planned (GitHub-only project scope): an automated release gate and migration 0007;
+  HNSW, NAS, OTel dashboards and paid-LLM quality verification remain out of scope.
 
 ## Container image
 
