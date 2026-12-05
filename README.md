@@ -429,7 +429,7 @@ Test counts are not hardcoded here. **Snapshot:** 1896 tests (static `def test_`
 | `docs/` | architecture, decisions, policies, live mode, control API, setup, images |
 | `examples/` | sample request and response, demo output, ZetaCell demo data |
 
-> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified local baseline is 2022 passed, 9 skipped (2026-11-30, Windows 11 / Python 3.12 with local PostgreSQL + pgvector); remote CI results are shown only by the workflow badge.
+> **Status documents (2026-11-25):** the dated status sections in [internal-docs/PROJECT_STATUS.md](internal-docs/PROJECT_STATUS.md) and [internal-docs/TASKS.md](internal-docs/TASKS.md) are historical snapshots and are **superseded** by the newest dated addenda in those files and by [CHANGELOG.md](CHANGELOG.md). They are kept for history; do not read an earlier count or phase label as the current state. The current verified local baseline is 2409 passed, 62 skipped (2026-12-05, Windows 11 / Python 3.12, adr_test_v2, local PostgreSQL + pgvector); remote CI results are shown only by the workflow badge.
 
 ## 🔒 Security and limitations
 

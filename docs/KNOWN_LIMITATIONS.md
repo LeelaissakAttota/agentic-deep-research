@@ -4,7 +4,20 @@ Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployme
 migration (0007) that needs its own approval and is not applied. PostgreSQL remains
 the only supported database.
 
-Last updated: 2026-12-05 · Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (main, PR #38).
+Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (main, Dec 5 merges through PR #55).
+
+## Gaps closed on 2026-12-05 (PRs #48–#53)
+
+- **#48** — offline retrieval quality is measured (BM25 / vector / hybrid / optional GraphRAG) in
+  `docs/benchmarks/RETRIEVAL_EVAL.md`; GraphRAG tied hybrid on the small synthetic fixture and stays
+  opt-in.
+- **#49** — OpenAPI snapshots for both apps are enforced by `tests/unit/test_openapi_contract.py`;
+  route or schema changes now fail CI until `scripts/export_openapi.py` is re-run.
+- **#50** — failure-recovery tests and the security-audit write rate limit are in place
+  (`tests/integration/test_failure_recovery.py`, `tests/unit/test_audit_rate_limit.py`).
+- **#51** — a local health monitor exists (`scripts/monitor_health.py`, `docs/AUTOMATION.md`).
+- **#52** — real local load-smoke numbers are recorded in `docs/benchmarks/LOAD_SMOKE.md`.
+- **#53** — the Docker demo API runs as the restricted `adr_app` role; migrations stay owner.
 
 ## Database role and RLS
 
@@ -76,12 +89,15 @@ Last updated: 2026-12-05 · Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (ma
 
 ## Operational gaps
 
-- Each tenant-bound 403 writes one security-audit row, but there is no rate limit
-  on audit writes yet.
 - The scheduled research runner has no built-in daemon or alerting; an OS
   scheduler (cron / Windows Task Scheduler) must invoke it.
-- The load smoke test has no measured performance numbers yet; it is a smoke
-  test, not a load test.
+- The local health monitor (`scripts/monitor_health.py`, PR #51) is loopback-only
+  with **no alert delivery**; the scheduler must act on the exit code or JSONL log.
+- Load-smoke numbers (PR #52) are local loopback `GET` samples on `/health` and
+  `/ready`, not a capacity claim or production estimate.
+- There is still no automated release-gate workflow (A-11-F5); migration 0007
+  remains pending owner approval; HNSW, NAS, OTel dashboards and paid-LLM quality
+  verification remain out of scope.
 
 ## Container image
 

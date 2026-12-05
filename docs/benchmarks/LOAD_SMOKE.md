@@ -126,8 +126,10 @@ across the three default runs), which is why these are samples rather than stabl
 
 Caveats: this is loopback only, read-only `GET` only, and no research run, model call or paid API
 call was involved. `/ready` pings the database, so its numbers depend on DB round trips; `/health`
-does not. Raising concurrency from 10 to 50 raised tail latency on `/health` without raising
-throughput here. These figures come from one machine, one time, one small bounded sample: they are
+does not. Cold start: the first `/ready` call took about 1.5 s while the DB connection pool opened;
+the figures in the table are from later calls. Raising concurrency from 10 to 50 raised tail
+latency on `/health` without raising throughput here. These figures come from one machine, one
+time, one small bounded sample: they are
 **not** a capacity claim, a production estimate, or a comparison baseline across machines.
 
 ## What this is not, and future work
