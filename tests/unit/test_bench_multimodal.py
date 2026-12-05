@@ -114,9 +114,12 @@ def test_fixture_generation_is_deterministic(bench: Any, tmp_path: Path) -> None
     assert len(gt_a["pdfs"]) == 10
     assert all(len(pdf["pages"]) == 2 for pdf in gt_a["pdfs"])
     assert len(gt_a["images"]) == 10
-    assert len(gt_a["videos"]) == 3
-    assert sum(len(video["segments"]) for video in gt_a["videos"]) == 12
-    assert len(gt_a["audio"]) == 3
+    have_ffmpeg = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+    assert gt_a["ffmpeg"] is have_ffmpeg
+    if have_ffmpeg:
+        assert len(gt_a["videos"]) == 3
+        assert sum(len(video["segments"]) for video in gt_a["videos"]) == 12
+        assert len(gt_a["audio"]) == 3
     for pdf in gt_a["pdfs"]:
         assert (first / pdf["file"]).read_bytes() == (second / pdf["file"]).read_bytes()
     for image in gt_a["images"]:
