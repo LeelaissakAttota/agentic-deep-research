@@ -1,0 +1,266 @@
+{
+  "seed": 7,
+  "pdf_count": 10,
+  "pdf_pages": 2,
+  "image_count": 10,
+  "pdfs": [
+    {
+      "file": "pdf_01.pdf",
+      "pages": [
+        "Kilo echo mike uniform bravo charlie romeo delta.",
+        "Lima sierra bravo quebec golf bravo charlie november."
+      ]
+    },
+    {
+      "file": "pdf_02.pdf",
+      "pages": [
+        "November charlie hotel charlie romeo november bravo sierra.",
+        "Delta hotel uniform uniform sierra bravo sierra sierra."
+      ]
+    },
+    {
+      "file": "pdf_03.pdf",
+      "pages": [
+        "Mike bravo hotel bravo romeo echo juliet november.",
+        "Echo romeo delta sierra juliet romeo victor foxtrot."
+      ]
+    },
+    {
+      "file": "pdf_04.pdf",
+      "pages": [
+        "Delta sierra sierra uniform golf lima delta romeo.",
+        "Whiskey charlie sierra bravo tango golf papa victor."
+      ]
+    },
+    {
+      "file": "pdf_05.pdf",
+      "pages": [
+        "Romeo november yankee kilo oscar sierra oscar lima.",
+        "Juliet hotel zulu foxtrot whiskey yankee hotel charlie."
+      ]
+    },
+    {
+      "file": "pdf_06.pdf",
+      "pages": [
+        "Sierra juliet quebec papa kilo xray oscar juliet.",
+        "Tango charlie delta quebec november foxtrot yankee kilo."
+      ]
+    },
+    {
+      "file": "pdf_07.pdf",
+      "pages": [
+        "Echo papa november bravo victor charlie yankee romeo.",
+        "Sierra zulu kilo kilo whiskey lima tango papa."
+      ]
+    },
+    {
+      "file": "pdf_08.pdf",
+      "pages": [
+        "Sierra zulu oscar charlie charlie india papa whiskey.",
+        "Victor charlie bravo xray whiskey juliet uniform sierra."
+      ]
+    },
+    {
+      "file": "pdf_09.pdf",
+      "pages": [
+        "Victor oscar juliet whiskey mike victor lima alpha.",
+        "Oscar lima foxtrot tango delta papa bravo golf."
+      ]
+    },
+    {
+      "file": "pdf_10.pdf",
+      "pages": [
+        "Yankee juliet echo xray hotel mike mike papa.",
+        "Charlie foxtrot oscar mike romeo india echo november."
+      ]
+    }
+  ],
+  "images": [
+    {
+      "file": "image_01.png",
+      "text": "Uniform papa whiskey india juliet golf charlie charlie."
+    },
+    {
+      "file": "image_02.png",
+      "text": "India romeo kilo india lima mike foxtrot hotel."
+    },
+    {
+      "file": "image_03.png",
+      "text": "Hotel papa charlie xray uniform sierra uniform charlie."
+    },
+    {
+      "file": "image_04.png",
+      "text": "Tango november yankee november xray bravo victor oscar."
+    },
+    {
+      "file": "image_05.png",
+      "text": "Lima alpha uniform papa india echo tango kilo."
+    },
+    {
+      "file": "image_06.png",
+      "text": "Tango uniform hotel whiskey quebec echo delta mike."
+    },
+    {
+      "file": "image_07.png",
+      "text": "Yankee juliet xray zulu bravo yankee victor quebec."
+    },
+    {
+      "file": "image_08.png",
+      "text": "Charlie foxtrot oscar whiskey echo india romeo bravo."
+    },
+    {
+      "file": "image_09.png",
+      "text": "Foxtrot uniform alpha oscar yankee echo lima sierra."
+    },
+    {
+      "file": "image_10.png",
+      "text": "Sierra november charlie juliet oscar oscar lima alpha."
+    }
+  ],
+  "videos": [
+    {
+      "file": "video_2s.mp4",
+      "duration": 2.0,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 1.0,
+          "color": [
+            31,
+            119,
+            180
+          ]
+        },
+        {
+          "start": 1.0,
+          "end": 2.0,
+          "color": [
+            255,
+            127,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "file": "video_4s.mp4",
+      "duration": 4.0,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 1.0,
+          "color": [
+            31,
+            119,
+            180
+          ]
+        },
+        {
+          "start": 1.0,
+          "end": 2.0,
+          "color": [
+            255,
+            127,
+            14
+          ]
+        },
+        {
+          "start": 2.0,
+          "end": 3.0,
+          "color": [
+            44,
+            160,
+            44
+          ]
+        },
+        {
+          "start": 3.0,
+          "end": 4.0,
+          "color": [
+            214,
+            39,
+            40
+          ]
+        }
+      ]
+    },
+    {
+      "file": "video_6s.mp4",
+      "duration": 6.0,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 1.0,
+          "color": [
+            31,
+            119,
+            180
+          ]
+        },
+        {
+          "start": 1.0,
+          "end": 2.0,
+          "color": [
+            255,
+            127,
+            14
+          ]
+        },
+        {
+          "start": 2.0,
+          "end": 3.0,
+          "color": [
+            44,
+            160,
+            44
+          ]
+        },
+        {
+          "start": 3.0,
+          "end": 4.0,
+          "color": [
+            214,
+            39,
+            40
+          ]
+        },
+        {
+          "start": 4.0,
+          "end": 5.0,
+          "color": [
+            148,
+            103,
+            189
+          ]
+        },
+        {
+          "start": 5.0,
+          "end": 6.0,
+          "color": [
+            140,
+            86,
+            75
+          ]
+        }
+      ]
+    }
+  ],
+  "audio": [
+    {
+      "file": "audio_tone_2s.wav",
+      "duration": 2.0,
+      "kind": "tone"
+    },
+    {
+      "file": "audio_silence_4s.wav",
+      "duration": 4.0,
+      "kind": "silence"
+    },
+    {
+      "file": "audio_mixed_6s.wav",
+      "duration": 6.0,
+      "kind": "mixed"
+    }
+  ],
+  "ffmpeg": true
+}

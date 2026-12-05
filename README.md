@@ -454,7 +454,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. **Snapshot:** 1904 tests (static `def test_` count; approximate — see CI for the current collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 1909 tests (static `def test_` count; approximate — see CI for the current collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 
