@@ -24,9 +24,14 @@ def test_demo_profile_migrates_before_the_api_starts() -> None:
     assert migrate["depends_on"]["postgres"]["condition"] == "service_healthy"
     assert api["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
     assert services["postgres"]["environment"]["POSTGRES_DB"] == "adr_demo"
+    migrate_url = migrate["environment"]["ADR_DATABASE_URL"]
+    api_url = api["environment"]["ADR_DATABASE_URL"]
+    assert migrate_url.endswith("@postgres:5432/adr_demo")
+    assert "${ADR_PG_PASSWORD:?}" in migrate_url  # owner password placeholder, no stored secret
+    assert api_url.endswith("@postgres:5432/adr_demo")
+    assert "${ADR_APP_PASSWORD:?}" in api_url
+    assert "adr_app" in api_url and "adr_app" not in migrate_url
     for service in (migrate, api):
-        url = service["environment"]["ADR_DATABASE_URL"]
-        assert url.endswith("@postgres:5432/adr_demo") and "${ADR_PG_PASSWORD:?}" in url  # no stored password
         assert service["cap_drop"] == ["ALL"] and "no-new-privileges:true" in service["security_opt"]
 
 
