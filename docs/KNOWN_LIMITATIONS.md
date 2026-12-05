@@ -1,6 +1,6 @@
 # Known Limitations
 
-Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (`tenancy/jobs.py`, table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate
+Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate
 migration (0007) that needs its own approval and is not applied. PostgreSQL remains
 the only supported database.
 
@@ -45,9 +45,12 @@ Last updated: 2026-12-05 · Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (ma
 - Human approval gate and safety supervisor (opt-in, off by default).
 - Adaptive gap-driven iterations (opt-in, default 0).
 - Routed multi-provider gateway (exists, used only in tests).
-- F-03 route-level RBAC wiring and F-05 security-event audit logging: in progress in
-  worktrees WP-B and WP-A respectively (see `docs/ROADMAP_TO_CODE.md`); the
-  helper/test scaffolding exists, the production wiring is not yet on `main`.
+- F-03 route-level RBAC wiring: done on `main` (PR #46; see
+  `docs/ROADMAP_TO_CODE.md`). F-05 security-event audit logging: done on `main`
+  (PR #42; `src/deep_research/tenancy/audit.py`).
+- `/control/clips` (browser-extension inbox): loopback-only
+  (`127.0.0.1`/`::1`/`localhost`) with no role/tenant check — only local clients
+  can use it.
 - OIDC/SSO: removed (Feature 14, U-5 approved 2026-12-04). No OIDC code remains;
   authentication is static bearer tokens with optional server-side tenant binding.
 - Dependency audit as a release-blocking gate (CI job added; network-dependent).
@@ -63,6 +66,15 @@ Last updated: 2026-12-05 · Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (ma
 - Live paid-LLM verification (adapters exist but are opt-in and never run in CI).
 - Migration 0007 (drop unused enterprise tables) — deferred and REQUIRES a backup and owner approval.
 - Automatic release enforcement (A-11-F5 needs more evidence; no release workflow exists).
+
+## Operational gaps
+
+- Each tenant-bound 403 writes one security-audit row, but there is no rate limit
+  on audit writes yet.
+- The scheduled research runner has no built-in daemon or alerting; an OS
+  scheduler (cron / Windows Task Scheduler) must invoke it.
+- The load smoke test has no measured performance numbers yet; it is a smoke
+  test, not a load test.
 
 ## Container image
 
