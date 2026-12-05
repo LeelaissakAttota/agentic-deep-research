@@ -4,11 +4,12 @@ This guide is based on `docs/TECHNICAL_VALIDATION_REPORT.md` and the actual
 repository. It separates verified facts from limitations. Do not present the
 project as production-deployed or as having capabilities that are not implemented.
 
-**Current status (2026-11-28):** verified at the current HEAD `0224140` (merge of PR
-#34). The authoritative, dated test result is the [README.md test results table](../README.md); this guide
+**Current status (2026-12-05):** verified at the current HEAD `6107502` (merge of PR
+#38). The authoritative, dated test result is the [README.md test results table](../README.md) and the
+GitHub Actions `quality` workflow on `main` (Python 3.11/3.12/3.13); this guide
 intentionally does not repeat a hardcoded suite count so it cannot go stale.
 
-## Current merged scope (2026-11-28)
+## Current merged scope (2026-12-05)
 
 | PR | What is merged at the current HEAD |
 |---|---|
@@ -23,6 +24,7 @@ intentionally does not repeat a hardcoded suite count so it cannot go stale.
 | #32 | Synthetic citation fixtures with fail-closed H5 verification and advisory citation-relevance reasons. |
 | #33 | CI hygiene: dashboard extra installed in the test job; GitHub Actions bumped to Node 24. |
 | #34 | Demo polish: recruitment fixtures, consistent advisory layers and Markdown CLI output. |
+| #38 | Interview demo: U-5 removal, security hardening (F-01/F-02/F-04/F-09), core engine, RAG+KG, cost tracking, demo stack, migrations 0003–0006c, CI security evidence. |
 
 M11 RAG (PR #30) is **merged/done** at the current HEAD. It is off by default
 (`ADR_RAG_ENABLED=false`); claims backed by retrieved chunks are still verified by
@@ -281,10 +283,11 @@ Neo4j), and optional `api` profile. No Kubernetes is introduced.
 - **Investigation:** prior evidence exists at the same commit tree.
 - **Solution:** keep the dated, authoritative count in the README test table and
   reference it, instead of copying a number into multiple interview documents.
-- **Validation:** the full suite was rerun on `main` with real PostgreSQL and
-  `ADR_REQUIRE_PG=1` on 2026-11-28; exact passed/skipped counts are in the
-  [README.md test results table](../README.md). Historical focused runs: 6 backup
-  tests after Phase 3.
+- **Validation:** the full suite is run by the GitHub Actions `quality` workflow on
+  `main` (Python 3.11/3.12/3.13, real PostgreSQL, `ADR_REQUIRE_PG=1`); the dated
+  passed/skipped counts are in the [README.md test results table](../README.md). A
+  local rerun on 2026-11-28 is historical. Historical focused runs: 6 backup tests
+  after Phase 3.
 - **Remaining limitation:** a focused run after a change is not a substitute for
   the full gate.
 
@@ -428,8 +431,10 @@ Do not say "no vulnerabilities" or "secure by default."
 ### 9. Testing
 52. **What is the full-suite result?** See the current dated row in the README.md
     test results table (real PostgreSQL, `ADR_REQUIRE_PG=1`).
-53. **Was it rerun recently?** Yes — the full suite was rerun on `main` on
-    2026-11-28; no count is repeated here so it cannot drift from README.
+53. **Was it rerun recently?** The authoritative gate is the GitHub Actions
+    `quality` workflow on `main` (Python 3.11/3.12/3.13). A local rerun on
+    2026-11-28 is historical; no count is repeated here so it cannot drift from
+    README.
 54. **What focused tests ran historically?** Deployment (9 passed/3 skipped) and
     backup (6 passed); these are focused runs, not the full-suite baseline.
 55. **Which quality gates pass?** Ruff, MyPy strict, `git diff --check`.
@@ -531,7 +536,8 @@ artifact.
 
 ## K. Demo checklist (offline, no paid APIs)
 
-Verified on 2026-11-28 at HEAD `0224140` in this repository. Generate a local 16+
+Last verified on 2026-11-28 at HEAD `0224140`; the repository base is now
+`6107502` (PR #38). Re-run this checklist before relying on it. Generate a local 16+
 character token and local passwords in every terminal; never print them or values
 from `.env`. Use one terminal per long-running process. The database name is
 `adr_demo`, matching the local demo database.
