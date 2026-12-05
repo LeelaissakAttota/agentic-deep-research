@@ -1,0 +1,121 @@
+{
+  "suite": "multimodal",
+  "generated_at": "2026-12-05T13:43:20.944346+00:00",
+  "git_sha": "8196da7b0d36e834cd377c65cff8d37a40b08d3f",
+  "env": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "results": [
+    {
+      "capability": "pdf",
+      "metric": "page_exact_match",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "10 PDFs / 20 pages with known text",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pdf",
+      "metric": "char_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "10 PDFs / 20 pages with known text",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pdf",
+      "metric": "ms_per_page",
+      "value": 1.251,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "10 PDFs / 20 pages with known text",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "10 synthetic PNGs with known text",
+      "status": "skipped",
+      "reason": "no OCR engine available: rapidocr_onnxruntime not installed; pytesseract not installed; tesseract binary not on PATH"
+    },
+    {
+      "capability": "ocr",
+      "metric": "word_accuracy",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "10 synthetic PNGs with known text",
+      "status": "skipped",
+      "reason": "no OCR engine available: rapidocr_onnxruntime not installed; pytesseract not installed; tesseract binary not on PATH"
+    },
+    {
+      "capability": "video",
+      "metric": "frame_match_ratio",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "3 synthetic videos (2/4/6 s, color-segmented)",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "video",
+      "metric": "duration_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "3 synthetic videos (2/4/6 s, color-segmented)",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "video",
+      "metric": "ms_per_second",
+      "value": 61.0833,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "3 synthetic videos (2/4/6 s, color-segmented)",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "audio",
+      "metric": "duration_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "3 synthetic audio clips (2/4/6 s, tones/silence)",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "audio",
+      "metric": "segment_accuracy",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "3 synthetic audio clips (2/4/6 s, tones/silence)",
+      "status": "skipped",
+      "reason": "faster-whisper is not installed; only cached model weights are present, and loading them would require installing a package (out of scope for this offline bench)"
+    },
+    {
+      "capability": "audio",
+      "metric": "transcription_wer",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "3 synthetic audio clips (2/4/6 s, tones/silence)",
+      "status": "skipped",
+      "reason": "faster-whisper is not installed; only cached model weights are present, and loading them would require installing a package (out of scope for this offline bench)"
+    }
+  ]
+}
