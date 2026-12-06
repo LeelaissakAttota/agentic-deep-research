@@ -33,6 +33,29 @@ def test_identical_urls_group_with_representative_retained() -> None:
     assert group["merged"] is True
 
 
+def test_cross_domain_copy_groups_by_content_without_merging_distinct_sources() -> None:
+    """ADR-FV-10: same content under different URLs is grouped; rewordings are not."""
+    report = {"citations": [
+        {"number": 1, "url": "https://notes.example.test/a", "excerpt": "Pilot solar output rose by twelve percent.",
+         "source_id": "s1"},
+        {"number": 2, "url": "https://archive.example.test/copy", "excerpt": "Pilot solar output rose by twelve percent.",
+         "source_id": "s2"},
+        # A reworded but distinct source must NOT be merged (no fuzzy threshold).
+        {"number": 3, "url": "https://weekly.example.test/issue-9",
+         "excerpt": "Solar generation increased by twelve percent during the pilot.", "source_id": "s3"},
+    ]}
+    result = build_source_dedup(report)
+    assert result["summary"]["unique_fingerprints"] == 2
+    assert result["summary"]["duplicate_citations"] == 1
+    grouped = next(group for group in result["groups"] if group["overlap_reported"])
+    assert grouped["member_numbers"] == [1, 2]
+    assert sorted(grouped["match_signals"]) == sorted({
+        "url:notes.example.test/a", "url:archive.example.test/copy",
+        "content:" + module._content_key("Pilot solar output rose by twelve percent."),
+    })
+    assert all(3 not in group["member_numbers"] for group in result["groups"] if group["overlap_reported"])
+
+
 def test_content_fingerprint_for_urlless_sources() -> None:
     report = {"citations": [
         {"number": 1, "excerpt": "Same   source text with spacing."},

@@ -176,18 +176,13 @@ class PgVectorIndex:
 
     @staticmethod
     def available(engine: Any) -> bool:
-        """True when the ``vector`` extension exists or could be created by this user."""
+        """True when the ``vector`` extension is already installed (read-only probe, no DDL)."""
         try:
             import sqlalchemy as sa
         except ImportError:  # postgres extra not installed
             return False
         try:
-            with engine.begin() as conn:
-                try:
-                    with conn.begin_nested():
-                        conn.execute(sa.text("CREATE EXTENSION IF NOT EXISTS vector"))
-                except Exception:  # noqa: BLE001 - not installed on the server or no privilege
-                    pass
+            with engine.connect() as conn:
                 return conn.execute(sa.text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")).first() is not None
         except Exception:  # noqa: BLE001 - unreachable server, wrong credentials, not Postgres
             return False

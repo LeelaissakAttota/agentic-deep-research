@@ -76,12 +76,17 @@ Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (ma
 ## Not implemented (deferred)
 
 - HNSW / approximate pgvector retrieval (exact search only; no migration without evidence).
+  **Correction (2026-12-06):** superseded. HNSW is now an optional, reversible Alembic
+  revision `0007_hnsw_rag_embedding` (partial expression index for 256-dimension rows;
+  other dimensions keep the exact scan; `downgrade()` drops only that index).
 - Dedicated NAS / external-drive adapters.
 - Subscription/application integrations (ChatGPT Plus, Claude Pro, etc.).
 - Public deployment and hosted URL (self-hosted demo only; F9 removed under U-5).
 - Full-cluster physical restore (logical + PITR verified; physical remains an operator procedure).
 - Live paid-LLM verification (adapters exist but are opt-in and never run in CI).
 - Migration 0007 (drop unused enterprise tables) — Not planned (GitHub-only project scope): the tables stay in place.
+  **Correction (2026-12-06):** revision id `0007` is now used by the optional HNSW index
+  (`0007_hnsw_rag_embedding`); dropping enterprise tables remains not planned.
 - Automatic release enforcement (A-11-F5) — Not planned (GitHub-only project scope): no release workflow will be added.
 
 ## Operational gaps
@@ -94,6 +99,9 @@ Last updated: 2026-12-05 · Base: `b5c051f958e8df2918c4969f9dea7c6f9ce94725` (ma
   `/ready`, not a capacity claim or production estimate.
 - Not planned (GitHub-only project scope): an automated release gate and migration 0007;
   HNSW, NAS, OTel dashboards and paid-LLM quality verification remain out of scope.
+  **Correction (2026-12-06):** HNSW is no longer out of scope — it ships as the optional,
+  reversible migration `0007_hnsw_rag_embedding`; NAS, OTel dashboards, the release gate
+  and paid-LLM verification remain out of scope.
 
 ## Container image
 

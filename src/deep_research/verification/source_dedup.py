@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 TASK_ID = "P6-05"
 MAX_SOURCES = 80
 _URL_NOISE = re.compile(r"^(?:https?://)?(?:www\.)?", re.I)
@@ -40,6 +40,7 @@ def _content_key(text: str) -> str:
 
 
 def _fingerprint(row: Mapping[str, Any]) -> tuple[str, str]:
+    """Primary (legacy) fingerprint, retained for callers and stable display."""
     url = _text(row.get("url"))
     if url:
         return "url:" + _url_key(url), "url"
@@ -47,6 +48,55 @@ def _fingerprint(row: Mapping[str, Any]) -> tuple[str, str]:
     if excerpt:
         return "content:" + _content_key(excerpt), "content"
     return "missing:" + _text(row.get("source_id") or row.get("number") or "unknown"), "missing"
+
+
+def _signals(row: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    """All *exact* match signals for a source (ADR-FV-10).
+
+    Canonical URL and normalized content hash are both evaluated, so a
+    cross-domain copy of the same text is grouped even though its URL differs.
+    No fuzzy/near-duplicate threshold is used: only byte-stable evidence is
+    joined, which keeps reworded revisions, corrections and retractions apart.
+    """
+    out: list[tuple[str, str]] = []
+    url = _text(row.get("url"))
+    if url:
+        out.append(("url", "url:" + _url_key(url)))
+    excerpt = _text(row.get("excerpt") or row.get("title"))
+    if excerpt:
+        out.append(("content", "content:" + _content_key(excerpt)))
+    if not out:
+        out.append(("missing", "missing:" + _text(row.get("source_id") or row.get("number") or "unknown")))
+    return tuple(out)
+
+
+def _components(citations: Sequence[Mapping[str, Any]]) -> list[list[int]]:
+    """Connected components of sources sharing any exact signal (union-find)."""
+    parent = list(range(len(citations)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+
+    by_key: dict[str, list[int]] = {}
+    for index, row in enumerate(citations):
+        for _basis, key in _signals(row):
+            by_key.setdefault(key, []).append(index)
+    for members in by_key.values():
+        for index in members[1:]:
+            union(members[0], index)
+
+    roots: dict[int, list[int]] = {}
+    for index in range(len(citations)):
+        roots.setdefault(find(index), []).append(index)
+    return [roots[root] for root in sorted(roots)]
 
 
 def _contradicting_sources(report: Mapping[str, Any]) -> set[str]:
@@ -66,20 +116,19 @@ def build_source_dedup(report: Mapping[str, Any]) -> dict[str, Any]:
     report = report if isinstance(report, Mapping) else {}
     citations = [row for row in _rows(report.get("citations"))][:MAX_SOURCES]
     contradicting = _contradicting_sources(report)
-    groups: dict[str, dict[str, Any]] = {}
-    for row in citations:
-        key, basis = _fingerprint(row)
-        group = groups.setdefault(key, {
-            "fingerprint": key, "basis": basis, "members": [], "overlap_reported": False,
-        })
-        group["members"].append(row)
-
     summaries: list[dict[str, Any]] = []
     duplicates = 0
     contradictory_groups = 0
-    for key in sorted(groups):
-        group = groups[key]
-        members = sorted(group["members"], key=lambda m: (int(m.get("number") or 0), str(m.get("url") or "")))
+    for component in _components(citations):
+        members = sorted(
+            (citations[i] for i in component),
+            key=lambda m: (int(m.get("number") or 0), str(m.get("url") or "")),
+        )
+        signals = sorted({key for member in members for _basis, key in _signals(member)})
+        primary_key, _legacy_basis = _fingerprint(members[0])
+        has_url = any(signal.startswith("url:") for signal in signals)
+        has_content = any(signal.startswith("content:") for signal in signals)
+        basis = "url+content" if has_url and has_content else "url" if has_url else "content" if has_content else "missing"
         representative = members[0]
         ids = [str(m.get("source_id")) for m in members if m.get("source_id")]
         conflict = bool(contradicting & set(ids))
@@ -88,8 +137,9 @@ def build_source_dedup(report: Mapping[str, Any]) -> dict[str, Any]:
         if len(members) > 1:
             duplicates += len(members) - 1
         summaries.append({
-            "fingerprint": key,
-            "basis": group["basis"],
+            "fingerprint": primary_key,
+            "basis": basis,
+            "match_signals": signals,
             "representative_number": representative.get("number"),
             "member_numbers": [m.get("number") for m in members],
             "source_ids": ids,
@@ -97,6 +147,7 @@ def build_source_dedup(report: Mapping[str, Any]) -> dict[str, Any]:
             "contradictory": conflict,
             "merged": len(members) > 1 and not conflict,
         })
+    summaries.sort(key=lambda group: int(group["representative_number"] or 0))
     return {
         "schema_version": SCHEMA_VERSION,
         "task": TASK_ID,
@@ -104,7 +155,7 @@ def build_source_dedup(report: Mapping[str, Any]) -> dict[str, Any]:
         "blocking": False,
         "summary": {
             "citations_reviewed": len(citations),
-            "unique_fingerprints": len(groups),
+            "unique_fingerprints": len(summaries),
             "duplicate_citations": duplicates,
             "contradictory_groups": contradictory_groups,
         },

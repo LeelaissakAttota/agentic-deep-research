@@ -12,9 +12,12 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.types import ASGIApp, Receive, Scope, Send
 
-from deep_research.api.error_handlers import install_error_handlers
+from deep_research.api.error_handlers import PERMISSION_DENIED_DETAIL, install_error_handlers
 from deep_research.security import api_tokens
+from deep_research.tenancy.context import bind_tenant_context, get_tenant_context, reset_tenant_context
+from deep_research.tenancy.models import Role
 
 from .runtime import RunManager
 from .run_overrides import parse_run_overrides
@@ -84,6 +87,90 @@ class ClipBody(BaseModel):
 
 
 LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+class _ControlTenantMiddleware:
+    """Bind a verified tenant context for tenant-bound control tokens.
+
+    The control API historically accepted one operator token and never installed
+    a tenant context. Tenant-bound scoped tokens changed that: without this
+    middleware, every ``get_tenant_context()``-dependent control path (artifact
+    prefixes, shares, run ownership) silently degraded to unscoped access.
+    Legacy/untenanted tokens are left in the documented single-operator mode.
+    """
+
+    def __init__(self, app: ASGIApp, *, admin_token: str) -> None:
+        self.app = app
+        self.admin_token = admin_token
+
+    @staticmethod
+    def _header(scope: Scope, name: bytes) -> str | None:
+        for key, value in scope.get("headers", []):
+            if key.lower() == name:
+                return str(value.decode("latin-1"))
+        return None
+
+    def _identity(self, scope: Scope) -> api_tokens.TenantIdentity | None:
+        result = api_tokens.authorize(
+            self._header(scope, b"authorization"),
+            api_tokens.SCOPE_ADMIN,
+            single_token=self.admin_token,
+        )
+        return result.tenant if isinstance(result, api_tokens.Authorized) else None
+
+    @staticmethod
+    def _bind(scope: Scope, identity: api_tokens.TenantIdentity) -> Any:
+        if not identity.user_id:
+            raise PermissionError
+        from deep_research.tenancy.api import build_tenant_context
+        from deep_research.tenancy.db import tenancy_engine
+
+        engine = tenancy_engine()
+        if engine is None:
+            raise PermissionError
+        return bind_tenant_context(
+            build_tenant_context(
+                engine,
+                tenant_id=identity.tenant_id,
+                user_id=identity.user_id,
+                requested_tenant=_ControlTenantMiddleware._header(scope, b"x-tenant-id"),
+            )
+        )
+
+    @staticmethod
+    async def _denied(send: Send) -> None:
+        payload = json.dumps({"detail": PERMISSION_DENIED_DETAIL}).encode()
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 403,
+                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode("ascii"))],
+            }
+        )
+        await send({"type": "http.response.body", "body": payload, "more_body": False})
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        binding: Any | None = None
+        try:
+            if isinstance(path, str) and path.startswith("/control/") and path != "/control/health":
+                identity = self._identity(scope)
+                if identity is not None:
+                    try:
+                        binding = self._bind(scope, identity)
+                    except Exception:  # noqa: BLE001 - any membership/DB failure fails closed
+                        # Verified token but unverifiable membership: fail closed,
+                        # never fall back to legacy/unscoped control access and
+                        # never leak driver/exception detail to the caller.
+                        await self._denied(send)
+                        return
+            await self.app(scope, receive, send)
+        finally:
+            if binding is not None:
+                reset_tenant_context(binding)
 
 
 class KeyBody(BaseModel):
@@ -159,13 +246,11 @@ def build_control_app(  # noqa: C901 - flat route table
 
     app = FastAPI(title=f"{title} control API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_control_lifespan)
     install_error_handlers(app)
+    app.add_middleware(_ControlTenantMiddleware, admin_token=admin_token)
     auth = [Depends(require_token)]
 
     def run_or_404(run_id: str) -> Any:
-        try:
-            return manager.get(run_id)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="run not found") from None
+        return _resolve_run_or_404(manager, run_id)
 
     @app.get("/control/health")
     def health() -> dict[str, str]:
@@ -186,20 +271,31 @@ def build_control_app(  # noqa: C901 - flat route table
     # D2: every tenant-bound run mutation needs RESEARCHER+. The legacy admin
     # token and untenanted scoped tokens keep the bearer-scope path unchanged.
     run_mutation = require_permission("research.create")
+    run_read = require_permission("research.read")
 
     @app.post("/control/runs", dependencies=[*auth, run_mutation], status_code=201)
     def create_run(body: RunBody) -> dict[str, Any]:
-        return manager.create(body.params, approval_mode=body.approval_mode).to_dict()
+        run = manager.create(body.params, approval_mode=body.approval_mode)
+        ctx = get_tenant_context()
+        if ctx is not None:
+            # Stamp ownership from the verified context, never from a client field.
+            run.tenant_id = ctx.tenant_id
+            run.owner_user_id = ctx.user_id
+        return run.to_dict()
 
-    @app.get("/control/runs", dependencies=auth)
+    @app.get("/control/runs", dependencies=[*auth, run_read])
     def list_runs() -> list[dict[str, Any]]:
-        return [r.to_dict(include_steps=False) for r in manager.list()]
+        ctx = get_tenant_context()
+        runs = manager.list()
+        if ctx is not None:
+            runs = [r for r in runs if _run_visible(r, ctx)]
+        return [r.to_dict(include_steps=False) for r in runs]
 
-    @app.get("/control/runs/{run_id}", dependencies=auth)
+    @app.get("/control/runs/{run_id}", dependencies=[*auth, run_read])
     def get_run(run_id: str) -> dict[str, Any]:
         return dict(run_or_404(run_id).to_dict())
 
-    @app.get("/control/runs/{run_id}/export", dependencies=auth)
+    @app.get("/control/runs/{run_id}/export", dependencies=[*auth, run_read])
     def export(run_id: str, format: str = Query(default="pdf", pattern="^(pdf|docx|pptx|json|md|html)$")) -> Response:
         from deep_research.export import FORMATS, ExportUnavailable, export_filename, export_report
 
@@ -215,7 +311,7 @@ def build_control_app(  # noqa: C901 - flat route table
         name = export_filename(report, format, run_id)
         return Response(body, media_type=FORMATS[format][0], headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
-    @app.get("/control/runs/{run_id}/steps", dependencies=auth)
+    @app.get("/control/runs/{run_id}/steps", dependencies=[*auth, run_read])
     def get_steps(run_id: str) -> list[dict[str, Any]]:
         return [s.to_dict() for s in run_or_404(run_id).steps]
 
@@ -307,11 +403,24 @@ def build_control_app(  # noqa: C901 - flat route table
 
     @app.get("/control/approvals", dependencies=[*auth, admin_guard])
     def approvals(run_id: str | None = None, limit: int = Query(default=100, ge=1, le=1000)) -> list[dict[str, Any]]:
-        return [e for e in manager.audit.tail(limit * 3, run_id) if e.get("event") == "step_decision"][:limit]
+        ctx = get_tenant_context()
+        if ctx is None:  # legacy single-operator mode: unchanged
+            return [e for e in manager.audit.tail(limit * 3, run_id) if e.get("event") == "step_decision"][:limit]
+        if run_id is not None:
+            run_or_404(run_id)  # D-2: a foreign run id is not confirmed
+        window = limit * 3 * _TENANT_AUDIT_SCAN_FACTOR
+        return [
+            e for e in manager.audit.tail(window, run_id)
+            if e.get("event") == "step_decision" and _audit_event_visible(manager, e, ctx)
+        ][:limit]
 
     @app.get("/control/audit", dependencies=[*auth, admin_guard])
     def audit(limit: int = Query(default=200, ge=1, le=1000)) -> list[dict[str, Any]]:
-        return manager.audit.tail(limit)
+        ctx = get_tenant_context()
+        if ctx is None:  # legacy single-operator mode: unchanged
+            return manager.audit.tail(limit)
+        window = limit * _TENANT_AUDIT_SCAN_FACTOR
+        return [e for e in manager.audit.tail(window) if _audit_event_visible(manager, e, ctx)][:limit]
 
     @app.get("/control/keys", dependencies=[*auth, require_permission("provider.configure")])
     def keys() -> dict[str, Any]:
@@ -336,6 +445,58 @@ def build_control_app(  # noqa: C901 - flat route table
         _clip_routes(app, manager, auth, clips)
 
     return app
+
+
+def _run_visible(run: Any, ctx: Any) -> bool:
+    """Object-level check: a tenant-bound request sees only its own runs.
+
+    Admins/owners may act on any run in their tenant; researchers/viewers
+    are limited to runs they created. Legacy unbound callers keep the
+    documented single-operator model and are filtered nowhere.
+    """
+    if getattr(run, "tenant_id", None) != ctx.tenant_id:
+        return False
+    if ctx.has_role(Role.ADMIN):
+        return True
+    owner = getattr(run, "owner_user_id", None)
+    return owner is None or owner == ctx.user_id
+
+
+def _resolve_run_or_404(manager: Any, run_id: str) -> Any:
+    """Return the run when the caller may see it; otherwise 404 (never 403, never a bypass)."""
+    try:
+        run = manager.get(run_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="run not found") from None
+    ctx = get_tenant_context()
+    if ctx is not None and not _run_visible(run, ctx):
+        # 404, not 403: an out-of-scope run id must not be confirmed at all.
+        raise HTTPException(status_code=404, detail="run not found")
+    return run
+
+
+def _audit_event_visible(manager: Any, event: dict[str, Any], ctx: Any) -> bool:
+    """D-2: a tenant-bound caller sees an audit event only when it belongs to its tenant.
+
+    Run-linked events are filtered through run ownership; events without a live
+    run are shown only when stamped with the caller's tenant. Anything else
+    (legacy unstamped global events, foreign tenants) fails closed.
+    """
+    stamped = event.get("tenant_id")
+    if stamped is not None and stamped != ctx.tenant_id:
+        return False
+    run_id = event.get("run_id")
+    if run_id:
+        try:
+            run = manager.get(str(run_id))
+        except KeyError:
+            return bool(stamped == ctx.tenant_id)
+        return _run_visible(run, ctx)
+    return bool(stamped == ctx.tenant_id)
+
+
+#: Tenant-bound audit reads scan a wider window because foreign events are filtered out.
+_TENANT_AUDIT_SCAN_FACTOR = 10
 
 
 def _check_tenant_permission(identity: api_tokens.TenantIdentity, permission: str) -> None:
@@ -403,12 +564,14 @@ def _artifact_routes(  # noqa: C901 - flat route table
         from deep_research.scale.storage import save_export
 
         report = body.report
-        if report is None:
-            try:
-                result = manager.get(run_id).result
-            except KeyError:
-                raise HTTPException(status_code=404, detail="run not found") from None
-            report = result.get("report") if isinstance(result, dict) else None
+        if report is None or get_tenant_context() is not None:
+            # D-1: ownership is resolved before anything is written, even when the
+            # client supplies the report body. Legacy unbound callers may still save
+            # a dashboard-only report for a run this process does not hold.
+            run = _resolve_run_or_404(manager, run_id)
+            if report is None:
+                result = run.result
+                report = result.get("report") if isinstance(result, dict) else None
         if not isinstance(report, dict):
             raise HTTPException(status_code=409, detail="run has no report yet")
         try:

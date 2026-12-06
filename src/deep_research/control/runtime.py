@@ -199,6 +199,14 @@ class AuditLog:
 
     def record(self, event: dict[str, Any]) -> dict[str, Any]:
         entry = {"at": _now(), **event}
+        if "tenant_id" not in entry:
+            # D-2: stamp the verified tenant (JSONL only, no DB schema) so tenant-bound
+            # audit reads can filter; unbound/background writers stay unstamped.
+            from deep_research.tenancy.context import get_tenant_context
+
+            ctx = get_tenant_context()
+            if ctx is not None:
+                entry["tenant_id"] = ctx.tenant_id
         with self._lock:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             with self._path.open("a", encoding="utf-8") as handle:
@@ -240,6 +248,10 @@ class ControlRun:
     ) -> None:
         self.run_id = run_id
         self.params = params
+        #: ADR-FV-01/02/03: set from the verified tenant context by the control
+        #: API at creation time. ``None`` means legacy unbound operator mode.
+        self.tenant_id: str | None = None
+        self.owner_user_id: str | None = None
         #: Per-run override wins over the saved setting; ``approval_source`` says which one applied.
         self.approval_mode = settings["approval_mode"] if approval_mode is None else bool(approval_mode)
         self.approval_source = "settings" if approval_mode is None else "run"

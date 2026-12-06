@@ -40,7 +40,7 @@ if not os.environ.get("ADR_TEST_DATABASE_URL"):
 # ADR_* scale backends (Redis, Postgres, S3, OTel, Neo4j) are off in tests; integration tests opt in with
 # ADR_TEST_* variables and pass them explicitly.
 for _name in [n for n in os.environ if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))
-              and not n.upper().startswith("ADR_TEST_") and n.upper() not in ("ADR_LIVE_TESTS", "ADR_REQUIRE_PG")
+              and not n.upper().startswith("ADR_TEST_") and n.upper() not in ("ADR_LIVE_TESTS", "ADR_REQUIRE_PG", "ADR_REQUIRE_ALL_EXTRAS")
               and n.upper() != "DEEP_RESEARCH_DISABLE_DOTENV"]:
     del os.environ[_name]
 # Long-term memory writes only vector files (state lives in PostgreSQL); tests opt in with a tmp dir.

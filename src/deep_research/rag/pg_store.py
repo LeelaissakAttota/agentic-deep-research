@@ -27,6 +27,9 @@ from deep_research.rag.index import ChunkIndex, LocalIndex, _vec_literal
 
 TABLE = rag_doc_chunks.name
 _COLS = "chunk_id, run_id, session_id, source_url, kind, ord, title, section, chunk_text, citations"
+#: Alembic 0007 builds a partial HNSW expression index at this dimension (the
+#: default ADR_RAG_HASHING_DIM). Other dimensions keep the exact cosine scan.
+_HNSW_INDEX_DIM = 256
 
 
 class RagStorageUnavailable(RuntimeError):
@@ -158,9 +161,21 @@ class PgVectorStore:
         if run_id is not None:
             where += " AND run_id = :r"
             params["r"] = run_id
+        # ADR-FV-04: Alembic 0007 indexes 256-dimension rows with a partial HNSW
+        # expression index on (embedding::vector(256)). Casting the left operand
+        # only for that dimension lets PostgreSQL use the index; every other
+        # dimension keeps the original exact cosine scan. Cosine scores are
+        # identical (the cast is only a type modifier, not a recomputation).
+        dim = len(vector)
+        # Schema-qualify the type: isolated test schemas set search_path to the
+        # schema only, where an unqualified `vector` name would not resolve.
+        ranked = (
+            f"embedding::{vector_type}({_HNSW_INDEX_DIM})"
+            if dim == _HNSW_INDEX_DIM else "embedding"
+        )
         sql = (
-            f"SELECT {_COLS}, 1 - (embedding {distance} CAST(:e AS {vector_type})) AS score FROM {TABLE} "
-            f"WHERE {where} ORDER BY embedding {distance} CAST(:e AS {vector_type}) LIMIT :k"
+            f"SELECT {_COLS}, 1 - ({ranked} {distance} CAST(:e AS {vector_type})) AS score FROM {TABLE} "
+            f"WHERE {where} ORDER BY {ranked} {distance} CAST(:e AS {vector_type}) LIMIT :k"
         )
         with tenant_transaction(self.engine, self.tenant_id or "") as conn:
             rows = conn.execute(sa.text(sql), params).all()
