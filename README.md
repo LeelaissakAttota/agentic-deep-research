@@ -454,7 +454,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. **Snapshot:** 2025 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 2031 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 

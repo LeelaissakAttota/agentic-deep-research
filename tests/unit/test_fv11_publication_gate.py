@@ -529,3 +529,104 @@ def test_publication_gate_failure_blocks_the_report(
     }
     assert "SECRET" not in str(report["content"])
     assert "SECRET" not in caplog.text
+    assert "## Evidence Publication Gate" in str(report["content"])
+    assert "NOT verified" in str(report["content"])
+
+
+# --- 10. fail-closed status edges -------------------------------------------
+
+
+def test_missing_verification_with_partial_edge_is_needs_review() -> None:
+    """A partial excerpt without an H5 row must not become PARTIALLY_SUPPORTED."""
+    state = _state([_row(SID, EID, PARTIAL)], [EID], [SID])
+    report = _report(TEXT, [EID], [_citation(1, SID, PARTIAL)], [])
+    gate = build_publication_gate(report, state)
+
+    assert gate["claims"][0]["status"] == "NEEDS_REVIEW"
+    assert gate["status"] == "blocked"
+    assert any(warning["code"] == "verification_not_found" for warning in gate["warnings"])
+
+
+def test_supported_verdict_without_explicit_verified_is_needs_review() -> None:
+    """An LLM-looking row without ``verified=true`` is not proof of support."""
+    state = _valid_state()
+    report = _report(
+        TEXT,
+        [EID],
+        [_citation(1, SID, SUPPORT)],
+        [_vrow(TEXT, [1], "supported", method="llm:test", verified=None)],
+    )
+    gate = build_publication_gate(report, state)
+
+    assert gate["claims"][0]["status"] == "NEEDS_REVIEW"
+    assert any(warning["code"] == "unverified_verdict" for warning in gate["warnings"])
+
+
+def test_h5_row_missing_claim_evidence_source_is_blocked() -> None:
+    """Every source in the claim's evidence chain must be covered by H5 citations."""
+    state = _state(
+        [_row(SID, EID, SUPPORT), _row(SID2, EID2, SUPPORT)],
+        [EID, EID2],
+        [SID, SID2],
+    )
+    report = _report(
+        TEXT,
+        [EID, EID2],
+        [_citation(1, SID, SUPPORT), _citation(2, SID2, SUPPORT)],
+        [_vrow(TEXT, [1], "supported")],
+    )
+    gate = build_publication_gate(report, state)
+
+    assert gate["claims"][0]["status"] == "UNSUPPORTED"
+    assert "evidence_not_cited" in _codes(gate)
+
+
+def test_evidence_in_findings_but_not_run_is_blocked() -> None:
+    """A finding is provenance, not run membership: gathered_evidence is authoritative."""
+    state = _state([_row(SID, EID2, SUPPORT)], [EID], [SID])
+    report = _report(
+        TEXT,
+        [EID2],
+        [_citation(1, SID, SUPPORT)],
+        [_vrow(TEXT, [1], "supported")],
+    )
+    gate = build_publication_gate(report, state)
+
+    assert gate["claims"][0]["status"] == "UNSUPPORTED"
+    assert "evidence_not_in_run" in _codes(gate)
+
+
+def test_supported_verdict_with_partial_edge_is_partially_supported() -> None:
+    """An LLM supported verdict cannot outvote a partial evidence edge."""
+    state = _state(
+        [_row(SID, EID, SUPPORT), _row(SID, EID2, PARTIAL)],
+        [EID, EID2],
+        [SID],
+    )
+    report = _report(
+        TEXT,
+        [EID, EID2],
+        [_citation(1, SID, SUPPORT), _citation(2, SID, PARTIAL)],
+        [_vrow(TEXT, [1, 2], "supported")],
+    )
+    gate = build_publication_gate(report, state)
+
+    assert gate["claims"][0]["status"] == "PARTIALLY_SUPPORTED"
+    assert gate["status"] == "blocked"
+
+
+def test_empty_synthetic_report_is_blocked() -> None:
+    """An empty synthetic report is not a demo publication."""
+    state = _state([], [], [])
+    report = {
+        "content": "",
+        "claims": [],
+        "citations": [],
+        "verification": {"claims": []},
+        "synthetic": True,
+    }
+    gate = build_publication_gate(report, state)
+
+    assert gate["status"] == "blocked"
+    assert gate["verified"] is False
+    assert "empty_report" in _codes(gate)

@@ -42,10 +42,11 @@ The gate reads:
 | `report["verification"]["claims"]` | H5 verifier output | verdict, method, `verified`, citations |
 
 The same-run rule is: an evidence id or source id must be in
-`gathered_evidence`/`consulted_sources` **or** in this state's
-`live_findings`. A reference that is in neither is not in this research run and
-is a hard failure. Citation rows never create run membership; they only fill in
-provenance for ids the run already knows.
+`gathered_evidence`/`consulted_sources`. `live_findings` are provenance for
+those ids (excerpts, locators, extraction method), not membership: a finding
+that lists an id the run never gathered is a broken chain and a hard failure.
+Citation rows never create run membership; they only fill in provenance for ids
+the run already knows.
 
 `Evidence.source_id` is never treated as an evidence id, and a source id is never
 promoted into an evidence id. Invalid strings are reported as
@@ -95,11 +96,11 @@ The canonical statuses are the five required by FV-11:
 
 | Status | Meaning | Produced from |
 |---|---|---|
-| `SUPPORTED` | claim has an LLM-verified supporting chain and no defect | H5 `supported` with an `llm:` method or `verified: true`, all evidence available, no opposing evidence |
-| `PARTIALLY_SUPPORTED` | support is partial | H5 `partially_supported`, or partial evidence without full support |
-| `UNSUPPORTED` | no usable support or a broken reference | H5 `unsupported`/`no_evidence`/`unverified`, missing evidence/source, cross-run reference, deleted source, locator defect, missing citation |
+| `SUPPORTED` | claim has an LLM-verified supporting chain and no defect | H5 `supported` with an `llm:` method and `verified: true`, **all** evidence edges `supporting`, no opposing/partial/insufficient edge |
+| `PARTIALLY_SUPPORTED` | support is partial | any `partially_supported`/`insufficient_evidence` edge, or H5 `partially_supported` |
+| `UNSUPPORTED` | no usable support or a broken reference | H5 `unsupported`/`no_evidence`/`unverified`, missing evidence/source, cross-run reference, deleted source, locator defect, missing citation, H5 row that does not cite every source in the claim's evidence chain |
 | `CONFLICTING` | evidence or verdict disagree | H5 `contradicted`, or supporting + opposing evidence on the same claim |
-| `NEEDS_REVIEW` | not enough trustworthy verification to call it supported | heuristic-only H5 verdict, no matching H5 row, unknown verdict |
+| `NEEDS_REVIEW` | not enough trustworthy verification to call it supported | no matching H5 row (even if the edge heuristic is partial), heuristic-only H5 verdict, `supported` verdict without `verified: true`, unknown verdict |
 
 Only `NEEDS_REVIEW` is a new status name. Existing advisory modules keep their
 own names:
@@ -113,6 +114,13 @@ own names:
 * `P5-04` `SUPPORTED`/`CONTRADICTED`/`MIXED`/`INSUFFICIENT_EVIDENCE` are
   advisory and are not overwritten; FV-11 adds the canonical publication
   statuses.
+
+The status logic is independent per claim. A partial or insufficient evidence
+edge forces `PARTIALLY_SUPPORTED` even when H5 says `supported`; a missing H5
+row forces `NEEDS_REVIEW` even if the edge heuristic looks partial; an LLM
+`supported` row without `verified: true` is `NEEDS_REVIEW`. H5 `supported` with
+a heuristic method is also `NEEDS_REVIEW`. The edge heuristic can demote a
+claim but can never promote one.
 
 A heuristic verdict is never `SUPPORTED`, even when the lexical overlap is
 high. This is intentionally stricter than the old advisory behavior and
@@ -151,10 +159,20 @@ through `DeterministicReportAgent(publication_mode="draft")` (and therefore
 through `LlmReportAgent` via its kwargs); it is an explicit lower-assurance
 mode, never a label for unverified content.
 
+Offline/deterministic runs use H5 heuristic-only verdicts
+(`method=heuristic`, `verified=false`). They can never reach `SUPPORTED`, so a
+verified-mode report from that path is blocked, never verified. For an
+explicitly labelled lower-assurance offline report, construct the agent with
+`publication_mode="draft"`; the gate still validates every claim and citation
+and lists the problems in `report["publication"]`. The gate never turns that
+into `verified`.
+
 If the gate itself raises unexpectedly, `DeterministicReportAgent` catches it,
 records `publication_gate_error` with only the exception type, sets
-`publication_status="blocked"` and `verified=false`. It does not include the
-exception message, claim text or credentials in the report.
+`publication_status="blocked"` and `verified=false`, and appends a generic
+blocked notice to the report content (no exception message, claim text or
+credentials). It does not include the exception message, claim text or
+credentials in the report.
 
 ## 6. Traceability per citation
 
@@ -195,6 +213,7 @@ claim to `SUPPORTED` by itself.
 | `source_record_missing` | source id has no provenance record |
 | `source_unavailable` | deleted/unavailable source or no extractable text |
 | `source_mismatch` | evidence or citation points to different sources in one chain |
+| `evidence_not_cited` | an H5 row does not cite every source in the claim's evidence chain |
 | `citation_without_source` | citation has no source and no resolvable evidence source |
 | `source_ambiguous` | evidence ids come from multiple sources and there is no source id |
 | `missing_evidence` | citation has no resolvable evidence id |
@@ -203,6 +222,7 @@ claim to `SUPPORTED` by itself.
 | `invalid_page` / `missing_page` / `invalid_section` / `invalid_timestamp` | locator defects |
 | `verification_not_found` / `verification_missing` | no usable H5 verdict (warning -> `NEEDS_REVIEW`) |
 | `heuristic_verdict` | heuristic-only supported verdict (warning -> `NEEDS_REVIEW`) |
+| `unverified_verdict` | LLM `supported` verdict without `verified=true` (warning -> `NEEDS_REVIEW`) |
 
 Source-level defects are deduplicated across the claim and citation checks, so
 one unavailable source produces one gate error rather than two.
@@ -221,11 +241,26 @@ page/section/timestamp, extraction method and research run in traceability.
 Claim cites evidence E1, but the H5 row lists citation `[99]` and the report has
 only `[1]`. Result: `blocked`, claim `UNSUPPORTED`, error `citation_missing`.
 
+### Missing verification
+
+A claim has a partial evidence excerpt but no H5 row at all. Result: `blocked`,
+claim `NEEDS_REVIEW`, warning `verification_not_found`. The edge heuristic may
+describe the excerpt as partial; it cannot promote the claim to
+`PARTIALLY_SUPPORTED` without an H5 verdict.
+
+### H5 supported but one evidence edge is partial
+
+The claim cites two excerpts: one supporting, one partial. H5 returns
+`supported`/`llm:`/`verified=true`. Result: `blocked`, claim
+`PARTIALLY_SUPPORTED`. A supported verdict cannot outvote a partial edge; the
+gate requires every evidence edge to be supporting for `SUPPORTED`.
+
 ### Cross-run evidence
 
-Claim cites an evidence id that is not in `gathered_evidence` or this state's
-`live_findings`. Result: `blocked`, `evidence_not_in_run`, `UNSUPPORTED`. The
-gate does not try to find the id in another run or infer its source.
+Claim cites an evidence id that is not in `gathered_evidence`
+(`live_findings` are provenance only). Result: `blocked`,
+`evidence_not_in_run`, `UNSUPPORTED`. The gate does not try to find the id in
+another run or infer its source.
 
 ### Wrong source
 
@@ -288,15 +323,19 @@ records: `blocked`, `no_claim_records`. Neither is silently published.
 
 ## 11. Tests
 
-`tests/unit/test_fv11_publication_gate.py` covers 30 cases, including: valid
+`tests/unit/test_fv11_publication_gate.py` covers 37 test cases (30 test
+functions; the locator test is parametrized into three), including: valid
 supported claim and traceability; missing citation; invalid/cross-run evidence;
 cross-run source; wrong source; citation without evidence; invalid citation
 evidence id; missing/invalid page, section and timestamp; conflicting evidence;
-deleted source; partial evidence; empty report; content without claim records;
-missing verification; heuristic-only verdict; all five status mappings;
+deleted source; partial evidence; empty report; empty synthetic report; content
+without claim records; missing verification (including a partial edge without
+an H5 row); heuristic-only verdict; supported verdict without `verified=true`;
+H5 row missing a claim evidence source; evidence present in findings but not in
+the run; supported verdict with a partial edge; all five status mappings;
 unreferenced invalid citation; draft mode; determinism; input purity; and a
-publication-time gate failure that must stay blocked without leaking the
-exception message.
+publication-time gate failure that must stay blocked, show a notice and not
+leak the exception message.
 
 No database is required for these tests. The full suite runs once under the
 project's test-DB lock rules.
@@ -306,6 +345,8 @@ project's test-DB lock rules.
 Default publication is `verified` mode. Operators who need an explicitly
 labelled lower-assurance report can construct the agent with
 `publication_mode="draft"`; the report is still gated and is never marked
-`verified`. There is no configuration that turns the gate off in verified mode.
+`verified`. Offline/deterministic runs are heuristic-only, so they are blocked
+in verified mode by design; use draft for an explicitly labelled offline
+report. There is no configuration that turns the gate off in verified mode.
 A deployment that needs to persist `Evidence`/`Source` rows separately would
 need a future migration; FV-11 deliberately does not add one.

@@ -391,6 +391,12 @@ class DeterministicReportAgent(ReportAgent):
             }
             report["publication_status"] = "blocked"
             report["verified"] = False
+            content = str(report.get("content") or "")
+            notice = (
+                "## Evidence Publication Gate\n\n"
+                "**Status: blocked — this report is NOT verified.**"
+            )
+            report["content"] = f"{content}\n\n{notice}" if content.strip() else notice
 
         # A-13: evidence/claim scores are part of every report, not just the
         # live-findings path. RAG claim chunks, GraphRAG and the dashboard read

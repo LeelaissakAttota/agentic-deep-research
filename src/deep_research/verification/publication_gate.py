@@ -330,7 +330,9 @@ def _build_index(state: ResearchState, report: Mapping[str, Any]) -> _Index:  # 
             sid = _as_uuid(row.get("source_id"))
             if sid is None:
                 continue
-            run_sources.add(sid)
+            # live_findings are provenance, not run membership: the authoritative
+            # sets are consulted_sources/gathered_evidence. A finding that lists
+            # an id the run never gathered is a broken chain, not an implicit add.
             eids = _uuid_list(row.get("evidence_ids")) + _uuid_list(row.get("evidence_id"))
             excerpt = _text(row.get("excerpt") or row.get("text"))
             available = _available(row, excerpt)
@@ -355,7 +357,6 @@ def _build_index(state: ResearchState, report: Mapping[str, Any]) -> _Index:  # 
                     existing.document_like or doc_like,
                 )
             for eid in eids:
-                run_evidence.add(eid)
                 evidence[eid] = _EvidenceRecord(
                     eid, sid, document, url, page, section, timestamp, method, excerpt, available, doc_like
                 )
@@ -606,6 +607,26 @@ def _check_verification_link(
                     )
                 )
                 hard = True
+    claim_sources = {index.evidence[eid].source_id for eid in evidence_ids if eid in index.evidence}
+    cited_sources = {
+        index.citation_sources[number]
+        for number in citation_numbers
+        if number in index.citation_sources
+    }
+    if claim_sources and citation_numbers and not claim_sources <= cited_sources:
+        missing = sorted(claim_sources - cited_sources)
+        errors.append(
+            _new_issue(
+                "evidence_not_cited",
+                "claim evidence source(s) "
+                + ", ".join(missing[:3])
+                + (" ..." if len(missing) > 3 else "")
+                + " are not cited by the H5 verification row",
+                claim_id=claim_id_value,
+                source_id=missing[0],
+            )
+        )
+        hard = True
     return citation_numbers, errors, hard
 
 
@@ -626,7 +647,7 @@ def _validate_claim(  # noqa: C901 - one branch per validation failure mode
     hard = False
     opposing = False
     partial = False
-    supporting = False
+    insufficient = False
     evidence_ids = _uuid_list(row.get("evidence_ids"))
     raw_evidence = row.get("evidence_ids")
     for value in _invalid_id_strings(raw_evidence):
@@ -648,8 +669,8 @@ def _validate_claim(  # noqa: C901 - one branch per validation failure mode
             opposing = True
         elif relation == "partially_supported":
             partial = True
-        elif relation == "supporting":
-            supporting = True
+        elif relation == "insufficient_evidence":
+            insufficient = True
 
     verification = _match_verification(index, verification_rows, text, evidence_ids)
     citation_numbers, link_errors, link_hard = _check_verification_link(
@@ -673,21 +694,34 @@ def _validate_claim(  # noqa: C901 - one branch per validation failure mode
         status = STATUS_UNSUPPORTED
     elif opposing or verdict == "contradicted":
         status = STATUS_CONFLICTING
+    elif verification is None:
+        # No usable H5 row: the edge heuristic may show partial or opposing
+        # text, but it cannot promote or downgrade a claim to a verified state.
+        status = STATUS_NEEDS_REVIEW
     elif verdict in {"unsupported", "no_evidence", "unverified"}:
         status = STATUS_UNSUPPORTED
-    elif verdict == "partially_supported" or (partial and not supporting):
+    elif partial or insufficient or verdict == "partially_supported":
         status = STATUS_PARTIALLY_SUPPORTED
-    elif verdict == "supported" and (method.startswith("llm:") or verified_flag is True):
+    elif verdict == "supported" and method.startswith("llm:") and verified_flag is True:
         status = STATUS_SUPPORTED
     elif verdict == "supported":
         status = STATUS_NEEDS_REVIEW
-        warnings.append(
-            _new_issue(
-                "heuristic_verdict",
-                "verification is heuristic-only; a supported heuristic verdict is NEEDS_REVIEW, never SUPPORTED",
-                claim_id=claim_id_value,
+        if method.startswith("llm:"):
+            warnings.append(
+                _new_issue(
+                    "unverified_verdict",
+                    "supported verdict lacks verified=true; an LLM verdict must explicitly verify the claim",
+                    claim_id=claim_id_value,
+                )
             )
-        )
+        else:
+            warnings.append(
+                _new_issue(
+                    "heuristic_verdict",
+                    "verification is heuristic-only; a supported heuristic verdict is NEEDS_REVIEW, never SUPPORTED",
+                    claim_id=claim_id_value,
+                )
+            )
     else:
         status = STATUS_NEEDS_REVIEW
         if not any(warning["code"] == "verification_not_found" for warning in warnings):
@@ -913,9 +947,12 @@ def _is_demo_report(report: Mapping[str, Any]) -> bool:
     The deterministic agent labels offline/demo reports with ``synthetic=True``
     and prepends the DEMO banner. Such a report has no claim records to gate and
     is not a real publication; a synthetic report that does carry claims still
-    goes through the full validation path.
+    goes through the full validation path. An empty synthetic report is not a
+    demo publication either: it must fail as an empty report.
     """
     if _rows(report.get("claims")):
+        return False
+    if not _text(report.get("content")).strip():
         return False
     if report.get("synthetic") is True:
         return True
