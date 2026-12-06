@@ -1,7 +1,7 @@
 {
   "suite": "pdf_ocr",
-  "generated_at": "2026-12-06T16:39:46.789200+00:00",
-  "git_sha": "7f273f185f58814382707d51a8a14201e9137c51",
+  "generated_at": "2026-12-06T17:17:33.629429+00:00",
+  "git_sha": "25afdea5ff790d44800e16c8601c2cd7fd1a043e",
   "env": {
     "os": "Windows-11-10.0.26300-SP0",
     "python": "3.12.10"
