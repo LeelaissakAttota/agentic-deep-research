@@ -1,0 +1,634 @@
+{
+  "1": {
+    "31715818": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1041": {
+    "16626264": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    },
+    "25254425": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1062": {
+    "20381484": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1088": {
+    "37549932": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1099": {
+    "7662206": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1146": {
+    "13906581": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1163": {
+    "15305881": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1180": {
+    "31272411": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1185": {
+    "16737210": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1191": {
+    "30655442": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1194": {
+    "11419230": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1213": {
+    "14407673": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1241": {
+    "4427392": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1271": {
+    "13768432": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1272": {
+    "17081238": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1282": {
+    "23649163": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1316": {
+    "27910499": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1336": {
+    "27910499": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1352": {
+    "12885341": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "1370": {
+    "2425364": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "141": {
+    "14437255": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    },
+    "6955746": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "143": {
+    "10582939": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "148": {
+    "1084345": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "218": {
+    "21366394": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "239": {
+    "14079881": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "298": {
+    "39381118": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "3": {
+    "14717500": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "300": {
+    "3553087": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "314": {
+    "4347374": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "380": {
+    "19005293": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "385": {
+    "9767444": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    },
+    "9955779": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "411": {
+    "14924526": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "415": {
+    "6309659": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "436": {
+    "14637235": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "439": {
+    "4423559": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "443": {
+    "10165258": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "508": {
+    "13980338": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "513": {
+    "13230773": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "54": {
+    "49556906": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "551": {
+    "33499189": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "569": {
+    "23460562": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "575": {
+    "10300888": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "577": {
+    "5289038": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "641": {
+    "31554917": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    },
+    "5912283": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "690": {
+    "18750453": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "702": {
+    "4350400": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "723": {
+    "5531479": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "729": {
+    "26851674": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "742": {
+    "32159283": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "744": {
+    "8460275": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "756": {
+    "2831620": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "793": {
+    "8551160": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "811": {
+    "19799455": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "821": {
+    "8646760": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "823": {
+    "15319019": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "837": {
+    "15928989": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "839": {
+    "1469751": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "882": {
+    "14803797": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "903": {
+    "10648422": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  },
+  "957": {
+    "123859": {
+      "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+      "grade": 1,
+      "label_source": "human",
+      "license": "CC BY 4.0",
+      "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+      "original_grade": 1
+    }
+  }
+}

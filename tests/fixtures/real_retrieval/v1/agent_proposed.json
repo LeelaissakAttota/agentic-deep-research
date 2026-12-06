@@ -1,0 +1,18 @@
+{
+  "_provenance": {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "dataset": "beir-scifact",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "licenses": {
+      "abstracts_from_s2orc": "ODC-By 1.0",
+      "beir_packaging_code": "Apache 2.0",
+      "claims_and_annotations": "CC BY 4.0",
+      "scifact_code": "Apache 2.0"
+    },
+    "modified_derivative": true,
+    "seed": 20261206,
+    "subset_version": "v1"
+  },
+  "labels": {},
+  "note": "No agent-proposed labels. Future additions must set label_source='agent-proposed' and needs_human_review=true, and are excluded from scoring by load_fixture()."
+}
