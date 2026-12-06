@@ -86,6 +86,17 @@ sa.Index(
 )
 # Created by Alembic 0006 (see research_sessions above).
 sa.Index("ix_adr_rag_doc_chunks_tenant_id", rag_doc_chunks.c.tenant_id)
+# ADR-FV-04 / Alembic 0007: partial expression HNSW index for the canonical
+# 256-dimension hashing embeddings. Declared here so Alembic autogenerate/check
+# reports no drift. The expression is textual to match the migration DDL.
+sa.Index(
+    "ix_adr_rag_doc_chunks_embedding_hnsw",
+    sa.text("embedding::vector(256)"),
+    _table=rag_doc_chunks,  # SQLAlchemy cannot infer a table from a pure text expression
+    unique=False,
+    postgresql_using="hnsw",
+    postgresql_where=sa.text("vector_dims(embedding) = 256"),
+)
 
 
 def _table_name(object_: object, name: str | None) -> str | None:

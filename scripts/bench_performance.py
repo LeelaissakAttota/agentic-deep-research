@@ -7,8 +7,9 @@
 
 The machine-readable output is ``docs/benchmarks/results/performance.json`` by
 default; the dashboard reads that file. No schema, data, dependency or network
-change is made. The benchmark database name is overridden only inside this
-process, and no URL (or part of one) is ever printed.
+change is made. The benchmark URL is derived in-process and passed explicitly to
+callers; ``ADR_TEST_DATABASE_URL`` is never mutated, and no URL (or part of one)
+is ever printed.
 
 Usage:
     uv run python scripts/bench_performance.py
@@ -125,7 +126,12 @@ def _read_test_url() -> str:
 
 
 def _bench_url() -> tuple[str | None, str | None]:
-    """Derive the process-only benchmark URL; refuse anything but loopback :5433."""
+    """Derive the process-only benchmark URL; refuse anything but loopback :5433.
+
+    Returns ``(url, reason)``. The derived URL is passed explicitly to callers;
+    ``os.environ`` is deliberately left untouched so a benchmark run cannot leak
+    its isolated database name into later tests in the same process.
+    """
     raw = _read_test_url()
     if not raw:
         return None, "ADR_TEST_DATABASE_URL is absent (no PostgreSQL benchmark URL)"
@@ -140,7 +146,6 @@ def _bench_url() -> tuple[str | None, str | None]:
         target = parsed.set(database=BENCH_DB_NAME).render_as_string(hide_password=False)
     except Exception:
         return None, "ADR_TEST_DATABASE_URL could not be parsed as a PostgreSQL URL"
-    os.environ["ADR_TEST_DATABASE_URL"] = target
     return target, None
 
 

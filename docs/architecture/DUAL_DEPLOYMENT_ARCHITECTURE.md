@@ -25,6 +25,8 @@ Tenant context derived from authenticated identity + authorized membership (neve
 ## 4. Storage & data
 
 - Authoritative state: PostgreSQL (mandatory). RAG: pgvector (exact; HNSW optional).
+  *(Correction 2026-12-06: the optional HNSW index is the reversible Alembic revision
+  `0007_hnsw_rag_embedding`, covering 256-dimension rows; other dimensions stay exact.)*
 - Artifacts: `ArtifactStore` (local/S3/NAS). Tenant-scoped paths in SaaS.
 - Backups: logical + PITR (verified); full-cluster restore is operator procedure.
 

@@ -16,6 +16,7 @@ import math
 import random
 import sys
 import tempfile
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -32,7 +33,7 @@ from deep_research.rag.service import RagService, _terms  # noqa: E402
 
 DEFAULT_FIXTURE = ROOT / "tests" / "fixtures" / "retrieval_eval"
 MODES = ("bm25", "vector", "hybrid", "graphrag")
-METRICS = ("recall@5", "recall@10", "mrr@10", "ndcg@10")
+METRICS = ("recall@5", "recall@10", "precision@5", "precision@10", "mrr@10", "ndcg@10")
 K_VALUES = (5, 10)
 SEED = 0
 RUN_ID = "retrieval-eval"
@@ -75,6 +76,12 @@ def recall_at_k(ranked: Sequence[str], relevant: set[str], k: int) -> float:
     return len(set(ranked[:k]) & relevant) / len(relevant) if relevant else 0.0
 
 
+def precision_at_k(ranked: Sequence[str], relevant: set[str], k: int) -> float:
+    """Fraction of the top-k results that are relevant (0.0 for an empty cut-off)."""
+    top = list(ranked[:k])
+    return sum(1 for doc_id in top if doc_id in relevant) / len(top) if top else 0.0
+
+
 def reciprocal_rank(ranked: Sequence[str], relevant: set[str], k: int = 10) -> float:
     for rank, doc_id in enumerate(ranked[:k], start=1):
         if doc_id in relevant:
@@ -99,6 +106,8 @@ def score_ranking(ranked: Sequence[str], grades: Mapping[str, int]) -> dict[str,
     raw = {
         "recall@5": recall_at_k(ranked, relevant, 5),
         "recall@10": recall_at_k(ranked, relevant, 10),
+        "precision@5": precision_at_k(ranked, relevant, 5),
+        "precision@10": precision_at_k(ranked, relevant, 10),
         "mrr@10": reciprocal_rank(ranked, relevant, 10),
         "ndcg@10": ndcg_at_k(ranked, grades, 10),
     }
@@ -118,8 +127,12 @@ def _service(embedder: HashingEmbedder, index: LocalIndex, count: int, *, kg: bo
     return RagService(settings, embedder, index)
 
 
-def evaluate(directory: Path, *, dim: int = 256) -> dict[str, Any]:
-    """Run all four modes over the fixture and return deterministic summary + per-query scores."""
+def evaluate(directory: Path, *, dim: int = 256, measure_latency: bool = False) -> dict[str, Any]:
+    """Run all four modes over the fixture and return deterministic scores.
+
+    Wall-clock latency is an observation, not a gate. It is opt-in so repeated
+    calls used as a determinism check stay byte-identical.
+    """
     random.seed(SEED)  # no RNG is used, but pin it so future additions stay reproducible
     corpus, queries, qrels = load_fixture(directory)
     embedder = HashingEmbedder(dim)
@@ -151,16 +164,32 @@ def evaluate(directory: Path, *, dim: int = 256) -> dict[str, Any]:
 
         per_query: list[dict[str, Any]] = []
         totals = {mode: {name: 0.0 for name in METRICS} for mode in MODES}
+        latency_ms = {mode: 0.0 for mode in MODES}
+
+        def timed(mode: str, fn: Any) -> Any:
+            """Wall-clock retrieval time; observation only, never a pass/fail gate."""
+            if not measure_latency:
+                return fn()
+            started = time.perf_counter()
+            value = fn()
+            latency_ms[mode] += (time.perf_counter() - started) * 1000.0
+            return value
+
         for row in queries:
             qid, query, grades = str(row["qid"]), str(row["query"]), qrels[str(row["qid"])]
             rankings: dict[str, list[str]] = {
-                "bm25": rank_by(ids, bm25_scores(_terms(query), doc_texts)),
-                "vector": [chunk.chunk_id for chunk, _ in index.vector_search(embedder.embed([query])[0], len(ids))],
-                "hybrid": [h.chunk.chunk_id for h in hybrid.search(query, k=len(ids))],
+                "bm25": timed("bm25", lambda: rank_by(ids, bm25_scores(_terms(query), doc_texts))),
+                "vector": timed(
+                    "vector",
+                    lambda: [chunk.chunk_id for chunk, _ in index.vector_search(embedder.embed([query])[0], len(ids))],
+                ),
+                "hybrid": timed("hybrid", lambda: [h.chunk.chunk_id for h in hybrid.search(query, k=len(ids))]),
             }
             if graph is not None:
                 try:
-                    rankings["graphrag"] = [h.chunk.chunk_id for h in graph.search(query, k=len(ids))]
+                    rankings["graphrag"] = timed(
+                        "graphrag", lambda: [h.chunk.chunk_id for h in graph.search(query, k=len(ids))]
+                    )
                 except Exception as exc:  # noqa: BLE001 - keep the other modes measurable
                     skipped["graphrag"] = f"{type(exc).__name__}: {exc}"
                     graph = None
@@ -171,7 +200,12 @@ def evaluate(directory: Path, *, dim: int = 256) -> dict[str, Any]:
                     totals[mode][name] += value
 
     available = [mode for mode in MODES if mode not in skipped]
-    summary = {mode: {name: round(totals[mode][name] / len(queries), 4) for name in METRICS} for mode in available}
+    count = len(queries)  # guard: an empty query set averages to 0.0, never ZeroDivisionError
+
+    def _avg(total: float) -> float:
+        return round(total / count, 4) if count else 0.0
+
+    summary = {mode: {name: _avg(totals[mode][name]) for name in METRICS} for mode in available}
     return {
         "fixture": str(directory),
         "embedder": embedder.name,
@@ -181,25 +215,33 @@ def evaluate(directory: Path, *, dim: int = 256) -> dict[str, Any]:
         "k_values": list(K_VALUES),
         "modes": available,
         "metrics": summary,
+        "latency_ms_per_query": (
+            {mode: _avg(latency_ms[mode]) for mode in available} if measure_latency else {}
+        ),
         "skipped": skipped,
         "per_query": per_query,
     }
 
 
 def to_markdown(result: dict[str, Any]) -> str:
+    latency = result.get("latency_ms_per_query", {})
     lines = [
         f"documents={result['documents']} queries={result['queries']} embedder={result['embedder']} seed={result['seed']}",
         "",
-        "| Mode | recall@5 | recall@10 | MRR@10 | nDCG@10 |",
-        "|---|---:|---:|---:|---:|",
+        "| Mode | recall@5 | recall@10 | precision@5 | precision@10 | MRR@10 | nDCG@10 | ms/query |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for mode in MODES:
         if mode in result["skipped"]:
             reason = str(result["skipped"][mode]).replace("|", "\\|")
-            lines.append(f"| {mode} | skipped: {reason} | - | - | - |")
+            lines.append(f"| {mode} | skipped: {reason} | - | - | - | - | - | - |")
         elif mode in result["metrics"]:
             m = result["metrics"][mode]
-            lines.append(f"| {mode} | {m['recall@5']:.4f} | {m['recall@10']:.4f} | {m['mrr@10']:.4f} | {m['ndcg@10']:.4f} |")
+            ms = f"{latency[mode]:.4f}" if mode in latency else "-"
+            lines.append(
+                f"| {mode} | {m['recall@5']:.4f} | {m['recall@10']:.4f} | {m['precision@5']:.4f} | "
+                f"{m['precision@10']:.4f} | {m['mrr@10']:.4f} | {m['ndcg@10']:.4f} | {ms} |"
+            )
     return "\n".join(lines)
 
 
@@ -208,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fixture", type=Path, default=DEFAULT_FIXTURE)
     parser.add_argument("--out", type=Path, default=None, help="write the full JSON result here (default: stdout table only)")
     args = parser.parse_args(argv)
-    result = evaluate(args.fixture)
+    result = evaluate(args.fixture, measure_latency=True)
     print(to_markdown(result))
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)

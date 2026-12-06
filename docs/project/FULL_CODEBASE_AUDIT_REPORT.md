@@ -360,6 +360,11 @@ F5's own spec (`PHASE4_F5_IMPLEMENTATION_SPEC.md:3–10, 28–36, 141–161`) st
 
 ~30 routes: runs CRUD, step approval/rejection/retry, logs + SSE stream, audit tail, masked key store, shares (fragment-token bootstrap), artifacts, clips. Authentication is the shared admin token or `control:admin` scope. **No tenant context is established by this app**; runs live in a process-local `RunManager`. This is consistent with a loopback operator tool, not a SaaS surface.
 
+> **Correction (2026-12-06):** superseded. The control app now installs a tenant context for
+> tenant-bound tokens (`_ControlTenantMiddleware`); run routes, artifact saves, approvals and
+> audit reads resolve run ownership and return 404 for out-of-tenant run ids. The legacy admin
+> token keeps the single-operator model. The finding above is kept as written for history.
+
 ### 14.3 Dashboard (`dashboard/app.py`, 1,669 lines)
 
 Streamlit app with research intake, run history, assistant chat, knowledge base, memory, charts, export and scale status. `rag_service()` (`dashboard/app.py:250–255`) calls non-tenant-aware `build_service()`; if the dashboard were exposed to multiple tenants its KB search would be unscoped (F-18).

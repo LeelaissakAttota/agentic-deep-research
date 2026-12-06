@@ -70,7 +70,10 @@ def _privileges(engine: sa.Engine, table: str) -> tuple[bool, bool]:
 
 
 def test_head_is_the_s13_revision() -> None:
-    assert REQUIRED_ALEMBIC_HEAD in {"0006a_s13_app_metadata_read", "0006b_hitl_state", "0006c_run_token_usage"}
+    # Additive revisions after S-13 keep the metadata-read grants intact.
+    assert REQUIRED_ALEMBIC_HEAD in {
+        "0006a_s13_app_metadata_read", "0006b_hitl_state", "0006c_run_token_usage", "0007_hnsw_rag_embedding"
+    }
 
 
 def test_app_role_reads_version_tables_only_and_passes_runtime_checks(pg_schema, pg_test_url: str) -> None:

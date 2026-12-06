@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -122,6 +123,29 @@ def test_dedup_confusion_counts_match_labelled_pairs() -> None:
     tp, fp, fn = bench.dedup_confusion(fixture)
     assert tp + fn == expected_pairs
     assert fp >= 0 and fn > 0  # content-only and reworded groups are not detected by the existing detector
+
+
+def test_bench_url_derives_isolated_url_without_mutating_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = "postgresql+psycopg://benchuser@127.0.0.1:5433/adr_test"
+    monkeypatch.setenv("ADR_TEST_DATABASE_URL", original)
+    url, reason = bench._bench_url()
+    assert reason is None and url is not None
+    assert url != original and url.endswith("/" + bench.BENCH_DB_NAME)
+    assert os.environ["ADR_TEST_DATABASE_URL"] == original
+
+
+def test_main_preserves_test_database_url_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a bench run must not leak its isolated DB name into later tests."""
+    original = "postgresql+psycopg://benchuser@127.0.0.1:5433/adr_test"
+    monkeypatch.setenv("ADR_TEST_DATABASE_URL", original)
+    output = tmp_path / "performance.json"
+    assert bench.main(["--output", str(output), "--requests-per-level", "25"]) == 0
+    assert os.environ["ADR_TEST_DATABASE_URL"] == original
+    _assert_schema(json.loads(output.read_text(encoding="utf-8")))
 
 
 def test_main_end_to_end_writes_valid_json(tmp_path: Path) -> None:

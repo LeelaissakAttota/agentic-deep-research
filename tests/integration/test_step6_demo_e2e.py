@@ -93,7 +93,7 @@ def test_offline_demo_run_persists_indexes_and_reuses_prior_work(
     assert chunks > 0 and foreign == 0  # reports indexed into the tenant's pgvector pool only
 
     report = second.report or {}  # type: ignore[attr-defined]
-    assert "rag_context_error" not in report
+    assert "rag_context_error" not in report, report.get("rag_context_error")
     context = report.get("rag_context")
     assert isinstance(context, dict) and context["kg"] is True and context["advisory_hits"] >= 1
     assert "KG" in str(context["retrieval"])
