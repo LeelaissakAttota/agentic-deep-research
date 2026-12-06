@@ -1,0 +1,782 @@
+[
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1",
+    "query": "0-dimensional biomaterials show inductive properties."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1041",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1041",
+    "query": "Replacement of histone H2A with H2A.Z slows gene activation in yeasts by stabilizing +1 nucleosomes."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1062",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1062",
+    "query": "S-nitrosylated GAPDH physiologically transnitrosylates histone deacetylases."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1088",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1088",
+    "query": "Silencing of Bcl2 is important for the maintenance and progression of tumors."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1099",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1099",
+    "query": "Statins decrease blood cholesterol."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1146",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1146",
+    "query": "Teaching hospitals do not provide better care than non-teaching hospitals."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1163",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1163",
+    "query": "The DdrB protein from Deinococcus radiodurans is an alternative SSB."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1180",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1180",
+    "query": "The PRR MDA5 is a sensor of RNA virus infection."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1185",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1185",
+    "query": "The US health care system can save up to $750 million if 7% of patients waiting for kidney transplants participate in the optimized national kidney paired donation program."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1191",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1191",
+    "query": "The amount of publicly available DNA data doubles every 10 years."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1194",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1194",
+    "query": "The arm density of TatAd complexes is due to structural rearrangements within Class1 TatAd complexes such as the 'charge zipper mechanism'."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1213",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1213",
+    "query": "The deregulated and prolonged activation of monocytes has deleterious effects in inflammatory diseases."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1241",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1241",
+    "query": "The myocardial lineage develops from cardiac progenitors of mesodermal origin."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1271",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1271",
+    "query": "The severity of cardiac involvement in amyloidosis can be described by the degree of transmurality of late gadolinium enhancement in MRI."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1272",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1272",
+    "query": "The single flash-evoked ERG b-wave is generated by activity of ON-bipolar cells."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1282",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1282",
+    "query": "Therapeutic use of the drug Dapsone to treat pyoderma gangrenous is based on anecdotal evidence."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1316",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1316",
+    "query": "Transferred UCB T cells acquire a memory-like phenotype in recipients."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1336",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1336",
+    "query": "UCB T cells reduce TCR diversity after transplantation."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1352",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1352",
+    "query": "Upregulation of mosGCTL-1 is induced upon infection with West Nile virus."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "1370",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "1370",
+    "query": "Vitamin D deficiency is unrelated to birth weight."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "141",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "141",
+    "query": "Auditory entrainment is strengthened when people see congruent visual and auditory information."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "143",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "143",
+    "query": "Autologous transplantation of mesenchymal stem cells causes fewer opportunistic infections than induction therapy with anti-interleukin-2 receptor antibodies."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "148",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "148",
+    "query": "Autophagy declines in aged organisms."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "218",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "218",
+    "query": "CX3CR1 on the Th2 cells promotes airway inflammation."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "239",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "239",
+    "query": "Cellular aging closely links to an older appearance."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "298",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "298",
+    "query": "Cytochrome c is released from the mitochondrial intermembrane space to cytosol during apoptosis."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "3",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "3",
+    "query": "1,000 genomes project enables mapping of genetic sequence variation consisting of rare variants with larger penetrance effects than common variants."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "300",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "300",
+    "query": "Cytosolic proteins bind to iron-responsive elements on mRNAs coding for DMT1. Cytosolic proteins bind to iron-responsive elements on mRNAs coding for proteins involved in iron uptake."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "314",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "314",
+    "query": "Deamination of cytidine to uridine on the minus strand of viral DNA results in catastrophic G-to-A mutations in the viral genome."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "380",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "380",
+    "query": "Enhanced early production of inflammatory chemokines improves viral control in the lung."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "385",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "385",
+    "query": "Epigenetic modulating agents (EMAs) modulate antitumor immune response in a cancer model system."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "411",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "411",
+    "query": "Febrile seizures reduce the threshold for development of epilepsy."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "415",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "415",
+    "query": "Female carriers of the Apolipoprotein E4 (APOE4) allele have increased risk for dementia."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "436",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "436",
+    "query": "Free histones are degraded by a Rad53-dependent mechanism once DNA has been replicated."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "439",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "439",
+    "query": "Fz/PCP-dependent Pk localizes to the anterior membrane of neuroectoderm cells during zebrafish neuralation"
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "443",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "443",
+    "query": "GATA-3 is important for hematopoietic stem cell (HSC) function."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "508",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "508",
+    "query": "Hematopoietic Stem Cell purification reaches purity rate of up to 50%."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "513",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "513",
+    "query": "High cardiopulmonary fitness causes increased mortality rate."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "54",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "54",
+    "query": "AMP-activated protein kinase (AMPK) activation increases inflammation-related fibrosis in the lungs."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "551",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "551",
+    "query": "ITAM phosphorylation prevents the transfer of the T cell receptor (TCR) signal from the echo-domain to the cytoplasmic tail of the T cell receptor (TCR)."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "569",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "569",
+    "query": "In adult tissue, most T cells are memory T cells."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "575",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "575",
+    "query": "In domesticated populations of Saccharomyces cerevisiae, whole chromosome aneuploidy is very uncommon."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "577",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "577",
+    "query": "In mice, P. chabaudi parasites are able to proliferate faster early in infection when inoculated at lower numbers than when inoculated at high numbers."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "641",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "641",
+    "query": "Insomnia can be effectively treated with cognitive behavioral therapy."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "690",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "690",
+    "query": "Less than 10% of the gabonese children with Schimmelpenning-Feuerstein-Mims syndrome (SFM) had a plasma lactate of more than 5mmol/L."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "702",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "702",
+    "query": "Localization of PIN1 in the roots of Arabidopsis does not require VPS9a"
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "723",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "723",
+    "query": "Ly49Q directs the organization of neutrophil migration to inflammation sites by regulating membrane raft functions."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "729",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "729",
+    "query": "Lymphadenopathy is observed in knockin mouse lacking the SHP-2 MAPK pathway."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "742",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "742",
+    "query": "Macrolides have no protective effect against myocardial infarction."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "744",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "744",
+    "query": "Macropinocytosis contributes to a cell's supply of amino acids via the intracellular uptake of protein."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "756",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "756",
+    "query": "Many proteins in human cells can be post-translationally modified at lysine residues via acetylation."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "793",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "793",
+    "query": "Mitochondria are uninvolved in apoptosis."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "811",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "811",
+    "query": "Mutant mice lacking SVCT2 have greatly increased ascorbic acid levels in both brain and adrenals."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "821",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "821",
+    "query": "N-terminal cleavage reduces success identifying transcription start sites."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "823",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "823",
+    "query": "N348I mutations cause resistance to zidovudine (AZT)."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "837",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "837",
+    "query": "NR5A2 is important in development of endometrial tissues."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "839",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "839",
+    "query": "Nanoparticles can be targeted against specific cell types by incorporating aptamers into lipid nanoparticles."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "882",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "882",
+    "query": "Omnivores produce less trimethylamine N-oxide from dietary I-carnitine than vegetarians."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "903",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "903",
+    "query": "PD-1 triggering on monocytes reduces IL-10 production by monocytes."
+  },
+  {
+    "attribution": "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), arXiv:2004.14974; modified derivative (sampled, seed 20261206)",
+    "license": "CC BY 4.0",
+    "license_source": "https://github.com/allenai/scifact/blob/master/LICENSE.md",
+    "provenance": {
+      "dataset": "beir-scifact",
+      "original_id": "957",
+      "source_file": "queries.jsonl",
+      "subset_version": "v1"
+    },
+    "qid": "957",
+    "query": "Podocytes are motile and migrate in the presence of injury."
+  }
+]

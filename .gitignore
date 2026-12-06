@@ -163,3 +163,4 @@ callsites.json
 docs/DASHBOARD_VIDEO_WALKTHROUGH.md
 *.sql
 adr-backups/
+/tests/fixtures/real_retrieval/raw_cache/

@@ -1,0 +1,351 @@
+{
+  "suite": "pdf_ocr",
+  "generated_at": "2026-12-06T17:17:33.629429+00:00",
+  "git_sha": "25afdea5ff790d44800e16c8601c2cd7fd1a043e",
+  "env": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "results": [
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "native.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "native.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "native.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "mixed.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "mixed.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "mixed.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "image_only.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "multicolumn.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "multicolumn.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "multicolumn.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "tables.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "table_cell_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "tables.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "caption_association_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "tables.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "tables.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "figures.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "figures.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "caption_association_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "figures.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "figures.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "equation.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "equation.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "equation.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "rotated.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "rotated.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "rotated.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "empty_page.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "empty_page.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "empty_page.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "large.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "page_ref_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "large.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "coverage",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "large.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ingest",
+      "metric": "classification_accuracy",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "corrupt.pdf",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_only.pdf",
+      "status": "skipped",
+      "reason": "no OCR engine available: rapidocr_onnxruntime not installed; pytesseract not installed; tesseract binary not on PATH"
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_only.pdf",
+      "status": "skipped",
+      "reason": "no OCR engine available: rapidocr_onnxruntime not installed; pytesseract not installed; tesseract binary not on PATH"
+    },
+    {
+      "capability": "ocr",
+      "metric": "human_verified_scan_accuracy",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "owner-provided scans",
+      "status": "skipped",
+      "reason": "pending owner-provided human-verified scan data; synthetic fixtures are not real scans"
+    }
+  ]
+}
