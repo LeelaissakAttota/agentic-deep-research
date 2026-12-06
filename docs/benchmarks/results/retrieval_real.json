@@ -1,0 +1,371 @@
+{
+  "suite": "retrieval-real",
+  "generated_at": "2026-12-06T14:41:56.279234+00:00",
+  "git_sha": "7f273f185f58814382707d51a8a14201e9137c51",
+  "env": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "results": [
+    {
+      "capability": "bm25",
+      "metric": "p@5",
+      "value": 0.1967,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "p@10",
+      "value": 0.1,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "r@5",
+      "value": 0.9167,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "r@10",
+      "value": 0.9333,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "mrr@10",
+      "value": 0.8296,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "ndcg@10",
+      "value": 0.8539,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "evidence_coverage@10",
+      "value": 0.9333,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "latency_p50_ms",
+      "value": 4.5272,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "bm25",
+      "metric": "latency_p95_ms",
+      "value": 12.0979,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "p@5",
+      "value": 0.09,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "p@10",
+      "value": 0.0567,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "r@5",
+      "value": 0.4083,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "r@10",
+      "value": 0.525,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "mrr@10",
+      "value": 0.3437,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "ndcg@10",
+      "value": 0.3826,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "evidence_coverage@10",
+      "value": 0.55,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "latency_p50_ms",
+      "value": 10.204,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "vector",
+      "metric": "latency_p95_ms",
+      "value": 19.6984,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "p@5",
+      "value": 0.18,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "p@10",
+      "value": 0.0933,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "r@5",
+      "value": 0.8333,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "r@10",
+      "value": 0.8667,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "mrr@10",
+      "value": 0.6437,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "ndcg@10",
+      "value": 0.6946,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "evidence_coverage@10",
+      "value": 0.8667,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "latency_p50_ms",
+      "value": 93.0473,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "hybrid",
+      "metric": "latency_p95_ms",
+      "value": 207.4303,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "p@5",
+      "value": 0.1733,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "p@10",
+      "value": 0.0933,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "r@5",
+      "value": 0.8,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "r@10",
+      "value": 0.8667,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "mrr@10",
+      "value": 0.6431,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "ndcg@10",
+      "value": 0.695,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "evidence_coverage@10",
+      "value": 0.8667,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "latency_p50_ms",
+      "value": 123.7636,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "graphrag",
+      "metric": "latency_p95_ms",
+      "value": 276.6468,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "BEIR SciFact v1: 200 docs / 60 queries, hashing-256, seed 20261206, 64 human qrels; licenses: CC BY 4.0 annotations + ODC-By 1.0 abstracts (https://github.com/allenai/scifact/blob/master/LICENSE.md); Wadden et al., EMNLP 2020, arXiv:2004.14974; modified derivative seed 20261206",
+      "status": "measured",
+      "reason": null
+    }
+  ]
+}
