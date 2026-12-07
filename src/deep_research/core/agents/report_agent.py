@@ -88,7 +88,8 @@ class DeterministicReportAgent(ReportAgent):
     def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
                  live_verify_max_sources: int = 5, live_fetcher: Any | None = None,
                  synthetic: bool = True, claim_verification_enabled: bool | None = None,
-                 rag: Any | None = None, rag_session_id: str | None = None) -> None:
+                 rag: Any | None = None, rag_session_id: str | None = None,
+                 publication_mode: str = "verified") -> None:
         self.verifier = verifier
         self.live_verify = live_verify
         self.live_verify_max_sources = live_verify_max_sources
@@ -98,6 +99,9 @@ class DeterministicReportAgent(ReportAgent):
         self.synthetic = synthetic
         # None => follow DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED (on by default, H5).
         self.claim_verification_enabled = claim_verification_enabled
+        if publication_mode not in {"verified", "draft"}:
+            raise ValueError("publication_mode must be 'verified' or 'draft'")
+        self.publication_mode = publication_mode
         self.rag = rag
         self.rag_session_id = rag_session_id
 
@@ -362,6 +366,37 @@ class DeterministicReportAgent(ReportAgent):
             error_type = type(exc).__name__
             _logger.warning("contradiction_detection_failed", operation="contradictions", error_type=error_type)
             report["contradiction_advisory_error"] = {"operation": "contradictions", "error_type": error_type}
+
+        # FV-11: publication gate. This is the last deterministic check before
+        # the report is handed to the supervisor/persistence layer. It must not
+        # raise on bad input: a gate failure is itself a blocked publication.
+        # Expose the synthetic label first so the gate can exempt offline/demo
+        # reports that carry no claim records; the banner is applied last.
+        report["synthetic"] = self.synthetic
+        try:
+            from deep_research.verification.publication_gate import apply_publication_gate
+
+            apply_publication_gate(report, state, mode=self.publication_mode)
+        except Exception as exc:
+            error_type = type(exc).__name__
+            _logger.warning("publication_gate_failed", operation="publication_gate", error_type=error_type)
+            report["publication_gate_error"] = {"operation": "publication_gate", "error_type": error_type}
+            report["publication"] = {
+                "schema_version": "1.0",
+                "task": "FV-11",
+                "mode": self.publication_mode,
+                "status": "blocked",
+                "verified": False,
+                "error": {"operation": "publication_gate", "error_type": error_type},
+            }
+            report["publication_status"] = "blocked"
+            report["verified"] = False
+            content = str(report.get("content") or "")
+            notice = (
+                "## Evidence Publication Gate\n\n"
+                "**Status: blocked — this report is NOT verified.**"
+            )
+            report["content"] = f"{content}\n\n{notice}" if content.strip() else notice
 
         # A-13: evidence/claim scores are part of every report, not just the
         # live-findings path. RAG claim chunks, GraphRAG and the dashboard read
