@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from deep_research.audio_video_ingest.models import (
     AUDIO,
@@ -33,7 +34,7 @@ def is_supported_media(path: str | Path) -> bool:
     return suffix_kind(path) != UNKNOWN
 
 
-def supported_formats() -> dict[str, list[str]]:
+def supported_formats() -> dict[str, Any]:
     return {
         "audio": sorted(AUDIO_EXTENSIONS),
         "video": sorted(VIDEO_EXTENSIONS),

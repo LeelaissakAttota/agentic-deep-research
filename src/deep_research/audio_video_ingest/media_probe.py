@@ -117,7 +117,7 @@ def _ffprobe_json(path: Path) -> dict[str, Any]:
     return dict(info) if isinstance(info, dict) else {}
 
 
-def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetadata:
+def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetadata:  # noqa: C901
     """Return metadata or a ``MediaMetadata(status=...)``; raise nothing for corrupt input."""
 
     source = Path(path)
@@ -141,18 +141,18 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
     if not ffprobe_path():
         # Fallback PyAV
         try:
-            import av  # type: ignore[import-not-found]
+            import av
 
-            with av.open(str(source)) as container:  # type: ignore[no-any-return]
-                duration = float(container.duration or 0) / 1_000_000.0
-                has_video = bool(container.streams.video)
-                has_audio = bool(container.streams.audio)
-                media_type = VIDEO if has_video else (AUDIO if has_audio else kind_by_suffix)
-                audio_streams = len(container.streams.audio)
-                video_streams = len(container.streams.video)
-                return MediaMetadata(source_file=source_file, media_type=media_type, size_bytes=size_bytes,
-                                     duration_seconds=duration, audio_streams=audio_streams,
-                                     video_streams=video_streams, has_audio=has_audio, has_video=has_video)
+            with av.open(str(source)) as container:
+                av_duration = float(container.duration or 0) / 1_000_000.0
+                av_has_video = bool(container.streams.video)
+                av_has_audio = bool(container.streams.audio)
+                av_media_type = VIDEO if av_has_video else (AUDIO if av_has_audio else kind_by_suffix)
+                av_audio_streams = len(container.streams.audio)
+                av_video_streams = len(container.streams.video)
+                return MediaMetadata(source_file=source_file, media_type=av_media_type, size_bytes=size_bytes,
+                                     duration_seconds=av_duration, audio_streams=av_audio_streams,
+                                     video_streams=av_video_streams, has_audio=av_has_audio, has_video=av_has_video)
         except Exception:
             return MediaMetadata(source_file=source_file, media_type=kind_by_suffix, size_bytes=size_bytes,
                                  status=CORRUPT_MEDIA, warnings=("no ffprobe; PyAV could not read file",))
@@ -167,10 +167,10 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
     fmt = info.get("format") or {}
     if not isinstance(fmt, dict):
         fmt = {}
-    audio_streams = [s for s in streams if isinstance(s, dict) and s.get("codec_type") == "audio"]
-    video_streams = [s for s in streams if isinstance(s, dict) and s.get("codec_type") == "video"]
-    has_audio = bool(audio_streams)
-    has_video = bool(video_streams)
+    audio_stream_list = [s for s in streams if isinstance(s, dict) and s.get("codec_type") == "audio"]
+    video_stream_list = [s for s in streams if isinstance(s, dict) and s.get("codec_type") == "video"]
+    has_audio = bool(audio_stream_list)
+    has_video = bool(video_stream_list)
     # A video-only container is still video; an audio-only file is audio.
     media_type = VIDEO if has_video else (AUDIO if has_audio else kind_by_suffix)
     duration_raw = fmt.get("duration")
@@ -184,12 +184,12 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
         for s in streams:
             if isinstance(s, dict) and s.get("duration") not in (None, "N/A"):
                 try:
-                    duration = float(s["duration"])  # type: ignore[arg-type]
+                    duration = float(s["duration"])
                     break
                 except (TypeError, ValueError):
                     continue
-    audio0 = audio_streams[0] if audio_streams else {}
-    video0 = video_streams[0] if video_streams else {}
+    audio0 = audio_stream_list[0] if audio_stream_list else {}
+    video0 = video_stream_list[0] if video_stream_list else {}
 
     def _int(val: Any) -> int | None:
         try:
@@ -210,8 +210,8 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
         duration_seconds=duration,
         size_bytes=size_bytes if size_bytes is not None else _int(fmt.get("size")),
         bit_rate=bit_rate,
-        audio_streams=len(audio_streams),
-        video_streams=len(video_streams),
+        audio_streams=len(audio_stream_list),
+        video_streams=len(video_stream_list),
         has_audio=has_audio,
         has_video=has_video,
         audio_codec=str(audio0.get("codec_name")) if audio0.get("codec_name") else None,

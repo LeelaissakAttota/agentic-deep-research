@@ -7,7 +7,7 @@ from pathlib import Path
 
 from deep_research.audio_video_ingest.media_probe import probe_media, require_ffmpeg
 from deep_research.audio_video_ingest.models import MISSING_AUDIO_TRACK, MediaMetadata
-from deep_research.media.errors import MediaError, MediaUnavailable
+from deep_research.media.errors import MediaError
 
 DEFAULT_SAMPLE_RATE = 16000
 DEFAULT_CHANNELS = 1

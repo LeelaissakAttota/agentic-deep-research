@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from deep_research.audio_video_ingest.models import (
-    KIND_FRAME,
     KIND_SLIDE_TEXT,
     KIND_SPEAKER_TURN,
     KIND_SPEECH,
@@ -19,7 +18,7 @@ from deep_research.audio_video_ingest.models import (
     TranscriptSegment,
     VisualDescription,
 )
-from deep_research.document_ingest.models import NATIVE, OCR, Block
+from deep_research.document_ingest.models import Block
 
 CAPTION = "caption"
 FIGURE_REF = "figure_ref"

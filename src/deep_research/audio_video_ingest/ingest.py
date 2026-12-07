@@ -10,7 +10,7 @@ from deep_research.audio_video_ingest.asr import AsrAdapter, resolve_asr_adapter
 from deep_research.audio_video_ingest.audio import extract_audio_track
 from deep_research.audio_video_ingest.diarization import DiarizationAdapter, apply_diarization, diarize
 from deep_research.audio_video_ingest.formats import suffix_kind
-from deep_research.audio_video_ingest.media_probe import probe_media
+from deep_research.audio_video_ingest.media_probe import frame_engine, probe_media
 from deep_research.audio_video_ingest.models import (
     ASR_UNAVAILABLE,
     AUDIO,
@@ -29,11 +29,10 @@ from deep_research.audio_video_ingest.models import (
     SlideText,
     VisualDescription,
 )
-from deep_research.audio_video_ingest.sampling import FrameSamplingPolicy, extract_video_frames_with_policy, frame_engine
+from deep_research.audio_video_ingest.sampling import FrameSamplingPolicy, extract_video_frames_with_policy
 from deep_research.audio_video_ingest.slides import (
     NullImageUnderstandingAdapter,
     OcrAdapter,
-    resolve_ocr_adapter,
     slide_text_for_frames,
     visual_descriptions_for_frames,
 )
@@ -44,6 +43,7 @@ from deep_research.audio_video_ingest.timeline import (
     transcript_entries,
 )
 from deep_research.document_ingest.figures import ImageUnderstandingAdapter
+from deep_research.document_ingest.ocr_adapter import resolve_ocr_adapter
 from deep_research.media.errors import MediaError
 
 
@@ -166,7 +166,12 @@ def ingest_av(  # noqa: C901 - flat sequential ingestion steps
     status = OK if (metadata.has_audio or metadata.has_video) else CORRUPT_MEDIA
     # Deduplicate warnings preserving order.
     seen: set[str] = set()
-    deduped = tuple(w for w in warnings if not (w in seen or seen.add(w)))
+    deduped_list: list[str] = []
+    for warning in warnings:
+        if warning not in seen:
+            seen.add(warning)
+            deduped_list.append(warning)
+    deduped = tuple(deduped_list)
     if temp_dir_obj is not None:
         temp_dir_obj.cleanup()
     return AvIngestResult(

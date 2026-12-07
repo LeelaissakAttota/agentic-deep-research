@@ -93,7 +93,7 @@ class FasterWhisperAsrAdapter:
             return AsrResult(status=ASR_UNAVAILABLE, engine=self.name, engine_version=self.version,
                              reason="faster-whisper is not installed", source_file=src_file)
         try:
-            from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+            from faster_whisper import WhisperModel
 
             model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type,
                                  local_files_only=self.local_files_only)

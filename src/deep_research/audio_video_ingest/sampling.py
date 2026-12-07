@@ -3,17 +3,11 @@
 from __future__ import annotations
 
 import io
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from deep_research.audio_video_ingest.media_probe import (
-    ffmpeg_path,
-    frame_engine,
-    frame_engine_version,
-    require_ffmpeg,
-)
+from deep_research.audio_video_ingest.media_probe import frame_engine, frame_engine_version
 from deep_research.audio_video_ingest.models import FRAMES_UNAVAILABLE, FrameSample, MediaMetadata
 from deep_research.media import frames as frames_mod
 from deep_research.media.errors import MediaError, MediaUnavailable
@@ -110,7 +104,6 @@ def extract_video_frames(source: str | Path, timestamps: list[float], *, source_
     version = frame_engine_version()
     if engine == "none":
         raise MediaUnavailable("ffmpeg on PATH or PyAV for keyframes", "install ffmpeg; no external processing is used")
-    pol = policy or FrameSamplingPolicy()
     src_name = source_file or str(src)
     shots: list[tuple[float, bytes]]
     try:
