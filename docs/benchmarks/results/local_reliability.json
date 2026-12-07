@@ -1,0 +1,107 @@
+{
+  "suite": "local_reliability",
+  "generated_at": "2026-12-06T20:26:51.111865+00:00",
+  "git_sha": "395fb7bf251644cc93bc1ecd99253ccbd66753ef",
+  "env": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "hardware": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "cpu_count": 4,
+    "total_memory_bytes": 12564533248
+  },
+  "results": [
+    {
+      "capability": "pool",
+      "metric": "p50_ms_c1",
+      "value": 71.134,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p95_ms_c1",
+      "value": 141.058,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "throughput_qps_c1",
+      "value": 10.7,
+      "unit": "qps",
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p50_ms_c5",
+      "value": 57.297,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p95_ms_c5",
+      "value": 95.353,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "throughput_qps_c5",
+      "value": 69.2,
+      "unit": "qps",
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p50_ms_c10",
+      "value": 111.869,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p95_ms_c10",
+      "value": 201.313,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "throughput_qps_c10",
+      "value": 65.4,
+      "unit": "qps",
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 100 queries per level",
+      "status": "measured",
+      "reason": null
+    }
+  ]
+}
