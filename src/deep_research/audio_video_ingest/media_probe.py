@@ -202,11 +202,11 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
     width = _int(video0.get("width"))
     height = _int(video0.get("height"))
     bit_rate = _int(fmt.get("bit_rate"))
-    container = fmt.get("format_name")
+    container_name = fmt.get("format_name")
     return MediaMetadata(
         source_file=source_file,
         media_type=media_type,
-        container=str(container) if container else None,
+        container=str(container_name) if container_name else None,
         duration_seconds=duration,
         size_bytes=size_bytes if size_bytes is not None else _int(fmt.get("size")),
         bit_rate=bit_rate,
