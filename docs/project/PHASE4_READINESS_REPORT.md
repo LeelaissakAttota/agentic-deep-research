@@ -1,6 +1,6 @@
 # Phase 4 Readiness Report — F5, F6, and F8
 
-> **Scope revision — U-5 APPROVED 2026-12-04 (proposed edit; apply only via the approved OpenCode task).** Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (`tenancy/jobs.py`, table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate migration (0007) that needs its own approval and is not applied. Status of the uncommitted F7 code: *exists, uncommitted, pending independent review + owner acceptance*. PostgreSQL remains the only supported database.
+> **Scope revision — U-5 APPROVED 2026-12-04 (applied).** Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (`tenancy/jobs.py`, table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate migration (0007) that needs its own approval and is not applied. Status: P0 tenant context, RLS and existing RBAC are merged on main and unit-verified (FV-01/02/03); removed enterprise features have no active code. PostgreSQL remains the only supported database.
 
 **Status:** Preparation only. No implementation authorized or performed.  
 **Branch snapshot:** `adr-completion-integration` at `e6d78cc` (2026-12-01).  
@@ -11,7 +11,7 @@
 
 | Feature | Classification | Readiness | Notes |
 |---|---|---|---|
-| F5 Advanced HNSW Vector Retrieval | Not implemented (exact search only) | PASS WITH LIMITATIONS | Exact cosine search exists in local and pgvector paths; HNSW only in separate Chroma long-term memory. |
+| F5 Advanced HNSW Vector Retrieval | Implemented (FV-04/06/07) | PASS WITH LIMITATIONS | Exact cosine search remains the default; optional partial HNSW index (Alembic 0007) verified on real PostgreSQL; deterministic and real-world benchmarks exist. |
 | F6 Dedicated NAS Adapter | Not implemented | PASS WITH LIMITATIONS | `ArtifactStore` abstraction exists; local/S3 implementations exist; mounted volumes can use local store. |
 | F8 Multimodal Completion | Partially implemented | PASS WITH LIMITATIONS | OCR, video frames, STT, vision, and media pipeline exist but are optional and environment-dependent. |
 
@@ -145,7 +145,7 @@
 
 ## 11. Risks and blockers
 
-- F7 exists, uncommitted, pending independent review + owner acceptance; tenant-scoped features cannot be fully validated until then.
+- F7 core isolation is merged on main (P0-2..P0-5; FV-01/02/03); production-exercised RLS under pooled connections and live tenant provisioning remain unverified.
 - Optional engines and providers are absent in CI.
 - Real NAS and media tests require environment access.
 - HNSW recall may not meet threshold; exact search remains default.

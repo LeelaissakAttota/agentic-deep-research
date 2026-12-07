@@ -348,5 +348,6 @@ labelled lower-assurance report can construct the agent with
 `verified`. Offline/deterministic runs are heuristic-only, so they are blocked
 in verified mode by design; use draft for an explicitly labelled offline
 report. There is no configuration that turns the gate off in verified mode.
+Note: offline/demo reports without verified citations are intentionally BLOCKED by the FV-11 fail-closed publication gate; this is by design, not a defect.
 A deployment that needs to persist `Evidence`/`Source` rows separately would
 need a future migration; FV-11 deliberately does not add one.

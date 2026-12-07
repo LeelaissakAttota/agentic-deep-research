@@ -134,7 +134,7 @@ New providers must implement `ModelGateway`, pass the free-model guard (or be ex
 - **A-07 CI optional feature coverage:** CI installs `--extra test --extra dashboard` only; RAG/media/ocr/memory/s3 extras are not installed, so those tests skip. Gap: add coverage (see gap plan).
 - **A-08 Docker security:** 53 High Trivy findings in OS base packages, no safe fix; documented in `SECURITY_SCAN_SUMMARY.md` / `SECURITY_RISK_ACCEPTANCE.md`. No blind mass upgrades.
 - **A-09 MyPy altair:** `altair` not in ignore-missing-imports overrides; succeeds only when dashboard extra installed. Targeted fix candidate.
-- **A-10 pgvector:** exact search only; no HNSW index/migration; preserve exact behavior; benchmark before considering approximate.
+- **A-10 pgvector:** exact search remains the default; optional partial HNSW index/migration (Alembic 0007) is verified on real PostgreSQL under FV-04, with benchmark evidence; approximate behaviour is opt-in.
 - **A-11 Dependency security:** severity-based policy to be documented and enforced; critical/qualifying High release-blocking; time-limited exceptions.
 - **PR #29:** unmerged; `av>=12.0,<16` preserved.
 
@@ -146,6 +146,6 @@ Implemented but needs validation: embeddings weights/API, OCR engines, video fra
 
 Partially implemented: human gate default-off, export PDF/DOCX/PPTX in CI, RAG/media CI coverage, dependency audit blocking, tenant/project isolation, routed gateway wiring, adaptive iterations.
 
-Not implemented: local chat providers, direct OpenAI/Anthropic/Gemini, paid API usage, subscription integrations, HNSW/approx retrieval, NAS/external-drive dedicated adapters.
+Not implemented: local chat providers, direct OpenAI/Anthropic/Gemini, paid API usage, subscription integrations, IVFFLAT, NAS/external-drive dedicated adapters. Optional HNSW/approx retrieval is implemented under FV-04/06/07 with exact search retained as the default.
 
 Blocked by environment/provider: live OpenRouter/vision/STT calls, Streamlit run, PDF/DOCX/PPTX export execution, OCR engine tests, video backend tests.

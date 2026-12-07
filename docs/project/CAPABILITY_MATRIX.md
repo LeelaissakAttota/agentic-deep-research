@@ -28,7 +28,7 @@ Classification legend:
 | Capability | Classification | Evidence / paths |
 |---|---|---|
 | PostgreSQL + pgvector (exact cosine) | IMPLEMENTED AND VERIFIED | `rag/pg_store.py:80-84,137-156` (`<=>`), migration `alembic/versions/0002_grounded_rag_chunks.py`; CI PG16+pgvector `quality.yml:27-85`; `tests/integration/test_rag_grounding_migration.py:127-171` |
-| Approximate/HNSW/IVFFLAT retrieval | NOT IMPLEMENTED | No HNSW/IVFFLAT index anywhere in RAG (only btree). Deliberate; deferred until recall/latency evidence. `memory/vector_store.py` uses Chroma HNSW separately. |
+| Approximate/HNSW/IVFFLAT retrieval | PARTIAL (FV-04/06/07) | Exact cosine search remains the default; an optional partial HNSW index (Alembic 0007, 256-dimension rows) is verified on real PostgreSQL, with deterministic and real-world benchmark evidence in `docs/benchmarks/`. No IVFFLAT; Chroma HNSW in the memory extra is a separate path. |
 | Document ingestion | IMPLEMENTED AND VERIFIED | `tools/document_tool.py`, `tools/pdf_tool.py`, `tools/web_page_tool.py`; tests `test_document_tool.py`, `test_pdf_tool.py` |
 | Chunking + provenance | IMPLEMENTED AND VERIFIED | `rag/chunking.py:19-180`; tests `test_rag.py:65-91,383-403` |
 | Embeddings (local ST / free API / hashing) | IMPLEMENTED BUT NEEDS VALIDATION | `rag/embedders.py:50-152`, `memory/embeddings.py:47-113`; real weights/API not exercised in CI (extras not installed) |
@@ -128,5 +128,5 @@ Classification legend:
 - IMPLEMENTED AND VERIFIED: core workflow, PostgreSQL persistence, pgvector exact search, RAG hybrid/grounding/citations, chunking, media security, SSRF, auth, secrets, Docker, CI PG integration, tests/lint (with extras).
 - IMPLEMENTED BUT NEEDS VALIDATION: embeddings weights/API, OCR engines, video frames/transcripts, MinIO/S3 live, native install, dashboard charts rendering, MyPy altair edge.
 - PARTIALLY IMPLEMENTED: human gate/supervisor default-off, export PDF/DOCX/PPTX in CI, RAG/media CI coverage, dependency audit blocking, tenant/project isolation, routed gateway wiring, adaptive iterations (opt-in).
-- NOT IMPLEMENTED: local chat providers, direct OpenAI/Anthropic/Gemini, paid API usage, subscription integrations, HNSW/approx retrieval, NAS dedicated adapter, external drives dedicated adapter.
+- NOT IMPLEMENTED: local chat providers, direct OpenAI/Anthropic/Gemini, paid API usage, subscription integrations, NAS dedicated adapter, external drives dedicated adapter. Optional HNSW/approx retrieval is implemented under FV-04/06/07 with exact search retained as the default.
 - BLOCKED BY ENVIRONMENT OR PROVIDER: live OpenRouter/vision/STT calls (no keys), Streamlit app run, PDF/DOCX/PPTX export execution, OCR engine tests, video backend tests.
