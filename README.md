@@ -69,6 +69,49 @@ uv run deep-research-demo # one offline research run, JSON output
 
 The full Docker demo (restricted `adr_app` role, seed and role check) is in [docs/DEMO.md](docs/DEMO.md).
 
+## Installation — FV-16 Self-Hosted Profile
+
+### Prerequisites
+
+- Python 3.11–3.13 with `uv`
+- Docker Engine 24+ with Compose v2
+- PostgreSQL 16 + pgvector 0.8.7 (pinned digest in compose files)
+
+### Install
+
+```bash
+git clone https://github.com/LeelaissakAttota/agentic-deep-research.git
+cd agentic-deep-research
+
+# Core extras for research, CLI and control API
+uv sync --frozen --extra test
+
+# Local environment (never commit .env)
+cp .env.example .env
+# Edit .env: set ADR_PG_PASSWORD, DEEP_RESEARCH_CONTROL_TOKEN (16+ chars)
+
+# Self-hosted Docker profile (ports 5441 / 8011, loopback only).
+# The installer creates .env.selfhost with placeholder values (never committed):
+#   Linux/WSL/macOS: bash scripts/install/install-local.sh
+#   Windows PS:      .\scripts\install\install-local.ps1
+# Edit .env.selfhost: set ADR_PG_PASSWORD, ADR_DATABASE_URL (restricted adr_app role)
+# and DEEP_RESEARCH_CONTROL_TOKEN (16+ chars).
+
+# Start PostgreSQL + API (migrate service runs Alembic once)
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build
+
+# Health checks
+curl -s http://127.0.0.1:8011/health   # API
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost exec postgres pg_isready -U adr -d adr_selfhost  # DB
+
+# One offline research run
+curl -s http://127.0.0.1:8011/research \
+  -H "Authorization: Bearer <control-token>" -H "Content-Type: application/json" \
+  -d '{"objective":"Local self-hosted smoke test"}'
+```
+
+Replace `<control-token>` with the value from `.env.selfhost`. See [docs/deployment/INSTALLATION_GUIDE.md](docs/deployment/INSTALLATION_GUIDE.md) for VPS, backup/restore and rollback steps.
+
 ## 🧠 Skills demonstrated
 
 This repository is a portfolio piece as well as a product. It demonstrates: **agentic architecture** (bounded 9-state workflow, deterministic fallbacks), **tool use** (registry-gated multimodal readers), **RAG & evidence** (hybrid retrieval, claim chunks, citation validation), **reliability** (budgets, retries, cancellation, cache coherence), **product engineering** (FastAPI, scoped tokens, dashboard, Docker/CI), **data engineering** (PostgreSQL sessions, checkpoints, logical restore + opt-in PITR helper, with live replay verified on a disposable instance) and **security** (SSRF guard, redaction, free-model guard, non-root image). The full GitHub-ready description, topics, FAQ and launch post are in [docs/GITHUB_REPO_POST.md](docs/GITHUB_REPO_POST.md). The repository is **public** (verified with `gh repo view`).
@@ -454,7 +497,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. **Snapshot:** 2072 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 2091 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 

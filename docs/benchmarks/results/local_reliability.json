@@ -1,0 +1,551 @@
+{
+  "suite": "local_reliability",
+  "generated_at": "2026-12-07T00:48:21.538490+00:00",
+  "git_sha": "d5906fbffc392fff8b73da43d83514e3a0179ffd",
+  "env": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "results": [
+    {
+      "capability": "api",
+      "metric": "p50_ms_health",
+      "value": 10.153,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /health, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p95_ms_health",
+      "value": 19.514,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /health, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "req_per_s_health",
+      "value": 425.6,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "offline uvicorn child, GET /health, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "errors_health",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /health, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p50_ms_version",
+      "value": 6.878,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /version, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p95_ms_version",
+      "value": 16.301,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /version, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "req_per_s_version",
+      "value": 600.4,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "offline uvicorn child, GET /version, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "errors_version",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /version, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p50_ms_ready",
+      "value": 47.13,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /ready, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p95_ms_ready",
+      "value": 127.294,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /ready, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "req_per_s_ready",
+      "value": 72.0,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "offline uvicorn child, GET /ready, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "errors_ready",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /ready, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p50_ms_research_lookup",
+      "value": 106.487,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /research/00000000-0000-0000-0000-000000000000, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "p95_ms_research_lookup",
+      "value": 391.042,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /research/00000000-0000-0000-0000-000000000000, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "req_per_s_research_lookup",
+      "value": 34.8,
+      "unit": "req/s",
+      "higher_is_better": true,
+      "fixture": "offline uvicorn child, GET /research/00000000-0000-0000-0000-000000000000, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "api",
+      "metric": "errors_research_lookup",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline uvicorn child, GET /research/00000000-0000-0000-0000-000000000000, 100 requests, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "p50_ms_c1",
+      "value": 6.395,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "p95_ms_c1",
+      "value": 8.585,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "jobs_per_s_c1",
+      "value": 148.3,
+      "unit": "jobs/s",
+      "higher_is_better": true,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "errors_c1",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "p50_ms_c5",
+      "value": 6.377,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "p95_ms_c5",
+      "value": 8.715,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "jobs_per_s_c5",
+      "value": 711.6,
+      "unit": "jobs/s",
+      "higher_is_better": true,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "errors_c5",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "p50_ms_c10",
+      "value": 6.466,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "p95_ms_c10",
+      "value": 11.766,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "jobs_per_s_c10",
+      "value": 1321.9,
+      "unit": "jobs/s",
+      "higher_is_better": true,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "jobs",
+      "metric": "errors_c10",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "offline InProcessQueue, 100 jobs, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p50_ms_c1",
+      "value": 3.881,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p95_ms_c1",
+      "value": 9.379,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "throughput_qps_c1",
+      "value": 185.3,
+      "unit": "qps",
+      "higher_is_better": true,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "errors_c1",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "connections_opened_c1",
+      "value": 1,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 1",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p50_ms_c5",
+      "value": 12.653,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p95_ms_c5",
+      "value": 37.492,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "throughput_qps_c5",
+      "value": 277.9,
+      "unit": "qps",
+      "higher_is_better": true,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "errors_c5",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "connections_opened_c5",
+      "value": 4,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 5",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p50_ms_c10",
+      "value": 34.878,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "p95_ms_c10",
+      "value": 82.264,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "throughput_qps_c10",
+      "value": 224.0,
+      "unit": "qps",
+      "higher_is_better": true,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "errors_c10",
+      "value": 0,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "pool",
+      "metric": "connections_opened_c10",
+      "value": 5,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "adr_test on loopback:5433, SELECT 1 only, 100 queries, concurrency 10",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "own_backends_terminated",
+      "value": 1,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "pg_terminate_backend filtered by application_name='adr-fv14', datname='adr_test', own pid only",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "terminated_backend_broken",
+      "value": 1,
+      "unit": "boolean",
+      "higher_is_better": true,
+      "fixture": "pg_terminate_backend filtered by application_name='adr-fv14', datname='adr_test', own pid only",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "fresh_connection_recovered",
+      "value": 1,
+      "unit": "boolean",
+      "higher_is_better": true,
+      "fixture": "pg_terminate_backend filtered by application_name='adr-fv14', datname='adr_test', own pid only",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "db_interrupt_recovery_ms",
+      "value": 304.3,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "pg_terminate_backend filtered by application_name='adr-fv14', datname='adr_test', own pid only",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "api_restart_healthy",
+      "value": 1,
+      "unit": "boolean",
+      "higher_is_better": true,
+      "fixture": "one API child stopped gracefully, one restarted; only benchmark-owned PIDs",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "old_api_process_stopped",
+      "value": 1,
+      "unit": "boolean",
+      "higher_is_better": true,
+      "fixture": "one API child stopped gracefully, one restarted; only benchmark-owned PIDs",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "state_preserved",
+      "value": 1,
+      "unit": "boolean",
+      "higher_is_better": true,
+      "fixture": "one API child stopped gracefully, one restarted; only benchmark-owned PIDs",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "reliability",
+      "metric": "api_processes_after_restart",
+      "value": 1,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "one API child stopped gracefully, one restarted; only benchmark-owned PIDs",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "resources",
+      "metric": "cpu_peak_percent",
+      "value": 12.0,
+      "unit": "%",
+      "higher_is_better": false,
+      "fixture": "Windows system CPU plus peak working set of the benchmark process and its API child",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "resources",
+      "metric": "memory_peak_bytes",
+      "value": 74719232,
+      "unit": "bytes",
+      "higher_is_better": false,
+      "fixture": "Windows system CPU plus peak working set of the benchmark process and its API child",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "soak",
+      "metric": "optional_30m_soak",
+      "value": null,
+      "unit": "n/a",
+      "higher_is_better": false,
+      "fixture": "optional long soak",
+      "status": "skipped",
+      "reason": "skipped by FV-14 scope; benchmark kept under 20 minutes"
+    }
+  ]
+}
