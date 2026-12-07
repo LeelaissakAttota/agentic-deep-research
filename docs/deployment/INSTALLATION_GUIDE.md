@@ -2,94 +2,113 @@
 
 ## Overview
 
-This guide covers the portable self-hosted and VPS deployment profile (FV-16) for the Agentic Deep Research application. The profile is designed for local Windows/Linux development and VPS deployment behind a TLS reverse proxy.
+This guide covers the portable self-hosted and VPS deployment profile (FV-16). It is a
+self-hosted app you install on your own Windows or Linux machine (or your own VPS) —
+not a SaaS. PostgreSQL + pgvector is mandatory. AWS and Azure are **templates/docs only**
+(`deploy/aws/**`, `deploy/azure/**`, all marked `EXAMPLE, NOT APPLIED`); no cloud account
+or credentials are needed or used here.
 
 ## Prerequisites
 
-- Docker Engine 24+ with Compose v2
-- PostgreSQL 16 with pgvector 0.8.7 (pinned by digest in docker-compose.yml)
-- At least 4 GiB RAM for the API container, 2 GiB for PostgreSQL
-- A machine-local or VPS host with loopback-only PostgreSQL binding (not publicly exposed)
-- Optional: Nginx/Traefik reverse proxy with TLS for VPS deployment
+- Python 3.11–3.13 with `uv`
+- Docker Engine 24+ with Compose v2 (Docker Desktop on Windows/macOS)
+- PostgreSQL 16 + pgvector 0.8.7 (digest-pinned in `docker-compose.selfhost.yml`)
+- Loopback-only PostgreSQL binding; ~4 GiB RAM for the API, ~2 GiB for PostgreSQL
+- Optional for VPS: nginx/Traefik reverse proxy with TLS
 
-## Quick Start (Local Development)
+## Local install — Linux / WSL / macOS
 
-1. **Set up environment variables**
+```bash
+git clone https://github.com/LeelaissakAttota/agentic-deep-research.git
+cd agentic-deep-research
+uv sync --frozen --extra test
+
+bash scripts/install/install-local.sh
+```
+
+The installer copies `.env.example` to `.env` and creates `.env.selfhost` with
+**placeholder values only** (never committed, matched by `.gitignore`'s `.env.*` rule).
+Edit both files: replace every `<generate-*>` placeholder with a locally generated
+value. Generate a token with
+`python -c "import secrets;print(secrets.token_urlsafe(32))"` (16+ chars).
+
+## Local install — Windows (PowerShell)
+
+```powershell
+git clone https://github.com/LeelaissakAttota/agentic-deep-research.git
+cd agentic-deep-research
+uv sync --frozen --extra test
+
+.\scripts\install\install-local.ps1
+```
+
+Then edit `.env` and `.env.selfhost` in your editor. All published ports are bound to
+`127.0.0.1`, so the same commands work on Windows and Linux.
+
+## Start, migrate, verify
+
+Migrations are run by a one-shot `migrate` service on the compose network, against the
+**fresh `adr-fv16` database only**. The API container never runs DDL.
+
+```bash
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build
+
+# PostgreSQL health
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost \
+  exec postgres pg_isready -U adr -d adr_selfhost
+
+# API health
+curl -s http://127.0.0.1:8011/health
+
+# One offline research run (no keys, no network calls)
+curl -s http://127.0.0.1:8011/research \
+  -H "Authorization: Bearer <control-token>" -H "Content-Type: application/json" \
+  -d '{"objective":"Local self-hosted smoke test"}'
+```
+
+Published host ports are **5441** (PostgreSQL) and **8011** (API), both bound to
+`127.0.0.1`. Ports `5433/5434/8502` belong to other local workflows and are never used
+by this profile. The named volume is `adr-fv16-postgres-data`.
+
+## VPS profile (reverse proxy + TLS, firewall, backup/restore, upgrade/rollback)
+
+1. Use the same compose profile, but keep `ADR_SELFHOST_PG_BIND=127.0.0.1` and
+   `ADR_SELFHOST_API_BIND=127.0.0.1`. Terminate TLS at nginx/Traefik on `443` and
+   proxy to `127.0.0.1:8011`. Set `DEEP_RESEARCH_API_TRUSTED_PROXY_COUNT` only to the
+   number of proxies **you control**; leave it at `0` otherwise.
+2. **Firewall:** allow only SSH, `80/tcp` and `443/tcp`; deny `5441`, `5432` and `8011`
+   from any network interface other than loopback (e.g. `ufw default deny incoming`,
+   `ufw allow 22/tcp`, `ufw allow 80/tcp`, `ufw allow 443/tcp`, `ufw enable`). Never
+   set a compose bind to `0.0.0.0`.
+3. **Backup** (logical dump, consistent — do not tar a live PostgreSQL data directory):
 
    ```bash
-   cp .env.example .env
-   # Edit .env with your values; ADR_TEST_DATABASE_URL is pre-configured for 127.0.0.1:5433/adr_test
-   # For self-hosted profile, copy .env.selfhost.example to .env.selfhost and customize
+   docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost \
+     exec -T postgres pg_dump -U adr -d adr_selfhost -Fc > adr-fv16-backup.dump
    ```
 
-2. **Start the self-hosted profile**
+4. **Restore into the same `adr-fv16` database** (never into a different DB):
 
    ```bash
-   docker compose -p adr-fv16 -f docker-compose.selfhost.yml up -d --build
+   docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost \
+     exec -T postgres pg_restore -U adr -d adr_selfhost --clean --if-exists < adr-fv16-backup.dump
    ```
 
-   This brings up:
-   - `postgres` on 127.0.0.1:5441 (loopback only, not 0.0.0.0)
-   - `api` on 127.0.0.1:8011 (loopback only)
-   - Volumes: `adr-fv16-postgres-data` (named via ADR_SELFHOST_VOLUME_PREFIX)
+5. **Upgrade:** `git pull`, edit env files if new keys appear, rebuild with
+   `docker compose ... up -d --build --remove-orphans`, then re-run the `migrate`
+   service if the release contains schema changes. Verify both health checks.
+6. **Rollback:** keep `adr-fv16-postgres-data` intact, check out the previous release,
+   rebuild, and — only with an explicit rollback plan — run `alembic downgrade <rev>`
+   through the `migrate` service. Do **not** use `down -v` unless you intend to delete
+   all research data.
 
-3. **Run migrations (one-time)**
+## Security notes
 
-   ```bash
-   docker compose -p adr-fv16 -f docker-compose.selfhost.yml up migrate
-   ```
-
-   The `migrate` service runs `alembic upgrade head` against the fresh adr-fv16 database.
-
-4. **Verify health**
-
-   ```bash
-   # PostgreSQL health
-   docker compose -p adr-fv16 exec postgres pg_isready -U adr -d adr_selfhost
-
-   # API health
-   curl -s http://127.0.0.1:8011/health
-   ```
-
-5. **Run an offline research session**
-
-   ```bash
-   # The API defaults to offline mode; no model keys needed
-   curl -s http://127.0.0.1:8011/research -H "Authorization: Bearer <control-token>"
-   ```
-
-   Replace `<control-token>` with the value from `.env.selfhost` (`DEEP_RESEARCH_CONTROL_TOKEN`).
-
-## VPS Deployment
-
-For a VPS behind a TLS reverse proxy (nginx/traefik):
-
-1. Same steps 1-4, but:
-   - Keep `ADR_SELFHOST_PG_BIND=127.0.0.1` and `ADR_SELFHOST_API_BIND=127.0.0.1` (loopback only)
-   - Place a reverse proxy in front of the API on port 443 with TLS
-   - The reverse proxy should forward to `127.0.0.1:8011`
-   - Never expose PostgreSQL ports (5441/5432) to public networks
-
-2. **Backup and restore** (see `docs/DATABASE_BACKUP_RECOVERY.md`)
-
-   ```bash
-   # Backup the adr-fv16 volume
-   docker run --rm -v adr-fv16-postgres-data:/volume -v /backup:/backup alpine tar czf /backup/adr-fv16-postgres-data.tar.gz /volume
-
-   # Restore into same adr-fv16 DB (never into a different database)
-   docker run --rm -v adr-fv16-postgres-data:/volume -v /backup:/backup alpine tar xzf /backup/adr-fv16-postgres-data.tar.gz -C /
-   ```
-
-## Security Notes
-
-- PostgreSQL is bound to loopback by default (127.0.0.1); do not change to 0.0.0.0
-- No default production credentials; all passwords must be generated locally and stored only in `.env.selfhost` (never committed)
-- The API runs as non-root user uid 10001 inside the container (Dockerfile USER appuser)
-- Secrets outside git: all `ADR_*` values live in `.env.selfhost` or operator-provided environment
-- `DEEP_RESEARCH_CONTROL_TOKEN` must be 16+ characters; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`
-
-## Rollback / Upgrade
-
-- **Rollback migrations**: alembic downgrade to a known prior head (never upgrade DDL on production without explicit rollback plan)
-- **Upgrade**: Pull latest images, re-run `docker compose -p adr-fv16 -f docker-compose.selfhost.yml up -d --build --force-orphans`
-- Preserve the `adr-fv16-postgres-data` volume across restarts to persist research data
+- Non-root where practical: the image already runs as `appuser` (uid 10001) and the
+  compose services set `no-new-privileges` and `cap_drop: ALL` where applicable.
+- No default production credentials: compose requires `ADR_PG_PASSWORD`,
+  `ADR_DATABASE_URL` and `DEEP_RESEARCH_CONTROL_TOKEN` via `:?`; `.env.example` contains
+  placeholders only. Secrets live outside git (`.env`, `.env.selfhost`).
+- PostgreSQL is bound to loopback by default and is not published to `0.0.0.0`.
+- Restricted runtime role: set `ADR_DB_REQUIRE_RESTRICTED_ROLE=1` and use the `adr_app`
+  role URL for the API (see `docs/deployment/SELF_HOSTED_DEPLOYMENT.md`).

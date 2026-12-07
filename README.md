@@ -90,19 +90,24 @@ uv sync --frozen --extra test
 cp .env.example .env
 # Edit .env: set ADR_PG_PASSWORD, DEEP_RESEARCH_CONTROL_TOKEN (16+ chars)
 
-# Self-hosted Docker profile (ports 5441 / 8011, loopback only)
-cp .env.selfhost.example .env.selfhost
-# Edit .env.selfhost: set ADR_PG_PASSWORD, DEEP_RESEARCH_CONTROL_TOKEN
+# Self-hosted Docker profile (ports 5441 / 8011, loopback only).
+# The installer creates .env.selfhost with placeholder values (never committed):
+#   Linux/WSL/macOS: bash scripts/install/install-local.sh
+#   Windows PS:      .\scripts\install\install-local.ps1
+# Edit .env.selfhost: set ADR_PG_PASSWORD, ADR_DATABASE_URL (restricted adr_app role)
+# and DEEP_RESEARCH_CONTROL_TOKEN (16+ chars).
 
 # Start PostgreSQL + API (migrate service runs Alembic once)
-docker compose -p adr-fv16 -f docker-compose.selfhost.yml up -d --build
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build
 
 # Health checks
 curl -s http://127.0.0.1:8011/health   # API
-docker compose -p adr-fv16 exec postgres pg_isready -U adr -d adr_selfhost  # DB
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost exec postgres pg_isready -U adr -d adr_selfhost  # DB
 
 # One offline research run
-curl -s http://127.0.0.1:8011/research -H "Authorization: Bearer <control-token>"
+curl -s http://127.0.0.1:8011/research \
+  -H "Authorization: Bearer <control-token>" -H "Content-Type: application/json" \
+  -d '{"objective":"Local self-hosted smoke test"}'
 ```
 
 Replace `<control-token>` with the value from `.env.selfhost`. See [docs/deployment/INSTALLATION_GUIDE.md](docs/deployment/INSTALLATION_GUIDE.md) for VPS, backup/restore and rollback steps.
@@ -492,7 +497,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. **Snapshot:** 2036 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 2037 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 
