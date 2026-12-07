@@ -84,10 +84,15 @@ def _seed(conn: object, vector_type: str) -> None:
 def _explain(conn: object, vector_type: str) -> str:
     dims = str(_HNSW_INDEX_DIM)
     ranked = f"embedding::{vector_type}({dims})"
-    distance = "OPERATOR(public.<=>)"
+    # pgvector may live outside public (isolated test schemas install it there),
+    # so resolve the operator and function from the extension's own schema just
+    # as PgVectorStore does in production.
+    schema = vector_type.rsplit(".", 1)[0]
+    distance = f"OPERATOR({schema}.<=>)"
+    dims_fn = f"{schema}.vector_dims"
     sql = (
         f"SELECT {_COLS}, 1 - ({ranked} {distance} CAST(:q AS {vector_type})) AS score "
-        f"FROM {TABLE} WHERE model = '{MODEL}' AND public.vector_dims(embedding) = {dims} "
+        f"FROM {TABLE} WHERE model = '{MODEL}' AND {dims_fn}(embedding) = {dims} "
         f"ORDER BY {ranked} {distance} CAST(:q AS {vector_type}) LIMIT 10"
     )
     query = "[" + ",".join(["0.42"] * _HNSW_INDEX_DIM) + "]"
@@ -138,10 +143,12 @@ def test_ann_recall_matches_exact_search(hnsw_schema: str) -> None:
                 f"SELECT embedding::text FROM {TABLE} WHERE chunk_id = 'chunk-1'"
             )).scalar()
             ranked = f"embedding::{vector_type}({_HNSW_INDEX_DIM})"
-            op = "OPERATOR(public.<=>)"
+            schema = vector_type.rsplit(".", 1)[0]
+            op = f"OPERATOR({schema}.<=>)"
+            dims_fn = f"{schema}.vector_dims"
             sql = (
                 f"SELECT chunk_id FROM {TABLE} "
-                f"WHERE model = '{MODEL}' AND public.vector_dims(embedding) = {_HNSW_INDEX_DIM} "
+                f"WHERE model = '{MODEL}' AND {dims_fn}(embedding) = {_HNSW_INDEX_DIM} "
                 f"ORDER BY {ranked} {op} CAST(:q AS {vector_type}) LIMIT 10"
             )
             ann = [r[0] for r in conn.execute(sa.text(sql), {"q": query_vector}).all()]

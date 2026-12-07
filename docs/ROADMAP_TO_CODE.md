@@ -151,7 +151,7 @@ The engine is wired and offline-tested. Live paid-LLM calls remain **NOT VERIFIE
 ## Future work (not claimed here)
 
 - NAS / external-drive adapter (`NASArtifactStore`).
-- HNSW / approximate pgvector retrieval (exact search retained; recall/latency evidence absent).
+- HNSW / approximate pgvector retrieval is merged (FV-04/06/07): optional partial HNSW index on 256-dimension rows with exact search still the default; recall/latency evidence is in `docs/benchmarks/`. Remaining future work: IVFFLAT and production ANN tuning.
 - Continuous monitoring and load testing.
 - Operational dashboards / OTel production monitoring.
 - Live paid-LLM verification (native OpenAI/Anthropic/Gemini gateways exist, opt-in via credentials + policy, and never run in CI).
