@@ -79,13 +79,13 @@
 
 ## Overall verdict
 
-Engineering Acceptance = PENDING OWNER APPROVAL
+Engineering Acceptance = ACCEPTED by owner (Leela) on 2026-12-07, based on canonical suite 2625 passed / 64 skipped / 0 failed / 0 errors and PR #69 CI.
 
-Portfolio Acceptance = PENDING OWNER APPROVAL
+Portfolio Acceptance = PENDING OWNER APPROVAL (deferred by owner).
 
 Production/SaaS Release = OUT OF SCOPE
 
-FV-01/02/03, FV-04, FV-07, FV-10, FV-12 and FV-13 are PASS; FV-06/08/09/11/14/16/17 are merged and verified on main; FV-05/15 are out of scope. No owner approval of any acceptance is claimed here.
+FV-01/02/03, FV-04, FV-07, FV-10, FV-12 and FV-13 are PASS; FV-06/08/09/11/14/16/17 are merged and verified on main; FV-05/15 are out of scope. Engineering acceptance is recorded above; portfolio acceptance remains pending and production/SaaS release is out of scope.
 
 ## Known limitations
 
