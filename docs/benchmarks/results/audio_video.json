@@ -1,0 +1,442 @@
+{
+  "suite": "audio_video",
+  "generated_at": "2026-12-06T21:07:51.650666+00:00",
+  "git_sha": "5071db14bcd4fae9b6c4423b1e5ef504b58fac71",
+  "env": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "ffmpeg": "available"
+  },
+  "results": [
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "long.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "long.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "multi_speaker.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "multi_speaker.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "noise.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "noise.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "short.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "short.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "silence.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "silence.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "silent_video.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "silent_video.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "speech.m4a",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "speech.m4a",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "speech.mp3",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "speech.mp3",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "speech.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "speech.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "duration_abs_error_seconds",
+      "value": 0.0,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "missing_audio_track.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "formats",
+      "metric": "suffix_classification",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "missing_audio_track.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "status_correct",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "corrupt.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "status_correct",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "corrupt.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "probe",
+      "metric": "status_correct",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "unsupported.flac.txt",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "audio",
+      "metric": "missing_audio_track_detected",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "silent_video.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "audio",
+      "metric": "asr_status_honest",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "silent_video.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "asr",
+      "metric": "unavailable_never_fakes_text",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "speech.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "asr",
+      "metric": "wer",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "speech.wav",
+      "status": "skipped",
+      "reason": "no human reference transcript; synthetic fixture is not real speech"
+    },
+    {
+      "capability": "asr",
+      "metric": "language_id",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "speech.wav",
+      "status": "skipped",
+      "reason": "no speech engine installed; no language can be identified"
+    },
+    {
+      "capability": "diarization",
+      "metric": "speaker_turns_applied",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "multi_speaker.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "diarization",
+      "metric": "installed_engine_accuracy",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "multi_speaker.wav",
+      "status": "skipped",
+      "reason": "no diarization engine installed; scripted adapter only proves wiring"
+    },
+    {
+      "capability": "frames",
+      "metric": "sampled_count",
+      "value": 8,
+      "unit": "count",
+      "higher_is_better": false,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "frames",
+      "metric": "not_every_frame",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "frames",
+      "metric": "coverage",
+      "value": 0.8733,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "frames",
+      "metric": "alignment_error_seconds",
+      "value": null,
+      "unit": "seconds",
+      "higher_is_better": false,
+      "fixture": "video_with_audio.mp4",
+      "status": "skipped",
+      "reason": "no human-annotated frame timestamps"
+    },
+    {
+      "capability": "timeline",
+      "metric": "chunk_traceability",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "timeline",
+      "metric": "exact_timestamps_kept",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "video_with_audio.mp4",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "visual",
+      "metric": "description_accuracy",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "video_with_audio.mp4",
+      "status": "skipped",
+      "reason": "NullImageUnderstandingAdapter by default; no semantic claim"
+    },
+    {
+      "capability": "wer",
+      "metric": "no_reference",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "none",
+      "status": "skipped",
+      "reason": "no reference transcript; WER cannot be computed"
+    },
+    {
+      "capability": "wer",
+      "metric": "synthetic_reference_check",
+      "value": 0.3333,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "synthetic.wav",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "human",
+      "metric": "real_speech_wer",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "owner-provided recordings",
+      "status": "skipped",
+      "reason": "pending owner-provided human transcripts; synthetic fixtures are not real speech"
+    },
+    {
+      "capability": "human",
+      "metric": "visual_description_accuracy",
+      "value": null,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "owner-provided video",
+      "status": "skipped",
+      "reason": "pending owner-provided annotated video and a visual adapter"
+    }
+  ]
+}
