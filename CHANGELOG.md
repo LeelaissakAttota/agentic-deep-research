@@ -15,7 +15,7 @@ Additive FV work merged since `v1.2.0` (`042fba8`, 2026-11-22): real-world and m
 - PR #71: GitGuardian false-positive cleanup (placeholder credentials and a local benchmark token); no secret values printed.
 - PR #72: measured OCR CER/WER benchmark on synthetic fixtures (`docs/benchmarks/OCR_ACCURACY.md`).
 - Earlier merges in this window (PR #37–#61): tenant/RLS provisioning and RBAC, audit closeout, scheduled research, load smoke, failure recovery, local monitor, retrieval/API-contract evaluation, dashboard benchmark page, GitHub polish and dependency updates.
-- Source dedup near-duplicate detection — PENDING (Round 3)
+- PR #73: stdlib-only near-duplicate source layer (token-bigram Jaccard + deterministic union-find) with `ADR_DEDUP_NEAR_THRESHOLD` (safe default 0.85), a 20-token short-text guard, contradiction guard kept, and `advisory: true` / `blocking: false` unchanged. Held-out precision/recall 1.0 / 1.0; bench precision 1.0 / recall 0.8333 (short `g12`–`g14` intentionally not tuned for); published pool benchmark numbers restored.
 
 ## [1.2.0] — 2026-11-22
 
