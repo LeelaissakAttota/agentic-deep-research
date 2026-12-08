@@ -63,8 +63,8 @@ uv sync --frozen --extra test
 docker compose --profile demo up -d postgres
 docker compose --profile demo run --rm migrate
 
-uv run pytest -q          # offline, free, no external services
-uv run deep-research-demo # one offline research run, JSON output
+uv run pytest -q          # no network/paid calls; DB-backed tests need PostgreSQL (ADR_TEST_DATABASE_URL) and skip without it
+uv run deep-research-demo # one offline research run, JSON output (PostgreSQL still required)
 ```
 
 The full Docker demo (restricted `adr_app` role, seed and role check) is in [docs/DEMO.md](docs/DEMO.md).
@@ -88,14 +88,15 @@ uv sync --frozen --extra test
 
 # Local environment (never commit .env)
 cp .env.example .env
-# Edit .env: set ADR_PG_PASSWORD, DEEP_RESEARCH_CONTROL_TOKEN (16+ chars)
+# Edit .env: set ADR_PG_PASSWORD, ADR_DATABASE_URL and DEEP_RESEARCH_CONTROL_TOKEN (16+ chars)
 
 # Self-hosted Docker profile (ports 5441 / 8011, loopback only).
 # The installer creates .env.selfhost with placeholder values (never committed):
 #   Linux/WSL/macOS: bash scripts/install/install-local.sh
 #   Windows PS:      .\scripts\install\install-local.ps1
-# Edit .env.selfhost: set ADR_PG_PASSWORD, ADR_DATABASE_URL (restricted adr_app role)
-# and DEEP_RESEARCH_CONTROL_TOKEN (16+ chars).
+# Edit .env.selfhost: replace the <generate-*> placeholders for ADR_PG_PASSWORD,
+# ADR_DATABASE_URL and DEEP_RESEARCH_CONTROL_TOKEN (16+ chars). The installer writes
+# an owner URL with ADR_DB_REQUIRE_RESTRICTED_ROLE=1; see the role caveat below.
 
 # Start PostgreSQL + API (migrate service runs Alembic once)
 docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build
@@ -110,7 +111,7 @@ curl -s http://127.0.0.1:8011/research \
   -d '{"objective":"Local self-hosted smoke test"}'
 ```
 
-Replace `<control-token>` with the value from `.env.selfhost`. See [docs/deployment/INSTALLATION_GUIDE.md](docs/deployment/INSTALLATION_GUIDE.md) for VPS, backup/restore and rollback steps.
+The installer's default owner `ADR_DATABASE_URL` with `ADR_DB_REQUIRE_RESTRICTED_ROLE=1` fails closed on session writes. For the verified local smoke path set `ADR_DB_REQUIRE_RESTRICTED_ROLE=0`; the restricted `adr_app` + tenant-bound-token path is unverified — see [docs/deployment/SELF_HOSTED_DEPLOYMENT.md](docs/deployment/SELF_HOSTED_DEPLOYMENT.md). Replace `<control-token>` with the value from `.env.selfhost`. See [docs/deployment/INSTALLATION_GUIDE.md](docs/deployment/INSTALLATION_GUIDE.md) for VPS, backup/restore and rollback steps.
 
 ## 🧠 Skills demonstrated
 
@@ -430,7 +431,11 @@ cp .env.example .env
 #   ADR_DATABASE_URL=postgresql://adr:***@127.0.0.1:5433/adr_demo
 #   DEEP_RESEARCH_CONTROL_TOKEN=<locally-generated-token-16-plus-chars>
 docker build -t agentic-deep-research .
-docker run --rm -p 127.0.0.1:8000:8000 agentic-deep-research                  # offline, no keys
+# Offline model calls, but PostgreSQL and a bearer token are still required:
+docker run --rm -p 127.0.0.1:8000:8000 \
+  -e ADR_DATABASE_URL='postgresql+psycopg://adr:<local-password>@<db-host>:5432/adr_demo' \
+  -e DEEP_RESEARCH_CONTROL_TOKEN='<locally-generated-token-16-plus-chars>' \
+  agentic-deep-research
 ADR_PG_PASSWORD=*** ADR_MINIO_PASSWORD=*** ADR_NEO4J_PASSWORD=*** \
   ADR_DATABASE_URL='postgresql://adr:***@127.0.0.1:5433/adr_demo' \
   docker compose --profile api config --quiet   # validate only; starts nothing
@@ -492,7 +497,7 @@ These are set with `DEEP_RESEARCH_*` environment variables. The defaults are:
 ## 🧪 Tests & validation
 
 ```bash
-pytest          # offline, $0; optional-service tests skip when extras or services are missing
+pytest          # no network/paid calls; DB-backed tests need PostgreSQL (ADR_TEST_DATABASE_URL) and skip otherwise
 ruff check .
 mypy src
 ```

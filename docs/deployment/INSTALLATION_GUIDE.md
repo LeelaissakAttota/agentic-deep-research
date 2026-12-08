@@ -15,6 +15,8 @@ or credentials are needed or used here.
 - PostgreSQL 16 + pgvector 0.8.7 (digest-pinned in `docker-compose.selfhost.yml`)
 - Loopback-only PostgreSQL binding; ~4 GiB RAM for the API, ~2 GiB for PostgreSQL
 - Optional for VPS: nginx/Traefik reverse proxy with TLS
+- No Makefile is provided in this repository: use `scripts/install/install-local.sh` /
+  `install-local.ps1` and `docker compose`; there are no `make` targets to run.
 
 ## Local install — Linux / WSL / macOS
 
@@ -49,6 +51,15 @@ Then edit `.env` and `.env.selfhost` in your editor. All published ports are bou
 
 Migrations are run by a one-shot `migrate` service on the compose network, against the
 **fresh `adr-fv16` database only**. The API container never runs DDL.
+
+Before the smoke test below, check the role setting: the installer writes an owner
+`ADR_DATABASE_URL` together with `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`, which fails closed
+on session writes. The verified local path sets `ADR_DB_REQUIRE_RESTRICTED_ROLE=0`.
+The restricted `adr_app` path needs tenant-bound `DEEP_RESEARCH_API_TOKENS` (add it to
+`.env.selfhost` yourself — `.env.example` only lists `DEEP_RESEARCH_API_TOKEN_TENANTS`)
+plus membership rows and is **unverified**; see `SELF_HOSTED_DEPLOYMENT.md`.
+`ADR_SELFHOST_VOLUME_PREFIX` is written by the installer, not by `.env.example`; add it
+to a hand-written `.env.selfhost` to keep the `adr-fv16-postgres-data` volume name.
 
 ```bash
 docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build
