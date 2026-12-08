@@ -1,8 +1,8 @@
 # Changelog
 
-## [1.3.0] — YYYY-MM-DD (PROPOSED — draft only, not released or tagged)
+## [1.3.0] — 2026-12-08
 
-Additive FV work merged since `v1.2.0` (`042fba8`, 2026-11-22): real-world and measured benchmarks, structured document and audio/video ingestion, fail-closed publication gating, portable self-hosted install profiles, a local reliability baseline and FV-18 acceptance. Evidence: `git log v1.2.0..origin/main` and the PR titles below; `pyproject.toml` and `.env.example` versions are intentionally unchanged until release.
+Additive FV work merged since `v1.2.0` (`042fba8`, 2026-11-22): real-world and measured benchmarks, structured document and audio/video ingestion, fail-closed publication gating, portable self-hosted install profiles, a local reliability baseline and FV-18 acceptance. Evidence: `git log v1.2.0..origin/main` and the PR titles below.
 
 - PR #62 / FV-06: real-world labelled retrieval benchmark on a BEIR SciFact subset, with fixtures, metrics and determinism (`docs/benchmarks/REAL_WORLD_RETRIEVAL_EVALUATION.md`).
 - PR #63 / FV-17: dependency and container findings audit with a remediation proposal (analysis/docs only).
