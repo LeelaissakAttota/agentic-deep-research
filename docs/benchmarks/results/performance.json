@@ -1,281 +1,281 @@
 {
+  "suite": "performance",
+  "generated_at": "2026-12-08T12:47:06.036195+00:00",
+  "git_sha": "54bdc4fd2c24420dd41cf6c0d66fd5225df02159",
   "env": {
     "os": "Windows-11-10.0.26300-SP0",
     "python": "3.12.10"
   },
-  "generated_at": "2026-12-06T06:27:21.415716+00:00",
-  "git_sha": "8196da7b0d36e834cd377c65cff8d37a40b08d3f",
   "results": [
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=1",
-      "higher_is_better": false,
       "metric": "p50_ms_c1",
-      "reason": null,
-      "status": "measured",
+      "value": 11.989,
       "unit": "ms",
-      "value": 2.322
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=1",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=10",
-      "higher_is_better": false,
       "metric": "p50_ms_c10",
-      "reason": null,
-      "status": "measured",
+      "value": 55.095,
       "unit": "ms",
-      "value": 7.838
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=10",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=25",
-      "higher_is_better": false,
       "metric": "p50_ms_c25",
-      "reason": null,
-      "status": "measured",
+      "value": 81.6,
       "unit": "ms",
-      "value": 13.444
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=25",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=1",
-      "higher_is_better": false,
       "metric": "p95_ms_c1",
-      "reason": null,
-      "status": "measured",
+      "value": 37.879,
       "unit": "ms",
-      "value": 5.344
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=1",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=10",
-      "higher_is_better": false,
       "metric": "p95_ms_c10",
-      "reason": null,
-      "status": "measured",
+      "value": 71.141,
       "unit": "ms",
-      "value": 14.224
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=10",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=25",
-      "higher_is_better": false,
       "metric": "p95_ms_c25",
-      "reason": null,
-      "status": "measured",
+      "value": 30055.146,
       "unit": "ms",
-      "value": 57.769
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=25",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=1",
-      "higher_is_better": true,
       "metric": "throughput_qps_c1",
-      "reason": null,
-      "status": "measured",
+      "value": 67.3,
       "unit": "queries_per_second",
-      "value": 331.9
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=1",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=10",
-      "higher_is_better": true,
       "metric": "throughput_qps_c10",
-      "reason": null,
-      "status": "measured",
+      "value": 148.8,
       "unit": "queries_per_second",
-      "value": 986.3
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=10",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=25",
-      "higher_is_better": true,
       "metric": "throughput_qps_c25",
-      "reason": null,
-      "status": "measured",
+      "value": 0.8,
       "unit": "queries_per_second",
-      "value": 869.7
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=25",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=1",
-      "higher_is_better": false,
       "metric": "timeouts_c1",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 0.0
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=1",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=10",
-      "higher_is_better": false,
       "metric": "timeouts_c10",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 0.0
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=10",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=25",
-      "higher_is_better": false,
       "metric": "timeouts_c25",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 0.0
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=25",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=1",
-      "higher_is_better": false,
       "metric": "opened_c1",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 1.0
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=1",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=10",
-      "higher_is_better": false,
       "metric": "opened_c10",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 9.0
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=10",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=25",
-      "higher_is_better": false,
       "metric": "opened_c25",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 10.0
+      "higher_is_better": false,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=25",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=1",
-      "higher_is_better": true,
       "metric": "reused_c1",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 299.0
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=1",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=10",
-      "higher_is_better": true,
       "metric": "reused_c10",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 291.0
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=10",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 300 queries per level; concurrency=25",
-      "higher_is_better": true,
       "metric": "reused_c25",
-      "reason": null,
-      "status": "measured",
+      "value": 0.0,
       "unit": "count",
-      "value": 290.0
+      "higher_is_better": true,
+      "fixture": "adr_test_v2 on loopback:5433, SELECT 1 only, 25 queries per level; concurrency=25",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "pool",
-      "fixture": "2 connections, no overflow, 0.25 s checkout timeout, 10 concurrent SELECT 1 with 50 ms hold",
-      "higher_is_better": false,
       "metric": "contention_timeouts",
-      "reason": null,
-      "status": "measured",
+      "value": 6.0,
       "unit": "count",
-      "value": 8.0
+      "higher_is_better": false,
+      "fixture": "2 connections, no overflow, 0.25 s checkout timeout, 10 concurrent SELECT 1 with 50 ms hold",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "cache",
-      "fixture": "in-process _states cache + stub backend (0.2 ms token / 1.0 ms load), 12 sessions, 300 lookups",
-      "higher_is_better": false,
       "metric": "cold_p50_ms",
-      "reason": null,
-      "status": "measured",
+      "value": 1.337,
       "unit": "ms",
-      "value": 1.593
+      "higher_is_better": false,
+      "fixture": "in-process _states cache + stub backend (0.2 ms token / 1.0 ms load), 12 sessions, 300 lookups",
+      "status": "measured",
+      "reason": null
     },
     {
       "capability": "cache",
-      "fixture": "in-process _states cache + stub backend (0.2 ms token / 1.0 ms load), 12 sessions, 300 lookups",
-      "higher_is_better": false,
       "metric": "warm_p50_ms",
-      "reason": null,
-      "status": "measured",
+      "value": 0.602,
       "unit": "ms",
-      "value": 0.696
-    },
-    {
-      "capability": "cache",
-      "fixture": "in-process _states cache + stub backend (0.2 ms token / 1.0 ms load), 12 sessions, 300 lookups",
-      "higher_is_better": true,
-      "metric": "hit_ratio",
-      "reason": null,
-      "status": "measured",
-      "unit": "ratio",
-      "value": 0.96
-    },
-    {
-      "capability": "cache",
-      "fixture": "0.05 s TTL override, same authoritative token, one sleep past expiry",
-      "higher_is_better": true,
-      "metric": "ttl_expiry_reload",
-      "reason": null,
-      "status": "measured",
-      "unit": "boolean",
-      "value": 1.0
-    },
-    {
-      "capability": "dedup",
-      "fixture": "40 labelled sources, 23 groups; ADR-FV-10 multi-signal exact match",
-      "higher_is_better": true,
-      "metric": "precision",
-      "reason": null,
-      "status": "measured",
-      "unit": "ratio",
-      "value": 1.0
-    },
-    {
-      "capability": "dedup",
-      "fixture": "40 labelled sources, 23 groups; ADR-FV-10 multi-signal exact match",
-      "higher_is_better": true,
-      "metric": "recall",
-      "reason": null,
-      "status": "measured",
-      "unit": "ratio",
-      "value": 0.8333
-    },
-    {
-      "capability": "dedup",
-      "fixture": "40 labelled sources, 23 groups; ADR-FV-10 multi-signal exact match",
-      "higher_is_better": true,
-      "metric": "f1",
-      "reason": null,
-      "status": "measured",
-      "unit": "ratio",
-      "value": 0.9091
-    },
-    {
-      "capability": "dedup",
-      "fixture": "40 labelled sources, 23 groups; ADR-FV-10 multi-signal exact match",
       "higher_is_better": false,
-      "metric": "ms_per_source",
-      "reason": null,
+      "fixture": "in-process _states cache + stub backend (0.2 ms token / 1.0 ms load), 12 sessions, 300 lookups",
       "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "cache",
+      "metric": "hit_ratio",
+      "value": 0.96,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "in-process _states cache + stub backend (0.2 ms token / 1.0 ms load), 12 sessions, 300 lookups",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "cache",
+      "metric": "ttl_expiry_reload",
+      "value": 1.0,
+      "unit": "boolean",
+      "higher_is_better": true,
+      "fixture": "0.05 s TTL override, same authoritative token, one sleep past expiry",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "dedup",
+      "metric": "precision",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "40 labelled sources, 23 groups",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "dedup",
+      "metric": "recall",
+      "value": 0.8333,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "40 labelled sources, 23 groups",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "dedup",
+      "metric": "f1",
+      "value": 0.9091,
+      "unit": "ratio",
+      "higher_is_better": true,
+      "fixture": "40 labelled sources, 23 groups",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "dedup",
+      "metric": "ms_per_source",
+      "value": 0.037,
       "unit": "ms",
-      "value": 0.0135
+      "higher_is_better": false,
+      "fixture": "40 labelled sources, 23 groups",
+      "status": "measured",
+      "reason": null
     }
-  ],
-  "suite": "performance"
+  ]
 }
