@@ -32,6 +32,7 @@ import ctypes
 import json
 import os
 import platform
+import secrets
 import signal
 import socket
 import subprocess
@@ -62,7 +63,7 @@ LOCK_OWNER = "FV-14"
 LOCK_WAIT_SECONDS = 2700
 API_START_TIMEOUT_SECONDS = 90
 BENCH_BUDGET_SECONDS = 20 * 60
-LOCAL_TOKEN = "fv14-local-bench-token-2026"  # local throwaway token, not a .env secret
+LOCAL_TOKEN: str = secrets.token_urlsafe(32)  # generated per run; never logged or written to results
 TERMINAL_JOB_STATES = frozenset({"finished", "failed", "canceled"})
 TERMINATE_SQL = """\
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity

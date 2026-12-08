@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,11 @@ def _load_module() -> Any:
 
 
 bench = _load_module()
+
+
+def _test_db_url(*, host: str = "127.0.0.1", port: int = 5433) -> str:
+    """Password-less loopback test URL; placeholders only, never a real credential."""
+    return f"postgresql://u@{host}:{port}/adr_test"
 
 
 def _assert_schema(payload: dict[str, Any]) -> None:
@@ -102,8 +108,8 @@ def test_bench_url_uses_adr_test_and_does_not_mutate_env(monkeypatch: pytest.Mon
 @pytest.mark.parametrize(
     ("raw", "fragment"),
     [
-        ("postgresql://u@127.0.0.1:5434/adr_test", "5434"),
-        ("postgresql://u@db.example.invalid:5433/adr_test", "loopback"),
+        (_test_db_url(port=5434), "5434"),
+        (_test_db_url(host="db.example.invalid"), "loopback"),
     ],
 )
 def test_bench_url_refuses_reserved_port_and_remote_host(
@@ -115,14 +121,15 @@ def test_bench_url_refuses_reserved_port_and_remote_host(
 
 
 def test_offline_env_is_restored_and_strips_live_provider_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEEP_RESEARCH_OPENROUTER_API_KEY", "local-dummy")
+    fake_api_key = f"test-{uuid.uuid4().hex}"
+    monkeypatch.setenv("DEEP_RESEARCH_OPENROUTER_API_KEY", fake_api_key)
     monkeypatch.setenv("ADR_REDIS_URL", "redis://127.0.0.1:6379/0")
-    monkeypatch.setenv("ADR_TEST_DATABASE_URL", "postgresql://u@127.0.0.1:5433/adr_test")
+    monkeypatch.setenv("ADR_TEST_DATABASE_URL", _test_db_url())
     with bench.offline_env():
         assert "DEEP_RESEARCH_OPENROUTER_API_KEY" not in os.environ
         assert "ADR_REDIS_URL" not in os.environ
         assert os.environ["DEEP_RESEARCH_DISABLE_DOTENV"] == "1"
-    assert os.environ["DEEP_RESEARCH_OPENROUTER_API_KEY"] == "local-dummy"
+    assert os.environ["DEEP_RESEARCH_OPENROUTER_API_KEY"] == fake_api_key
     assert os.environ["ADR_REDIS_URL"] == "redis://127.0.0.1:6379/0"
     assert os.environ["ADR_TEST_DATABASE_URL"].endswith("/adr_test")
 
