@@ -1,0 +1,411 @@
+{
+  "suite": "FV-18 OCR accuracy benchmark",
+  "generated_at": "2026-12-08T12:20:18.139984+00:00",
+  "git_sha": "54017ad7d693f8cb5f772e52e313134b3625699a",
+  "env": {
+    "fixtures": "synthetic",
+    "engine": "rapidocr-onnxruntime"
+  },
+  "results": [
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1458,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_01.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_01.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1800.17,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_01.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1207,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_02.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 0.125,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_02.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1175.52,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_02.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1429,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_03.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_03.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1171.51,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_03.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.0204,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_04.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 0.25,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_04.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1230.9,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_04.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.14,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_05.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_05.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1177.41,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_05.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1458,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_06.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_06.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1562.25,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_06.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.0577,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_07.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 0.625,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_07.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1371.93,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_07.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1346,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_08.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_08.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1468.72,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_08.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1304,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_09.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_09.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1476.79,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_09.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1458,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_10.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_10.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1485.92,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_10.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.0577,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_11.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 0.625,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_11.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 2064.6,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_11.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer",
+      "value": 0.1346,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_12.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "image_12.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "runtime_ms",
+      "value": 1348.97,
+      "unit": "ms",
+      "higher_is_better": false,
+      "fixture": "image_12.png",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer_mean",
+      "value": 0.1147,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "overall",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "cer_median",
+      "value": 0.1346,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "overall",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer_mean",
+      "value": 0.8021,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "overall",
+      "status": "measured",
+      "reason": null
+    },
+    {
+      "capability": "ocr",
+      "metric": "wer_median",
+      "value": 1.0,
+      "unit": "ratio",
+      "higher_is_better": false,
+      "fixture": "overall",
+      "status": "measured",
+      "reason": null
+    }
+  ]
+}
