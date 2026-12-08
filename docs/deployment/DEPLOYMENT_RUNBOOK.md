@@ -28,18 +28,21 @@ adapted to the operator's environment. Never place real credentials in this repo
 3. Provision the restricted runtime role and RLS policies from
    `docs/DEMO.md` / `alembic/versions/0005_app_role_and_rls.py` and
    `0006_p0_2_tenant_context_rls.py`. Confirm `rolbypassrls = false` for `adr_app`.
-4. Start backends and API:
+4. Apply migrations, then start backends and API:
    ```
-   docker compose --profile api up -d
+   docker compose --profile demo run --rm migrate   # one-shot owner migration (migrate is in the demo profile)
+   docker compose --profile api up -d               # api waits for postgres, not for migrate
    ```
-   The one-shot `migrate` service and healthcheck gate API startup.
+   `migrate` is profile-gated to `demo` in `docker-compose.yml`, so `--profile api`
+   alone does not start it; migrations must be applied first. The postgres healthcheck
+   still gates API startup.
 
 ## 2. Health verification
 
 - `GET /health` → 200 liveness; `GET /ready` → 200 only when PostgreSQL is reachable
   (503 otherwise); `GET /version` → build metadata.
-- Verify non-root: `docker compose exec api id` should show uid 10001.
-- Verify logs are JSON and secret-free: `docker compose logs api`.
+- Verify non-root: `docker compose --profile api exec api id` should show uid 10001.
+- Verify logs are JSON and secret-free: `docker compose --profile api logs api`.
 - If metrics are enabled, confirm `/metrics` is loopback-only and token-protected.
 
 ## 3. Routine operations

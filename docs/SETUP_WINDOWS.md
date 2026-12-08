@@ -27,11 +27,19 @@ existing `.env` with one command:
 Select-String -Path .env -Pattern '^ADRA_'   # should print nothing
 ```
 
+This rename is a one-time migration for old `.env` files that still use the `ADRA_`
+prefix; a fresh file copied from `.env.example` already uses `DEEP_RESEARCH_` and needs
+no rename.
+
 Or copy a fresh template and fill it in: `Copy-Item .env.example .env -Force`.
 
 Then make sure these lines are set in `.env`. Open it with `notepad .env`.
 
 ```dotenv
+# REQUIRED: PostgreSQL session store and a locally generated bearer token (16+ chars).
+ADR_DATABASE_URL=postgresql+psycopg://adr:<local-password>@127.0.0.1:5433/adr_demo
+DEEP_RESEARCH_CONTROL_TOKEN=<locally-generated-token-16-plus-chars>
+
 # Live mode: real web search + LLM answers
 DEEP_RESEARCH_RESEARCH_MODE=live
 

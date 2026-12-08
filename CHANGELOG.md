@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.0] — YYYY-MM-DD (PROPOSED — draft only, not released or tagged)
+
+Additive FV work merged since `v1.2.0` (`042fba8`, 2026-11-22): real-world and measured benchmarks, structured document and audio/video ingestion, fail-closed publication gating, portable self-hosted install profiles, a local reliability baseline and FV-18 acceptance. Evidence: `git log v1.2.0..origin/main` and the PR titles below; `pyproject.toml` and `.env.example` versions are intentionally unchanged until release.
+
+- PR #62 / FV-06: real-world labelled retrieval benchmark on a BEIR SciFact subset, with fixtures, metrics and determinism (`docs/benchmarks/REAL_WORLD_RETRIEVAL_EVALUATION.md`).
+- PR #63 / FV-17: dependency and container findings audit with a remediation proposal (analysis/docs only).
+- PR #64 / FV-08: structured document ingestion — PDF classification, native extraction, tables, figures and an OCR adapter (`docs/architecture/DOCUMENT_INGESTION.md`).
+- PR #65 / FV-11: deterministic fail-closed publication gate for claim → evidence → source; offline/demo reports remain blocked by design.
+- PR #66 / FV-09: additive audio/video understanding with a unified timeline and `mm:ss`-cited retrieval chunks.
+- PR #67 / FV-16: portable installation and self-hosted deployment profiles (`docker-compose.selfhost.yml`, `scripts/install/install-local.*`, deployment docs).
+- PR #68 / FV-14: local performance and reliability baseline — measured on one laptop, not a capacity claim.
+- PR #69 / #70 / FV-18: final acceptance matrix and owner engineering acceptance (ACCEPTED 2026-12-07; portfolio acceptance pending; production/SaaS release out of scope).
+- PR #71: GitGuardian false-positive cleanup (placeholder credentials and a local benchmark token); no secret values printed.
+- PR #72: measured OCR CER/WER benchmark on synthetic fixtures (`docs/benchmarks/OCR_ACCURACY.md`).
+- Earlier merges in this window (PR #37–#61): tenant/RLS provisioning and RBAC, audit closeout, scheduled research, load smoke, failure recovery, local monitor, retrieval/API-contract evaluation, dashboard benchmark page, GitHub polish and dependency updates.
+- PR #73: stdlib-only near-duplicate source layer (token-bigram Jaccard + deterministic union-find) with `ADR_DEDUP_NEAR_THRESHOLD` (safe default 0.85), a 20-token short-text guard, contradiction guard kept, and `advisory: true` / `blocking: false` unchanged. Held-out precision/recall 1.0 / 1.0; bench precision 1.0 / recall 0.8333 (short `g12`–`g14` intentionally not tuned for); published pool benchmark numbers restored.
+
 ## [1.2.0] — 2026-11-22
 
 Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repository visibility is public; `render.yaml` provides a safe-by-default deployment blueprint.

@@ -33,7 +33,7 @@ only; never commit it. Key variables:
 | `ADR_DATABASE_URL` | _(required)_ | Runtime role URL; use restricted `adr_app` |
 | `DEEP_RESEARCH_CONTROL_TOKEN` | _(required)_ | Bearer token, 16+ chars |
 | `ADR_DB_REQUIRE_RESTRICTED_ROLE` | `1` | Fail closed unless `adr_app` is used |
-| `ADR_SELFHOST_VOLUME_PREFIX` | `adr-fv16` | Named-volume prefix |
+| `ADR_SELFHOST_VOLUME_PREFIX` | `adr-fv16` | Named-volume prefix (written by the installer; not present in `.env.example`) |
 
 ### Runtime role caveat (observed during FV-16 validation)
 
@@ -41,7 +41,9 @@ The compose default is `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`. A **legacy unbound**
 `DEEP_RESEARCH_CONTROL_TOKEN` has no tenant id: forced RLS on `research_sessions`
 rejects session writes by the restricted `adr_app` role (503 `store_unavailable` /
 `status=failed`). A restricted-role deployment therefore needs a **tenant-bound** token
-(`DEEP_RESEARCH_API_TOKENS` plus `DEEP_RESEARCH_API_TOKEN_TENANTS` and membership rows)
+(`DEEP_RESEARCH_API_TOKENS` plus `DEEP_RESEARCH_API_TOKEN_TENANTS` and membership rows;
+`.env.example` lists only `DEEP_RESEARCH_API_TOKEN_TENANTS`, so add
+`DEEP_RESEARCH_API_TOKENS` to `.env.selfhost` yourself)
 and `CREATE` on the database for per-store schemas created by `ensure_schema`.
 The local FV-16 validation used the owner role with
 `ADR_DB_REQUIRE_RESTRICTED_ROLE=0` and generated local credentials — that path is
@@ -58,7 +60,7 @@ upgrade path. Logical backup/restore uses `pg_dump -Fc` / `pg_restore --clean` i
 
 ```bash
 docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build
-docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost run --rm migrate
+docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost run --rm migrate   # optional idempotent re-check; up -d already starts migrate
 
 # DB health (inside compose)
 docker compose -p adr-fv16 -f docker-compose.selfhost.yml --env-file .env.selfhost \
