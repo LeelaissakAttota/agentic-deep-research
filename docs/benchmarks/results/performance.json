@@ -274,7 +274,7 @@
       "reason": null,
       "status": "measured",
       "unit": "ms",
-      "value": 0.0135
+      "value": 0.0153
     }
   ],
   "suite": "performance"
