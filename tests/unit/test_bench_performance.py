@@ -122,8 +122,8 @@ def test_dedup_confusion_counts_match_labelled_pairs() -> None:
     )
     tp, fp, fn = bench.dedup_confusion(fixture)
     assert tp + fn == expected_pairs
-    assert fp == 0  # content-only and reworded groups are not detected by the existing detector
-    assert tp >= 12
+    assert fp == 0  # exact URL/content signals only; short reworded pairs stay guarded out
+    assert tp >= 15
 
 
 def test_bench_url_derives_isolated_url_without_mutating_env(

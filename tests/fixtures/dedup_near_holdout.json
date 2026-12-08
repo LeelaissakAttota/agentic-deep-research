@@ -1,0 +1,86 @@
+{
+  "sources": [
+    {
+      "number": 1,
+      "source_id": "hold-001",
+      "url": "https://wire.example.test/transmission-pilot",
+      "title": "Regional transmission pilot results",
+      "excerpt": "The regional transmission pilot recorded a four percent drop in peak losses after operators installed phase monitoring equipment across three substations during the twelve month trial period."
+    },
+    {
+      "number": 2,
+      "source_id": "hold-002",
+      "url": "https://syndicated.example.test/transmission-pilot-copy",
+      "title": "Regional transmission pilot results, syndicated",
+      "excerpt": "The regional transmission pilot recorded a four percent drop in peak losses after operators installed phase monitoring equipment across four substations during the twelve month trial period."
+    },
+    {
+      "number": 3,
+      "source_id": "hold-003",
+      "url": "https://wire.example.test/battery-firmware",
+      "title": "Battery firmware update",
+      "excerpt": "Battery storage operators reported higher round trip efficiency after the firmware update adjusted charge curves and reduced thermal throttling on the older inverter fleet during summer tests."
+    },
+    {
+      "number": 4,
+      "source_id": "hold-004",
+      "url": "https://digest.example.test/battery-firmware-reprint",
+      "title": "Battery firmware update, reprint",
+      "excerpt": "Battery storage operators reported higher round trip efficiency after the firmware update adjusted charge curves and reduced thermal throttling on the older inverter bank during summer tests."
+    },
+    {
+      "number": 5,
+      "source_id": "hold-005",
+      "url": "https://budget.example.test/transmission-pilot-costs",
+      "title": "Pilot procurement costs",
+      "excerpt": "A separate account of the same transmission pilot emphasised budget savings, quoting procurement officials who said the monitoring hardware was purchased from a regional supplier at a discount."
+    },
+    {
+      "number": 6,
+      "source_id": "hold-006",
+      "url": "https://reliability.example.test/transmission-pilot-outages",
+      "title": "Pilot outage expectations",
+      "excerpt": "Coverage of the transmission trial focused on reliability targets, noting that engineers expected fewer outages once the new sensors were connected to the existing control room systems next spring."
+    },
+    {
+      "number": 7,
+      "source_id": "hold-007",
+      "url": "https://brief.example.test/solar-1",
+      "title": "Solar brief one",
+      "excerpt": "Solar output rose twelve percent during the pilot."
+    },
+    {
+      "number": 8,
+      "source_id": "hold-008",
+      "url": "https://brief.example.test/solar-2",
+      "title": "Solar brief two",
+      "excerpt": "Solar generation increased twelve percent in the pilot."
+    }
+  ],
+  "groups": {
+    "h01": {
+      "kind": "near_duplicate_syndicated_minor_edit",
+      "members": ["hold-001", "hold-002"]
+    },
+    "h02": {
+      "kind": "near_duplicate_syndicated_minor_edit",
+      "members": ["hold-003", "hold-004"]
+    },
+    "h03": {
+      "kind": "true_non_duplicate_same_event_different_article",
+      "members": ["hold-005"]
+    },
+    "h04": {
+      "kind": "true_non_duplicate_same_event_different_article",
+      "members": ["hold-006"]
+    },
+    "h05": {
+      "kind": "true_non_duplicate_short_same_topic",
+      "members": ["hold-007"]
+    },
+    "h06": {
+      "kind": "true_non_duplicate_short_same_topic",
+      "members": ["hold-008"]
+    }
+  }
+}
