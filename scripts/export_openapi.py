@@ -24,7 +24,7 @@ from typing import Any
 # Pin config before importing any deep_research module: no developer .env, stable info block.
 os.environ["DEEP_RESEARCH_DISABLE_DOTENV"] = "1"
 os.environ["DEEP_RESEARCH_APP_NAME"] = "Agentic Deep Research"
-os.environ["DEEP_RESEARCH_VERSION"] = "1.2.0"
+os.environ["DEEP_RESEARCH_VERSION"] = "1.3.0"
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))

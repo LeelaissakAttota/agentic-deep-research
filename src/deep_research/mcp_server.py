@@ -90,7 +90,7 @@ def handle(message: dict[str, Any]) -> dict[str, Any] | None:
     if method == "initialize":
         return {"jsonrpc": "2.0", "id": msg_id,
                 "result": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {}},
-                           "serverInfo": {"name": "agentic-deep-research", "version": "1.2.0"}}}
+                           "serverInfo": {"name": "agentic-deep-research", "version": "1.3.0"}}}
     if method == "tools/list":
         tools = list(READ_ONLY_TOOLS) + (list(WRITE_TOOLS) if write_enabled() else [])
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": tools}}

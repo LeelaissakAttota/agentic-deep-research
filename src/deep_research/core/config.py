@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     app_name: str = Field(default="Agentic Deep Research")
     environment: str = Field(default="development")
     debug: bool = Field(default=False)
-    version: str = Field(default="1.2.0")
+    version: str = Field(default="1.3.0")
 
     # API. Bind localhost unless the operator opts into another interface.
     # The container image still passes ``--host 0.0.0.0``; compose publishes that port on 127.0.0.1.

@@ -14,7 +14,7 @@ def test_settings_loaded():
         del sys.modules["deep_research.core.config"]
     from deep_research.core.config import settings
     assert settings.app_name == "Agentic Deep Research"
-    assert settings.version == "1.2.0"
+    assert settings.version == "1.3.0"
     assert settings.environment == "development"
     assert settings.debug is False
     assert settings.api_host == "127.0.0.1"
