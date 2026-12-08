@@ -20,7 +20,7 @@
 | FV-05 | "Removed from scope by owner brief; no canonical requirement in this checkout." | OUT OF SCOPE | Only repo trace is `tests/unit/test_control_run_ownership.py:1` docstring `ADR-FV-01/02/03/05`; `rg -n -i -F "FV-05" . -g "*.md"` → no matches. | Removal source is the owner brief, not a repo record. |
 | FV-06 | "Real-world labelled retrieval benchmark on a BEIR SciFact subset with fixtures, metrics and determinism." | MERGED (verified on main) | PR #62 merge `f9d30f9`, feature `1789846`; TEST `tests/unit/test_fv06_real_retrieval.py` present on `origin/main`; DOC `docs/benchmarks/REAL_WORLD_RETRIEVAL_EVALUATION.md`. | Key test existence verified; not separately re-executed. |
 | FV-07 | "Deterministic offline retrieval metrics (BM25 / vector / hybrid / GraphRAG) with precision and latency columns and no live calls." | PASS | CODE `scripts/eval_retrieval.py`, `src/deep_research/rag/`; TEST `uv run --no-sync pytest -q tests/unit/test_eval_retrieval.py` → **9 passed in 5.13s** (pure unit), incl. `test_evaluate_is_deterministic`, `test_evaluate_scores_every_mode_or_reports_skip`, `test_every_qrel_id_exists_in_corpus_and_queries`, `test_script_runs_end_to_end`; DOC `docs/benchmarks/RETRIEVAL_EVAL.md`. | Published metric values are historical documentation; determinism/schema were tested, not a fresh benchmark table. |
-| FV-08 | "Structured document ingestion: PDF classification, native extraction, tables, figures, OCR adapter and retrieval chunks." | MERGED (verified on main) | PR #64 merge `395fb7b`, feature `2a58866`, bench refresh `189364e`; TEST files on main: `tests/unit/test_fv08_classify.py`, `test_fv08_extract.py`, `test_fv08_ocr.py`, `test_fv08_figures_tables.py`, `test_fv08_chunks.py`, `test_fv08_bench.py`; DOC `docs/architecture/DOCUMENT_INGESTION.md:1`. | OCR CER/WER NOT MEASURED (see limitations). |
+| FV-08 | "Structured document ingestion: PDF classification, native extraction, tables, figures, OCR adapter and retrieval chunks." | MERGED (verified on main) | PR #64 merge `395fb7b`, feature `2a58866`, bench refresh `189364e`; TEST files on main: `tests/unit/test_fv08_classify.py`, `test_fv08_extract.py`, `test_fv08_ocr.py`, `test_fv08_figures_tables.py`, `test_fv08_chunks.py`, `test_fv08_bench.py`; DOC `docs/architecture/DOCUMENT_INGESTION.md:1`. | OCR CER/WER MEASURED (synthetic fixtures, rapidocr-onnxruntime): mean CER 0.1147, median 0.1346, WER mean 0.8021, median 1.0000 (raw, primary) — see docs/benchmarks/results/ocr_accuracy.json. |
 | FV-09 | "Additive audio/video understanding with honest adapters and a unified timeline producing retrieval chunks." | MERGED (verified on main) | PR #66 merge `9247dd0`; TEST `uv run --no-sync pytest -q tests/unit/test_fv09_audio_video.py` → **49 passed in 4.43s** (Part 1b run). `src/deep_research/audio_video_ingest/media_probe.py:205` rename `container` → `container_name` is now on main via PR #68; this merge kept main's identical version. | WER only claimed with a reference transcript; no live media engine exercised. |
 | FV-10 | "Source deduplication (independent validation): multi-signal exact dedup with an honest, deterministic benchmark." | PASS | CODE `src/deep_research/verification/source_dedup.py:54`; TEST `uv run --no-sync pytest -q tests/unit/test_source_dedup.py` → **6 passed in 4.09s** (pure unit), incl. `test_identical_urls_group_with_representative_retained`, `test_cross_domain_copy_groups_by_content_without_merging_distinct_sources`, `test_contradicting_sources_are_not_silently_merged`, `test_report_integration_and_fail_safe`; DOC `docs/benchmarks/SOURCE_DEDUP.md:1`. | Repo benchmark numbers not re-measured here. |
 | FV-11 | "Deterministic fail-closed publication gate for claim → evidence → source with five canonical statuses, without weakening H5." | MERGED (verified on main) | PR #65 merge `f61cda1`, feature `4d60a32`; CODE `src/deep_research/verification/publication_gate.py:1,45`, `src/deep_research/core/agents/report_agent.py:370-386`; TEST `tests/unit/test_fv11_publication_gate.py` present on main; DOC `docs/architecture/CITATION_EVIDENCE_GATING.md` plus the Part 1 note line. | Offline/demo reports remain BLOCKED by design; gate/H5 unchanged. |
@@ -52,12 +52,18 @@
 16. `docs/project/PHASE4_READINESS_REPORT.md:148`: F7 uncommitted -> merged with production-unverified caveats.
 17. `docs/project/CAPABILITY_MATRIX.md:31` and `:131`: HNSW/IVFFLAT not implemented -> PARTIAL (FV-04/06/07); IVFFLAT still absent.
 18. `docs/architecture/FINAL_SYSTEM_ARCHITECTURE.md:137` and `:149`: no HNSW index/migration -> optional partial HNSW verified under FV-04.
-19. No change was needed for: README Snapshot (now 2091 == static count), SQLite (only ruff bans), user-count/cloud-provisioning claims, broken local links, FV-11 gate/demo.
+19. No change was needed for: SQLite (only ruff bans), user-count/cloud-provisioning claims, broken local links, FV-11 gate/demo. README Snapshot was 2091 at that time; recounted to 2109 in this worktree (see README.md).
 
 ## OCR CER / WER
 
-- Importability check in the test Python: `rapidocr_onnxruntime`, `pytesseract`, `easyocr`, `paddleocr` all reported `False`.
-- **NOT MEASURED: no OCR engine installed; owner deferred rapidocr.** No install, model download or paid/live call; no CER/WER number is claimed.
+- The optional `ocr` extra (rapidocr-onnxruntime plus pytesseract fallback) already existed on `origin/main`; this PR adds no dependency changes — `pyproject.toml` and `uv.lock` are byte-identical to main — and only adds the benchmark, fixtures and docs.
+- Importability check in the test Python: `rapidocr_onnxruntime` reported `True` under `extra == 'ocr'`.
+- **MEASURED (synthetic fixtures):** 12 pages generated under `tests/fixtures/ocr/`, measured with `rapidocr-onnxruntime>=1.2`.
+  - mean CER 0.1147, median CER 0.1346
+  - mean WER 0.8021, median WER 1.0000 (raw; engine drops spaces between words)
+  - per-page runtime ~1.2–2.1 s (measured wall clock; per-page table in OCR_ACCURACY.md, per-page rows in JSON)
+- Root cause of raw WER median 1.0: each page yields a single box whose text concatenates words without spaces — real engine behavior, not a bug in our join code.
+- Limitations: synthetic fixtures only (English text, no handwriting, no real scanned documents) — see `docs/benchmarks/OCR_ACCURACY.md` and `docs/benchmarks/results/ocr_accuracy.json`.
 
 ## Gates and canonical suite
 
@@ -74,7 +80,7 @@
 - FV-04 was a test-harness defect (hardcoded `public` schema); production code already derived the extension schema, so only the test was fixed and assertions were preserved.
 - This worktree's own `.venv` was completed with `uv sync --frozen --extra test`; `uv.lock` and `pyproject.toml` remained byte-identical.
 - The `media_probe.py` rename from Part 1b was identical to main's fix after PR #68, so main's version was kept with no behaviour change.
-- FV-13 reconciled active docs and preserved historical audit snapshots; README Snapshot was recounted to 2091 by exact static `def test_` count.
+- FV-13 reconciled active docs and preserved historical audit snapshots; README Snapshot was 2091 then, recounted to 2109 here by the same exact static `def test_` count method.
 - FV-12 is now PASS from this suite; skips are reported as skips, not passes.
 
 ## Overall verdict
@@ -89,7 +95,7 @@ FV-01/02/03, FV-04, FV-07, FV-10, FV-12 and FV-13 are PASS; FV-06/08/09/11/14/16
 
 ## Known limitations
 
-1. OCR CER/WER NOT MEASURED: no OCR engine installed; rapidocr deferred by owner.
+1. OCR CER/WER MEASURED (synthetic fixtures): mean CER 0.1147, median CER 0.1346, mean WER 0.8021, median WER 1.0000 (raw, primary; single box per page drops spaces) — see `docs/benchmarks/OCR_ACCURACY.md` and `docs/benchmarks/results/ocr_accuracy.json`. Real-document OCR benchmark deferred per owner decision.
 2. Offline/demo reports without verified citations remain intentionally BLOCKED by the FV-11 fail-closed publication gate; this is by design, not a defect.
 3. GitGuardian false positives on PR #68 (placeholder credentials and a local benchmark token) are pending cleanup; no secret values are printed here.
 4. This full-suite run used the `test` extra only, so optional-feature skips are higher than the all-extras historical baseline; all skips are reported, none counted as passes.

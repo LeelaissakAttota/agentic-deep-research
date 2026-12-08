@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from deep_research.document_ingest import ingest_pdf
@@ -12,8 +13,13 @@ from deep_research.document_ingest.chunks import (
     to_rag_chunks,
 )
 from deep_research.document_ingest.models import CAPTION, FIGURE_REF, NATIVE, OCR, TABLE
+from deep_research.document_ingest.ocr_adapter import resolve_ocr_adapter
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "doc_ingest"
+
+# Same resolver the ingestion pipeline uses, so the assertion matches the engine
+# that is actually available (never fabricated when absent).
+HAVE_OCR = resolve_ocr_adapter(os.environ.get("ADR_PDF_OCR_ENGINE")).available()
 
 
 def _doc(name: str):
@@ -67,9 +73,19 @@ def test_tables_and_captions_are_retrievable_chunks() -> None:
 
 def test_ocr_and_figure_ref_chunks_are_retrievable() -> None:
     scanned = _doc("image_only.pdf")
-    methods = {chunk.extraction_method for chunk in to_doc_chunks(scanned)}
+    chunks = to_doc_chunks(scanned)
+    methods = {chunk.extraction_method for chunk in chunks}
     assert FIGURE_REF in methods
-    assert OCR not in methods  # no engine installed: never fabricate OCR chunks
+    if HAVE_OCR:
+        ocr_chunks = [chunk for chunk in chunks if chunk.extraction_method == OCR]
+        assert ocr_chunks
+        assert all(chunk.text.strip() for chunk in ocr_chunks)
+        sources, evidence = retrieve_document_sources(scanned, ocr_chunks[0].text)
+        assert sources and evidence
+        assert any(item.content == ocr_chunks[0].text for item in evidence)
+        assert any(source.metadata.get("page") == ocr_chunks[0].page for source in sources)
+    else:
+        assert OCR not in methods  # no engine installed: never fabricate OCR chunks
 
 
 def test_native_block_chunks_exist() -> None:
