@@ -33,6 +33,7 @@ only; never commit it. Key variables:
 | `ADR_DATABASE_URL` | _(required)_ | Runtime role URL; use restricted `adr_app` |
 | `DEEP_RESEARCH_CONTROL_TOKEN` | _(required)_ | Bearer token, 16+ chars |
 | `ADR_DB_REQUIRE_RESTRICTED_ROLE` | `1` | Fail closed unless `adr_app` is used |
+| `ADR_ALLOW_PRIVILEGED_DB_ROLE` | _(unset)_ | Local-development override; tenant-scoped tokens otherwise require the restricted-role guard |
 | `ADR_SELFHOST_VOLUME_PREFIX` | `adr-fv16` | Named-volume prefix (written by the installer; not present in `.env.example`) |
 
 ### Runtime role caveat (observed during FV-16 validation)
@@ -48,6 +49,13 @@ and `CREATE` on the database for per-store schemas created by `ensure_schema`.
 The local FV-16 validation used the owner role with
 `ADR_DB_REQUIRE_RESTRICTED_ROLE=0` and generated local credentials — that path is
 verified. Restricted-role + tenant-bound-token is **unverified** in this run.
+
+When `DEEP_RESEARCH_API_TOKEN_TENANTS` contains tenant bindings, startup requires
+`ADR_DB_REQUIRE_RESTRICTED_ROLE=1`. For local development only, explicitly set
+`ADR_ALLOW_PRIVILEGED_DB_ROLE=1` to override that startup requirement. A privileged
+database connection (database/table owner, superuser, or `BYPASSRLS`) always emits
+a warning without logging the role name or connection details; with the restricted-role
+guard enabled, database/table owners, superusers, and `BYPASSRLS` connections are refused.
 
 ## Volumes and persistence
 

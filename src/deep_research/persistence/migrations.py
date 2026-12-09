@@ -121,26 +121,45 @@ def ensure_schema_at_head(engine: sa.Engine) -> str:
     return REQUIRED_ALEMBIC_HEAD
 
 
-def ensure_restricted_role(engine: sa.Engine) -> str:
-    """F-01 / D1: fail closed when the runtime connection can bypass row-level security.
-
-    Read-only: inspects ``pg_roles`` for ``current_user``. A superuser or a role
-    with ``BYPASSRLS`` ignores every tenant policy, so the application must not
-    serve requests on it when the guard is enabled
-    (``ADR_DB_REQUIRE_RESTRICTED_ROLE=true``). Returns the role name on success.
-    The error text names the attribute only, never the URL or password.
-    """
+def inspect_database_role(engine: sa.Engine) -> tuple[str, bool, bool, bool]:
+    """Return the connected role name and its RLS-bypass/ownership attributes."""
     with engine.connect() as conn:
         row = conn.execute(
-            sa.text("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            sa.text(
+                "SELECT current_user, r.rolsuper, r.rolbypassrls, "
+                "(d.datdba = r.oid OR EXISTS (SELECT 1 FROM pg_class c "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') "
+                "AND c.relowner = r.oid)) "
+                "FROM pg_roles r JOIN pg_database d ON d.datname = current_database() "
+                "WHERE r.rolname = current_user"
+            )
         ).first()
     if row is None:
         raise PersistenceSchemaError("cannot verify the database role (F-01); refusing to start")
-    name, is_super, bypass = str(row[0]), bool(row[1]), bool(row[2])
-    if is_super or bypass:
-        attribute = "SUPERUSER" if is_super else "BYPASSRLS"
+    return str(row[0]), bool(row[1]), bool(row[2]), bool(row[3])
+
+
+def ensure_restricted_role(engine: sa.Engine) -> str:
+    """F-01 / D1: fail closed when the runtime connection can bypass row-level security.
+
+    Read-only: inspects ``pg_roles`` and ownership for ``current_user``. A
+    superuser or role with ``BYPASSRLS`` ignores tenant policies, while database
+    or application-table owners are not valid restricted runtime roles. The app
+    refuses these roles when the guard is enabled
+    (``ADR_DB_REQUIRE_RESTRICTED_ROLE=true``). Returns the role name on success.
+    The error text names the role attribute only, never the URL or password.
+    """
+    name, is_super, bypass, _owns_database_objects = inspect_database_role(engine)
+    if is_super or bypass or _owns_database_objects:
+        attribute = "SUPERUSER" if is_super else "BYPASSRLS" if bypass else "DATABASE_OR_TABLE_OWNER"
+        detail = (
+            "which bypasses row-level security (F-01)"
+            if is_super or bypass
+            else "which owns the database or application tables (F-01)"
+        )
         raise PersistenceSchemaError(
-            f"database role has {attribute}, which bypasses row-level security (F-01); connect as the "
+            f"database role has {attribute}, {detail}; connect as the "
             "restricted application role (e.g. adr_app: NOSUPERUSER NOBYPASSRLS) or unset "
             "ADR_DB_REQUIRE_RESTRICTED_ROLE for local development"
         )

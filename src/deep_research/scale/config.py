@@ -47,6 +47,8 @@ class ScaleSettings(BaseSettings):
     # is never silently bypassed. Recommended in every deployed/demo environment
     # (connect as the restricted ``adr_app`` role; run Alembic as ``adr_migrator``).
     db_require_restricted_role: bool = Field(default=False)
+    # Explicit local-development escape hatch for privileged DB roles.
+    allow_privileged_db_role: bool = Field(default=False)
 
     # 3) Artifact/object storage for saved exports. Unset bucket = local folder.
     s3_bucket: str = Field(default="", max_length=63)
