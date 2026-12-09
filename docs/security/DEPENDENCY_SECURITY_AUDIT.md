@@ -117,7 +117,7 @@ See `docs/security/CONTAINER_FINDINGS_REMEDIATION.md`. Nothing in that plan has 
 | CI pip-audit 0 findings, policy PASS | **EVIDENCE** — read-only `gh run view --job` log, run 47664872567 (commit `f9d30f9`). |
 | "Not applicable" / "potentially applicable" | **ASSUMPTION (inference)** — CVSS vectors, package presence, Dockerfile/compose controls and static review; no runtime PoC or layer execution trace was produced. |
 | 46 `affected` + 7 `fix_deferred` | **EVIDENCE** — raw JSON `Status` field. |
-| Distroless 2 Critical / 119 High; older 56-finding scan | **DOCUMENTED EVIDENCE** — historical docs; raw JSON for neither is present in this worktree. |
+| Distroless 2 Critical / 119 High; older 56-finding scan | **DOCUMENTED EVIDENCE** — historical docs (archived, unsupported); raw JSON for neither is present in this worktree. |
 | No local Trivy/Grype scan, no image build, no full pytest | **EVIDENCE** — tool probes (Docker Scout v1.25.0 present; Trivy/Grype absent) and command history in this session. |
 
 ## 7. Requests and delivery
