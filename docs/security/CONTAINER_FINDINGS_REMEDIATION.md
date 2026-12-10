@@ -27,7 +27,7 @@
 | P3 | Commission a runtime reachability trace for OpenSSL (CVE-2026-107494, CVE-2026-124709; 6 records) from the pinned digest | No version change | 0 unless applicability is confirmed and a fix exists | Low (analysis). Trivy does not provide OS package dependency paths; conclusion would still be inference without a trace. |  |
 | P4 | If owner accepts residual risk, create **specific** exception records for the remaining High findings with the full evidence field set and a named owner/reviewer/expiry (≤180 days) | No version change | 0 CVEs removed; up to 53 findings become *exception-waived* in the gate, **not** absent from the image | Governance: exceptions must not be blanket; an expired/incomplete exception becomes blocking. |  |
 | P5 | Keep compensating controls and re-scan on every base digest or lockfile change; do not publish the service on a public interface without a TLS/reverse-proxy boundary | Base digest `sha256:7249d558…` unchanged; `av>=12.0,<16` unchanged | 0 | Low; preserves current posture. |  |
-| P6 | Do **not** adopt the distroless alternative (historical 2 Critical / 119 High) or the untested newer base digest | `Dockerfile.distroless` rejected historically; `sha256:168d3a5d10f…` tested with no count change | 0 | Avoids regression; base-digest change would still require owner authorization. |  |
+| P6 | Do **not** adopt the distroless alternative (historical 2 Critical / 119 High) or the untested newer base digest | `Dockerfile.distroless` rejected historically (archived, unsupported); `sha256:168d3a5d10f…` tested with no count change | 0 | Avoids regression; base-digest change would still require owner authorization. |  |
 
 ## 3. Compatibility constraints that must not be weakened
 

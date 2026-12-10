@@ -23,7 +23,7 @@
 | `src/deep_research/dashboard/core.py:764,769` | status label "Chroma (local)" vs "local JSON (fallback)" | UI probe | VERIFIED |
 | `src/deep_research/core/config.py:202` | comment describing `auto` memory mode | comment | VERIFIED |
 | entry points `pyproject.toml:99-106` | none | — | VERIFIED |
-| `Dockerfile`, `Dockerfile.distroless`, `docker-compose.yml`, `render.yaml`, `.env.example`, `config/` | none | — | VERIFIED |
+| `Dockerfile`, `Dockerfile.distroless` (archived, unsupported), `docker-compose.yml`, `render.yaml`, `.env.example`, `config/` | none | — | VERIFIED |
 | CI | wt `quality.yml:206` `--extra memory`; main CI installs `test`+`dashboard` only (`main:quality.yml:63`) | install | VERIFIED |
 | tests | `test_memory_vector_store.py:6,51-67` (fake client and fake module); `test_optional_features.py:18` (`"memory": ["chromadb"]`, wt only); `test_dashboard_memory.py:42`, `test_memory_wiring.py:45`, `test_phase3_fix_edge_cases.py:22`, `test_phase3_edge_cases.py:42` (block/patch imports) | tests | VERIFIED (presence); results NOT VERIFIED |
 | docs | `README.md:103` badge; `docs/DASHBOARD_GUIDE_TELUGU.md:39`; `docs/project/OPTIONAL_FEATURE_CI_COVERAGE.md:10`; `docs/A07_CI_OPTIONAL_FEATURE_COVERAGE_ASSESSMENT.md:25`; HNSW mentions in `FULL_CODEBASE_AUDIT_REPORT.md:83,313,436`, `PHASE4_F5_IMPLEMENTATION_SPEC.md:19`, `PHASE4_READINESS_REPORT.md:12`, `NINE_FEATURE_CAPABILITY_MATRIX.md:21`, `CAPABILITY_MATRIX.md:31`, `PHASE1_*` | docs (historical ones stay) | VERIFIED |

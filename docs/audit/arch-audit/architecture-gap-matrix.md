@@ -29,4 +29,4 @@ Scope: **box copy, not laptop**. Primary = integration worktree (uncommitted; te
 | C7 | Scheduled research / continuous monitoring | **MISSING** | — | — | — | no scheduler/cron/watch code | HIGH (P6) |
 | C8 | Monitoring | EXISTS | `observability/*`, `/health` `/ready` `/metrics`, `scale/tracing.py` | YES | 9 | — | LOW |
 | C9 | Cost management | PARTIAL | `runtime/cost.py` (catalog empty), `runtime/budget.py`, `core/free_model_guard.py` | opt-in | 3+ | F-11 (REPORTED); no per-tenant budgets | MEDIUM |
-| C10 | Deployment | EXISTS | `Dockerfile:50`, `Dockerfile.distroless`, `docker-compose.yml`, `render.yaml`, CI `quality.yml` | — | CI | superuser in compose/CI (F-01); extras not audited (S-11) | MEDIUM |
+| C10 | Deployment | EXISTS | `Dockerfile:50`, `Dockerfile.distroless` (archived, unsupported), `docker-compose.yml`, `render.yaml`, CI `quality.yml` | — | CI | superuser in compose/CI (F-01); extras not audited (S-11) | MEDIUM |
