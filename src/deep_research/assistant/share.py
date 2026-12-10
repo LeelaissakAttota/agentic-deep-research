@@ -156,9 +156,18 @@ class ShareService:
                         created.isoformat(timespec="seconds"), expires))
         return self.info(share_id), token  # type: ignore[return-value]
 
-    def info(self, share_id: str) -> dict[str, Any] | None:
+    def _by_id(self, sql: str, share_id: str) -> Any:
+        """One share in this store, including a public-link read with no tenant context.
+
+        ``app.share_lookup`` is set only for this statement. ``list`` and ``revoke``
+        do not set it, so other tenants' shares stay hidden.
+        """
         with self.store.connect() as db:
-            row = db.execute(f"SELECT {_COLS} FROM shares WHERE id = ?", (share_id,)).fetchone()
+            db.execute("SELECT set_config('app.share_lookup', ?, true)", (share_id,))
+            return db.execute(sql, (share_id,)).fetchone()
+
+    def info(self, share_id: str) -> dict[str, Any] | None:
+        row = self._by_id(f"SELECT {_COLS} FROM shares WHERE id = ?", share_id)
         return _public(row) if row else None
 
     def list(self, run_id: str | None = None) -> list[dict[str, Any]]:
@@ -178,9 +187,10 @@ class ShareService:
         """HTML for a valid, active share; ``None`` otherwise (unknown id, wrong token, revoked, expired)."""
         if not _SHARE_ID.match(share_id or "") or not token or len(token) > 128:
             return None
-        with self.store.connect() as db:
-            row = db.execute("SELECT token_hash, html, revoked_at, expires_at FROM shares WHERE id = ?",
-                             (share_id,)).fetchone()
+        row = self._by_id(
+            "SELECT token_hash, html, revoked_at, expires_at FROM shares WHERE id = ?",
+            share_id,
+        )
         supplied = _hash(token)
         stored = row["token_hash"] if row else _hash("x" + supplied)  # same work for unknown ids
         if not hmac.compare_digest(supplied.encode(), str(stored).encode()) or row is None:

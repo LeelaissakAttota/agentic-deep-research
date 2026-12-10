@@ -133,6 +133,32 @@ def _alembic_upgrade_head(schema_url: str) -> None:
             os.environ["ADR_DATABASE_URL"] = prev
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _migrated_database_for_aux_stores() -> None:
+    """Apply Alembic on the test database when this process can run DDL.
+
+    Assistant, learning and span stores no longer create tables. The owner role
+    migrates here; a restricted runtime role finds the schema already at head.
+    """
+    if not _PG_TEST_URL:
+        return
+    import sqlalchemy as sa
+
+    from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+
+    engine = sa.create_engine(normalize_database_url(_PG_TEST_URL))
+    try:
+        with engine.connect() as conn:
+            is_super = conn.execute(
+                sa.text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+            ).scalar()
+        if not is_super:
+            return
+        _alembic_upgrade_head(_PG_TEST_URL)
+    finally:
+        engine.dispose()
+
+
 @pytest.fixture
 def postgres_repo(pg_schema, pg_test_url: str):
     """A PostgreSQL repository backed by a fresh, isolated schema (no file/in-memory fallback).

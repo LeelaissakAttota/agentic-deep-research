@@ -43,7 +43,7 @@ alembic check                 # no autogenerate diff
 `alembic_version` row. The baseline `downgrade()` is deliberately a no-op, so
 `alembic downgrade base` never drops a table, index or row.
 
-## Revision history (0001–0006c)
+## Revision history (0001–0008)
 
 | Revision | One-line change |
 |---|---|
@@ -56,18 +56,66 @@ alembic check                 # no autogenerate diff
 | `0006a_s13_app_metadata_read` | SELECT-only grants on `alembic_version` / `schema_metadata` for `adr_app` so runtime head checks work. |
 | `0006b_hitl_state` | `adr_hitl_audit` (append-only) and `adr_control_settings`; control-plane tables with no `tenant_id`/RLS. |
 | `0006c_run_token_usage` | Per-run/per-agent token ledger; tenant-owned RLS; `adr_app` may SELECT/INSERT (append-only). |
+| `0007_hnsw_rag_embedding` | Partial HNSW index for 256-dimension RAG embeddings. `downgrade` drops only that index. |
+| `0008_aux_tenant_scope` | Alembic-owned assistant, learning and span tables with tenant RLS. See below. |
 
-`0006b` and `0006c` are in the Alembic head chain (`alembic heads` →
-`0006c_run_token_usage`). Their file docstrings still carry a
-“NEEDS OWNER APPROVAL before it is applied to any real database” note; this document
-does not treat that note as cleared. Confirm the approval gate before applying the
-head to a production database.
+`alembic heads` is `0008_aux_tenant_scope`. `0006b` and `0006c` file docstrings still
+carry a “NEEDS OWNER APPROVAL before it is applied to any real database” note; this
+document does not treat that note as cleared.
 
-### Deferred: 0007 (drop unused enterprise tables)
+### 0008 — assistant, learning and span stores
+
+Operators must run `alembic upgrade head` as the **migrator role** (`adr_migrator`)
+before deploying an application build that connects as `adr_app`. The runtime no
+longer creates these tables. A database that is not at head fails closed when an
+assistant, lesson or span store opens.
+
+What the revision adds (no existing table or column is dropped):
+
+* Base tables `adr_assistant_chat`, `adr_assistant_kv`, `adr_assistant_notes`,
+  `adr_assistant_reminders`, `adr_assistant_shares`, `adr_lessons`,
+  `adr_tool_stats`, `adr_learning_runs`, `adr_identity_versions`, `adr_spans`.
+  Each row has `tenant_id` (NOT NULL), `store_key` (NOT NULL) and `user_id`
+  (nullable). `user_id` matches the audit pattern: recorded when the caller has
+  a user, not a second isolation key.
+* Compatibility views under the old names (`chat`, `kv`, `lessons`, `spans`, …)
+  that expose the original columns and filter to
+  `app.current_tenant` and `app.store_key`. The `shares` view also allows a
+  single-id lookup (`app.share_lookup`) inside the same store so a public share
+  link can be opened without the creator's tenant context. The token check
+  stays in the application. `list` and `revoke` do not set that lookup, so
+  tenants still cannot list each other's shares.
+* ENABLE + FORCE row level security with the same predicate. `adr_app` gets
+  DML only. `adr_migrator` owns the tables, views and identity sequences.
+
+**Existing rows.** Older builds kept one PostgreSQL schema per store,
+`adr_<kind>_<12 hex>`. Those schemas are copied, not moved and not dropped:
+
+| Column | Backfill |
+|---|---|
+| `tenant_id` | `'legacy'` (the same sentinel the process uses when no tenant context is set). NULL is not used: strict RLS would hide it, and the column is NOT NULL. |
+| `store_key` | The source schema name, so the same path still finds its rows. |
+| `user_id` | NULL. The old tables had no user. |
+
+A tenant-bound request does not see `legacy` rows. To move a copied row under a
+real tenant, update `tenant_id` as a superuser. `adr_migrator` is NOBYPASSRLS and
+FORCE RLS rejects a cross-tenant `UPDATE`.
+
+`downgrade` drops only the views, policies and tables this revision created.
+The original per-store schemas stay, so `upgrade` can copy them again. Rows that
+were written only to the new tables (no legacy schema) are removed with those
+tables; dump them first if that copy must be kept.
+
+Revisions through `0007` still need a superuser the first time (they create the
+`vector` extension and the roles). From a database already at `0007`,
+`alembic upgrade head` as `adr_migrator` applies `0008`. CI does that split.
+
+### Deferred: drop unused enterprise tables
 
 A proposed migration that drops the unused enterprise tables (organizations,
 invitations, and the tenant job store remnants) is **not** in `alembic/versions/`.
-It is deferred and REQUIRES a backup and owner approval. Do not hand-write it against
+It is not revision `0007_hnsw_rag_embedding` or `0008_aux_tenant_scope`. It is
+deferred and REQUIRES a backup and owner approval. Do not hand-write it against
 production without a tested restore path.
 
 ## Offline SQL

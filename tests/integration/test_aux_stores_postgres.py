@@ -38,10 +38,30 @@ def store_id(pg_test_url: str):
 
     yield make
 
+    tables = {
+        "assistant": (
+            "adr_assistant_chat",
+            "adr_assistant_kv",
+            "adr_assistant_notes",
+            "adr_assistant_reminders",
+            "adr_assistant_shares",
+        ),
+        "learning": (
+            "adr_lessons",
+            "adr_tool_stats",
+            "adr_learning_runs",
+            "adr_identity_versions",
+        ),
+        "tracing": ("adr_spans",),
+    }
     for kind, identifier in identifiers:
-        schema = scope_schema(kind, identifier)
+        store_key = scope_schema(kind, identifier)
         with shared_engine().begin() as conn:
-            conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+            for table in tables[kind]:
+                conn.execute(
+                    sa.text(f"DELETE FROM {table} WHERE store_key = :key"),
+                    {"key": store_key},
+                )
 
 
 def _span(rid: str, sid: str, end_ns: int) -> dict[str, object]:
