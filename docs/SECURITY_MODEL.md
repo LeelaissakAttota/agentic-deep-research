@@ -124,9 +124,11 @@ a request header.
 - `/control/clips` is loopback-only; a tenant-bound token now also needs the
   ADMIN role (`docs/KNOWN_LIMITATIONS.md:52-54` predates this hardening).
 - Control-plane hardening (SEC-04 / SEC-07): `ADR_HITL_REQUIRED` is a
-  process-wide floor that a run cannot lower; explicitly high-risk steps always
-  require a human; share creation resolves run ownership via
-  `_resolve_run_or_404` and uses only the stored report (a client body is
-  ignored); run details expose attachment metadata only, never base64 bytes.
+  process-wide floor that a run cannot lower (auto-approval of low-risk steps is
+  disabled too); explicitly high-risk steps always require a human, and under the
+  floor every classifier-HIGH step does. Share creation resolves run ownership
+  via `_resolve_run_or_404` and uses only the stored report (a client body is
+  ignored); run details expose attachment `name`/`size`/`type`/`id` metadata
+  only, never base64 bytes or file paths.
   These controls are effective for tenant-bound tokens and keep the legacy
   single-operator bearer path unchanged.

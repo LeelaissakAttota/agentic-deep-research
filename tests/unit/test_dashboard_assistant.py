@@ -22,6 +22,7 @@ from deep_research.control.api import build_control_app
 from deep_research.control.service import DeepResearchControl
 from deep_research.core.config import Settings
 from deep_research.dashboard.core import ControlClient, RunStore
+from tests.unit.test_p1_control_hardening import seed_stored_run
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = str(ROOT / "src/deep_research/dashboard/app.py")
@@ -100,6 +101,8 @@ def test_client_share_methods(tmp_path: Path) -> None:
                                   assistant_db=tmp_path / "a.db")
     tc = TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t",
                                       assistant=AssistantStore(tmp_path / "a.db")))
+    # SEC-07: a share is built from the report stored on the run, not the request body.
+    seed_stored_run(control, REPORT, "tea1")
 
     def handler(request: httpx.Request) -> httpx.Response:
         resp = tc.request(request.method, request.url.path, params=request.url.params,

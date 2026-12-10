@@ -18,6 +18,7 @@ from deep_research.assistant.store import AssistantStore
 from deep_research.control.api import build_control_app
 from deep_research.control.service import DeepResearchControl
 from deep_research.core.config import Settings
+from tests.unit.test_p1_control_hardening import seed_stored_run
 
 TOKEN = "e" * 32
 H = {"Authorization": f"Bearer {TOKEN}"}
@@ -87,6 +88,7 @@ def test_api_expiry_override_and_rejection(tmp_path: Path) -> None:
     control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db")
     client = TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t",
                                           assistant=store, share_ttl_days=1))
+    seed_stored_run(control, REPORT, "r1")
     default = client.post("/control/runs/r1/shares", json={"report": REPORT}, headers=H).json()
     created = datetime.fromisoformat(default["created_at"])
     assert datetime.fromisoformat(default["expires_at"]) - created == timedelta(days=1)

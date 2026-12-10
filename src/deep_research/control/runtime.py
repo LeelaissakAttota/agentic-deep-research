@@ -110,7 +110,7 @@ class Step:
             "decided_at": self.decided_at,
             "note": self.note,
             "overridden": self.overridden,
-            "output": self.output,
+            "output": _redact_attachments(self.output),
             "error": self.error,
             "attempts": self.attempts,
             "created_at": self.created_at,
@@ -183,29 +183,58 @@ def explicitly_high_risk(kind: str | None) -> bool:
 
 
 def _attachment_metadata(item: Any) -> dict[str, Any]:
-    """Project an attachment to metadata only; never expose its data URL / base64 payload."""
+    """Project an attachment to ``name``/``size``/``type``/``id`` metadata only.
+
+    The data URL, decoded bytes and any file path are never included. ``id`` is
+    caller supplied when present, otherwise a stable digest of the payload.
+    """
     if not isinstance(item, dict):
-        return {"name": None, "type": None, "size": 0, "hash": None}
+        return {"name": None, "size": 0, "type": None, "id": None}
     data = item.get("data")
     text = data if isinstance(data, str) else ""
-    payload = text.split(",", 1)[1] if text.lower().startswith("data:") and "," in text else text
+    is_data_url = text.lower().startswith("data:")
+    if not is_data_url:
+        payload = ""
+    elif "," in text:
+        payload = text.split(",", 1)[1]
+    else:
+        payload = ""
     # Four base64 characters encode three bytes (minus '=' padding). No decoding needed.
-    size = max(0, (len(payload) * 3) // 4 - payload.count("="))
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest() if text else None
+    size = max(0, (len(payload) * 3) // 4 - payload.count("=")) if is_data_url else 0
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest() if text else ""
+    # A display name is not a place to smuggle a path or a data URL back out.
+    name = item.get("name")
+    if not isinstance(name, str) or not name.strip() or name.lower().startswith("data:"):
+        name = None
+    else:
+        name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()[:200] or None
+    kind = item.get("kind", item.get("type"))
+    identifier = item.get("id")
     return {
-        "name": item.get("name"),
-        "type": item.get("kind"),
+        "name": name,
         "size": size,
-        "hash": f"sha256:{digest}" if digest else None,
+        "type": str(kind)[:64] if isinstance(kind, str) and kind else None,
+        "id": str(identifier)[:128] if isinstance(identifier, str) and identifier else (
+            f"att-{digest[:16]}" if digest else None
+        ),
     }
 
 
-def _redact_attachments(params: dict[str, Any]) -> dict[str, Any]:
-    """Return ``params`` with attachment payloads replaced by name/size/type/hash."""
-    attachments = params.get("attachments")
-    if not isinstance(attachments, list):
-        return params
-    return {**params, "attachments": [_attachment_metadata(item) for item in attachments]}
+def _redact_attachments(value: Any) -> Any:
+    """Recursively replace embedded attachment payloads with metadata.
+
+    Only dicts that actually carry a base64 data URL are replaced; ordinary
+    report sections and other params keep their structure. The gate returns the
+    *raw* inputs to the worker, so redaction is serialization-only.
+    """
+    if isinstance(value, dict):
+        text = value.get("data")
+        if isinstance(text, str) and text.lower().startswith("data:"):
+            return _attachment_metadata(value)
+        return {key: _redact_attachments(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_attachments(item) for item in value]
+    return value
 
 
 class ControlSettings:
@@ -310,10 +339,12 @@ class ControlRun:
         if hitl_required():
             self.approval_mode = True
             self.approval_source = f"policy:{HITL_REQUIRED_ENV}"
+            # Auto-approval would lower the same human-review floor.
+            self.auto_approve_low_risk = False
         else:
             self.approval_mode = settings["approval_mode"] if approval_mode is None else bool(approval_mode)
             self.approval_source = "settings" if approval_mode is None else "run"
-        self.auto_approve_low_risk = settings["auto_approve_low_risk"]
+            self.auto_approve_low_risk = settings["auto_approve_low_risk"]
         self.audit = audit
         self.status = RunStatus.QUEUED
         self.steps: list[Step] = []
@@ -440,7 +471,14 @@ class ControlRun:
             while self._paused and not self._stopped:
                 self.status = RunStatus.PAUSED
                 self._cond.wait(timeout=0.5)
-            marked = explicitly_high_risk(kind) if high_risk is None else bool(high_risk)
+            if high_risk is not None:
+                marked = bool(high_risk)
+            elif explicitly_high_risk(kind):
+                marked = True
+            else:
+                # Under the global floor, everything the classifier calls HIGH
+                # (including unknown/destructive kinds) needs a human decision.
+                marked = hitl_required() and classify_step(kind) is RiskLevel.HIGH
             step = Step(
                 step_id=uuid.uuid4().hex[:12],
                 index=len(self.steps),
@@ -574,7 +612,7 @@ class ControlRun:
         }
         if include_steps:
             data["steps"] = [s.to_dict() for s in self.steps]
-            data["result"] = self.result
+            data["result"] = _redact_attachments(self.result)
         return data
 
 
