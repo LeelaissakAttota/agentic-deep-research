@@ -32,6 +32,7 @@ from deep_research.tenancy.context import (
     set_tenant_binding_required,
 )
 from deep_research.tenancy.models import Role
+from tests.unit.test_p1_control_hardening import seed_stored_run
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -339,6 +340,8 @@ def control_full(tmp_path: Path) -> TestClient:
                              assistant_db=tmp_path / "assistant.db")
     app = build_control_app(ctl.manager, ctl.secrets, admin_token=LEGACY, title="t",
                            assistant=AssistantStore(ctl.assistant_db), artifacts=_FakeArtifactStore())
+    # SEC-07: share tests now need an owned run with a server-stored report.
+    seed_stored_run(ctl, SHARE_REPORT, "r1", tenant_id="t1", owner_user_id="u-admin")
     return TestClient(app, raise_server_exceptions=False)
 
 

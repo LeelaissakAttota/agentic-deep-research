@@ -121,11 +121,24 @@ a request header.
 - Deny by default for a tenant-bound token lacking the role: 403 with the fixed
   body (no id echo). The legacy admin token (subject to the SEC-03 policy in
   section 1) and untenanted scoped tokens keep the bearer-scope path unchanged.
-- Unchanged by design: `/control/health`, GET run reads, loopback-only
-  `/control/clips` (no role check), and the public token-based `/share/{id}`.
+- Unchanged by design: `/control/health`, GET run reads, and the public
+  token-based `/share/{id}`. `/control/clips` is loopback-only **and** now uses
+  the same ADMIN `provider.configure` role check as the artifact/share routes;
+  the legacy admin token keeps the bearer-only path.
 - Tests: `tests/unit/test_step2_rbac_routes.py` — route matrix (viewer 403,
   researcher/admin/owner/legacy allowed, legacy token unchanged, no id echo),
   mutation-checked.
+- `/control/clips` is loopback-only; a tenant-bound token now also needs the
+  ADMIN role (`docs/KNOWN_LIMITATIONS.md:52-54` predates this hardening).
+- Control-plane hardening (SEC-04 / SEC-07): `ADR_HITL_REQUIRED` is a
+  process-wide floor that a run cannot lower (auto-approval of low-risk steps is
+  disabled too); explicitly high-risk steps always require a human, and under the
+  floor every classifier-HIGH step does. Share creation resolves run ownership
+  via `_resolve_run_or_404` and uses only the stored report (a client body is
+  ignored); run details expose attachment `name`/`size`/`type`/`id` metadata
+  only, never base64 bytes or file paths.
+  These controls are effective for tenant-bound tokens and keep the legacy
+  single-operator bearer path unchanged.
 
 ## 7. Known gaps / out of scope
 

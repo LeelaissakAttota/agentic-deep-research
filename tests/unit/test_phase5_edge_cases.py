@@ -28,6 +28,7 @@ from deep_research.control.service import DeepResearchControl
 from deep_research.core.agents.live_research_agent import LiveResearchAgent
 from deep_research.core.config import Settings
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
+from tests.unit.test_p1_control_hardening import seed_stored_run
 
 ADMIN = "a" * 32
 H = {"Authorization": f"Bearer {ADMIN}"}
@@ -132,6 +133,8 @@ def api(tmp_path: Path) -> tuple[TestClient, Path]:
     db = tmp_path / "data" / "assistant.db"
     control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=db)
     app = build_control_app(control.manager, control.secrets, admin_token=ADMIN, title="t", assistant=AssistantStore(db))
+    # SEC-07: the share body is no longer a source of report content.
+    seed_stored_run(control, REPORT, "r1")
     return TestClient(app), db
 
 

@@ -10,6 +10,7 @@ HIGH-risk steps always wait for an explicit human decision.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import threading
@@ -21,7 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from .risk import RiskLevel, classify_step
+from .risk import HIGH_RISK_KINDS, RiskLevel, classify_step
 from deep_research.core.orchestration.supervisor import CancellationToken
 from deep_research.observability.redaction import redact_text, redact_value
 
@@ -79,6 +80,9 @@ class Step:
     name: str
     inputs: dict[str, Any]
     risk: RiskLevel
+    #: SEC-04: explicitly marked high-risk steps always need a human decision,
+    #: even when the run's approval mode is off or auto-approval is enabled.
+    high_risk: bool = False
     state: StepState = StepState.PENDING_APPROVAL
     decision: DecisionKind | None = None
     decided_by: str | None = None
@@ -97,15 +101,16 @@ class Step:
             "index": self.index,
             "kind": self.kind,
             "name": self.name,
-            "inputs": self.inputs,
+            "inputs": _redact_attachments(self.inputs),
             "risk": self.risk.value,
+            "high_risk": self.high_risk,
             "state": self.state.value,
             "decision": self.decision.value if self.decision else None,
             "decided_by": self.decided_by,
             "decided_at": self.decided_at,
             "note": self.note,
             "overridden": self.overridden,
-            "output": self.output,
+            "output": _redact_attachments(self.output),
             "error": self.error,
             "attempts": self.attempts,
             "created_at": self.created_at,
@@ -153,6 +158,83 @@ def _strict_bool(value: Any) -> bool | None:
         if text in _FALSE:
             return False
     return None
+
+
+#: SEC-04: process-wide floor. When set, no run may lower approval_mode below ON.
+HITL_REQUIRED_ENV = "ADR_HITL_REQUIRED"
+
+
+def hitl_required() -> bool:
+    """``ADR_HITL_REQUIRED`` (true/1/yes/on, case-insensitive); off when unset or invalid."""
+    return (os.environ.get(HITL_REQUIRED_ENV) or "").strip().lower() in _TRUE
+
+
+def explicitly_high_risk(kind: str | None) -> bool:
+    """Whether a step kind is *marked* high-risk (destructive/external side effects).
+
+    Unknown kinds are classified HIGH by :func:`classify_step` but are not marked:
+    the research pipeline's own ``research_task``/phase steps must not turn the
+    default single-user flow into a blocking approval gate. Kinds in
+    ``HIGH_RISK_KINDS`` (send/delete/spend/publish/key changes, ...) are.
+    """
+    if not kind:
+        return False
+    return kind.strip().lower() in HIGH_RISK_KINDS
+
+
+def _attachment_metadata(item: Any) -> dict[str, Any]:
+    """Project an attachment to ``name``/``size``/``type``/``id`` metadata only.
+
+    The data URL, decoded bytes and any file path are never included. ``id`` is
+    caller supplied when present, otherwise a stable digest of the payload.
+    """
+    if not isinstance(item, dict):
+        return {"name": None, "size": 0, "type": None, "id": None}
+    data = item.get("data")
+    text = data if isinstance(data, str) else ""
+    is_data_url = text.lower().startswith("data:")
+    if not is_data_url:
+        payload = ""
+    elif "," in text:
+        payload = text.split(",", 1)[1]
+    else:
+        payload = ""
+    # Four base64 characters encode three bytes (minus '=' padding). No decoding needed.
+    size = max(0, (len(payload) * 3) // 4 - payload.count("=")) if is_data_url else 0
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest() if text else ""
+    # A display name is not a place to smuggle a path or a data URL back out.
+    name = item.get("name")
+    if not isinstance(name, str) or not name.strip() or name.lower().startswith("data:"):
+        name = None
+    else:
+        name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()[:200] or None
+    kind = item.get("kind", item.get("type"))
+    identifier = item.get("id")
+    return {
+        "name": name,
+        "size": size,
+        "type": str(kind)[:64] if isinstance(kind, str) and kind else None,
+        "id": str(identifier)[:128] if isinstance(identifier, str) and identifier else (
+            f"att-{digest[:16]}" if digest else None
+        ),
+    }
+
+
+def _redact_attachments(value: Any) -> Any:
+    """Recursively replace embedded attachment payloads with metadata.
+
+    Only dicts that actually carry a base64 data URL are replaced; ordinary
+    report sections and other params keep their structure. The gate returns the
+    *raw* inputs to the worker, so redaction is serialization-only.
+    """
+    if isinstance(value, dict):
+        text = value.get("data")
+        if isinstance(text, str) and text.lower().startswith("data:"):
+            return _attachment_metadata(value)
+        return {key: _redact_attachments(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_attachments(item) for item in value]
+    return value
 
 
 class ControlSettings:
@@ -253,9 +335,16 @@ class ControlRun:
         self.tenant_id: str | None = None
         self.owner_user_id: str | None = None
         #: Per-run override wins over the saved setting; ``approval_source`` says which one applied.
-        self.approval_mode = settings["approval_mode"] if approval_mode is None else bool(approval_mode)
-        self.approval_source = "settings" if approval_mode is None else "run"
-        self.auto_approve_low_risk = settings["auto_approve_low_risk"]
+        #: SEC-04: ADR_HITL_REQUIRED is a process-wide floor -- a run cannot lower it.
+        if hitl_required():
+            self.approval_mode = True
+            self.approval_source = f"policy:{HITL_REQUIRED_ENV}"
+            # Auto-approval would lower the same human-review floor.
+            self.auto_approve_low_risk = False
+        else:
+            self.approval_mode = settings["approval_mode"] if approval_mode is None else bool(approval_mode)
+            self.approval_source = "settings" if approval_mode is None else "run"
+            self.auto_approve_low_risk = settings["auto_approve_low_risk"]
         self.audit = audit
         self.status = RunStatus.QUEUED
         self.steps: list[Step] = []
@@ -369,13 +458,27 @@ class ControlRun:
         self.log(f"run finished: {self.status.value}", level="error" if error else "info")
 
     # ----- gates ---------------------------------------------------------------
-    def gate(self, kind: str, name: str, inputs: dict[str, Any]) -> tuple[Step, GateResult]:
-        """Register a step and block until it may execute (or is rejected/stopped)."""
+    def gate(
+        self, kind: str, name: str, inputs: dict[str, Any], *, high_risk: bool | None = None
+    ) -> tuple[Step, GateResult]:
+        """Register a step and block until it may execute (or is rejected/stopped).
+
+        ``high_risk`` marks a step explicitly (``None`` = infer from ``HIGH_RISK_KINDS``).
+        A marked step always waits for a human, whatever the run's approval flags.
+        """
 
         with self._cond:
             while self._paused and not self._stopped:
                 self.status = RunStatus.PAUSED
                 self._cond.wait(timeout=0.5)
+            if high_risk is not None:
+                marked = bool(high_risk)
+            elif explicitly_high_risk(kind):
+                marked = True
+            else:
+                # Under the global floor, everything the classifier calls HIGH
+                # (including unknown/destructive kinds) needs a human decision.
+                marked = hitl_required() and classify_step(kind) is RiskLevel.HIGH
             step = Step(
                 step_id=uuid.uuid4().hex[:12],
                 index=len(self.steps),
@@ -383,15 +486,16 @@ class ControlRun:
                 name=name,
                 inputs=dict(inputs),
                 risk=classify_step(kind),
+                high_risk=marked,
             )
             self.steps.append(step)
             if self._stopped:
                 self._decide(step, DecisionKind.STOPPED, "system", None)
                 return step, GateResult(False, step.inputs, stopped=True)
-            if not self.approval_mode:
+            if not self.approval_mode and not step.high_risk:
                 self._decide(step, DecisionKind.NOT_REQUIRED, "policy:approval_mode_off", None)
                 return step, GateResult(True, step.inputs)
-            if self.auto_approve_low_risk and step.risk is RiskLevel.LOW:
+            if self.auto_approve_low_risk and step.risk is RiskLevel.LOW and not step.high_risk:
                 self._decide(step, DecisionKind.AUTO, "policy:auto_approve_low_risk", None)
                 return step, GateResult(True, step.inputs)
             self.status = RunStatus.WAITING_APPROVAL
@@ -496,7 +600,7 @@ class ControlRun:
         data: dict[str, Any] = {
             "run_id": self.run_id,
             "status": self.status.value,
-            "params": self.params,
+            "params": _redact_attachments(self.params),
             "approval_mode": self.approval_mode,
             "approval_source": self.approval_source,
             "auto_approve_low_risk": self.auto_approve_low_risk,
@@ -508,7 +612,7 @@ class ControlRun:
         }
         if include_steps:
             data["steps"] = [s.to_dict() for s in self.steps]
-            data["result"] = self.result
+            data["result"] = _redact_attachments(self.result)
         return data
 
 
@@ -589,6 +693,7 @@ class RunManager:
                 name=f"{original.name} (re-run of #{original.index})",
                 inputs=merged,
                 risk=original.risk,
+                high_risk=original.high_risk,
                 overridden=bool(inputs),
             )
             run.steps.append(step)

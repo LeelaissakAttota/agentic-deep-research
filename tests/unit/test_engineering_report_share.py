@@ -27,6 +27,7 @@ from deep_research.evidence.claim import Claim
 from deep_research.evidence.scoring import apply_scores, claim_scores
 from deep_research.rag.chunking import chunk_report
 from deep_research.scale.graphrag import report_input
+from tests.unit.test_p1_control_hardening import seed_stored_run
 
 TOKEN = "t" * 32
 H = {"Authorization": f"Bearer {TOKEN}"}
@@ -124,6 +125,8 @@ def share_client(tmp_path: Path) -> tuple[TestClient, DeepResearchControl]:
         control.manager, control.secrets, admin_token=TOKEN, title="t",
         assistant=AssistantStore(tmp_path / "a.db"),
     )
+    # SEC-07: shares now come from the report stored on an owned run.
+    seed_stored_run(control, REPORT, "r1")
     return TestClient(app), control
 
 

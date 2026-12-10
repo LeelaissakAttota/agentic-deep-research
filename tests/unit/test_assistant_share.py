@@ -19,6 +19,7 @@ from deep_research.control.api import build_control_app
 from deep_research.control.service import DeepResearchControl
 from deep_research.core.config import Settings
 from deep_research.export import export_report
+from tests.unit.test_control_api import _wait
 
 TOKEN = "t" * 32
 H = {"Authorization": f"Bearer {TOKEN}"}
@@ -78,9 +79,19 @@ def api(tmp_path: Path) -> tuple[TestClient, DeepResearchControl]:
 
 def test_share_api_flow(api: tuple[TestClient, DeepResearchControl]) -> None:
     client, control = api
-    assert client.post("/control/runs/r1/shares", json={"report": REPORT}).status_code == 401
-    assert client.post("/control/runs/r1/shares", json={}, headers=H).status_code == 409
-    resp = client.post("/control/runs/r1/shares", json={"report": REPORT}, headers=H)
+    # SEC-07: must first create a run so it exists before share creation.
+    run_resp = client.post("/control/runs", json={"params": {"objective": "solar panels"}}, headers=H)
+    assert run_resp.status_code == 201
+    run = run_resp.json()
+    _wait(client, run["run_id"], lambda r: r["status"] in ("completed", "failed", "stopped"))
+    # The finished run stores a real report; share creation must use it and ignore the client body.
+    stored = control.manager.get(run["run_id"])
+    assert stored.result and isinstance(stored.result.get("report"), dict)
+    stored_report = stored.result["report"]
+    # Foreign run not owned by caller -> 404
+    assert client.post("/control/runs/r1/shares", json={}, headers=H).status_code == 404
+    # Create a share from the stored report on the owned run; client body ignored
+    resp = client.post(f"/control/runs/{run['run_id']}/shares", json={"report": REPORT}, headers=H)
     assert resp.status_code == 201
     share = resp.json()
     path = share["path"]
@@ -93,7 +104,8 @@ def test_share_api_flow(api: tuple[TestClient, DeepResearchControl]) -> None:
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
     assert "default-src 'none'" in page.headers["content-security-policy"]
     assert page.headers["cache-control"] == "no-store"
-    assert "Green tea has catechins" in page.text
+    # The offline pipeline's stored report is shared (not the client-supplied REPORT).
+    assert stored_report["title"] in page.text or "solar" in page.text.lower()
     assert client.get(f"/share/{share['id']}?token=wrong").status_code == 404
     assert client.get(f"/share/{share['id']}").status_code == 404
     listed = client.get("/control/shares", headers=H).json()

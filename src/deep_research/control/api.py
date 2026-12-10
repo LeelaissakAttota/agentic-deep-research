@@ -70,7 +70,9 @@ class SettingsBody(BaseModel):
 
 class ShareBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    report: dict[str, Any] | None = None  # for runs only kept by the dashboard (not in this API's memory)
+    # SEC-07: retained only so older dashboard clients keep working; the server
+    # always ignores this value and shares the report stored on the owned run.
+    report: dict[str, Any] | None = None
     expires_in_days: float | None = Field(default=None, ge=0, le=365)  # None = server default, 0 = never
 
 
@@ -443,7 +445,7 @@ def build_control_app(  # noqa: C901 - flat route table
         _share_routes(app, manager, assistant, auth, admin_guard, share_ttl_days)
     _artifact_routes(app, manager, auth, artifacts, admin_guard)
     if clips is not None:
-        _clip_routes(app, manager, auth, clips)
+        _clip_routes(app, manager, auth, clips, admin_guard)
 
     return app
 
@@ -521,14 +523,16 @@ def _check_tenant_permission(identity: api_tokens.TenantIdentity, permission: st
         raise PermissionError("permission denied")
 
 
-def _clip_routes(app: FastAPI, manager: RunManager, auth: list[Any], clips: Any) -> None:
-    """Browser-extension inbox: pages/selections sent "as source". Loopback clients only."""
+def _clip_routes(app: FastAPI, manager: RunManager, auth: list[Any], clips: Any, admin_guard: Any) -> None:
+    """Browser-extension inbox: pages/selections sent "as source". Loopback + ADMIN role only."""
 
     def loopback_only(request: Request) -> None:
         if (request.client.host if request.client else "") not in LOOPBACK:
             raise HTTPException(status_code=403, detail="clips are accepted from this computer only")
 
-    guard = [Depends(loopback_only), *auth]
+    # Same role check as the sibling artifact/share routes: a tenant-bound token
+    # needs provider.configure (ADMIN). Legacy/untenanted tokens keep the bearer path.
+    guard = [Depends(loopback_only), *auth, admin_guard]
 
     @app.post("/control/clips", dependencies=guard, status_code=201)
     def add_clip(body: ClipBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
@@ -612,14 +616,15 @@ def _share_routes(  # noqa: C901 - flat route table
 
     shares = ShareService(assistant, ttl_days)
 
-    def report_for(run_id: str, body: ShareBody) -> dict[str, Any]:
-        try:
-            result = manager.get(run_id).result
-        except KeyError:
-            result = None
+    def report_for(run_id: str) -> dict[str, Any]:
+        """Resolve ownership first, then share only the report stored on that run.
+
+        SEC-07: a client-supplied ``report`` is never used; a foreign run is not
+        confirmed (404) before any share is created.
+        """
+        run = _resolve_run_or_404(manager, run_id)
+        result = run.result
         report = result.get("report") if isinstance(result, dict) else None
-        if not isinstance(report, dict):
-            report = body.report
         if not isinstance(report, dict) or not report.get("content"):
             raise HTTPException(status_code=409, detail="run has no report to share")
         return report
@@ -628,7 +633,7 @@ def _share_routes(  # noqa: C901 - flat route table
     def create_share(run_id: str, body: ShareBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", run_id):
             raise HTTPException(status_code=422, detail="invalid run id")
-        info, token = shares.create(run_id, report_for(run_id, body), expires_in_days=body.expires_in_days)
+        info, token = shares.create(run_id, report_for(run_id), expires_in_days=body.expires_in_days)
         manager.audit.record({"event": "share_created", "share_id": info["id"], "run_id": run_id, "expires_at": info["expires_at"],
                               "by": _operator(x_operator)})
         return {
