@@ -21,7 +21,14 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Sequence
 
 from deep_research.observability.redaction import REDACTED, redact_text
-from deep_research.persistence.pg_store import StoreConnection, store_connection
+from deep_research.persistence.pg_store import (
+    IDENTITY_VERSIONS,
+    LEARNING_RUNS,
+    TOOL_STATS,
+    StoreConnection,
+    assert_store_ready,
+    store_connection,
+)
 
 MAX_LESSON_CHARS = 220
 _WORD = re.compile(r"[a-z0-9]+")
@@ -71,29 +78,15 @@ class Lesson:
         return asdict(self)
 
 
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS lessons (id TEXT PRIMARY KEY, text TEXT NOT NULL, topic TEXT NOT NULL, evidence TEXT,
-  run_id TEXT, created_at DOUBLE PRECISION, confidence DOUBLE PRECISION, usage_count INTEGER DEFAULT 0,
-  enabled INTEGER DEFAULT 1, source TEXT, last_used_at DOUBLE PRECISION);
-CREATE TABLE IF NOT EXISTS tool_stats (tool TEXT PRIMARY KEY, calls INTEGER, successes INTEGER,
-  total_ms DOUBLE PRECISION, last_error TEXT, updated_at DOUBLE PRECISION);
-CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, created_at DOUBLE PRECISION, objective_chars INTEGER, topic TEXT,
-  score DOUBLE PRECISION, lessons_applied INTEGER, metrics TEXT);
-CREATE TABLE IF NOT EXISTS identity_versions (version TEXT, core_hash TEXT, first_seen REAL,
-  PRIMARY KEY (version, core_hash));
-"""
-
-
 class LessonStore:
     def __init__(self, path: str | Path, *, max_lessons: int = 50, min_confidence: float = 0.2,
                  half_life_days: float = 30.0) -> None:
-        self.path = Path(path)  # legacy logical identifier; maps to a PostgreSQL schema
+        self.path = Path(path)  # legacy logical store key, not a schema
         self.max_lessons = max_lessons
         self.min_confidence = min_confidence
         self.half_life_days = half_life_days
         self._lock = threading.Lock()
-        with self._conn() as db:
-            db.executescript(_SCHEMA)
+        assert_store_ready("learning", self.path, "lessons")
 
     @contextmanager
     def _conn(self) -> Iterator[StoreConnection]:
@@ -204,10 +197,12 @@ class LessonStore:
         err = redact_text(error or "")[:200] or None
         with self._lock, self._conn() as db:
             db.execute(
-                "INSERT INTO tool_stats VALUES (?,1,?,?,?,?) ON CONFLICT(tool) DO UPDATE SET "
-                "calls=tool_stats.calls+1, successes=tool_stats.successes+excluded.successes, "
-                "total_ms=tool_stats.total_ms+excluded.total_ms, "
-                "last_error=COALESCE(excluded.last_error, tool_stats.last_error), updated_at=excluded.updated_at",
+                f"INSERT INTO {TOOL_STATS} (tool, calls, successes, total_ms, last_error, updated_at) "
+                "VALUES (?, 1, ?, ?, ?, ?) ON CONFLICT (tenant_id, store_key, tool) DO UPDATE SET "
+                f"calls={TOOL_STATS}.calls+1, successes={TOOL_STATS}.successes+excluded.successes, "
+                f"total_ms={TOOL_STATS}.total_ms+excluded.total_ms, "
+                f"last_error=COALESCE(excluded.last_error, {TOOL_STATS}.last_error), "
+                "updated_at=excluded.updated_at",
                 (tool, int(success), max(latency_ms, 0.0), err, time.time()))
 
     def tool_stats(self) -> list[dict[str, Any]]:
@@ -241,8 +236,9 @@ class LessonStore:
                    metrics: dict[str, Any], objective_chars: int = 0) -> None:
         with self._lock, self._conn() as db:
             db.execute(
-                "INSERT INTO runs (run_id, created_at, objective_chars, topic, score, lessons_applied, metrics) "
-                "VALUES (?,?,?,?,?,?,?) ON CONFLICT (run_id) DO UPDATE SET created_at=excluded.created_at, "
+                f"INSERT INTO {LEARNING_RUNS} (run_id, created_at, objective_chars, topic, score, "
+                "lessons_applied, metrics) VALUES (?,?,?,?,?,?,?) "
+                "ON CONFLICT (tenant_id, store_key, run_id) DO UPDATE SET created_at=excluded.created_at, "
                 "objective_chars=excluded.objective_chars, topic=excluded.topic, score=excluded.score, "
                 "lessons_applied=excluded.lessons_applied, metrics=excluded.metrics",
                 (run_id, time.time(), objective_chars, topic, score, lessons_applied, json.dumps(metrics)),
@@ -257,8 +253,8 @@ class LessonStore:
         """Record the identity version seen at run time; returns the identity version history."""
         with self._lock, self._conn() as db:
             db.execute(
-                "INSERT INTO identity_versions (version, core_hash, first_seen) VALUES (?,?,?) "
-                "ON CONFLICT (version, core_hash) DO NOTHING",
+                f"INSERT INTO {IDENTITY_VERSIONS} (version, core_hash, first_seen) VALUES (?,?,?) "
+                "ON CONFLICT (tenant_id, store_key, version, core_hash) DO NOTHING",
                 (version, core_hash, time.time()),
             )
             rows = db.execute("SELECT * FROM identity_versions ORDER BY first_seen").fetchall()

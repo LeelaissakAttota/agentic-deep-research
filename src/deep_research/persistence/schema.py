@@ -126,6 +126,31 @@ def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: 
         return False
     if table == "adr_run_token_usage":  # 0006c token ledger (raw SQL store, tenant RLS)
         return False
+    # 0008 assistant / learning / span tables and their compatibility views.
+    # Raw SQL plus RLS; not part of the core autogenerate metadata.
+    if table in {
+        "adr_assistant_chat",
+        "adr_assistant_kv",
+        "adr_assistant_notes",
+        "adr_assistant_reminders",
+        "adr_assistant_shares",
+        "adr_lessons",
+        "adr_tool_stats",
+        "adr_learning_runs",
+        "adr_identity_versions",
+        "adr_spans",
+        "chat",
+        "kv",
+        "notes",
+        "reminders",
+        "shares",
+        "lessons",
+        "tool_stats",
+        "runs",
+        "identity_versions",
+        "spans",
+    }:
+        return False
     return True
 
 

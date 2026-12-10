@@ -23,14 +23,11 @@ from typing import Any, Iterator
 
 import sqlalchemy as sa
 
-from deep_research.persistence.pg_store import StoreConnection, store_connection
+from deep_research.persistence.pg_store import SPANS, StoreConnection, assert_store_ready, store_connection
 
 log = logging.getLogger(__name__)
 RUN_ATTR = "adr.run_id"
 _SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
-_SCHEMA = ("CREATE TABLE IF NOT EXISTS spans (run_id TEXT NOT NULL, trace_id TEXT, span_id TEXT, parent_id TEXT, "
-           "name TEXT, start_ns BIGINT, end_ns BIGINT, status TEXT, error TEXT, attrs TEXT, "
-           "PRIMARY KEY (run_id, span_id))")
 
 
 def safe_run_id(run_id: str) -> str:
@@ -42,7 +39,7 @@ class SpanStore:
                  prune_interval: float = 3600.0) -> None:
         if fmt not in ("postgres", "jsonl"):
             raise ValueError("trace store format must be postgres or jsonl")
-        self.dir = Path(directory)  # legacy logical identifier, not a database file
+        self.dir = Path(directory)  # legacy logical store key, not a database file
         self.fmt = fmt
         self.max_age_days = max_age_days
         self.max_runs = max_runs
@@ -50,8 +47,7 @@ class SpanStore:
         self._last_prune = 0.0
         self._lock = threading.Lock()
         if self.fmt == "postgres":
-            with self._connect() as db:
-                db.execute(_SCHEMA)
+            assert_store_ready("tracing", self.dir, "spans")
 
     def _run_ages(self) -> dict[str, float]:
         """Last activity (unix seconds) per stored run; keys are run ids (Postgres) or JSONL file stems."""
@@ -107,8 +103,9 @@ class SpanStore:
             if self.fmt == "postgres":
                 with self._connect() as db:
                     db.executemany(
-                        "INSERT INTO spans (run_id, trace_id, span_id, parent_id, name, start_ns, end_ns, status, "
-                        "error, attrs) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (run_id, span_id) DO UPDATE SET "
+                        f"INSERT INTO {SPANS} (run_id, trace_id, span_id, parent_id, name, start_ns, end_ns, "
+                        "status, error, attrs) VALUES (?,?,?,?,?,?,?,?,?,?) "
+                        "ON CONFLICT (tenant_id, store_key, run_id, span_id) DO UPDATE SET "
                         "trace_id=excluded.trace_id, parent_id=excluded.parent_id, name=excluded.name, "
                         "start_ns=excluded.start_ns, end_ns=excluded.end_ns, status=excluded.status, "
                         "error=excluded.error, attrs=excluded.attrs",

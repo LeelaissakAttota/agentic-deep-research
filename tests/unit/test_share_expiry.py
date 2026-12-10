@@ -55,22 +55,20 @@ def test_expired_shown_in_list(tmp_path: Path) -> None:
 
 
 def test_old_database_is_migrated(tmp_path: Path) -> None:
-    db = tmp_path / "old.db"
-    # Legacy-shaped row in the store's PostgreSQL schema (no local database file is involved).
-    from deep_research.persistence.pg_store import store_connection
+    """A share backfilled with no expiry (NULL) stays readable and does not expire.
 
-    with store_connection("assistant", db) as con:
-        con.execute("DROP TABLE IF EXISTS shares")
+    The column is created by Alembic. Runtime code does not add it.
+    """
+    db = tmp_path / "old.db"
+    store = AssistantStore(db)
+    with store.connect() as con:
         con.execute(
-            "CREATE TABLE shares (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, title TEXT NOT NULL, "
-            "token_hash TEXT NOT NULL, html TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)"
+            "INSERT INTO shares (id, run_id, title, token_hash, html, created_at, revoked_at, expires_at) "
+            "VALUES ('oldshare01', 'r', 't', 'h', '<p>', '2026-01-01T00:00:00+00:00', NULL, NULL)"
         )
-        con.execute(
-            "INSERT INTO shares (id, run_id, title, token_hash, html, created_at, revoked_at) "
-            "VALUES ('oldshare01', 'r', 't', 'h', '<p>', '2026-01-01T00:00:00+00:00', NULL)"
-        )
-    svc = ShareService(AssistantStore(db))
-    assert svc.info("oldshare01")["expires_at"] is None  # type: ignore[index]
+    svc = ShareService(store)
+    info = svc.info("oldshare01")
+    assert info is not None and info["expires_at"] is None
     assert svc.create("r", REPORT)[0]["expires_at"]
 
 

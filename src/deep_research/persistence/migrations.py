@@ -65,7 +65,7 @@ def _read_version(conn: sa.Connection) -> int:
 # Required Alembic head revision. A database stopped at 0004 (or any other
 # revision) is rejected; only this single head is accepted (D6). Keep in sync
 # with ``alembic/versions``; ``alembic heads`` must report exactly this one.
-REQUIRED_ALEMBIC_HEAD = "0007_hnsw_rag_embedding"
+REQUIRED_ALEMBIC_HEAD = "0008_aux_tenant_scope"
 ALEMBIC_VERSION_TABLE = "alembic_version"
 # The revision a database stopped at must be rejected.
 REJECTED_STOP_REVISION = "0004_tenant_jobs"

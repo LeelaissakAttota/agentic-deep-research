@@ -92,10 +92,42 @@ jobs:
               raise SystemExit("FATAL: pgvector extension unavailable in CI PostgreSQL")
           print(f"pgvector ready: {row[0]}")
           PY
-      - name: Apply Alembic migrations (baseline + pgvector chunk table)
+      - name: Apply Alembic migrations through 0007 as database owner
+        # Revisions through 0007 create the pgvector extension and the roles.
+        # A non-superuser migrator cannot do that. 0008 is applied as adr_migrator below.
         env:
           ADR_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
-        run: uv run --no-sync -- alembic upgrade head
+        run: uv run --no-sync -- alembic upgrade 0007_hnsw_rag_embedding
+      - name: Apply head as adr_migrator
+        env:
+          ADR_OWNER_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
+          ADR_MIGRATOR_PASSWORD: ci_migrator
+          ADR_APP_PASSWORD: ci_app
+        run: |
+          uv run --no-sync -- python - <<'PY'
+          import os
+
+          import psycopg
+          from psycopg import sql
+
+          owner = os.environ["ADR_OWNER_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
+          with psycopg.connect(owner, connect_timeout=10) as conn:
+              conn.execute(
+                  sql.SQL("ALTER ROLE adr_migrator WITH LOGIN PASSWORD {}").format(
+                      sql.Literal(os.environ["ADR_MIGRATOR_PASSWORD"])
+                  )
+              )
+              conn.execute(
+                  sql.SQL("ALTER ROLE adr_app WITH LOGIN PASSWORD {}").format(
+                      sql.Literal(os.environ["ADR_APP_PASSWORD"])
+                  )
+              )
+              conn.execute("ALTER TABLE IF EXISTS alembic_version OWNER TO adr_migrator")
+              conn.execute("GRANT USAGE, CREATE ON SCHEMA public TO adr_migrator")
+          print("migrator and app roles provisioned")
+          PY
+          ADR_DATABASE_URL="postgresql+psycopg://adr_migrator:${ADR_MIGRATOR_PASSWORD}@localhost:5432/adr_test" \
+            uv run --no-sync -- alembic upgrade head
       - name: Restricted-role lane (F-01, D1)
         # The CI service user is a superuser (it must create extensions/roles), so it can
         # never prove RLS on its own. This lane asserts the migrated runtime role is
@@ -105,6 +137,16 @@ jobs:
         run: |
           uv run --no-sync -- python scripts/check_app_role.py
           uv run --no-sync -- pytest -q tests/integration/test_step2_restricted_role.py tests/integration/test_f7_pg_role_isolation.py
+      - name: Restricted-role store lane (DATA-01, SEC-06, TST-01)
+        # The suite above connects as the database owner, which can still run DDL.
+        # These stores must work as adr_app, which cannot.
+        env:
+          ADR_DATABASE_URL: postgresql+psycopg://adr_app:ci_app@localhost:5432/adr_test
+          ADR_TEST_DATABASE_URL: postgresql+psycopg://adr_app:ci_app@localhost:5432/adr_test
+        run: |
+          uv run --no-sync -- pytest -q \
+            tests/integration/test_aux_stores_tenant_scope.py \
+            tests/integration/test_aux_stores_postgres.py
       - name: Run tests
         run: uv run --no-sync -- pytest
       - name: Run Ruff
