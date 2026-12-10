@@ -837,6 +837,12 @@ class MasterResearchOrchestrator:
             if isinstance(report.get("content"), str) and report.get("citations") is not None:
                 report["content"] = report["content"] + "\n\n" + _decision_markdown(decisions)
         self._mark_partial_report(report)
+        if isinstance(report, dict):
+            from deep_research.verification.publication_gate import apply_publication_gate
+
+            publication = report.get("publication")
+            mode = publication.get("mode", "verified") if isinstance(publication, dict) else "verified"
+            apply_publication_gate(report, self.research_state, mode=str(mode))
         self._record_handoff(
             sender=AgentRole.REPORTER,
             recipient=AgentRole.SUPERVISOR,
@@ -1156,7 +1162,7 @@ class MasterResearchOrchestrator:
         self._remember_runtime_failure(error)
 
     def _remember_runtime_failure(self, error: RuntimeControlError) -> None:
-        self.research_state.metadata["runtime_failure"] = {
+        failure = {
             "error_code": error.error_code,
             "failure_kind": error.failure_kind.value,
             "operation": error.operation,
@@ -1166,6 +1172,13 @@ class MasterResearchOrchestrator:
             "attempts": error.attempts,
             "details": error.details,
         }
+        self.research_state.metadata["runtime_failure"] = failure
+        if self.execution_harness is not None:
+            self.research_state.metadata["runtime"] = self.execution_harness.report().model_dump(mode="json")
+        runtime = self.research_state.metadata.get("runtime")
+        if isinstance(runtime, dict):
+            runtime["failure_count"] = max(1, int(runtime.get("failure_count", 0) or 0))
+            runtime["last_failure"] = dict(failure)
 
     async def _write_partial_report(self, exc: RuntimeControlError) -> None:
         """Publish the evidence already gathered after a run-level failure that is not an emergency stop."""
@@ -1223,6 +1236,15 @@ class MasterResearchOrchestrator:
         self.research_state.metadata["partial_report"] = reason
         report["partial"] = True
         report["partial_reason"] = reason
+        runtime = report.get("runtime")
+        if not isinstance(runtime, dict):
+            runtime_metadata = self.research_state.metadata.get("runtime")
+            if isinstance(runtime_metadata, dict):
+                runtime = dict(runtime_metadata)
+                report["runtime"] = runtime
+        failure = self.research_state.metadata.get("runtime_failure")
+        if isinstance(runtime, dict) and isinstance(failure, dict):
+            runtime["last_failure"] = dict(failure)
         content = report.get("content")
         if isinstance(content, str):
             report["content"] = f"Partial report: {reason}\n\n{content}"

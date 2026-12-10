@@ -159,7 +159,8 @@ def demo_live_findings(objective: str | None = None) -> list[dict[str, Any]]:
         if entry.get("excerpt_available") is not False:
             source["excerpt"] = str(entry["snippet"]).strip()
         sources.append(source)
-        claims.append(str(entry["claim"]).strip().replace("[n]", f"[{number}]"))
+        claim = str(entry["claim"]).strip()
+        claims.append(re.sub(r"\[(?:n|\d+)\]", f"[{number}]", claim, flags=re.IGNORECASE))
     return [{
         "kind": "web",
         "section": "Synthetic Demo Findings",
