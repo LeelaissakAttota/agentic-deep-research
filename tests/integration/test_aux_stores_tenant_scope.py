@@ -11,16 +11,14 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from pg_gate import pg_importorskip
+import sqlalchemy as sa
 
-sa = pg_importorskip("sqlalchemy")
-
-from deep_research.assistant.store import AssistantStore  # noqa: E402
-from deep_research.learning.lessons import LessonStore  # noqa: E402
-from deep_research.persistence.pg_store import scope_schema  # noqa: E402
-from deep_research.persistence.sqlalchemy_repository import normalize_database_url  # noqa: E402
-from deep_research.scale.spanstore import SpanStore  # noqa: E402
-from deep_research.tenancy.context import TenantContext, reset_tenant_context, set_tenant_context  # noqa: E402
+from deep_research.assistant.store import AssistantStore
+from deep_research.learning.lessons import LessonStore
+from deep_research.persistence.pg_store import scope_schema
+from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+from deep_research.scale.spanstore import SpanStore
+from deep_research.tenancy.context import TenantContext, reset_tenant_context, set_tenant_context
 
 TENANT_A = "tenant-a-aux"
 TENANT_B = "tenant-b-aux"

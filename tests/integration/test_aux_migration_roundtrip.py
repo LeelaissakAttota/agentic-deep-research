@@ -6,19 +6,15 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from pg_gate import pg_importorskip
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
 
-sa = pg_importorskip("sqlalchemy")
-pg_importorskip("alembic")
-
-from alembic import command  # noqa: E402
-from alembic.config import Config  # noqa: E402
-
-from deep_research.assistant.share import ShareService  # noqa: E402
-from deep_research.assistant.store import AssistantStore  # noqa: E402
-from deep_research.learning.lessons import LessonStore  # noqa: E402
-from deep_research.persistence.pg_store import LEGACY_TENANT_ID, dispose_engines, scope_schema  # noqa: E402
-from deep_research.scale.spanstore import SpanStore  # noqa: E402
+from deep_research.assistant.share import ShareService
+from deep_research.assistant.store import AssistantStore
+from deep_research.learning.lessons import LessonStore
+from deep_research.persistence.pg_store import LEGACY_TENANT_ID, dispose_engines, scope_schema
+from deep_research.scale.spanstore import SpanStore
 
 ROOT = Path(__file__).resolve().parents[2]
 PARENT = "0007_hnsw_rag_embedding"
