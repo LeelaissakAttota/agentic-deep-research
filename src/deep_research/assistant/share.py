@@ -177,38 +177,32 @@ class ShareService:
         # SEC-05: fail closed if tenant-bound but no context.
         if ctx is None and tenant_binding_required():
             return []
+        # Tenant isolation is enforced by the store connection, not by a
+        # WHERE on this view: the Alembic ``shares`` compatibility view
+        # (0008_aux_tenant_scope) hides the scope columns, so it has no
+        # ``tenant_id`` column to filter on. ``store_connection`` sets
+        # ``app.current_tenant`` from the verified context (legacy sentinel
+        # when unbound) and the view predicate + RLS restrict rows to that
+        # tenant and store.
         with self.store.connect() as db:
-            if ctx is not None:
-                # Tenant-bound: filter by tenant and optionally run_id.
-                if run_id:
-                    rows = db.execute(
-                        f"SELECT {_COLS} FROM shares WHERE tenant_id = ? AND run_id = ? ORDER BY created_at DESC",
-                        (ctx.tenant_id, run_id),
-                    ).fetchall()
-                else:
-                    rows = db.execute(
-                        f"SELECT {_COLS} FROM shares WHERE tenant_id = ? ORDER BY created_at DESC",
-                        (ctx.tenant_id,),
-                    ).fetchall()
-            else:
-                # Legacy unbound mode: original behavior.
-                rows = db.execute(f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "")
-                                  + " ORDER BY created_at DESC", (run_id,) if run_id else ()).fetchall()
+            rows = db.execute(f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "")
+                              + " ORDER BY created_at DESC", (run_id,) if run_id else ()).fetchall()
         return [_public(r) for r in rows]
 
     def revoke(self, share_id: str) -> dict[str, Any]:
-        from deep_research.tenancy.context import get_tenant_context
+        from deep_research.tenancy.context import get_tenant_context, tenant_binding_required
 
         ctx = get_tenant_context()
+        # SEC-05: fail closed when tenant-bound with no verified context;
+        # indistinguishable from an unknown share (no cross-tenant leak).
+        if ctx is None and tenant_binding_required():
+            raise KeyError(share_id)
+        # As in ``list``, the ``shares`` view has no ``tenant_id`` column;
+        # rows visible/updateable here are already restricted to the
+        # caller's tenant/store by the view predicate and RLS, so another
+        # tenant's share simply matches no row.
         with self.store.connect() as db:
-            if ctx is not None:
-                # SEC-05: tenant-bound revoke only affects own tenant's shares.
-                cur = db.execute(
-                    "UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND tenant_id = ?",
-                    (now_iso(), share_id, ctx.tenant_id),
-                )
-            else:
-                cur = db.execute("UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?", (now_iso(), share_id))
+            cur = db.execute("UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?", (now_iso(), share_id))
             if cur.rowcount == 0:
                 raise KeyError(share_id)
         return self.info(share_id)  # type: ignore[return-value]
