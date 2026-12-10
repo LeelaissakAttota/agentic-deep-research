@@ -101,31 +101,42 @@ jobs:
       - name: Apply head as adr_migrator
         env:
           ADR_OWNER_DATABASE_URL: postgresql+psycopg://adr:${{ secrets.ADR_PG_PASSWORD || 'adr' }}@localhost:5432/adr_test
-          ADR_MIGRATOR_PASSWORD: ci_migrator
-          ADR_APP_PASSWORD: ci_app
         run: |
           uv run --no-sync -- python - <<'PY'
           import os
+          import secrets
 
           import psycopg
           from psycopg import sql
 
+          # Ephemeral passwords for this job only. Never written to the repo or printed.
+          mig = secrets.token_hex(24)
+          app = secrets.token_hex(24)
+          print(f"::add-mask::{mig}")
+          print(f"::add-mask::{app}")
           owner = os.environ["ADR_OWNER_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
           with psycopg.connect(owner, connect_timeout=10) as conn:
               conn.execute(
-                  sql.SQL("ALTER ROLE adr_migrator WITH LOGIN PASSWORD {}").format(
-                      sql.Literal(os.environ["ADR_MIGRATOR_PASSWORD"])
-                  )
+                  sql.SQL("ALTER ROLE adr_migrator WITH LOGIN PASSWORD {}").format(sql.Literal(mig))
               )
               conn.execute(
-                  sql.SQL("ALTER ROLE adr_app WITH LOGIN PASSWORD {}").format(
-                      sql.Literal(os.environ["ADR_APP_PASSWORD"])
-                  )
+                  sql.SQL("ALTER ROLE adr_app WITH LOGIN PASSWORD {}").format(sql.Literal(app))
               )
               conn.execute("ALTER TABLE IF EXISTS alembic_version OWNER TO adr_migrator")
               conn.execute("GRANT USAGE, CREATE ON SCHEMA public TO adr_migrator")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+              fh.write(f"ADR_MIGRATOR_PASSWORD={mig}\n")
+              fh.write(f"ADR_APP_PASSWORD={app}\n")
+          # This step cannot read GITHUB_ENV; the shell snippet below can.
+          fd = os.open("/tmp/adr-ci-roles.env", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+          with os.fdopen(fd, "w", encoding="utf-8") as fh:
+              fh.write(f"ADR_MIGRATOR_PASSWORD={mig}\n")
           print("migrator and app roles provisioned")
           PY
+          set -a
+          . /tmp/adr-ci-roles.env
+          set +a
+          rm -f /tmp/adr-ci-roles.env
           ADR_DATABASE_URL="postgresql+psycopg://adr_migrator:${ADR_MIGRATOR_PASSWORD}@localhost:5432/adr_test" \
             uv run --no-sync -- alembic upgrade head
       - name: Restricted-role lane (F-01, D1)
@@ -141,8 +152,8 @@ jobs:
         # The suite above connects as the database owner, which can still run DDL.
         # These stores must work as adr_app, which cannot.
         env:
-          ADR_DATABASE_URL: postgresql+psycopg://adr_app:ci_app@localhost:5432/adr_test
-          ADR_TEST_DATABASE_URL: postgresql+psycopg://adr_app:ci_app@localhost:5432/adr_test
+          ADR_DATABASE_URL: postgresql+psycopg://adr_app:${{ env.ADR_APP_PASSWORD }}@localhost:5432/adr_test
+          ADR_TEST_DATABASE_URL: postgresql+psycopg://adr_app:${{ env.ADR_APP_PASSWORD }}@localhost:5432/adr_test
         run: |
           uv run --no-sync -- pytest -q \
             tests/integration/test_aux_stores_tenant_scope.py \
