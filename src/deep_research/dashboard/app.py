@@ -27,6 +27,14 @@ from deep_research.core.config import Settings
 from deep_research.demo import DEMO_BANNER
 from deep_research.tools.registry import SOURCE_TOOLS
 from deep_research.dashboard.benchmarks import SUITE_LABELS, BenchmarkRow, load_benchmarks
+from deep_research.dashboard.trust import (
+    default_test_counts_path,
+    load_test_counts,
+    read_system_health,
+    render_system_html,
+    render_trust_html,
+    trust_bundle,
+)
 from deep_research.dashboard.core import (
     APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
     build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, entity_graph, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
@@ -52,7 +60,7 @@ _THEMES = {
 NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"),
        ("researches", "My Researches", "☰"), ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"),
        ("tools", "Tools & Integration", "⚙"), ("learning", "Identity & Learning", "✦"), ("benchmarks", "Benchmarks", "▤"),
-       ("settings", "Settings", "⚒")]
+       ("trust", "Trust", "✓"), ("settings", "Settings", "⚒")]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
 EXAMPLES = [
     ("⚛️", "Small modular reactors", "Benefits, risks and costs of SMRs",
@@ -571,6 +579,7 @@ def page_dashboard() -> None:
            ("✅", "c2", "Completed", str(s["completed"]), f"{s['success_rate']} success rate", s["completed"] > 0),
            ("⏳", "c3", "In Progress", str(s["active"]), f"{s['awaiting']} waiting for approval", False),
            ("⏱️", "c4", "Avg. Completion Time", s["avg"], f"across {s['timed']} completed run{'s' if s['timed'] != 1 else ''}", False)])
+    st.markdown(render_system_html(read_system_health(), load_test_counts(default_test_counts_path(ROOT))), unsafe_allow_html=True)
     left, right = st.columns([1.35, 1], gap="medium")
     with left:
         rows = "".join(run_row(r) for r in runs[:prefs.load()["list_limit"]]) or \
@@ -1112,6 +1121,8 @@ def report_view(run_id: str) -> None:
         export_buttons(report, run_id)
     with st.expander("🔎 Verification / Evidence panel", expanded=False):
         verification_panel(run, report)
+    with st.expander("Why this report can be trusted", expanded=True):
+        _render_trust(run, key_prefix=f"report_{run_id}")
     chat_tab, notes_tab, share_tab, trace_tab = st.tabs(["💬 Ask this report", "📝 Notes & reminders", "🔗 Share",
                                                          "⏱ Trace"])
     with chat_tab:
@@ -1588,6 +1599,59 @@ def _bench_row(row: BenchmarkRow) -> str:
     )
 
 
+def _runs_for_totals(selected: dict[str, Any] | None) -> list[dict[str, Any]]:
+    runs = list(runs_cache)
+    if not selected or not selected.get("run_id"):
+        return runs
+    run_id = str(selected["run_id"])
+    if any(str(run.get("run_id")) == run_id for run in runs):
+        return [selected if str(run.get("run_id")) == run_id else run for run in runs]
+    return [selected, *runs]
+
+
+def _render_trust(run: dict[str, Any] | None, *, key_prefix: str) -> None:
+    """Trust panels for one run. The claim picker only changes which recorded claim is shown."""
+
+    bundle = trust_bundle(
+        run, _runs_for_totals(run),
+        health=read_system_health(),
+        test_counts=load_test_counts(default_test_counts_path(ROOT)),
+    )
+    claims_raw = bundle.get("claims")
+    claims = claims_raw if isinstance(claims_raw, dict) else {}
+    raw_items = claims.get("items")
+    items = [item for item in raw_items if isinstance(item, dict)] if isinstance(raw_items, list) else []
+    index = 0
+    if items:
+        index = int(st.selectbox(
+            "Claim",
+            list(range(len(items))),
+            format_func=lambda i: str(items[i].get("picker") or "claim"),
+            key=f"{key_prefix}_claim",
+        ))
+    st.markdown(render_trust_html(bundle, claim_index=index), unsafe_allow_html=True)
+
+
+def _selected_trust_run() -> dict[str, Any] | None:
+    runs = [run for run in runs_cache if run.get("run_id")]
+    if not runs:
+        return None
+    labels = {str(run["run_id"]): title_of(run) for run in runs}
+    ids = list(labels)
+    requested = str(Q.get("run") or "")
+    default = ids.index(requested) if requested in ids else 0
+    chosen = st.selectbox("Run", ids, index=default, format_func=lambda run_id: f"{labels[run_id]} ({run_id})")
+    return next(run for run in runs if str(run["run_id"]) == str(chosen))
+
+
+def page_trust() -> None:
+    head("Trust", "Why a saved report can be trusted, and how this process is configured. Nothing here is invented.")
+    st.caption("Publication, claims, timeline, cost, freshness and contradictions come from the selected run. "
+               "System health is read from settings. Test counts come from a generated file. "
+               "A missing figure stays 'not available'.")
+    _render_trust(_selected_trust_run(), key_prefix="trust_page")
+
+
 def page_benchmarks() -> None:
     """Read-only view of every committed benchmark result file."""
     head("Benchmarks", "Measured results committed under docs/benchmarks/results/. Read-only: this page never runs a benchmark or calls a database.")
@@ -1725,6 +1789,6 @@ try:
     else:
         {"dashboard": page_dashboard, "new": page_new, "researches": page_researches,
          "knowledge": page_knowledge, "sources": page_sources, "tools": page_tools, "learning": page_learning,
-         "benchmarks": page_benchmarks, "settings": page_settings}[page]()
+         "benchmarks": page_benchmarks, "trust": page_trust, "settings": page_settings}[page]()
 finally:
     _loader.empty()

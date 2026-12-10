@@ -159,7 +159,12 @@ jobs:
             tests/integration/test_aux_stores_tenant_scope.py \
             tests/integration/test_aux_stores_postgres.py
       - name: Run tests
-        run: uv run --no-sync -- pytest
+        run: |
+          mkdir -p dashboard_runs
+          uv run --no-sync -- pytest --junitxml=dashboard_runs/junit.xml
+      - name: Write dashboard test counts
+        if: always()
+        run: uv run --no-sync -- python scripts/write_test_counts.py --junitxml dashboard_runs/junit.xml --output dashboard_runs/test_counts.json
       - name: Run Ruff
         run: uv run --no-sync -- ruff check .
       - name: Run MyPy
