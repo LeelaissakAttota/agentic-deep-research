@@ -882,12 +882,10 @@ class ResearchApplication:
             analysis_agent=self._analysis_agent(gateway, charge_model_call, preamble),
             evaluation_agent=evaluation_agent,
             report_agent=self._report_agent(gateway, charge_model_call)(
-                # Verification runs last, when the run budget is spent and the
-                # free-model judge is unreliable/slow. Use the deterministic
-                # offline heuristic (clearly labelled advisory, never verified)
-                # so a slow judge cannot fail the report or cascade every claim
-                # into "unverified".
-                verifier=ClaimVerifier(None),
+                # Reuse the run's guarded/metered gateway for live claim judging.
+                # ClaimVerifier catches provider errors/timeouts and H5 keeps every
+                # heuristic fallback advisory and unverified.
+                verifier=self._claim_verifier(gateway, charge_model_call),
                 live_verify=self.settings.live_citation_verification,
                 live_verify_max_sources=self.settings.live_verify_max_sources,
                 live_fetcher=WebFetchTool() if self.settings.live_citation_verification else None,
@@ -988,6 +986,15 @@ class ResearchApplication:
 
         return partial(LlmReportAgent, gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
                        budget_hook=charge)
+
+    def _claim_verifier(self, gateway: Any, budget_hook: Any) -> ClaimVerifier:
+        """Reuse the guarded live run gateway; offline verification stays heuristic-only."""
+        judge = gateway if self.settings.research_mode == "live" else None
+        return ClaimVerifier(
+            judge,
+            timeout_seconds=min(self.settings.agent_llm_timeout_seconds, 8.0),
+            budget_hook=budget_hook if judge is not None else None,
+        )
 
     def _analysis_agent(self, gateway: Any, charge: Any, preamble: str = "") -> AnalysisAgent:
         """Live runs get source-grounded claims (LLM when configured, extractive otherwise)."""
