@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-PAGES = ["dashboard", "new", "researches", "knowledge", "sources", "tools", "learning", "benchmarks", "settings"]
+PAGES = ["dashboard", "new", "researches", "knowledge", "sources", "tools", "learning", "benchmarks", "trust", "settings"]
 
 
 @pytest.mark.parametrize("page", PAGES)
