@@ -171,14 +171,44 @@ class ShareService:
         return _public(row) if row else None
 
     def list(self, run_id: str | None = None) -> list[dict[str, Any]]:
+        from deep_research.tenancy.context import get_tenant_context, tenant_binding_required
+
+        ctx = get_tenant_context()
+        # SEC-05: fail closed if tenant-bound but no context.
+        if ctx is None and tenant_binding_required():
+            return []
         with self.store.connect() as db:
-            rows = db.execute(f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "")
-                              + " ORDER BY created_at DESC", (run_id,) if run_id else ()).fetchall()
+            if ctx is not None:
+                # Tenant-bound: filter by tenant and optionally run_id.
+                if run_id:
+                    rows = db.execute(
+                        f"SELECT {_COLS} FROM shares WHERE tenant_id = ? AND run_id = ? ORDER BY created_at DESC",
+                        (ctx.tenant_id, run_id),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        f"SELECT {_COLS} FROM shares WHERE tenant_id = ? ORDER BY created_at DESC",
+                        (ctx.tenant_id,),
+                    ).fetchall()
+            else:
+                # Legacy unbound mode: original behavior.
+                rows = db.execute(f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "")
+                                  + " ORDER BY created_at DESC", (run_id,) if run_id else ()).fetchall()
         return [_public(r) for r in rows]
 
     def revoke(self, share_id: str) -> dict[str, Any]:
+        from deep_research.tenancy.context import get_tenant_context
+
+        ctx = get_tenant_context()
         with self.store.connect() as db:
-            cur = db.execute("UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?", (now_iso(), share_id))
+            if ctx is not None:
+                # SEC-05: tenant-bound revoke only affects own tenant's shares.
+                cur = db.execute(
+                    "UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND tenant_id = ?",
+                    (now_iso(), share_id, ctx.tenant_id),
+                )
+            else:
+                cur = db.execute("UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?", (now_iso(), share_id))
             if cur.rowcount == 0:
                 raise KeyError(share_id)
         return self.info(share_id)  # type: ignore[return-value]

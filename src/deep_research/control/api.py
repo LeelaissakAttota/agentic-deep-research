@@ -278,12 +278,19 @@ def build_control_app(  # noqa: C901 - flat route table
 
     @app.post("/control/runs", dependencies=[*auth, run_mutation], status_code=201)
     def create_run(body: RunBody) -> dict[str, Any]:
-        run = manager.create(body.params, approval_mode=body.approval_mode)
+        # SEC-05: capture tenant at request time BEFORE create() starts worker thread.
+        # Fail closed in multi-tenant mode if tenant-bound but context missing.
+        from deep_research.tenancy.context import tenant_binding_required
+
         ctx = get_tenant_context()
-        if ctx is not None:
-            # Stamp ownership from the verified context, never from a client field.
-            run.tenant_id = ctx.tenant_id
-            run.owner_user_id = ctx.user_id
+        if ctx is None and tenant_binding_required():
+            raise HTTPException(status_code=403, detail=PERMISSION_DENIED_DETAIL)
+        run = manager.create(
+            body.params,
+            approval_mode=body.approval_mode,
+            tenant_id=ctx.tenant_id if ctx is not None else None,
+            owner_user_id=ctx.user_id if ctx is not None else None,
+        )
         return run.to_dict()
 
     @app.get("/control/runs", dependencies=[*auth, run_read])

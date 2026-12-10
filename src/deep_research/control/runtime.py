@@ -327,13 +327,15 @@ class ControlRun:
         settings: dict[str, bool],
         audit: AuditLog,
         approval_mode: bool | None = None,
+        tenant_id: str | None = None,
+        owner_user_id: str | None = None,
     ) -> None:
         self.run_id = run_id
         self.params = params
-        #: ADR-FV-01/02/03: set from the verified tenant context by the control
-        #: API at creation time. ``None`` means legacy unbound operator mode.
-        self.tenant_id: str | None = None
-        self.owner_user_id: str | None = None
+        #: SEC-05: tenant identity captured at request time and propagated into
+        #: the worker thread. ``None`` means legacy unbound operator mode.
+        self.tenant_id: str | None = tenant_id
+        self.owner_user_id: str | None = owner_user_id
         #: Per-run override wins over the saved setting; ``approval_source`` says which one applied.
         #: SEC-04: ADR_HITL_REQUIRED is a process-wide floor -- a run cannot lower it.
         if hitl_required():
@@ -642,10 +644,28 @@ class RunManager:
         self._max_runs = max_runs
         self._lock = threading.Lock()
 
-    def create(self, params: dict[str, Any], *, approval_mode: bool | None = None) -> ControlRun:
-        """Start a run. ``approval_mode`` overrides the saved "Step-by-step approval" setting for this run only."""
-        run = ControlRun(uuid.uuid4().hex[:16], params, settings=self.settings.load(), audit=self.audit,
-                         approval_mode=approval_mode)
+    def create(
+        self,
+        params: dict[str, Any],
+        *,
+        approval_mode: bool | None = None,
+        tenant_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> ControlRun:
+        """Start a run. ``approval_mode`` overrides the saved "Step-by-step approval" setting for this run only.
+
+        SEC-05: ``tenant_id``/``owner_user_id`` are captured at request time and
+        propagated into the worker thread via :meth:`_execute`.
+        """
+        run = ControlRun(
+            uuid.uuid4().hex[:16],
+            params,
+            settings=self.settings.load(),
+            audit=self.audit,
+            approval_mode=approval_mode,
+            tenant_id=tenant_id,
+            owner_user_id=owner_user_id,
+        )
         with self._lock:
             self._runs[run.run_id] = run
             while len(self._runs) > self._max_runs:
@@ -663,6 +683,14 @@ class RunManager:
     def _execute(self, run: ControlRun) -> None:
         run.status = RunStatus.RUNNING
         run.log("run started")
+        # SEC-05: propagate tenant context into worker thread. Threads do not
+        # inherit ContextVars, so we must explicitly set/reset here.
+        binding = None
+        if run.tenant_id is not None:
+            from deep_research.tenancy.context import TenantContext, bind_tenant_context, reset_tenant_context
+
+            ctx = TenantContext(tenant_id=run.tenant_id, user_id=run.owner_user_id)
+            binding = bind_tenant_context(ctx)
         try:
             result = self._worker(run)
         except RunStopped:
@@ -672,6 +700,11 @@ class RunManager:
         else:
             failed = isinstance(result, dict) and result.get("status") == "failed"
             run.finish(result=result, error=str(result.get("error") or "research failed") if failed else None)
+        finally:
+            if binding is not None:
+                from deep_research.tenancy.context import reset_tenant_context
+
+                reset_tenant_context(binding)
 
     def get(self, run_id: str) -> ControlRun:
         return self._runs[run_id]
@@ -699,9 +732,22 @@ class RunManager:
             run.steps.append(step)
             run._decide(step, DecisionKind.MANUAL, by, f"re-run of step {original.step_id}")
         run.step_started(step)
+        # SEC-05: retry executes in caller's thread; ensure run's tenant context
+        # is active (not caller's) for the rerunner.
+        binding = None
+        if run.tenant_id is not None:
+            from deep_research.tenancy.context import TenantContext, bind_tenant_context, reset_tenant_context
+
+            ctx = TenantContext(tenant_id=run.tenant_id, user_id=run.owner_user_id)
+            binding = bind_tenant_context(ctx)
         try:
             ok, output, error = self._rerunner(run, step, merged)
         except Exception as exc:
             ok, output, error = False, None, f"{type(exc).__name__}: {exc}"
+        finally:
+            if binding is not None:
+                from deep_research.tenancy.context import reset_tenant_context
+
+                reset_tenant_context(binding)
         run.step_finished(step, ok=ok, output=output, error=error)
         return step

@@ -180,6 +180,8 @@ class DeepResearchControl:
             "mode": run.params.get("mode"),
             "attachments": run.params.get("attachments") or [],
             "run_id": run.run_id,
+            "tenant_id": run.tenant_id,
+            "owner_user_id": run.owner_user_id,
             **{key: run.params[key] for key in OVERRIDE_KEYS if key in run.params},
         }
         _attachments(payload["attachments"])  # validate before queueing
