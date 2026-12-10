@@ -502,7 +502,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. **Snapshot:** 2126 tests (exact static `def test_` count per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 2660 tests passed (actual passed count from this PR's full suite run — 2660 passed, 64 skipped, 0 failed; static `def test_` count 2117 per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 

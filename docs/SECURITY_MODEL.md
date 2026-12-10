@@ -53,6 +53,11 @@ a request header.
   tables (`0006...:151-198`). Migrations 0003/0004 also enforce RLS on their tables.
 - `adr_app` owns no table and has no privilege on the admin-only
   `adr_tenants`/`adr_users` (`scripts/check_app_role.py:24-48`).
+- When tenant-bound tokens are configured, startup requires
+  `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`; the local-development override is
+  `ADR_ALLOW_PRIVILEGED_DB_ROLE=1`. Privileged connections (database/table owner,
+  superuser, or `BYPASSRLS`) produce a redacted warning. With the restricted-role
+  guard enabled, database/table owners, superusers, and `BYPASSRLS` connections are refused.
 - Provisioning (placeholders only):
   - psql "<DATABASE_URL>" -v app_password='<APP_PASSWORD>' -f `scripts/provision_app_role.sql`
     — idempotent; the password is the only secret, supplied through the psql
@@ -113,14 +118,6 @@ a request header.
 - Tests: `tests/unit/test_step2_rbac_routes.py` — route matrix (viewer 403,
   researcher/admin/owner/legacy allowed, legacy token unchanged, no id echo),
   mutation-checked.
-
-## 7. Known gaps / out of scope
-
-- The demo connects as the owner/superuser role `adr` by default, which bypasses
-  RLS; the restricted `adr_app` path is proven in tests under `SET ROLE`
-  (`docs/KNOWN_LIMITATIONS.md:11-20`).
-- OIDC/SSO and org admin/invitations are out of scope (U-5, approved
-  2026-12-04).
 - `/control/clips` is loopback-only; a tenant-bound token now also needs the
   ADMIN role (`docs/KNOWN_LIMITATIONS.md:52-54` predates this hardening).
 - Control-plane hardening (SEC-04 / SEC-07): `ADR_HITL_REQUIRED` is a
@@ -132,3 +129,13 @@ a request header.
   only, never base64 bytes or file paths.
   These controls are effective for tenant-bound tokens and keep the legacy
   single-operator bearer path unchanged.
+
+## 7. Known gaps / out of scope
+
+- The demo connects as the owner/superuser role `adr` by default, which bypasses
+  RLS; the restricted `adr_app` path is proven in tests under `SET ROLE`
+  (`docs/KNOWN_LIMITATIONS.md:11-20`).
+- OIDC/SSO and org admin/invitations are out of scope (U-5, approved
+  2026-12-04).
+- `/control/clips` is loopback-only with no role/tenant check
+  (`docs/KNOWN_LIMITATIONS.md:52-54`).
