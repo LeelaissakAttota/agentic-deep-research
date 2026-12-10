@@ -23,7 +23,7 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 - Added cooperative run cancellation, opt-in hard monetary cap, scoped API tokens, live-search reliability, provider fallback/isolation, contradiction reporting, bounded sub-task contracts, adaptive iterations, an opt-in SEC connector and an opt-in WAL/PITR helper.
 - Full suite: 1732 collected, 1674 passed, 58 skipped on a disposable PostgreSQL 16.15 instance; Ruff clean; MyPy strict clean (178 files, both default and win32).
-- Honest residuals: 56 High image findings have no upstream fix (the evaluated distroless alternative was worse); live WAL replay is an operator step; safety/quality layers are opt-in.
+- Honest residuals: 56 High image findings have no upstream fix (the evaluated distroless alternative (archived, unsupported) was worse); live WAL replay is an operator step; safety/quality layers are opt-in.
 
 ## [Unreleased]
 
@@ -43,7 +43,7 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 - Regenerated `uv.lock` for the declared `defusedxml>=0.7`; `uv lock --check --offline`, Ruff and strict MyPy pass.
 - Full suite after the fixes: **1775 collected, 1747 passed, 28 skipped** (Windows 11, Python 3.12, 2026-11-25). README test badge and run table reconciled to those numbers.
 - Remaining audit engineering items closed: opt-in human-approval gate + finite supervisor permissions, registry-backed live source tools, opt-in (never automatic) ephemeral offline repository, claim scores on every report, fail-closed SSRF peer check, fragment-first share links, and documented RAG/media/compose flags. One legacy share test was updated for the fragment-first default. Final suite: **1826 collected, 1798 passed, 28 skipped** (6:48); MyPy clean on 180 source files.
-- Container base re-scanned per owner direction: digest-pinned `python:3.13-slim-trixie` plus removal of build-time pip artifacts. Trivy: **0 Critical / 53 High** (was 0/56 on bookworm; distroless trial was 2/119 and was rejected). Image smoke: `/health`, `/ready`, `/version` all 200 as uid 10001. README/dashboard now report 53 High.
+- Container base re-scanned per owner direction: digest-pinned `python:3.13-slim-trixie` plus removal of build-time pip artifacts. Trivy: **0 Critical / 53 High** (was 0/56 on bookworm; distroless trial (archived, unsupported) was 2/119 and was rejected). Image smoke: `/health`, `/ready`, `/version` all 200 as uid 10001. README/dashboard now report 53 High.
 - Live WAL/PITR recovery validated on two disposable PostgreSQL 16 containers: base backup before probe rows, target time between two inserts, recovered exactly the pre-target row. Evidence in `docs/BACKUP_RESTORE_EVIDENCE.md`; full-cluster physical restore remains an operator procedure.
 - Owner decision recorded on 2026-11-25 to keep the repo **PRIVATE** until release; this is superseded — `gh repo view` now reports the repository as **PUBLIC**. GitHub-ready description, topics, skills section and launch post are in `docs/GITHUB_REPO_POST.md`. Compose local-dev passwords now have clearly marked placeholder defaults in `.env.example`; live API keys remain unused by design.
 
@@ -60,7 +60,7 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 - `P6-01`: `tools/reliability.py` — normalized search errors, bounded deterministic retries, response validation; failures never fabricate evidence.
 - `P6-04`/`P6-06`: `models/provider_recovery.py` — ordered fallback chain with recorded redacted reasons and per-provider isolation; additive `routed_gateway.py` wiring.
 - `P5-03`: advisory contradiction section preserving both sides with evidence IDs; `P8-01`: bounded sub-task contracts; `P8-05`: opt-in gap-triggered adaptive iterations with budget blockers and observable events.
-- `P6-02`: opt-in keyless SEC EDGAR `sec_filings` connector with a concrete question-driven justification; `P7-01`: clean-environment rebuild evidence; `P7-02`: evaluated optional distroless image (not adopted — worse scan results); PITR helper added.
+- `P6-02`: opt-in keyless SEC EDGAR `sec_filings` connector with a concrete question-driven justification; `P7-01`: clean-environment rebuild evidence; `P7-02`: evaluated optional distroless image (archived, unsupported; not adopted — worse scan results); PITR helper added.
 - Full suite after integration: **1732 collected, 1674 passed, 58 skipped** on disposable PostgreSQL 16.15; Ruff clean, MyPy strict `src` clean (178 files) on both default and win32 platforms.
 - All 28 authoritative P5–P8 task IDs are now IMPLEMENTED AND TESTED. Residual limitations (56 High image findings with no upstream fix, operator-only live WAL replay, opt-in safety layers) are documented in `internal-docs/TASKS.md`.
 

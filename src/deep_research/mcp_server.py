@@ -2,7 +2,7 @@
 
 Read-only by default. It exposes RAG retrieval and saved-report access to an
 MCP client without opening a socket or reading credentials from the shell.
-Write tools (``run_research``, ``rag_backfill``) require ``ADR_MCP_WRITE=true``.
+Write tools (``rag_backfill``) require ``ADR_MCP_WRITE=true``.
 """
 
 from __future__ import annotations

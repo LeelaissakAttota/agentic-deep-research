@@ -43,7 +43,7 @@ vulnerability-free.** Re-scan after any base-image or dependency change.
 
 ## 2026-11-25 update — base-image change and re-scan
 
-Owner direction: change the base image and re-scan. The distroless alternative had
+Owner direction: change the base image and re-scan. The distroless alternative (archived, unsupported) had
 already been rejected (2 Critical / 119 High). This pass switched the digest-pinned
 base from `python:3.13-slim` (bookworm) to `python:3.13-slim-trixie`
 (`sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50`) and

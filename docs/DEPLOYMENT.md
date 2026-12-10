@@ -211,13 +211,14 @@ image ID equals the recorded digest, and `/health` returns 200 as uid 10001.
 A differing digest must be investigated (base-image digest, lockfile or source
 drift) rather than silently accepted.
 
-## 9. Optional distroless alternative — built and smoked, NOT adopted
+## 9. Distroless alternative — archived, unsupported (built and smoked, NOT adopted)
 
-`Dockerfile.distroless` is an **optional** alternative that must be selected
-explicitly (`docker build --file Dockerfile.distroless ...`). The default
-`Dockerfile` was left **unchanged**. This is a real, verified build, not a
-proposal — but the verification result is that it is **worse** for CVEs, so it
-is not recommended.
+`Dockerfile.distroless` was an **optional** alternative that must be selected
+explicitly (`docker build --file Dockerfile.distroless ...`). It is now
+**archived, unsupported** and moved to `docs/archive/Dockerfile.distroless`.
+The default `Dockerfile` was left **unchanged**. This is a real, verified build,
+not a proposal — but the verification result is that it is **worse** for CVEs,
+so it is not recommended.
 
 Deviation from the initially suggested recipe: `gcr.io/distroless/python3-debian12`
 ships CPython **3.11.2** (verified by running `/usr/bin/python3 --version` in the
@@ -253,11 +254,7 @@ Executed 2026-11-22:
     (`will_not_fix`). The High set is dominated by the older Debian 12 CPython
     3.11.2 runtime.
 
-**Decision:** keep the default slim image as the supported build. Distroless
-remains in the tree as an optional, documented experiment for operators who
-need a shell-free runtime, but it is **not** a security improvement here and
-must not be described as vulnerability-free. No finding was suppressed in
-either scan.
+**Decision:** keep the default slim image as the supported build. Distroless is **archived, unsupported** (moved to `docs/archive/Dockerfile.distroless`); it remains only as a historical, documented experiment for operators who need a shell-free runtime, but it is **not** a security improvement here and must not be described as vulnerability-free. No finding was suppressed in either scan.
 
 ## 10. Risk acceptance for remaining findings (compensating controls)
 

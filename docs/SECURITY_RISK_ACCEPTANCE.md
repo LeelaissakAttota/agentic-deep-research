@@ -8,7 +8,7 @@
 | Option evaluated | Critical | High | Outcome |
 |---|---:|---:|---|
 | Original bookworm base (`python:3.13-slim`) | 0 | 56 | Historical baseline |
-| Distroless trial (`Dockerfile.distroless`) | 2 | 119 | Rejected — clearly worse |
+| Distroless trial (`Dockerfile.distroless`, archived, unsupported) | 2 | 119 | Rejected — clearly worse |
 | Current trixie base (`python:3.13-slim-trixie`, digest-pinned) + pip build-artifact removal | 0 | 53 | **Adopted** |
 
 Scans used Trivy 0.76.2 with a fresh DB and `--scanners vuln --severity CRITICAL,HIGH`.
@@ -20,9 +20,7 @@ returned 200 and the runtime user was uid 10001. Full evidence:
 
 - All 53 remaining High findings are Debian OS-package advisories with **no upstream fixed
   version** on the pinned base image. There is no package upgrade that resolves them.
-- The two alternatives actually tested (distroless, trixie) did not remove them; distroless
-  introduced Critical findings and trixie reduced the count only after build-time pip
-  artifacts were removed.
+- The two alternatives actually tested (distroless, trixie; distroless is archived, unsupported) did not remove them; distroless introduced Critical findings and trixie reduced the count only after build-time pip artifacts were removed.
 - The application is **offline-first**, runs as a non-root user, drops all Linux capabilities,
   has `no-new-privileges`, bounded pids, and publishes ports on `127.0.0.1` only. These
   materially reduce exploitability of OS-package findings.
