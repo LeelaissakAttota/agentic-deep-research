@@ -13,6 +13,14 @@ Every live report is post-processed by `DeterministicReportAgent` (see `deep_res
 3. **Charts** (`charts.py`) – verdict counts, citations per section and sources by domain, saved as JSON specs in
    `report["charts"]`, rendered as text charts in the Markdown report and as native bar charts in the dashboard viewer.
 
+## Live judge wiring and fail-closed behavior
+
+Live runs with a configured, guarded model gateway reuse that run's gateway for claim verification; each claim records
+the producing method (`llm:<model>` or `heuristic`). Offline runs and live runs without a configured gateway make no
+judge call. A successful LLM `supported` verdict is marked verified only by H5 and can pass the publication gate when
+its evidence and citations also validate. Judge errors, timeouts, invalid replies, and budget limits fall back to an
+advisory heuristic verdict, which H5 keeps unverified and the publication gate will not publish as verified.
+
 ## Offline eval suite
 
 ```
