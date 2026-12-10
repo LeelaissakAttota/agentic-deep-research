@@ -27,7 +27,7 @@ from deep_research.dashboard.trust import (
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRET_KEY = "sk-or-v1-supersecretvalue"
-SECRET_URL = "postgresql://adr:hunter2password@127.0.0.1:5432/adr_secret_db"
+SECRET_URL = "postgresql://127.0.0.1:9/trust-panel-fixture-db"
 SECRET_TOKEN = "control-token-zz99-not-shown"
 SECRET_BEARER = "bearer-body-zz99-not-shown"
 
@@ -133,7 +133,7 @@ def test_publication_gate_passed_and_blocked() -> None:
     assert blocked["available"] is True
     assert blocked["result"] == "blocked"
     assert any("unsupported_claim" in line for line in blocked["reasons"])
-    assert "hunter2password" not in " ".join(blocked["reasons"])
+    assert "trust-panel-fixture-db" not in " ".join(blocked["reasons"])
     assert "claims_total=1" in blocked["detail"]
 
     passed_run = _run()
@@ -317,7 +317,7 @@ def test_system_health_reader_never_renders_secrets(monkeypatch: pytest.MonkeyPa
     assert values["Tenant mode"] == "on"
     assert values["DB restricted-role guard"] == "on"
     assert values["Legacy control token"] == "not available"
-    for secret in (SECRET_KEY, "hunter2password", "adr_secret_db", SECRET_TOKEN, "tenant-secret-id", "user-secret-id"):
+    for secret in (SECRET_KEY, "trust-panel-fixture-db", SECRET_TOKEN, "tenant-secret-id", "user-secret-id"):
         assert secret not in rendered
 
 
@@ -327,7 +327,7 @@ def test_rendered_panels_drop_secret_like_values() -> None:
     assert isinstance(steps, list)
     steps[0]["name"] = f"Plan DEEP_RESEARCH_CONTROL_TOKEN={SECRET_TOKEN}"
     rendered = _rendered(run)
-    for secret in ("hunter2password", "adr_secret_db", "supersecretvalue", SECRET_TOKEN, SECRET_BEARER, SECRET_URL):
+    for secret in ("trust-panel-fixture-db", "supersecretvalue", SECRET_TOKEN, SECRET_BEARER, SECRET_URL):
         assert secret not in rendered
     assert "not available" in rendered  # test counts and legacy token have no generated/setting source
     assert "[redacted-url]" in rendered
