@@ -30,7 +30,7 @@
 | FV-15 | "Removed from scope by owner brief; no canonical requirement in this checkout." | OUT OF SCOPE | `rg -n -i -F "FV-15" . -g "*.md"` → no matches; no code/test/doc located. | Removal source is the owner brief, not a repo record. |
 | FV-16 | "Portable installation and self-hosted deployment profiles." | MERGED (verified on main) | PR #67 merge `9da3261`; key artifacts on `origin/main`: `tests/unit/test_fv16_install.py`, `docker-compose.selfhost.yml`, `docs/deployment/INSTALLATION_GUIDE.md`, `docs/deployment/SELF_HOSTED_DEPLOYMENT.md`, `docs/deployment/CLOUD_DEPLOYMENT_PROFILES.md`, `scripts/install/install-local.ps1`, `scripts/install/install-local.sh`. FV-16 tests included in the final full suite. | AWS/Azure files are documentation/templates only, not cloud provisioning. |
 | FV-17 | "Dependency and container security audit with documented high findings and remediation proposal (analysis only)." | MERGED (verified on main) | PR #63 merge `f19ce22`, docs commit `e1f0988`; DOC `docs/security/DEPENDENCY_SECURITY_AUDIT.md:1`, `docs/security/CONTAINER_FINDINGS_REMEDIATION.md:1` on main. | Documentation/analysis only; no new scan or dependency change. |
-| FV-18 | "Final acceptance matrix covering FV-01..FV-18 with status, evidence, assumptions and limitations." | FINAL (this file) | This file on `fv-18-acceptance`; local merge commit `a57f4cb67e2b0f9f046388ea8621e5b83c88774c` plus the matrix update commit. | Engineering and portfolio acceptance remain pending owner approval; production/SaaS release is out of scope. |
+| FV-18 | "Final acceptance matrix covering FV-01..FV-18 with status, evidence, assumptions and limitations." | FINAL (this file) | This file on `fv-18-acceptance`; local merge commit `a57f4cb67e2b0f9f046388ea8621e5b83c88774c` plus the matrix update commit. | Engineering acceptance was recorded by owner on 2026-12-07 (see Overall verdict); portfolio acceptance remains pending owner approval; production/SaaS release is out of scope. |
 
 ## FV-13 change log (before -> after)
 
@@ -103,6 +103,6 @@ FV-01/02/03, FV-04, FV-07, FV-10, FV-12 and FV-13 are PASS; FV-06/08/09/11/14/16
 
 ## Owner decisions pending
 
-- Engineering acceptance approval.
+- Engineering acceptance — recorded by owner on 2026-12-07 (see Overall verdict).
 - Portfolio acceptance approval.
 - GitGuardian false-positive cleanup ownership (placeholders and local benchmark token).

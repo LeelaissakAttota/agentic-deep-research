@@ -27,6 +27,16 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ## [Unreleased]
 
+### Phase 5 finalize — P1–P4 hardening merges (2026-12-10)
+
+- PR #76 (docs cleanup): archived the unused distroless Dockerfile as unsupported, updated the supported release to v1.3.x and the container-scan wording, corrected MCP write-tool documentation (`rag_backfill` only), and refreshed the README test-count snapshot. No dependency changes.
+- PR #77 (SEC-03): added `DEEP_RESEARCH_ALLOW_LEGACY_CONTROL_TOKEN` so the legacy full-admin, unbound control token can be disabled (401); when tenant/scoped tokens are configured it is refused fail-closed unless explicitly allowed, with a redacted startup warning that never logs a token.
+- PR #78 (SEC-01): fail closed on privileged database connections (owner, superuser or `BYPASSRLS`) when tenant-bound tokens are configured; `ADR_DB_REQUIRE_RESTRICTED_ROLE` enforces this and `ADR_ALLOW_PRIVILEGED_DB_ROLE` is an explicit local-development override. Privileged connections produce a redacted warning.
+- PR #79 (SEC-04 / SEC-07): `ADR_HITL_REQUIRED` is a process-wide approval floor that a run cannot lower and that also disables auto-approval of low-risk steps; explicitly high-risk steps always need a human. Share creation resolves run ownership via `_resolve_run_or_404` and uses only the stored report (a client report body is ignored); run details expose attachment metadata only, never base64 bytes or file paths.
+- PR #80 (DATA-01 / SEC-06 / TST-01): Alembic revision `0008_aux_tenant_scope` owns the assistant, learning and span tables with `tenant_id`/`store_key`, compatibility views and FORCE RLS; runtime stores no longer issue DDL and work as the restricted `adr_app` role. Existing rows in per-store schemas are copied with `tenant_id = 'legacy'` and left in place. **Migration 0008 must be applied separately with operator approval** — run `alembic upgrade head` as `adr_migrator` before deploying a build that connects as `adr_app`; see `docs/MIGRATIONS.md` for upgrade and downgrade behavior.
+- PR #81: dashboard trust panels for publication gate, claim evidence, timeline, cost, freshness, contradictions and system health, plus generated test counts — built only from recorded run data, without inventing missing figures or rendering secrets.
+- PR #82 (COR-01): live runs with a configured guarded model gateway reuse it in `ClaimVerifier`, recording the method (`llm:<model>` or `heuristic`); an LLM `supported` verdict can reach `VERIFIED` via H5 and pass the publication gate only when evidence and citations also validate. Judge errors, timeouts, invalid replies and budget limits fall back to an advisory heuristic that H5 leaves unverified; offline runs and live runs without a gateway make no judge call.
+
 ### 2026-12-01 audit closeout
 - Control API: replaced the deprecated `@app.on_event("startup")` hook with an async `lifespan` handler; the opt-in RAG backfill runs once and a failure is logged without stopping the API.
 - Citation verification: `source_id` and `evidence_id` are now separate fields. An evidence ID is only reported when a claim edge links it to the cited source; invalid, missing and unavailable edges never promote a source ID into an evidence ID. Added 10 unit tests plus a PostgreSQL snapshot round-trip test.
