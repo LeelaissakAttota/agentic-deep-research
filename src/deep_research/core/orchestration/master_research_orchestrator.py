@@ -836,8 +836,8 @@ class MasterResearchOrchestrator:
             report["agent_summary"] = _decision_summary(decisions)
             if isinstance(report.get("content"), str) and report.get("citations") is not None:
                 report["content"] = report["content"] + "\n\n" + _decision_markdown(decisions)
-        self._mark_partial_report(report)
-        if isinstance(report, dict):
+        marked_partial = self._mark_partial_report(report)
+        if marked_partial and isinstance(report, dict):
             from deep_research.verification.publication_gate import apply_publication_gate
 
             publication = report.get("publication")
@@ -1225,13 +1225,13 @@ class MasterResearchOrchestrator:
         summary = reason if isinstance(reason, str) and reason else "Partial report from the evidence gathered so far."
         return {"summary": summary, "claims": []}
 
-    def _mark_partial_report(self, report: Any) -> None:
+    def _mark_partial_report(self, report: Any) -> bool:
         if not isinstance(report, dict):
-            return
+            return False
         reason = self.research_state.metadata.get("partial_report")
         if not isinstance(reason, str) or not reason.strip():
             if not self.research_state.failed_task_ids:
-                return
+                return False
             reason = "one or more research tasks failed; this report covers the evidence gathered so far"
         self.research_state.metadata["partial_report"] = reason
         report["partial"] = True
@@ -1248,6 +1248,7 @@ class MasterResearchOrchestrator:
         content = report.get("content")
         if isinstance(content, str):
             report["content"] = f"Partial report: {reason}\n\n{content}"
+        return True
 
     def _attach_runtime_report(self) -> None:
         if self.execution_harness is not None:

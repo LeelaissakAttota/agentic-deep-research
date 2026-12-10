@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -58,6 +59,41 @@ def test_partial_timeout_failure_is_exposed_in_report_runtime() -> None:
     assert last_failure["failure_kind"] == "timeout"
     assert last_failure["details"]["stage"] == "tool"
     assert last_failure["details"]["limit_seconds"] == 0.01
+
+
+@pytest.mark.asyncio
+async def test_only_reports_marked_partial_are_gated_again() -> None:
+    async def reporting_result(
+        report: dict[str, object], *, partial_reason: str | None = None
+    ) -> dict[str, object]:
+        state = ResearchState(request_id=uuid4(), status="reporting", status_history=["reporting"])
+        if partial_reason is not None:
+            state.metadata["partial_report"] = partial_reason
+        orchestrator = object.__new__(MasterResearchOrchestrator)
+        orchestrator.research_state = state
+        orchestrator._analysis_result = {"summary": "analysis"}
+        orchestrator._plan = None
+        orchestrator._build_context = Mock(return_value=None)
+        orchestrator._gate_phase = AsyncMock(return_value=None)
+        orchestrator._invoke_report_agent = AsyncMock(return_value=report)
+        orchestrator._gate_after = AsyncMock()
+        orchestrator._record_handoff = Mock()
+
+        await orchestrator._reporting_phase()
+        return report
+
+    complete = {"content": "complete report"}
+    complete_result = await reporting_result(complete)
+    assert complete_result == {"content": "complete report"}
+
+    partial_result = await reporting_result(
+        {"content": "partial findings"}, partial_reason="timeout: tool limit 0.01s"
+    )
+    assert partial_result["partial"] is True
+    assert partial_result["partial_reason"] == "timeout: tool limit 0.01s"
+    assert partial_result["publication_status"] == "blocked"
+    assert partial_result["verified"] is False
+    assert partial_result["publication"]["errors"][0]["code"] == "partial_report"
 
 
 @pytest.mark.asyncio
