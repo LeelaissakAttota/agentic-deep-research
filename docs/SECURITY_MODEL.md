@@ -53,6 +53,11 @@ a request header.
   tables (`0006...:151-198`). Migrations 0003/0004 also enforce RLS on their tables.
 - `adr_app` owns no table and has no privilege on the admin-only
   `adr_tenants`/`adr_users` (`scripts/check_app_role.py:24-48`).
+- When tenant-bound tokens are configured, startup requires
+  `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`; the local-development override is
+  `ADR_ALLOW_PRIVILEGED_DB_ROLE=1`. Privileged connections (database/table owner,
+  superuser, or `BYPASSRLS`) produce a redacted warning. With the restricted-role
+  guard enabled, database/table owners, superusers, and `BYPASSRLS` connections are refused.
 - Provisioning (placeholders only):
   - psql "<DATABASE_URL>" -v app_password='<APP_PASSWORD>' -f `scripts/provision_app_role.sql`
     — idempotent; the password is the only secret, supplied through the psql
