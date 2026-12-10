@@ -256,7 +256,11 @@ def test_control_api_scoped_token(ctl: tuple[TestClient, DeepResearchControl], m
     assert denied.status_code == 403
     allowed = client.get("/control/runs", headers={"Authorization": f"Bearer {admin}"})
     assert allowed.status_code == 200
-    # legacy admin token (the fixture's token) keeps full access
+    # SEC-03: scoped tokens are configured, so the legacy admin token is
+    # refused (fail closed) by default ...
+    assert client.get("/control/runs", headers=H).status_code == 401
+    # ... unless explicitly allowed.
+    monkeypatch.setenv("DEEP_RESEARCH_ALLOW_LEGACY_CONTROL_TOKEN", "true")
     assert client.get("/control/runs", headers=H).status_code == 200
 
 

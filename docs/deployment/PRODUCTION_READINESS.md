@@ -10,7 +10,7 @@ or production credential was used.
 
 | Area | Evidence | Status |
 |---|---|---|
-| Production image, non-root | `Dockerfile:43-45` (`USER appuser`, uid 10001); `Dockerfile.distroless:33,47-48` (65532) | VERIFIED in source |
+| Production image, non-root | `Dockerfile:43-45` (`USER appuser`, uid 10001); `Dockerfile.distroless:33,47-48` (65532, **archived, unsupported**) | VERIFIED in source |
 | Container hardening | `docker-compose.yml:111-115,134-136,157-159,174-176` (`no-new-privileges`, `cap_drop: ALL`, `pids_limit: 256`) | VERIFIED in source |
 | Secrets / env configuration | `render.yaml:41-45` (`sync: false` for token and DB URL); `docker-compose.yml:19-25,120-125,163-165,181-188` interpolate env, never stored | VERIFIED in source |
 | Alembic migrations (no runtime DDL) | `Dockerfile:31-34`; compose one-shot `migrate` service `:150-167`; CI `quality.yml:95-98,233-236`; `persistence/migrations.py` `ensure_schema_at_head` | VERIFIED. `REQUIRED_ALEMBIC_HEAD` updated to `0007_hnsw_rag_embedding` by this work package |
@@ -27,7 +27,7 @@ or production credential was used.
 1. **Container vulnerability findings:** 53 High base-OS findings with no upstream fix
    (`docs/A08_TRIVY_HIGH_FINDINGS_SECURITY_ASSESSMENT.md`, `SECURITY_SCAN_SUMMARY.md`).
    The `release-audit` job in `.github/workflows/quality.yml:256-290` deliberately
-   fails. The distroless alternative was worse (2 Critical / 119 High) and was rejected.
+   fails. The distroless alternative (archived, unsupported) was worse (2 Critical / 119 High) and was rejected.
 2. **No CI image-scan gate:** Trivy evidence is manual/documented, not enforced in CI
    (`docs/A11_DEPENDENCY_AUDIT_RELEASE_GATING_PROPOSAL.md:65`).
 3. **Restore scope:** full-cluster physical restore remains an operator procedure and was

@@ -512,6 +512,7 @@ async def _research_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     On shutdown the database engine is disposed exactly once.
     """
     ScaleSettings().require_database_url()
+    api_tokens.warn_legacy_token_status()  # SEC-03: redacted startup warning
     try:
         yield
     finally:

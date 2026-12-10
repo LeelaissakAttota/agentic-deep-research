@@ -11,6 +11,7 @@ whole call chain; PostgreSQL remains the only database in every case.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -19,9 +20,10 @@ import sqlalchemy as sa
 from deep_research.persistence.contracts import (
     PersistenceError,
     PersistenceNotFoundError,
+    PersistenceSchemaError,
     ResearchSessionSnapshot,
 )
-from deep_research.persistence.migrations import ensure_restricted_role, ensure_schema_at_head
+from deep_research.persistence.migrations import inspect_database_role, ensure_schema_at_head
 from deep_research.persistence.rules import (
     deserialize_snapshot,
     ensure_history_is_immutable,
@@ -36,6 +38,7 @@ DEFAULT_MAX_OVERFLOW = 10
 DEFAULT_POOL_TIMEOUT_SECONDS = 30.0
 DEFAULT_POOL_RECYCLE_SECONDS = 1800
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 10
+logger = logging.getLogger(__name__)
 
 _ACCEPTED_PREFIXES = (
     "postgresql+psycopg://",
@@ -224,6 +227,18 @@ def _restricted_role_required() -> bool:
     return bool(ScaleSettings().db_require_restricted_role)
 
 
+def _privileged_role_override() -> bool:
+    from deep_research.scale.config import ScaleSettings
+
+    return bool(ScaleSettings().allow_privileged_db_role)
+
+
+def _tenant_scoped_tokens_configured() -> bool:
+    from deep_research.security.api_tokens import TokenRegistry
+
+    return bool(TokenRegistry.from_env().tenants)
+
+
 class SQLAlchemyResearchRepository:
     """One JSON aggregate per session in PostgreSQL table ``research_sessions``.
 
@@ -301,9 +316,33 @@ class SQLAlchemyResearchRepository:
         if self._initialized:
             return
         try:
+            _role_name, is_super, bypass_rls, owns_objects = inspect_database_role(self.engine)
+            privileged = is_super or bypass_rls or owns_objects
+            if privileged:
+                logger.warning(
+                    "Connected to PostgreSQL using a privileged role; RLS isolation may be bypassed. "
+                    "Use a restricted application role."
+                )
+            restricted_role_required = _restricted_role_required()
+            if (is_super or bypass_rls or owns_objects) and restricted_role_required:
+                attribute = "SUPERUSER" if is_super else "BYPASSRLS" if bypass_rls else "DATABASE_OR_TABLE_OWNER"
+                detail = (
+                    "which bypasses row-level security (F-01)"
+                    if is_super or bypass_rls
+                    else "which owns the database or application tables and is not permitted for the restricted application role (F-01)"
+                )
+                raise PersistenceSchemaError(
+                    f"database role has {attribute}, {detail}; "
+                    "connect as the restricted application role (e.g. adr_app: NOSUPERUSER NOBYPASSRLS)",
+                    error_code="restricted_database_role_required",
+                )
+            if _tenant_scoped_tokens_configured() and not restricted_role_required and not _privileged_role_override():
+                raise PersistenceError(
+                    "tenant-scoped tokens require ADR_DB_REQUIRE_RESTRICTED_ROLE=1; "
+                    "set ADR_ALLOW_PRIVILEGED_DB_ROLE=1 only for local development",
+                    error_code="restricted_database_role_required",
+                )
             ensure_schema_at_head(self.engine)
-            if _restricted_role_required():
-                ensure_restricted_role(self.engine)
         except PersistenceError:
             raise
         except sa.exc.SQLAlchemyError as exc:

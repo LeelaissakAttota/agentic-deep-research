@@ -484,7 +484,7 @@ No commit or push was performed for this addendum.
 | MyPy strict `src` | Success — 178 source files, both default and `--platform win32` |
 | `git diff --check` | Clean |
 | P5–P8 task register | All 28 authoritative IDs IMPLEMENTED AND TESTED (see `internal-docs/TASKS.md`) |
-| Container alternatives | Optional distroless image evaluated: 2 Critical / 119 High vs default slim 0 Critical / 56 High — **not adopted**; default image unchanged |
+| Container alternatives | Optional distroless image (archived, unsupported) evaluated: 2 Critical / 119 High vs default slim 0 Critical / 56 High — **not adopted**; default image unchanged |
 | PITR | Opt-in WAL/PITR helper + mock-only tests; live WAL replay remains an operator procedure, not a validated claim |
 | Security additions | Scoped API tokens, cooperative run cancellation, opt-in hard cost cap, search reliability and provider fallback/isolation layers — all opt-in and covered by focused offline tests |
 

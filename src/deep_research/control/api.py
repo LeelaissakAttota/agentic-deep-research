@@ -233,6 +233,7 @@ def build_control_app(  # noqa: C901 - flat route table
         Replaces the deprecated ``@app.on_event("startup")`` hook. This app owns no
         long-lived resources, so there is nothing to release on shutdown.
         """
+        api_tokens.warn_legacy_token_status(single_token=admin_token)  # SEC-03
         try:
             from deep_research.rag.config import RagSettings
 

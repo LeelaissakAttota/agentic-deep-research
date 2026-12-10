@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     # ignores X-Forwarded-For entirely; >0 reads the client IP from the rightmost
     # positions of a validated chain, so one browser cannot spoof its bucket.
     api_trusted_proxy_count: int = Field(default=0, ge=0, le=16)
+    # SEC-03: the legacy DEEP_RESEARCH_CONTROL_TOKEN grants full admin scope
+    # with no tenant binding. Default true keeps single-user/self-hosted
+    # backward compatibility; set false to disable it entirely. When
+    # tenant/scoped tokens are configured it is refused (fail closed) unless
+    # this setting is explicitly set to true. See security/api_tokens.py.
+    allow_legacy_control_token: bool = Field(default=True)
 
     # Logging
     log_level: str = Field(default="INFO")
@@ -219,6 +225,12 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_claim_verification_uses_default(cls, value: object) -> object:
         # A shared .env may list the key with an empty value; keep it enabled.
+        return True if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("allow_legacy_control_token", mode="before")
+    @classmethod
+    def _blank_allow_legacy_uses_default(cls, value: object) -> object:
+        # .env.example lists the key blank; blank keeps the enabled default.
         return True if isinstance(value, str) and not value.strip() else value
 
     @field_validator("cost_hard_cap_usd", mode="before")

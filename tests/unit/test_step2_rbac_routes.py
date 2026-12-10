@@ -74,6 +74,10 @@ def _tenant_tokens(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
     monkeypatch.setenv(api_tokens.SCOPED_TOKENS_ENV, json.dumps({t: ALL for t in TOKENS}))
     monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, json.dumps(
         {t: {"tenant_id": "t1", "user_id": f"u-{r}"} for t, r in TOKENS.items()}))
+    # SEC-03: tenant tokens are configured, so the legacy token is refused by
+    # default (fail closed). This suite explicitly opts in to keep exercising
+    # the legacy full-access path in the RBAC matrix.
+    monkeypatch.setenv(api_tokens.ALLOW_LEGACY_CONTROL_TOKEN_ENV, "true")
     monkeypatch.setattr("deep_research.tenancy.db.tenancy_engine", lambda: object())
     monkeypatch.setattr("deep_research.tenancy.api.resolve_membership", fake_membership)
     monkeypatch.setattr(api_main.settings, "api_rate_limit_per_client", 0)

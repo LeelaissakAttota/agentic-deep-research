@@ -396,7 +396,7 @@ Streamlit app with research intake, run history, assistant chat, knowledge base,
 
 - `pyproject.toml`: Python `>=3.11,<3.14`; PostgreSQL/SQLAlchemy/psycopg/alembic are **core** dependencies; 12 optional extras; `av>=12.0,<16` preserved at line 84 with the PyAV 16 rationale.
 - Ruff bans `sqlite3`/`aiosqlite`; MyPy strict mode with platform-conditional run in CI.
-- Docker: `Dockerfile` and `Dockerfile.distroless`, `docker-compose.yml`, `render.yaml`, OTel collector config — present. No Docker build or scan was run by this audit.
+- Docker: `Dockerfile` and `Dockerfile.distroless` (archived, unsupported), `docker-compose.yml`, `render.yaml`, OTel collector config — present. No Docker build or scan was run by this audit.
 - Secrets: `.env` exists (105 bytes) and was **not read**; `.env.example` is a template; `safe_url` and redaction utilities prevent credentials in logs/exceptions (`sqlalchemy_repository.py:152–162`, `observability/redaction.py`).
 - A-11: production dependency closure audit in CI; `scripts/check_dependency_policy.py`; A-11 independent re-review claims F1–F4/F6 PASS and F5 (automatic release enforcement) NEEDS MORE EVIDENCE — **confirmed by code**: `release-audit` is manual-only (`quality.yml:244–250, 274–278`).
 - A-07: optional-features CI job present; `ADR_REQUIRE_PG=1` preserved; Python 3.13 native-wheel compatibility **still unverified locally** (CI config declares 3.13, but no local interpreter evidence was available).

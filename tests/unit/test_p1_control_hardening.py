@@ -90,6 +90,10 @@ def _build_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestCli
     monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, json.dumps(
         {token: {"tenant_id": tenant, "user_id": user} for token, (tenant, user, _) in IDENTITIES.items()}
     ))
+    # SEC-03: tenant/scoped tokens are configured, so the legacy token is
+    # refused by default (fail closed). Explicitly opt in so these tests keep
+    # exercising the legacy full-access path.
+    monkeypatch.setenv(api_tokens.ALLOW_LEGACY_CONTROL_TOKEN_ENV, "true")
     monkeypatch.setattr("deep_research.tenancy.db.tenancy_engine", lambda: object())
 
     def fake_membership(_engine: Any, *, tenant_id: str, user_id: str) -> Role | None:
