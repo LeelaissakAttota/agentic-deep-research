@@ -104,6 +104,8 @@ def control(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", LEGACY)
     monkeypatch.setenv(api_tokens.SCOPED_TOKENS_ENV, json.dumps(TOKENS))
     monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, json.dumps(IDENTITIES))
+    # SEC-03: tenant tokens configured -> legacy refused unless explicitly allowed.
+    monkeypatch.setenv(api_tokens.ALLOW_LEGACY_CONTROL_TOKEN_ENV, "true")
     monkeypatch.setattr("deep_research.tenancy.db.tenancy_engine", lambda: object())
     monkeypatch.setattr(
         "deep_research.tenancy.api.resolve_membership",
@@ -223,6 +225,8 @@ def test_artifact_store_receives_tenant_id(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", LEGACY)
     monkeypatch.setenv(api_tokens.SCOPED_TOKENS_ENV, json.dumps(TOKENS))
     monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, json.dumps(IDENTITIES))
+    # SEC-03: tenant tokens configured -> legacy refused unless explicitly allowed.
+    monkeypatch.setenv(api_tokens.ALLOW_LEGACY_CONTROL_TOKEN_ENV, "true")
     monkeypatch.setattr("deep_research.tenancy.db.tenancy_engine", lambda: object())
     monkeypatch.setattr(
         "deep_research.tenancy.api.resolve_membership",
@@ -250,6 +254,8 @@ def _artifact_client(monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", LEGACY)
     monkeypatch.setenv(api_tokens.SCOPED_TOKENS_ENV, json.dumps(TOKENS))
     monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, json.dumps(IDENTITIES))
+    # SEC-03: tenant tokens configured -> legacy refused unless explicitly allowed.
+    monkeypatch.setenv(api_tokens.ALLOW_LEGACY_CONTROL_TOKEN_ENV, "true")
     monkeypatch.setattr("deep_research.tenancy.db.tenancy_engine", lambda: object())
     monkeypatch.setattr(
         "deep_research.tenancy.api.resolve_membership",

@@ -10,11 +10,21 @@ not independently exercised in this environment.
 
 - `DEEP_RESEARCH_CONTROL_TOKEN` is the legacy single admin token. It is compared
   in constant time and grants all scopes with **no tenant binding**
-  (`tenant_id=None`); its behaviour is unchanged
-  (`src/deep_research/security/api_tokens.py:24,184-187`).
+  (`tenant_id=None`) when permitted
+  (`src/deep_research/security/api_tokens.py:31,277-285`).
+- SEC-03: `DEEP_RESEARCH_ALLOW_LEGACY_CONTROL_TOKEN` (alias
+  `ADR_ALLOW_LEGACY_CONTROL_TOKEN`; Settings field
+  `allow_legacy_control_token` in `src/deep_research/core/config.py:54`,
+  default `true`) disables that token when set to `false` (401). The default
+  keeps single-user/self-hosted behaviour, but when tenant/scoped tokens are
+  configured the legacy token is **refused fail-closed** unless it is
+  explicitly allowed in the deployment environment; a redacted startup
+  warning (never logging a token) reports the enabled/refused state
+  (`src/deep_research/security/api_tokens.py:38-41,184-250`;
+  `tests/unit/test_legacy_control_token.py`).
 - `DEEP_RESEARCH_API_TOKENS` (optional) maps a token to scopes
   (`research:submit`, `research:read`, `control:admin`)
-  (`src/deep_research/security/api_tokens.py:25,69-92,188-192`).
+  (`src/deep_research/security/api_tokens.py:32,82-105,286-291`).
 - `DEEP_RESEARCH_API_TOKEN_TENANTS` (optional) maps a 16+ character token to a
   server-side tenant/user binding:
 
@@ -23,7 +33,7 @@ not independently exercised in this environment.
   A plain tenant string is also accepted (`{"<TOKEN>": "<TENANT_ID>"}`). Malformed
   entries are ignored; a token shorter than 16 characters is dropped. A token
   bound to a tenant but without `user_id` is kept and denied explicitly, not
-  silently treated as legacy (`src/deep_research/security/api_tokens.py:28,103-136`).
+  silently treated as legacy (`src/deep_research/security/api_tokens.py:35,116-149`).
   The format is also printed by `scripts/seed_demo_tenant.py:121-123`.
 
 Tokens are never logged or echoed, and the tenant binding is never inferred from
@@ -109,8 +119,8 @@ a request header.
     approvals, audit, artifact save/list/get, and share create/list/revoke
     (`src/deep_research/control/api.py:283-334,399-488`).
 - Deny by default for a tenant-bound token lacking the role: 403 with the fixed
-  body (no id echo). The legacy admin token and untenanted scoped tokens keep
-  the bearer-scope path unchanged.
+  body (no id echo). The legacy admin token (subject to the SEC-03 policy in
+  section 1) and untenanted scoped tokens keep the bearer-scope path unchanged.
 - Unchanged by design: `/control/health`, GET run reads, loopback-only
   `/control/clips` (no role check), and the public token-based `/share/{id}`.
 - Tests: `tests/unit/test_step2_rbac_routes.py` — route matrix (viewer 403,
