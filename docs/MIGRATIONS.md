@@ -43,7 +43,7 @@ alembic check                 # no autogenerate diff
 `alembic_version` row. The baseline `downgrade()` is deliberately a no-op, so
 `alembic downgrade base` never drops a table, index or row.
 
-## Revision history (0001–0008)
+## Revision history (0001–0009)
 
 | Revision | One-line change |
 |---|---|
@@ -58,10 +58,24 @@ alembic check                 # no autogenerate diff
 | `0006c_run_token_usage` | Per-run/per-agent token ledger; tenant-owned RLS; `adr_app` may SELECT/INSERT (append-only). |
 | `0007_hnsw_rag_embedding` | Partial HNSW index for 256-dimension RAG embeddings. `downgrade` drops only that index. |
 | `0008_aux_tenant_scope` | Alembic-owned assistant, learning and span tables with tenant RLS. See below. |
+| `0009_research_schedules` | `research_schedules` (scheduled research definitions); tenant-owned strict RLS; `adr_app` DML. See below. |
 
-`alembic heads` is `0008_aux_tenant_scope`. `0006b` and `0006c` file docstrings still
+`alembic heads` is `0009_research_schedules`. `0006b` and `0006c` file docstrings still
 carry a “NEEDS OWNER APPROVAL before it is applied to any real database” note; this
 document does not treat that note as cleared.
+
+### 0009 — scheduled research
+
+**Status: NEEDS OWNER APPROVAL — not applied to any real database.** Additive: one new table
+`research_schedules` (id uuid, `tenant_id`, name, query, frequency hourly/daily/weekly, minute, hour,
+weekday Mon=0, timezone default `Asia/Kolkata`, enabled, next/last run bookkeeping, created/updated).
+`UNIQUE (tenant_id, name)`, index `(enabled, next_run_at)`, ENABLE + FORCE RLS with the standard
+`tenant_isolation` policy, `adr_app` SELECT/INSERT/UPDATE/DELETE, owned by `adr_migrator`.
+`downgrade` drops only this table and its policy (schedule definitions only).
+
+Because the runtime accepts exactly one head (`REQUIRED_ALEMBIC_HEAD`), a build containing this
+revision refuses a database still at `0008` until the owner runs `alembic upgrade head` as
+`adr_migrator`. Take a `pg_dump` first. See `docs/SCHEDULED_RESEARCH.md` for the worker.
 
 ### 0008 — assistant, learning and span stores
 

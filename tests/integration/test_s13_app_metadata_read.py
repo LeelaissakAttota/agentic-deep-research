@@ -79,6 +79,7 @@ def test_head_is_the_s13_revision() -> None:
         "0006c_run_token_usage",
         "0007_hnsw_rag_embedding",
         "0008_aux_tenant_scope",
+        "0009_research_schedules",
     }
 
 

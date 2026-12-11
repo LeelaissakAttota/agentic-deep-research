@@ -27,6 +27,9 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ## [Unreleased]
 
+### Scheduled research backend (2026-12-11)
+- Scheduled research backend: Alembic `0009_research_schedules` (tenant RLS, NEEDS OWNER APPROVAL, not applied to any real DB), `control/schedules_store.py` (validation, `compute_next_run` in the schedule's zone, `ScheduleStore` with `FOR UPDATE SKIP LOCKED` claims), `/control/schedules` CRUD + `run-now` routes (tenant from token, 404 across tenants, audited), and the `python -m deep_research.control.scheduler --once|--loop` worker that starts runs through `POST /control/runs` with default (offline) settings. `REQUIRED_ALEMBIC_HEAD` is now `0009_research_schedules`. Docs: `docs/SCHEDULED_RESEARCH.md`.
+
 ### Dashboard: missing options (2026-12-11)
 - New **Audit** page (audit log + approval history) reading `GET /control/audit` and `GET /control/approvals` with the dashboard's existing token and tenant scope; filters by run id and action, fetch limit and pagination.
 - Live run view: **↻ Retry** for finished `research_task` steps (`POST .../steps/{id}/retry`) and an optional decision note for Approve/Reject (stored in the audit log).
