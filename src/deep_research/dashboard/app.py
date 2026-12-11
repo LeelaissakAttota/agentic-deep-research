@@ -101,6 +101,17 @@ from deep_research.dashboard.core import (
     sanitize_text,
     verification_stats,
     token_usage_table,
+    AUDIT_LIMITS,
+    AUDIT_PAGE_SIZES,
+    NOTE_MAX_CHARS,
+    approval_rows,
+    audit_actions,
+    audit_rows,
+    build_info,
+    build_info_line,
+    default_preselect_tools,
+    filter_audit,
+    paginate,
 )
 
 _THEMES = {
@@ -152,6 +163,7 @@ NAV = [
     ("learning", "Identity & Learning", "✦"),
     ("benchmarks", "Benchmarks", "▤"),
     ("trust", "Trust", "✓"),
+    ("audit", "Audit", "⧗"),
     ("settings", "Settings", "⚒"),
 ]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
@@ -366,6 +378,12 @@ Q = st.query_params
 @st.cache_resource
 def client() -> ControlClient:
     return ControlClient()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def cached_build_info() -> dict[str, str]:
+    """Research API ``/version`` + checkout commit, refreshed at most once a minute."""
+    return build_info()
 
 
 @st.cache_resource
@@ -597,6 +615,11 @@ with st.sidebar:
             for k, lab, i in NAV
         )
         + "</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"<div class='muted' style='margin-top:14px;font-size:.78rem' title='{e(cached_build_info()['source'])}'>"
+        f"ⓘ {e(build_info_line(cached_build_info()))}</div>",
         unsafe_allow_html=True,
     )
 
@@ -992,7 +1015,8 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
             raw = str(st.query_params.get("approval") or "auto").lower()
             st.session_state.approval_choice = _APPROVAL_BY_QUERY.get(raw, "🟢 Auto")
         if "preselect_tools" not in st.session_state:
-            st.session_state.preselect_tools = [tool for tool, *_ in SOURCE_TOOL_ROWS]
+            # Settings → General "Enabled source tools" is the starting selection of the Pre-select picker.
+            st.session_state.preselect_tools = default_preselect_tools(prefs.load().get("enabled_tools"))
         choice = st.radio(
             "Research Approval Mode",
             list(_APPROVAL_MODES),
@@ -1080,6 +1104,14 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                 unsafe_allow_html=True,
             )
             if r.awaiting:
+                note = b.text_input(
+                    "Note (optional)",
+                    key=f"note{r.step_id}",
+                    max_chars=NOTE_MAX_CHARS,
+                    placeholder="Why approve / reject? Saved in the audit log",
+                    label_visibility="collapsed",
+                    disabled=DEMO,
+                )
                 x, y = b.columns(2)
                 if x.button(
                     "Approve",
@@ -1089,15 +1121,25 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                     disabled=DEMO,
                     help=DEMO_LOCK_HELP if DEMO else None,
                 ):
-                    act(lambda: client().decide(run_id, r.step_id, "approve"))
+                    act(lambda: client().decide(run_id, r.step_id, "approve", note))
                 if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
-                    act(lambda: client().decide(run_id, r.step_id, "reject"))
+                    act(lambda: client().decide(run_id, r.step_id, "reject", note))
             else:
-                b.markdown(
+                x, y = b.columns([3, 2], vertical_alignment="center")
+                x.markdown(
                     f"<span class='badge {'b-ok' if r.state in ('succeeded', 'approved') else 'b-off'}'>"
                     f"{e(r.state.replace('_', ' '))}</span>",
                     unsafe_allow_html=True,
                 )
+                if r.retryable and y.button(
+                    "↻ Retry",
+                    key=f"rt{r.step_id}",
+                    use_container_width=True,
+                    disabled=DEMO,
+                    help=DEMO_LOCK_HELP if DEMO else "Re-run this research step (adds a new step; the original is kept).",
+                ):
+                    with st.spinner("Re-running step…"):
+                        act(lambda: client().retry_step(run_id, r.step_id))
         if status not in TERMINAL:
             st.write("")
             p1, p2, p3 = st.columns(3)
@@ -2179,6 +2221,57 @@ def page_trust() -> None:
     _render_trust(_selected_trust_run(), key_prefix="trust_page")
 
 
+def page_audit() -> None:
+    head("Audit", "Who approved, rejected or changed what, and when. Read from the control API with your token's tenant scope.")
+    if not ok:
+        st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
+        return
+    f1, f2, f3, f4 = st.columns([2, 2, 1, 1])
+    run_filter = f1.text_input("Run id", key="audit_run", placeholder="full id or first characters")
+    limit = f3.selectbox("Fetch latest", AUDIT_LIMITS, index=1, key="audit_limit", help="How many recent events to ask the API for.")
+    size = f4.selectbox("Rows per page", AUDIT_PAGE_SIZES, index=0, key="audit_size")
+    try:
+        events = client().audit(int(limit))
+    except ControlError as exc:
+        safe_error(exc)
+        st.caption("The audit log needs an admin-level token (provider.configure).")
+        return
+    actions = audit_actions(events)
+    action = f2.selectbox("Action", ["All", *actions], key="audit_action")
+    t_log, t_appr = st.tabs(["Audit log", "Approval history"])
+    with t_log:
+        shown = filter_audit(events, run_id=str(run_filter), action="" if action == "All" else str(action))
+        rows = audit_rows(shown)
+        if DEMO:
+            rows = [{k: sanitize_text(v, demo_mode=True) for k, v in r.items()} for r in rows]
+        pages = max(1, -(-len(rows) // int(size)))
+        pg = st.number_input("Page", 1, pages, 1, key="audit_page") if pages > 1 else 1
+        part, pg, pages = paginate(rows, int(pg), int(size))
+        st.caption(f"{len(rows)} of {len(events)} events · page {pg}/{pages} · times in your display time zone (Settings → General)")
+        if part:
+            st.dataframe(part, use_container_width=True, hide_index=True)
+        else:
+            st.markdown("<div class='muted'>No audit events match these filters.</div>", unsafe_allow_html=True)
+    with t_appr:
+        try:
+            decisions = client().approvals(None, int(limit))
+        except ControlError as exc:
+            safe_error(exc)
+            decisions = []
+        decisions = filter_audit(decisions, run_id=str(run_filter))
+        arows = approval_rows(decisions)
+        if DEMO:
+            arows = [{k: sanitize_text(v, demo_mode=True) for k, v in r.items()} for r in arows]
+        apages = max(1, -(-len(arows) // int(size)))
+        apg = st.number_input("Page ", 1, apages, 1, key="appr_page") if apages > 1 else 1
+        apart, apg, apages = paginate(arows, int(apg), int(size))
+        st.caption(f"{len(arows)} step decisions · page {apg}/{apages} · auto = low-risk auto-approval, manual = a person")
+        if apart:
+            st.dataframe(apart, use_container_width=True, hide_index=True)
+        else:
+            st.markdown("<div class='muted'>No step decisions recorded yet.</div>", unsafe_allow_html=True)
+
+
 def page_benchmarks() -> None:
     """Read-only view of every committed benchmark result file."""
     head(
@@ -2256,12 +2349,28 @@ def page_settings() -> None:
         for index, (tool_id, name, _detail, icon, _label) in enumerate(SOURCE_TOOL_ROWS):
             if tool_cols[index % 2].checkbox(f"{icon} {name}", value=tool_id in saved_tools, key=f"tool_{tool_id}"):
                 chosen_tools.append(tool_id)
+        st.caption(
+            "Default selection for New Research → 🔵 Pre-select (you can still change it per run). "
+            "🟢 Auto and 🟡 Step-by-step runs use the tools configured on the server (LIVE_SOURCE_TOOLS); "
+            "these boxes do not change them."
+        )
         if st.button("Save Changes", type="primary", key="savegen"):
             act(
                 lambda: prefs.save(
                     default_mode=mode, list_limit=int(lim), theme=theme, display_tz=zone, enabled_tools=chosen_tools, demo_mode=False
                 )
             )
+    with t[0], st.container(border=True, key="build_info_panel"):
+        st.markdown("<div class='ph'>Version &amp; build</div>", unsafe_allow_html=True)
+        info = cached_build_info()
+        st.markdown(
+            "".join(
+                f"<div class='muted'><b>{e(label)}:</b> {e(info.get(field, ''))}</div>"
+                for label, field in (("App", "app_name"), ("Version", "version"), ("Environment", "environment"),
+                                     ("Commit", "commit"), ("Source", "source"))
+            ),
+            unsafe_allow_html=True,
+        )
     with t[1]:
         a, b = st.columns(2, gap="medium")
         with a, st.container(border=True):
@@ -2375,6 +2484,7 @@ try:
             "learning": page_learning,
             "benchmarks": page_benchmarks,
             "trust": page_trust,
+            "audit": page_audit,
             "settings": page_settings,
         }[page]()
 finally:
