@@ -4,8 +4,8 @@ This guide is based on `docs/TECHNICAL_VALIDATION_REPORT.md` and the actual
 repository. It separates verified facts from limitations. Do not present the
 project as production-deployed or as having capabilities that are not implemented.
 
-**Current status (2026-12-05):** verified at the current HEAD `6107502` (merge of PR
-#38). The authoritative, dated test result is the [README.md test results table](../README.md) and the
+**Current status (2026-12-05):** verified at the current HEAD `61a43bd` (merge of PR
+#88). The authoritative, dated test result is the [README.md test results table](../README.md) and the
 GitHub Actions `quality` workflow on `main` (Python 3.11/3.12/3.13); this guide
 intentionally does not repeat a hardcoded suite count so it cannot go stale.
 
@@ -537,7 +537,7 @@ artifact.
 ## K. Demo checklist (offline, no paid APIs)
 
 Last verified on 2026-11-28 at HEAD `0224140`; the repository base is now
-`6107502` (PR #38). Re-run this checklist before relying on it. Generate a local 16+
+`61a43bd` (PR #88). Re-run this checklist before relying on it. Generate a local 16+
 character token and local passwords in every terminal; never print them or values
 from `.env`. Use one terminal per long-running process. The database name is
 `adr_demo`, matching the local demo database.

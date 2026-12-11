@@ -65,9 +65,10 @@ document does not treat that note as cleared.
 
 ### 0008 — assistant, learning and span stores
 
-**Self-hosted deployment status (2026-12-11): PENDING.** The operator must apply
-this migration as `adr_migrator` before deploying a build that connects as
-`adr_app`; the application does not apply it automatically.
+**Self-hosted deployment status (2026-12-11): APPLIED** — applied to the self-hosted
+DB on 2026-12-11 (single attempt, exit 0). It was applied as `adr_migrator` before
+deploying a build that connects as `adr_app`; the application does not apply it
+automatically.
 
 Operators must run `alembic upgrade head` as the **migrator role** (`adr_migrator`)
 before deploying an application build that connects as `adr_app`. The runtime no
@@ -113,6 +114,26 @@ tables; dump them first if that copy must be kept.
 Revisions through `0007` still need a superuser the first time (they create the
 `vector` extension and the roles). From a database already at `0007`,
 `alembic upgrade head` as `adr_migrator` applies `0008`. CI does that split.
+
+### Upgrading an EXISTING install with legacy schemas
+
+The CI procedure in `.github/workflows/quality.yml` assumes a **fresh** database.
+On an existing install the legacy `adr_learning_*`, `adr_assistant_*` and
+`adr_tracing_*` schemas are owned by `adr_app`, so `adr_migrator` cannot read them
+by default. Before `alembic upgrade head`, grant **temporary** access for each
+legacy schema `<s>`:
+
+- `GRANT USAGE ON SCHEMA <s> TO adr_migrator;`
+- `GRANT SELECT ON ALL TABLES IN SCHEMA <s> TO adr_migrator;`
+
+After the upgrade is verified, **REVOKE both grants** from `adr_migrator` on every
+`<s>`. The backfill only **reads** the legacy schemas (`INSERT … SELECT` into the
+new migrated tables); it never moves, alters or drops them — they stay intact.
+
+Always take a `pg_dump` backup before starting. On failure, do **not** stamp the
+revision, do **not** blindly retry, and do **not** run the upgrade as a
+superuser; stop and diagnose with the operator. Role and key names are documented
+here; no connection URLs, ports or secret values belong in these docs.
 
 ### Deferred: drop unused enterprise tables
 

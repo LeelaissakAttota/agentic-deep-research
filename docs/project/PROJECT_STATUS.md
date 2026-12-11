@@ -13,6 +13,7 @@ Updated: 2026-12-11.
 - F4 consumer subscriptions remain documented as unsupported (no official path; no session scraping).
 - Tenant-scoped control routes, RBAC, security-event audit logging, and auxiliary-store RLS are implemented on main (PR #83 / #80). Evidence: `tests/unit/test_step2_rbac_routes.py`, `tests/unit/test_p05_audit_events.py`, `tests/unit/test_p2_sec05_control_tenant.py`, and `tests/unit/test_aux_store_no_runtime_ddl.py`.
 - HNSW is implemented as the partial 256-dimension index in `alembic/versions/0007_hnsw_rag_embedding.py`; see `tests/integration/test_hnsw_index.py` and FV-04 below. Revision 0007 is not an enterprise-table drop.
+- Migration `0008_aux_tenant_scope`: **APPLIED to the self-hosted database on 2026-12-11** (single attempt, exit 0). Upgrade procedure for existing installs with legacy schemas: `docs/MIGRATIONS.md`.
 - A-08 fresh Trivy baseline (2026-12-02): 0 Critical / 53 High (13 unique advisories, no available fix) — unresolved High findings block release; no blanket suppression authorized.
 - No delivery actions (commit/push/PR/merge/deploy/release) performed.
 
@@ -68,3 +69,7 @@ not planned; it is not required for the demo. Public SaaS and OIDC remain remove
 from scope under U-5.
 
 See `CAPABILITY_MATRIX.md`, `NINE_FEATURE_CAPABILITY_MATRIX.md`, `IMPLEMENTATION_GAP_PLAN.md`, `KNOWN_LIMITATIONS.md`, `FINAL_VALIDATION_REPORT.md`, and the three A-11/A-07 review and remediation reports.
+
+## Next step
+
+Demo + portfolio acceptance. FV18 acceptance remains **PENDING**; no production/SaaS release is claimed.
