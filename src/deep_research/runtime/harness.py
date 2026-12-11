@@ -359,7 +359,11 @@ class ExecutionHarness:
                 operation=operation,
                 operation_kind=kind,
                 attempts=attempt,
-                details=_exception_details(cause),
+                details={
+                    **_exception_details(cause),
+                    **({"stage": kind.value, "limit_seconds": timeout}
+                       if failure_kind is FailureKind.TIMEOUT else {}),
+                },
             )
             self._record_terminal_failure(error)
             raise error from cause

@@ -836,7 +836,13 @@ class MasterResearchOrchestrator:
             report["agent_summary"] = _decision_summary(decisions)
             if isinstance(report.get("content"), str) and report.get("citations") is not None:
                 report["content"] = report["content"] + "\n\n" + _decision_markdown(decisions)
-        self._mark_partial_report(report)
+        marked_partial = self._mark_partial_report(report)
+        if marked_partial and isinstance(report, dict):
+            from deep_research.verification.publication_gate import apply_publication_gate
+
+            publication = report.get("publication")
+            mode = publication.get("mode", "verified") if isinstance(publication, dict) else "verified"
+            apply_publication_gate(report, self.research_state, mode=str(mode))
         self._record_handoff(
             sender=AgentRole.REPORTER,
             recipient=AgentRole.SUPERVISOR,
@@ -1156,7 +1162,7 @@ class MasterResearchOrchestrator:
         self._remember_runtime_failure(error)
 
     def _remember_runtime_failure(self, error: RuntimeControlError) -> None:
-        self.research_state.metadata["runtime_failure"] = {
+        failure = {
             "error_code": error.error_code,
             "failure_kind": error.failure_kind.value,
             "operation": error.operation,
@@ -1166,6 +1172,13 @@ class MasterResearchOrchestrator:
             "attempts": error.attempts,
             "details": error.details,
         }
+        self.research_state.metadata["runtime_failure"] = failure
+        if self.execution_harness is not None:
+            self.research_state.metadata["runtime"] = self.execution_harness.report().model_dump(mode="json")
+        runtime = self.research_state.metadata.get("runtime")
+        if isinstance(runtime, dict):
+            runtime["failure_count"] = max(1, int(runtime.get("failure_count", 0) or 0))
+            runtime["last_failure"] = dict(failure)
 
     async def _write_partial_report(self, exc: RuntimeControlError) -> None:
         """Publish the evidence already gathered after a run-level failure that is not an emergency stop."""
@@ -1212,20 +1225,30 @@ class MasterResearchOrchestrator:
         summary = reason if isinstance(reason, str) and reason else "Partial report from the evidence gathered so far."
         return {"summary": summary, "claims": []}
 
-    def _mark_partial_report(self, report: Any) -> None:
+    def _mark_partial_report(self, report: Any) -> bool:
         if not isinstance(report, dict):
-            return
+            return False
         reason = self.research_state.metadata.get("partial_report")
         if not isinstance(reason, str) or not reason.strip():
             if not self.research_state.failed_task_ids:
-                return
+                return False
             reason = "one or more research tasks failed; this report covers the evidence gathered so far"
         self.research_state.metadata["partial_report"] = reason
         report["partial"] = True
         report["partial_reason"] = reason
+        runtime = report.get("runtime")
+        if not isinstance(runtime, dict):
+            runtime_metadata = self.research_state.metadata.get("runtime")
+            if isinstance(runtime_metadata, dict):
+                runtime = dict(runtime_metadata)
+                report["runtime"] = runtime
+        failure = self.research_state.metadata.get("runtime_failure")
+        if isinstance(runtime, dict) and isinstance(failure, dict):
+            runtime["last_failure"] = dict(failure)
         content = report.get("content")
         if isinstance(content, str):
             report["content"] = f"Partial report: {reason}\n\n{content}"
+        return True
 
     def _attach_runtime_report(self) -> None:
         if self.execution_harness is not None:

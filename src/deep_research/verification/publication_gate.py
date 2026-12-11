@@ -1016,6 +1016,34 @@ def build_publication_gate(
     if mode not in (MODE_VERIFIED, MODE_DRAFT):
         mode = MODE_VERIFIED
     report = report if isinstance(report, Mapping) else {}
+    if report.get("partial") is True:
+        reason = _text(report.get("partial_reason")) or "partial report"
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "task": TASK_ID,
+            "mode": mode,
+            "status": PUBLICATION_BLOCKED,
+            "verified": False,
+            "policy": {
+                "default_mode": MODE_VERIFIED,
+                "verified_requires": {
+                    "all_claims_status": STATUS_SUPPORTED,
+                    "all_citations_status": "valid",
+                    "no_validation_errors": True,
+                    "no_contradictions": True,
+                    "complete_report": True,
+                },
+                "on_failure": "block",
+                "draft_never_verified": True,
+            },
+            "counts": {"claims_total": 0, "claims_supported": 0, "claims_partially_supported": 0,
+                       "claims_unsupported": 0, "claims_conflicting": 0, "claims_needs_review": 0,
+                       "citations_total": 0, "citations_valid": 0, "citations_invalid": 0,
+                       "contradictions": 0, "errors": 1, "warnings": 0},
+            "claims": [], "citations": [], "contradiction_count": 0,
+            "errors": [_new_issue("partial_report", f"partial report cannot be published: {reason}")],
+            "warnings": [], "truncated": False,
+        }
     if _is_demo_report(report) and not _rows(report.get("claims")):
         return _demo_publication_gate(mode)
     run_id = str(state.id)
