@@ -132,7 +132,9 @@ def test_image_is_embedded_and_video_keeps_only_its_link() -> None:
 def test_json_markdown_and_names() -> None:
     assert b'"title"' in export_report(REPORT, "json")
     md = to_markdown(REPORT)
-    assert md.startswith("# Research Report") and "82% - Reefs" in md
+    assert md.startswith("# Do coral reefs recover?") and "82%" in md
+    for heading in ("Section 1 — Title & Summary", "Section 2 — Charts & Key Metrics", "Section 3 — Proof of Evidence"):
+        assert heading in md
     assert export_filename(REPORT, "pdf", "abcdef123456") == "do-coral-reefs-recover-abcdef12.pdf"
     assert set(FORMATS) == {"pdf", "docx", "pptx", "json", "md", "html"}
     with pytest.raises(ValueError):
