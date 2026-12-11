@@ -16,7 +16,7 @@ import os
 import re
 import tempfile
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -38,6 +38,12 @@ MEDIA_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "ogg
 _MEDIA_HOSTS = ("youtube.com", "youtu.be", "vimeo.com")
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
 TERMINAL = ("completed", "failed", "stopped")
+#: Step retry runs synchronously inside the control API request, so allow longer than the default.
+RETRY_TIMEOUT_SECONDS = 120.0
+#: Decision notes are capped by the control API (DecisionBody.note max_length).
+NOTE_MAX_CHARS = 512
+#: Audit / approvals ``limit`` bounds accepted by the control API.
+AUDIT_LIMIT_MAX = 1000
 #: New Research locked-option tooltips (lock icon + help text).
 LOCKED_WEBSITE_HELP = "Available in Live mode only"
 LOCKED_DOCUMENT_HELP = "Requires .[media] extras — pip install agentic-deep-research[media]"
@@ -83,6 +89,10 @@ class ControlClient:
         return len(self._token) >= 16
 
     def _call(self, method: str, path: str, **kw: Any) -> Any:
+        return self._send(method, path, **kw).json()
+
+    def _send(self, method: str, path: str, **kw: Any) -> httpx.Response:
+        """One authenticated request; raises :class:`ControlError` (safe message) on transport or HTTP errors."""
         headers = {"Authorization": f"Bearer {self._token}"} if self._token else {}
         try:
             resp = self._client.request(method, path, headers=headers, **kw)
@@ -94,7 +104,7 @@ class ControlClient:
             except ValueError:
                 detail = resp.text
             raise ControlError(f"{resp.status_code}: {str(detail)[:200]}")
-        return resp.json()
+        return resp
 
     def health(self) -> dict[str, Any]:
         return dict(self._call("GET", "/control/health"))
@@ -132,7 +142,24 @@ class ControlClient:
     def decide(self, run_id: str, step_id: str, action: str, note: str | None = None) -> dict[str, Any]:
         if action not in ("approve", "reject"):
             raise ValueError(action)
-        return dict(self._call("POST", f"/control/runs/{run_id}/steps/{step_id}/{action}", json={"note": note}))
+        return dict(self._call("POST", f"/control/runs/{run_id}/steps/{step_id}/{action}", json={"note": clean_note(note)}))
+
+    def retry_step(self, run_id: str, step_id: str, inputs: dict[str, Any] | None = None,
+                   timeout: float = RETRY_TIMEOUT_SECONDS) -> dict[str, Any]:
+        """Re-run a finished step (``POST .../retry``); returns the NEW step. Runs synchronously on the server."""
+        body: dict[str, Any] = {"inputs": inputs} if inputs else {}
+        return dict(self._call("POST", f"/control/runs/{run_id}/steps/{step_id}/retry", json=body, timeout=timeout))
+
+    def audit(self, limit: int = 200) -> list[dict[str, Any]]:
+        """Newest-first audit events; the API applies tenant scoping (admin-level tokens only)."""
+        return list(self._call("GET", "/control/audit", params={"limit": clamp_limit(limit)}))
+
+    def approvals(self, run_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """Newest-first step decisions (approve / reject / auto / re-run), optionally for one run."""
+        params: dict[str, Any] = {"limit": clamp_limit(limit)}
+        if run_id:
+            params["run_id"] = run_id
+        return list(self._call("GET", "/control/approvals", params=params))
 
     def logs(self, run_id: str, after: int = 0) -> list[dict[str, Any]]:
         return list(self._call("GET", f"/control/runs/{run_id}/logs", params={"after": after}).get("logs") or [])
@@ -168,6 +195,10 @@ class ControlClient:
 
     def list_artifacts(self, run_id: str | None = None) -> list[dict[str, Any]]:
         return list(self._call("GET", "/control/artifacts", params={"run_id": run_id} if run_id else None))
+
+    def download_artifact(self, key: str) -> bytes:
+        """Raw bytes of one stored artifact (``GET /control/artifacts/{key}``); the key is validated first."""
+        return self._send("GET", f"/control/artifacts/{quote(safe_artifact_key(key), safe='/')}").content
 
     def clips(self, limit: int = 50) -> list[dict[str, Any]]:
         """Pages sent from the browser extension as sources (newest first)."""
@@ -300,6 +331,7 @@ class StageRow:
     state: str
     risk: str
     decision: str
+    kind: str = ""
 
     @property
     def icon(self) -> str:
@@ -308,6 +340,11 @@ class StageRow:
     @property
     def awaiting(self) -> bool:
         return self.state == "pending_approval"
+
+    @property
+    def retryable(self) -> bool:
+        """The control API re-runs finished ``research_task`` steps only (service._rerun, runtime.retry)."""
+        return self.kind == "research_task" and self.state in RETRYABLE_STATES
 
 
 def stage_rows(steps: list[dict[str, Any]]) -> list[StageRow]:
@@ -319,8 +356,29 @@ def stage_rows(steps: list[dict[str, Any]]) -> list[StageRow]:
             detail = f"{detail} · {s['error']}"
         rows.append(StageRow(int(s.get("index", len(rows))), str(s.get("step_id", "")), label, agent,
                              shorten(detail, 110), str(s.get("state", "")), str(s.get("risk", "")),
-                             str(s.get("decision") or "")))
+                             str(s.get("decision") or ""), str(s.get("kind") or "")))
     return rows
+
+
+#: Finished step states a re-run may start from (pending/running/approved-but-not-started are excluded).
+RETRYABLE_STATES = ("succeeded", "failed", "rejected", "skipped")
+
+
+def clean_note(note: Any) -> str | None:
+    """Optional approve/reject note: trimmed, capped at the API limit, ``None`` when blank."""
+
+    text = " ".join(str(note or "").split())
+    return text[:NOTE_MAX_CHARS] or None
+
+
+def clamp_limit(limit: Any) -> int:
+    """Keep audit/approvals ``limit`` inside the API's accepted 1..1000 range."""
+
+    try:
+        value = int(limit)
+    except (TypeError, ValueError):
+        return 200
+    return max(1, min(AUDIT_LIMIT_MAX, value))
 
 
 def shorten(text: str, limit: int) -> str:
@@ -1404,7 +1462,14 @@ def model_policy_line(settings: Any = None, masked_keys: Any = None, api_ok: boo
 
     guard = next((r for r in provider_health(settings, masked_keys, api_ok) if r.get("name") == "Free-model guard"), None)
     if guard and guard.get("state") == "ok":
-        return f"Free-model guard reported ON by provider health · {guard.get('detail', '')} · policy: {MODEL_POLICY_DOC}"
+        detail = str(guard.get("detail") or "").strip()
+        # The guard detail already cites the policy doc; append it only when it is missing (no duplicate text).
+        parts = ["Free-model guard reported ON by provider health"]
+        if detail:
+            parts.append(detail)
+        if MODEL_POLICY_DOC not in detail:
+            parts.append(f"policy: {MODEL_POLICY_DOC}")
+        return " · ".join(parts)
     return f"Free-model policy not confirmed at runtime — see {MODEL_POLICY_DOC}"
 
 
@@ -1504,3 +1569,341 @@ def token_usage_table(report: dict[str, Any] | None) -> dict[str, Any] | None:
             + f" ({cost_info.get('status', 'unknown')})"
             + (f" · run budget USD {float(budget):.2f}" if isinstance(budget, (int, float)) else ""))
     return {"rows": rows, "line": line}
+
+
+# ----- Audit log + approval history (pure helpers; data comes only from the control API) -----------
+
+#: Event fields shown in their own column; everything else is summarized in "Details".
+_AUDIT_COLUMNS = ("at", "event", "by", "tenant_id", "run_id", "step_id")
+#: Field names never echoed into the Details column (defence in depth; the API never stores values).
+_AUDIT_HIDDEN = re.compile(r"(?i)(token|secret|password|value|key_value|authorization)")
+AUDIT_PAGE_SIZES = (25, 50, 100)
+AUDIT_LIMITS = (100, 200, 500, 1000)
+
+
+def audit_actions(events: list[dict[str, Any]]) -> list[str]:
+    """Sorted distinct event names, for the Action filter."""
+
+    return sorted({str(e.get("event") or "") for e in events if isinstance(e, dict) and e.get("event")})
+
+
+def filter_audit(events: list[dict[str, Any]], *, run_id: str = "", action: str = "") -> list[dict[str, Any]]:
+    """Client-side filters on what the API already returned (never widens tenant scope)."""
+
+    rid = run_id.strip().lower()
+    out = []
+    for e in events:
+        if not isinstance(e, dict):
+            continue
+        if rid and not str(e.get("run_id") or "").lower().startswith(rid):
+            continue
+        if action and str(e.get("event") or "") != action:
+            continue
+        out.append(e)
+    return out
+
+
+def _audit_details(event: dict[str, Any]) -> str:
+    parts = []
+    for name, value in event.items():
+        if name in _AUDIT_COLUMNS or value in (None, "", [], {}):
+            continue
+        if _AUDIT_HIDDEN.search(str(name)):
+            continue
+        parts.append(f"{name}={shorten(str(value), 60)}")
+    return shorten(" · ".join(parts), 220)
+
+
+def audit_rows(events: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Display rows: local time (DEEP_RESEARCH_DISPLAY_TZ, IST by default), action, actor, tenant, run, step, details."""
+
+    rows = []
+    for e in events:
+        if not isinstance(e, dict):
+            continue
+        rows.append({
+            "Time": local_time(e.get("at")) if e.get("at") else "—",
+            "Action": str(e.get("event") or "—"),
+            "Actor": str(e.get("by") or "—"),
+            "Tenant": str(e.get("tenant_id") or "—")[:8],
+            "Run": str(e.get("run_id") or "—")[:12],
+            "Step": str(e.get("step_id") or "—")[:12],
+            "Details": _audit_details(e) or "—",
+        })
+    return rows
+
+
+def approval_rows(events: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Approval history rows from ``GET /control/approvals`` (``step_decision`` events)."""
+
+    rows = []
+    for e in events:
+        if not isinstance(e, dict):
+            continue
+        idx = e.get("step_index")
+        step_name = shorten(str(e.get("step_name") or ""), 60)
+        rows.append({
+            "Time": local_time(e.get("at")) if e.get("at") else "—",
+            "Decision": str(e.get("decision") or "—"),
+            "By": str(e.get("by") or "—"),
+            "Run": str(e.get("run_id") or "—")[:12],
+            "Step": (f"#{idx + 1} {step_name}".strip() if isinstance(idx, int) else step_name) or "—",
+            "Kind": str(e.get("kind") or "—"),
+            "Risk": str(e.get("risk") or "—"),
+            "Note": shorten(str(e.get("note") or ""), 120) or "—",
+        })
+    return rows
+
+
+def paginate(rows: list[Any], page: int, size: int) -> tuple[list[Any], int, int]:
+    """Slice ``rows`` for a 1-based ``page``; returns (rows, page actually shown, total pages)."""
+
+    size = max(1, int(size))
+    pages = max(1, -(-len(rows) // size))
+    page = max(1, min(int(page), pages))
+    return rows[(page - 1) * size: page * size], page, pages
+
+
+# ----- Version / build info -------------------------------------------------------------------------
+
+DEFAULT_RESEARCH_API_URL = "http://127.0.0.1:8000"
+
+
+def git_commit(repo: Path | None = None) -> str | None:
+    """Short commit of a source checkout, read from ``.git`` files (no subprocess); None when unavailable."""
+
+    env_commit = (os.environ.get("ADR_BUILD_COMMIT") or "").strip()
+    if re.fullmatch(r"[0-9a-fA-F]{7,40}", env_commit):
+        return env_commit[:7].lower()
+    root = repo or Path(__file__).resolve().parents[3]
+    git = root / ".git"
+    try:
+        if git.is_file():  # worktree: "gitdir: <path>"
+            git = Path(git.read_text(encoding="utf-8").split(":", 1)[1].strip())
+        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        if head.startswith("ref:"):
+            ref = head.split(":", 1)[1].strip()
+            common = git / "commondir"
+            base = (git / common.read_text(encoding="utf-8").strip()).resolve() if common.is_file() else git
+            for candidate in (git / ref, base / ref):
+                if candidate.is_file():
+                    head = candidate.read_text(encoding="utf-8").strip()
+                    break
+            else:
+                packed = base / "packed-refs"
+                head = next((ln.split()[0] for ln in packed.read_text(encoding="utf-8").splitlines()
+                             if ln.endswith(" " + ref)), "") if packed.is_file() else ""
+    except (OSError, IndexError):
+        return None
+    return head[:7].lower() if re.fullmatch(r"[0-9a-fA-F]{40}", head) else None
+
+
+def build_info(api_url: str | None = None, *, transport: httpx.BaseTransport | None = None,
+               timeout: float = 1.5) -> dict[str, str]:
+    """Version/build facts for the footer and Settings → General.
+
+    Reads the research API's public ``GET /version`` (no token is sent); falls back to the installed
+    package version when that API is not running. ``commit`` comes from ADR_BUILD_COMMIT or the checkout.
+    """
+
+    url = (api_url or os.environ.get("DEEP_RESEARCH_API_URL") or DEFAULT_RESEARCH_API_URL).rstrip("/")
+    info = {"app_name": APP_TITLE, "version": APP_VERSION, "environment": "unknown",
+            "source": "installed package (research API not reachable)", "commit": git_commit() or "not available"}
+    try:
+        with httpx.Client(timeout=timeout, transport=transport) as http:
+            resp = http.get(f"{url}/version")
+        data = resp.json() if resp.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        data = None
+    if isinstance(data, dict):
+        for field in ("app_name", "version", "environment"):
+            if data.get(field):
+                info[field] = shorten(str(data[field]), 60)
+        info["source"] = "research API /version"
+    return info
+
+
+def build_info_line(info: dict[str, str]) -> str:
+    """One-line footer text, e.g. 'v0.1.0 · development · commit e227f46'."""
+
+    commit = info.get("commit") or "not available"
+    return f"v{info.get('version', '?')} · {info.get('environment', 'unknown')} · commit {commit}"
+
+
+def default_preselect_tools(saved: Any) -> list[str]:
+    """Settings → General "Enabled source tools" as the starting selection of New Research → Pre-select.
+
+    Unknown ids are dropped; a missing/empty/invalid value means every tool (same as the Settings page).
+    """
+
+    known = [tool_id for tool_id, *_ in SOURCE_TOOL_ROWS]
+    if not isinstance(saved, (list, tuple)):
+        return known
+    chosen = [tool_id for tool_id in known if tool_id in {str(x) for x in saved}]
+    return chosen or known
+
+
+# ----- Artifacts browser (pure helpers; storage and tenant scoping stay in the control API) ----------
+
+_ARTIFACT_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+#: Extensions the page can show inline as text; everything else is download-only.
+ARTIFACT_TEXT_TYPES = {"md": "markdown", "markdown": "markdown", "json": "json", "html": "html", "txt": "text"}
+ARTIFACT_PREVIEW_MAX_BYTES = 200_000
+ARTIFACT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024
+ARTIFACT_MIME = {"pdf": "application/pdf", "json": "application/json", "md": "text/markdown", "html": "text/html",
+                 **{k: v for k, v in DOC_TYPES.items() if k in ("docx", "pptx")}}
+
+
+def safe_artifact_key(key: str) -> str:
+    """Same rule as the store's ``safe_key``: relative ``a/b/c.ext``, no ``..``, backslashes or odd characters."""
+
+    parts = str(key).split("/")
+    if not parts or len(parts) > 8 or any(not _ARTIFACT_SEGMENT.match(p) or ".." in p for p in parts):
+        raise ValueError("invalid artifact key")
+    return "/".join(parts)
+
+
+def human_size(size: Any) -> str:
+    try:
+        n = float(size)
+    except (TypeError, ValueError):
+        return "—"
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{int(n)} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return "—"
+
+
+def artifact_ext(key: str) -> str:
+    name = str(key).rsplit("/", 1)[-1]
+    return name.rsplit(".", 1)[-1].lower() if "." in name else ""
+
+
+def artifact_run_id(key: str) -> str:
+    """Run id from a ``runs/<run_id>/<file>`` key; empty for other layouts."""
+
+    parts = str(key).split("/")
+    return parts[1] if len(parts) >= 3 and parts[0] == "runs" else ""
+
+
+def artifact_viewable(item: dict[str, Any]) -> bool:
+    """Text-like and small enough to show inline."""
+
+    try:
+        size = int(item.get("size", 0))
+    except (TypeError, ValueError):
+        return False
+    return artifact_ext(str(item.get("key", ""))) in ARTIFACT_TEXT_TYPES and size <= ARTIFACT_PREVIEW_MAX_BYTES
+
+
+def artifact_downloadable(item: dict[str, Any]) -> bool:
+    try:
+        return int(item.get("size", 0)) <= ARTIFACT_DOWNLOAD_MAX_BYTES
+    except (TypeError, ValueError):
+        return False
+
+
+def filter_artifacts(items: list[dict[str, Any]], *, run_id: str = "", fmt: str = "") -> list[dict[str, Any]]:
+    """Client-side narrowing of what the API listed (never widens tenant scope); newest first."""
+
+    rid = run_id.strip().lower()
+    out = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("key"):
+            continue
+        key = str(item["key"])
+        if rid and not artifact_run_id(key).lower().startswith(rid):
+            continue
+        if fmt and artifact_ext(key) != fmt:
+            continue
+        out.append(item)
+    return sorted(out, key=lambda i: str(i.get("modified") or ""), reverse=True)
+
+
+def artifact_rows(items: list[dict[str, Any]]) -> list[dict[str, str]]:
+    rows = []
+    for item in items:
+        key = str(item.get("key", ""))
+        rows.append({
+            "Run": artifact_run_id(key)[:12] or "—",
+            "File": key.rsplit("/", 1)[-1] or "—",
+            "Format": artifact_ext(key) or "—",
+            "Size": human_size(item.get("size")),
+            "Saved": local_time(item.get("modified")) if item.get("modified") else "—",
+            "Store": str(item.get("store") or "—"),
+            "Key": key,
+        })
+    return rows
+
+
+def decode_preview(data: bytes, limit: int = ARTIFACT_PREVIEW_MAX_BYTES) -> str:
+    return data[:limit].decode("utf-8", errors="replace")
+
+
+def runs_with_reports(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Runs whose stored result holds a report (candidates for "Save to artifact store")."""
+
+    return [r for r in runs if isinstance(r, dict) and r.get("run_id") and report_of(r)]
+
+
+# ----- Health monitor (research API + control API; read-only GETs) --------------------------------------
+
+#: (service, path, needs bearer token). /health, /ready and /version of the research API are public.
+HEALTH_CHECKS = (
+    ("Research API", "/health", False),
+    ("Research API", "/ready", False),
+    ("Research API", "/version", False),
+    ("Control API", "/control/health", False),
+    ("Control API", "/control/settings", True),
+)
+HEALTH_DETAIL_FIELDS = ("status", "detail", "service", "app_name", "version", "environment")
+
+
+def check_endpoint(service: str, base_url: str, path: str, *, token: str = "", timeout: float = 3.0,
+                   transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
+    """GET one endpoint and summarize it. Only whitelisted scalar fields of the JSON body are kept
+    (no raw bodies, URLs, or credentials), and a failure never raises."""
+
+    started = time.monotonic()
+    row: dict[str, Any] = {"service": service, "path": path, "ok": False, "code": None, "ms": None, "detail": ""}
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        with httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport) as http:
+            resp = http.get(path, headers=headers)
+    except httpx.HTTPError as exc:
+        row["detail"] = f"not reachable ({type(exc).__name__})"
+        return row
+    row["code"] = resp.status_code
+    row["ms"] = int((time.monotonic() - started) * 1000)
+    row["ok"] = 200 <= resp.status_code < 300
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        parts = [f"{k}={shorten(str(body[k]), 60)}" for k in HEALTH_DETAIL_FIELDS if isinstance(body.get(k), (str, int, float, bool))]
+        row["detail"] = " · ".join(parts)
+    if not row["ok"] and not row["detail"]:
+        row["detail"] = f"HTTP {resp.status_code}"
+    return row
+
+
+def health_report(research_url: str | None, control_url: str, token: str, *,
+                  transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
+    """Run every health check; ``checked_at`` is shown in the display zone (IST by default)."""
+
+    research = (research_url or os.environ.get("DEEP_RESEARCH_API_URL") or DEFAULT_RESEARCH_API_URL).rstrip("/")
+    rows = []
+    for service, path, needs_token in HEALTH_CHECKS:
+        base = research if service == "Research API" else control_url
+        rows.append(check_endpoint(service, base, path, token=token if needs_token else "", transport=transport))
+    return {"rows": rows, "ok": all(r["ok"] for r in rows), "checked_at": local_time(datetime.now().astimezone().isoformat()),
+            "research_url": research, "control_url": control_url.rstrip("/")}
+
+
+def health_table(report: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"Status": "🟢 up" if r["ok"] else "🔴 down", "Service": r["service"], "Endpoint": r["path"],
+             "HTTP": str(r["code"] if r["code"] is not None else "—"),
+             "Latency": f"{r['ms']} ms" if r["ms"] is not None else "—", "Detail": r["detail"] or "—"}
+            for r in report["rows"]]

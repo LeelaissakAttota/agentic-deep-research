@@ -101,6 +101,28 @@ from deep_research.dashboard.core import (
     sanitize_text,
     verification_stats,
     token_usage_table,
+    AUDIT_LIMITS,
+    AUDIT_PAGE_SIZES,
+    NOTE_MAX_CHARS,
+    approval_rows,
+    audit_actions,
+    audit_rows,
+    build_info,
+    build_info_line,
+    default_preselect_tools,
+    filter_audit,
+    paginate,
+    ARTIFACT_MIME,
+    ARTIFACT_TEXT_TYPES,
+    artifact_downloadable,
+    artifact_ext,
+    artifact_rows,
+    artifact_viewable,
+    decode_preview,
+    filter_artifacts,
+    health_report,
+    health_table,
+    runs_with_reports,
 )
 
 _THEMES = {
@@ -152,6 +174,9 @@ NAV = [
     ("learning", "Identity & Learning", "✦"),
     ("benchmarks", "Benchmarks", "▤"),
     ("trust", "Trust", "✓"),
+    ("audit", "Audit", "⧗"),
+    ("artifacts", "Artifacts", "▣"),
+    ("health", "Health", "♥"),
     ("settings", "Settings", "⚒"),
 ]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
@@ -366,6 +391,12 @@ Q = st.query_params
 @st.cache_resource
 def client() -> ControlClient:
     return ControlClient()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def cached_build_info() -> dict[str, str]:
+    """Research API ``/version`` + checkout commit, refreshed at most once a minute."""
+    return build_info()
 
 
 @st.cache_resource
@@ -597,6 +628,11 @@ with st.sidebar:
             for k, lab, i in NAV
         )
         + "</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"<div class='muted' style='margin-top:14px;font-size:.78rem' title='{e(cached_build_info()['source'])}'>"
+        f"ⓘ {e(build_info_line(cached_build_info()))}</div>",
         unsafe_allow_html=True,
     )
 
@@ -992,7 +1028,8 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
             raw = str(st.query_params.get("approval") or "auto").lower()
             st.session_state.approval_choice = _APPROVAL_BY_QUERY.get(raw, "🟢 Auto")
         if "preselect_tools" not in st.session_state:
-            st.session_state.preselect_tools = [tool for tool, *_ in SOURCE_TOOL_ROWS]
+            # Settings → General "Enabled source tools" is the starting selection of the Pre-select picker.
+            st.session_state.preselect_tools = default_preselect_tools(prefs.load().get("enabled_tools"))
         choice = st.radio(
             "Research Approval Mode",
             list(_APPROVAL_MODES),
@@ -1080,6 +1117,14 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                 unsafe_allow_html=True,
             )
             if r.awaiting:
+                note = b.text_input(
+                    "Note (optional)",
+                    key=f"note{r.step_id}",
+                    max_chars=NOTE_MAX_CHARS,
+                    placeholder="Why approve / reject? Saved in the audit log",
+                    label_visibility="collapsed",
+                    disabled=DEMO,
+                )
                 x, y = b.columns(2)
                 if x.button(
                     "Approve",
@@ -1089,15 +1134,25 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                     disabled=DEMO,
                     help=DEMO_LOCK_HELP if DEMO else None,
                 ):
-                    act(lambda: client().decide(run_id, r.step_id, "approve"))
+                    act(lambda: client().decide(run_id, r.step_id, "approve", note))
                 if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
-                    act(lambda: client().decide(run_id, r.step_id, "reject"))
+                    act(lambda: client().decide(run_id, r.step_id, "reject", note))
             else:
-                b.markdown(
+                x, y = b.columns([3, 2], vertical_alignment="center")
+                x.markdown(
                     f"<span class='badge {'b-ok' if r.state in ('succeeded', 'approved') else 'b-off'}'>"
                     f"{e(r.state.replace('_', ' '))}</span>",
                     unsafe_allow_html=True,
                 )
+                if r.retryable and y.button(
+                    "↻ Retry",
+                    key=f"rt{r.step_id}",
+                    use_container_width=True,
+                    disabled=DEMO,
+                    help=DEMO_LOCK_HELP if DEMO else "Re-run this research step (adds a new step; the original is kept).",
+                ):
+                    with st.spinner("Re-running step…"):
+                        act(lambda: client().retry_step(run_id, r.step_id))
         if status not in TERMINAL:
             st.write("")
             p1, p2, p3 = st.columns(3)
@@ -2179,6 +2234,172 @@ def page_trust() -> None:
     _render_trust(_selected_trust_run(), key_prefix="trust_page")
 
 
+def page_audit() -> None:
+    head("Audit", "Who approved, rejected or changed what, and when. Read from the control API with your token's tenant scope.")
+    if not ok:
+        st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
+        return
+    f1, f2, f3, f4 = st.columns([2, 2, 1, 1])
+    run_filter = f1.text_input("Run id", key="audit_run", placeholder="full id or first characters")
+    limit = f3.selectbox("Fetch latest", AUDIT_LIMITS, index=1, key="audit_limit", help="How many recent events to ask the API for.")
+    size = f4.selectbox("Rows per page", AUDIT_PAGE_SIZES, index=0, key="audit_size")
+    try:
+        events = client().audit(int(limit))
+    except ControlError as exc:
+        safe_error(exc)
+        st.caption("The audit log needs an admin-level token (provider.configure).")
+        return
+    actions = audit_actions(events)
+    action = f2.selectbox("Action", ["All", *actions], key="audit_action")
+    t_log, t_appr = st.tabs(["Audit log", "Approval history"])
+    with t_log:
+        shown = filter_audit(events, run_id=str(run_filter), action="" if action == "All" else str(action))
+        rows = audit_rows(shown)
+        if DEMO:
+            rows = [{k: sanitize_text(v, demo_mode=True) for k, v in r.items()} for r in rows]
+        pages = max(1, -(-len(rows) // int(size)))
+        pg = st.number_input("Page", 1, pages, 1, key="audit_page") if pages > 1 else 1
+        part, pg, pages = paginate(rows, int(pg), int(size))
+        st.caption(f"{len(rows)} of {len(events)} events · page {pg}/{pages} · times in your display time zone (Settings → General)")
+        if part:
+            st.dataframe(part, use_container_width=True, hide_index=True)
+        else:
+            st.markdown("<div class='muted'>No audit events match these filters.</div>", unsafe_allow_html=True)
+    with t_appr:
+        try:
+            decisions = client().approvals(None, int(limit))
+        except ControlError as exc:
+            safe_error(exc)
+            decisions = []
+        decisions = filter_audit(decisions, run_id=str(run_filter))
+        arows = approval_rows(decisions)
+        if DEMO:
+            arows = [{k: sanitize_text(v, demo_mode=True) for k, v in r.items()} for r in arows]
+        apages = max(1, -(-len(arows) // int(size)))
+        apg = st.number_input("Page ", 1, apages, 1, key="appr_page") if apages > 1 else 1
+        apart, apg, apages = paginate(arows, int(apg), int(size))
+        st.caption(f"{len(arows)} step decisions · page {apg}/{apages} · auto = low-risk auto-approval, manual = a person")
+        if apart:
+            st.dataframe(apart, use_container_width=True, hide_index=True)
+        else:
+            st.markdown("<div class='muted'>No step decisions recorded yet.</div>", unsafe_allow_html=True)
+
+
+def _artifact_viewer(item: dict[str, Any]) -> None:
+    """View toggle + download button for one listed artifact (bytes come from the control API only)."""
+    key = str(item["key"])
+    ext = artifact_ext(key)
+    c1, c2 = st.columns(2)
+    viewable = artifact_viewable(item)
+    want_view = c1.toggle(
+        "👁 View",
+        key=f"art_view_{key}",
+        disabled=not viewable,
+        help=None if viewable else "Only small text formats (md, json, html) can be shown here; download the file instead.",
+    )
+    if not artifact_downloadable(item):
+        c2.caption("Too large to download here.")
+        return
+    try:
+        data = client().download_artifact(key)
+    except (ControlError, ValueError) as exc:
+        safe_error(exc)
+        return
+    c2.download_button(
+        "⤓ Download",
+        data,
+        file_name=key.rsplit("/", 1)[-1],
+        mime=ARTIFACT_MIME.get(ext, "application/octet-stream"),
+        key=f"art_dl_{key}",
+        use_container_width=True,
+    )
+    if want_view:
+        text = sanitize_text(decode_preview(data), demo_mode=DEMO)
+        if ARTIFACT_TEXT_TYPES.get(ext) == "markdown":
+            st.markdown(text)
+        else:
+            st.code(text, language="json" if ext == "json" else None)
+
+
+def _artifact_save_form() -> None:
+    st.markdown("<div class='ph'>Save a report to the artifact store</div>", unsafe_allow_html=True)
+    candidates = runs_with_reports(runs_cache)
+    if not candidates:
+        st.markdown("<div class='muted'>No finished run with a report yet.</div>", unsafe_allow_html=True)
+        return
+    a, b = st.columns([3, 1])
+    idx = a.selectbox(
+        "Run",
+        range(len(candidates)),
+        key="art_save_run",
+        format_func=lambda i: f"{str(candidates[i]['run_id'])[:8]} · {shorten(title_of(candidates[i]), 70)}",
+    )
+    out_fmt = b.selectbox("Format", ["md", "json", "html", "pdf", "docx", "pptx"], key="art_save_fmt")
+    if st.button("Save to artifact store", type="primary", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+        act(lambda: client().save_artifact(str(candidates[int(idx)]["run_id"]), str(out_fmt)))
+
+
+def page_artifacts() -> None:
+    head("Artifacts", "Exported reports saved in the artifact store. Listed through the control API with your token's tenant scope.")
+    if not ok:
+        st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
+        return
+    try:
+        items = client().list_artifacts()
+    except ControlError as exc:
+        safe_error(exc)
+        st.caption("Listing artifacts needs an admin-level token (provider.configure) and a reachable artifact store.")
+        return
+    f1, f2 = st.columns([3, 1])
+    run_filter = f1.text_input("Run id", key="art_run", placeholder="full id or first characters")
+    formats = sorted({artifact_ext(str(i.get("key", ""))) for i in items if isinstance(i, dict)} - {""})
+    fmt = f2.selectbox("Format", ["All", *formats], key="art_fmt")
+    shown = filter_artifacts(items, run_id=str(run_filter), fmt="" if fmt == "All" else str(fmt))
+    rows = artifact_rows(shown)
+    st.caption(f"{len(rows)} of {len(items)} artifacts · newest first · times in your display time zone (Settings → General)")
+    with st.container(border=True):
+        st.markdown("<div class='ph'>Saved artifacts</div>", unsafe_allow_html=True)
+        if not rows:
+            st.markdown(
+                "<div class='muted'>No artifacts yet. Save a finished report below, or use Export on a report page.</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.dataframe([{k: v for k, v in r.items() if k != "Key"} for r in rows], use_container_width=True, hide_index=True)
+            labels = [f"{r['File']} · run {r['Run']} · {r['Size']}" for r in rows]
+            pick = st.selectbox("Artifact", range(len(rows)), format_func=lambda i: labels[i], key="art_pick")
+            _artifact_viewer(shown[int(pick)])
+    with st.container(border=True):
+        _artifact_save_form()
+
+
+def page_health() -> None:
+    head("Health", "Live status of the research API and the control API (read-only checks).")
+    c1, c2 = st.columns([1, 5], vertical_alignment="center")
+    c1.button("↻ Refresh", type="primary", key="health_refresh")  # any click reruns the script, which re-checks
+    report = health_report(None, client().base_url, os.environ.get("DEEP_RESEARCH_CONTROL_TOKEN", ""))
+    up = sum(1 for r in report["rows"] if r["ok"])
+    badge_cls = "b-ok" if report["ok"] else "b-wait"
+    c2.markdown(
+        f"<span class='badge {badge_cls}'>{'🟢 All systems up' if report['ok'] else '🔴 Attention needed'}</span> "
+        f"<span class='muted'>{up}/{len(report['rows'])} checks passing · last checked {e(report['checked_at'])}</span>",
+        unsafe_allow_html=True,
+    )
+    with st.container(border=True):
+        st.markdown("<div class='ph'>Endpoints</div>", unsafe_allow_html=True)
+        st.dataframe(health_table(report), use_container_width=True, hide_index=True)
+        st.caption(
+            f"Research API {sanitize_text(report['research_url'], demo_mode=DEMO)} · "
+            f"Control API {sanitize_text(report['control_url'], demo_mode=DEMO)} · "
+            "/ready is 200 only when PostgreSQL answers · /control/settings checks that this dashboard's token is accepted."
+        )
+        for r in report["rows"]:
+            if not r["ok"]:
+                st.markdown(
+                    f"<div class='muted'>🔴 {e(r['service'])} {e(r['path'])}: {e(r['detail'])}</div>", unsafe_allow_html=True
+                )
+
+
 def page_benchmarks() -> None:
     """Read-only view of every committed benchmark result file."""
     head(
@@ -2256,12 +2477,28 @@ def page_settings() -> None:
         for index, (tool_id, name, _detail, icon, _label) in enumerate(SOURCE_TOOL_ROWS):
             if tool_cols[index % 2].checkbox(f"{icon} {name}", value=tool_id in saved_tools, key=f"tool_{tool_id}"):
                 chosen_tools.append(tool_id)
+        st.caption(
+            "Default selection for New Research → 🔵 Pre-select (you can still change it per run). "
+            "🟢 Auto and 🟡 Step-by-step runs use the tools configured on the server (LIVE_SOURCE_TOOLS); "
+            "these boxes do not change them."
+        )
         if st.button("Save Changes", type="primary", key="savegen"):
             act(
                 lambda: prefs.save(
                     default_mode=mode, list_limit=int(lim), theme=theme, display_tz=zone, enabled_tools=chosen_tools, demo_mode=False
                 )
             )
+    with t[0], st.container(border=True, key="build_info_panel"):
+        st.markdown("<div class='ph'>Version &amp; build</div>", unsafe_allow_html=True)
+        info = cached_build_info()
+        st.markdown(
+            "".join(
+                f"<div class='muted'><b>{e(label)}:</b> {e(info.get(field, ''))}</div>"
+                for label, field in (("App", "app_name"), ("Version", "version"), ("Environment", "environment"),
+                                     ("Commit", "commit"), ("Source", "source"))
+            ),
+            unsafe_allow_html=True,
+        )
     with t[1]:
         a, b = st.columns(2, gap="medium")
         with a, st.container(border=True):
@@ -2375,6 +2612,9 @@ try:
             "learning": page_learning,
             "benchmarks": page_benchmarks,
             "trust": page_trust,
+            "audit": page_audit,
+            "artifacts": page_artifacts,
+            "health": page_health,
             "settings": page_settings,
         }[page]()
 finally:

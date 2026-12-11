@@ -27,6 +27,16 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ## [Unreleased]
 
+### Dashboard: missing options (2026-12-11)
+- New **Audit** page (audit log + approval history) reading `GET /control/audit` and `GET /control/approvals` with the dashboard's existing token and tenant scope; filters by run id and action, fetch limit and pagination.
+- Live run view: **↻ Retry** for finished `research_task` steps (`POST .../steps/{id}/retry`) and an optional decision note for Approve/Reject (stored in the audit log).
+- Version/build info (research API `/version`, falls back to the package version; commit from the checkout or `ADR_BUILD_COMMIT`) in the sidebar footer and Settings → General.
+- Fixed the duplicated model-policy text in the welcome banner. Settings → General "Enabled source tools" now seed the New Research Pre-select picker and say that Auto/Step-by-step runs use the server's configured tools.
+- New **Artifacts** page: lists stored exports via `GET /control/artifacts` (tenant-scoped by the API), filter by run id/format, inline view for small md/json/html files, download via `GET /control/artifacts/{key}`, and save a run's report to the store via the existing `POST /control/runs/{id}/artifacts`.
+- New **Health** page: read-only checks of the research API (`/health`, `/ready`, `/version`) and control API (`/control/health`, token check via `/control/settings`) with green/red status, latency, refresh and last-checked time in IST.
+- Scheduled research UI intentionally not added: the backend only has `scripts/scheduled_research.py` (CLI + JSON jobs file), no control API route.
+- No API, schema, migration or dependency changes.
+
 ### Documentation reconciliation (2026-12-11)
 - Reconciled project status, migration notes, and FV-18 provenance with `origin/main` at `6babe18`; clarified completed RBAC/audit and HNSW work, deferred enterprise-table removal, pending operator application of migration 0008, and retained portfolio acceptance as pending. Documentation only.
 - docs: record 0008 applied + legacy-schema upgrade procedure.
