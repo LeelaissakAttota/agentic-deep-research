@@ -7,8 +7,15 @@ offline tests perform live network calls (and hang or cost quota).
 from __future__ import annotations
 
 import os
+import re
 import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
+
+# Exact legacy auxiliary-store schema shape. Used for read-only counts and to
+# validate every name a test asks the cleanup fixture to drop (no pattern drops).
+_LEGACY_STORE_SCHEMA_SQL = "^adr_(assistant|learning|tracing)_[0-9a-f]{12}$"
+_LEGACY_STORE_SCHEMA_RE = re.compile(_LEGACY_STORE_SCHEMA_SQL)
 
 # Test helpers live beside conftest so unit/integration dirs need no package.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -112,6 +119,80 @@ def pg_schema(pg_test_url: str):
                 conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         finally:
             cleanup.dispose()
+
+
+def _legacy_store_schema_count() -> int | None:
+    """Read-only count of legacy store schemas; None if not on the test database."""
+    if not _PG_TEST_URL:
+        return None
+    import sqlalchemy as sa
+
+    from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+
+    engine = sa.create_engine(normalize_database_url(_PG_TEST_URL))
+    try:
+        with engine.connect() as conn:
+            if conn.execute(sa.text("SELECT current_database()")).scalar() != "adr_test":
+                return None
+            count = conn.execute(
+                sa.text("SELECT count(*) FROM pg_namespace WHERE nspname ~ :pat"),
+                {"pat": _LEGACY_STORE_SCHEMA_SQL},
+            ).scalar()
+            assert count is not None
+            return int(count)
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_legacy_store_schema_growth() -> Iterator[None]:
+    """Fail if the session leaves more legacy store schemas than it started with."""
+    before = _legacy_store_schema_count()
+    yield
+    after = _legacy_store_schema_count()
+    if before is not None and after is not None:
+        assert after <= before, (
+            f"legacy store schemas grew during the test session: {before} -> {after}"
+        )
+
+
+@pytest.fixture
+def tracked_schemas(pg_test_url: str) -> Iterator[Callable[[str], str]]:
+    """Drop only the exact schema names a test registered, and only in ``adr_test``.
+
+    Names must match the legacy auxiliary-store shape; no pattern-based drop is
+    issued. Teardown fails closed before dropping if the database is not adr_test.
+    """
+    import sqlalchemy as sa
+
+    from deep_research.persistence.sqlalchemy_repository import normalize_database_url
+
+    created: list[str] = []
+
+    def register(name: str) -> str:
+        if _LEGACY_STORE_SCHEMA_RE.fullmatch(name) is None:
+            raise ValueError(f"refusing to track unexpected schema name: {name!r}")
+        if name not in created:
+            created.append(name)
+        return name
+
+    yield register
+
+    if not created:
+        return
+    engine = sa.create_engine(normalize_database_url(pg_test_url))
+    try:
+        with engine.connect() as conn:
+            database = conn.execute(sa.text("SELECT current_database()")).scalar()
+        if database != "adr_test":
+            raise RuntimeError(
+                f"refusing to drop tracked test schemas in database {database!r}"
+            )
+        with engine.begin() as conn:
+            for name in created:
+                conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{name}" CASCADE'))
+    finally:
+        engine.dispose()
 
 
 def _alembic_upgrade_head(schema_url: str) -> None:

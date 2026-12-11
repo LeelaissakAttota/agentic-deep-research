@@ -1,7 +1,12 @@
-"""0008 upgrade, downgrade, upgrade on a fresh schema, including legacy backfill."""
+"""0008 upgrade, downgrade, upgrade on a fresh schema, including legacy backfill.
+
+The legacy per-store schemas are registered with ``tracked_schemas`` so teardown
+drops only the exact names this test created, and only in the adr_test database.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -56,21 +61,24 @@ def _exec(engine: sa.Engine, sql: str) -> None:
         conn.execute(sa.text(sql))
 
 
-def test_upgrade_downgrade_upgrade_keeps_legacy_rows(alembic_scope) -> None:
+def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
+    alembic_scope: tuple[str, Config, str], tracked_schemas: Callable[[str], str]
+) -> None:
     url, config, _schema = alembic_scope
     command.upgrade(config, PARENT)
 
-    assistant_path = Path("legacy/assistant/roundtrip")
-    learning_path = Path("legacy/learning/roundtrip")
-    tracing_path = Path("legacy/traces/roundtrip")
+    # Unique identifiers keep the legacy schemas from colliding with any schema
+    # left by an earlier (or interrupted) run.
+    assistant_path = Path(f"legacy/assistant/roundtrip/{uuid4().hex}")
+    learning_path = Path(f"legacy/learning/roundtrip/{uuid4().hex}")
+    tracing_path = Path(f"legacy/traces/roundtrip/{uuid4().hex}")
     assistant_schema = scope_schema("assistant", assistant_path)
     learning_schema = scope_schema("learning", learning_path)
     tracing_schema = scope_schema("tracing", tracing_path)
     engine = sa.create_engine(url)
     try:
-        for name in (assistant_schema, learning_schema, tracing_schema):
-            _exec(engine, f'DROP SCHEMA IF EXISTS "{name}" CASCADE')
         _exec(engine, f'CREATE SCHEMA "{assistant_schema}"')
+        tracked_schemas(assistant_schema)
         _exec(
             engine,
             f'CREATE TABLE "{assistant_schema}".chat ('
@@ -93,6 +101,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(alembic_scope) -> None:
             "('s1', 'run-legacy', 't', 'h', '<p>', '2020-01-01T00:00:00+00:00', NULL)",
         )
         _exec(engine, f'CREATE SCHEMA "{learning_schema}"')
+        tracked_schemas(learning_schema)
         _exec(
             engine,
             f'CREATE TABLE "{learning_schema}".lessons ('
@@ -107,6 +116,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(alembic_scope) -> None:
             "'deterministic', NULL)",
         )
         _exec(engine, f'CREATE SCHEMA "{tracing_schema}"')
+        tracked_schemas(tracing_schema)
         _exec(
             engine,
             f'CREATE TABLE "{tracing_schema}".spans ('
@@ -151,6 +161,6 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(alembic_scope) -> None:
         assert SpanStore(tracing_path, "postgres").load("run-legacy")[0]["span_id"] == "sp"
     finally:
         dispose_engines()
-        for name in (assistant_schema, learning_schema, tracing_schema):
-            _exec(engine, f'DROP SCHEMA IF EXISTS "{name}" CASCADE')
+        # The tracked_schemas fixture drops exactly the three names registered
+        # above; no cleanup here can touch a schema created outside this run.
         engine.dispose()
