@@ -52,9 +52,7 @@ def main() -> int:
     try:
         cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
         cur.execute(f"CREATE SCHEMA {schema}")
-        cur.execute(
-            f"CREATE TABLE {schema}.vecs (id serial PRIMARY KEY, embedding vector({args.dim}))"
-        )
+        cur.execute(f"CREATE TABLE {schema}.vecs (id serial PRIMARY KEY, embedding vector({args.dim}))")
         rows = [(make_vector(args.dim),) for _ in range(args.rows)]
         cur.executemany(f"INSERT INTO {schema}.vecs (embedding) VALUES (%s)", rows)
 

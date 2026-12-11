@@ -118,9 +118,9 @@ def test_cache_eviction_is_lru_not_fifo() -> None:
     app.max_sessions = 1
     a, b = first.state.id, second.state.id  # type: ignore[attr-defined]
 
-    assert app.get(a) is not None   # A inserted
-    assert app.get(b) is not None   # B inserted, A evicted
-    assert app.get(a) is not None   # A reloaded, now most recently used
+    assert app.get(a) is not None  # A inserted
+    assert app.get(b) is not None  # B inserted, A evicted
+    assert app.get(a) is not None  # A reloaded, now most recently used
     assert a in app._states and b not in app._states
 
 

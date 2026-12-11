@@ -67,9 +67,7 @@ class EphemeralSessionRepository:
         with self._lock:
             payload = self._payloads.get(str(session_id))
         if payload is None:
-            raise PersistenceNotFoundError(
-                f"Research session not found: {session_id}", error_code="session_not_found"
-            )
+            raise PersistenceNotFoundError(f"Research session not found: {session_id}", error_code="session_not_found")
         return deserialize_snapshot(payload)
 
     def session_saved_at(self, session_id: UUID) -> str | None:

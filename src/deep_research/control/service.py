@@ -67,7 +67,6 @@ class ControlGate:
         if isinstance(outcome.handle, Step) and outcome.approved:
             self._run.step_finished(outcome.handle, ok=ok, output=output, error=error)
 
-
     def trace(self, events: list[dict[str, Any]]) -> None:
         """Real progress events from the orchestrator -> run log (redacted), for the live research view."""
 
@@ -91,15 +90,21 @@ class DeepResearchControl:
     def _hitl_stores(self, base_settings: Settings) -> tuple[Any, Any]:
         """Step 3: file stores by default; PostgreSQL when DEEP_RESEARCH_HITL_STORE=postgres (fail closed)."""
         if base_settings.hitl_store != "postgres":
-            return (ControlSettings(self.config_dir / "control_settings.json"),
-                    AuditLog(self.config_dir / "audit.jsonl"))
+            return (ControlSettings(self.config_dir / "control_settings.json"), AuditLog(self.config_dir / "audit.jsonl"))
         from deep_research.control.pg_state import PgAuditLog, PgControlSettings, build_hitl_engine
 
         engine = build_hitl_engine(ScaleSettings().secret("database_url"))
         return PgControlSettings(engine), PgAuditLog(engine)
 
-    def __init__(self, base_settings: Settings, config_dir: Path | None = None, assistant_db: Path | None = None,
-                 *, with_queue: bool = True, queue: JobQueue | None = None) -> None:
+    def __init__(
+        self,
+        base_settings: Settings,
+        config_dir: Path | None = None,
+        assistant_db: Path | None = None,
+        *,
+        with_queue: bool = True,
+        queue: JobQueue | None = None,
+    ) -> None:
         self.config_dir = config_dir or default_config_dir("deep-research")
         self.base_settings = base_settings
         self.assistant_db = assistant_db or default_db_path(base_settings.memory_dir)
@@ -131,9 +136,7 @@ class DeepResearchControl:
     def settings_for_run(self, run: ControlRun) -> tuple[Settings, dict[str, Any] | None]:
         """Process defaults plus validated per-run overrides. Does not mutate ``base_settings``."""
         mode = run.params.get("mode")
-        settings, assignment = run_variant(
-            self.settings_with_keys(mode if isinstance(mode, str) else None), run.run_id
-        )
+        settings, assignment = run_variant(self.settings_with_keys(mode if isinstance(mode, str) else None), run.run_id)
         return apply_run_overrides(settings, run.params), assignment
 
     def _worker(self, run: ControlRun) -> dict[str, Any]:
@@ -201,8 +204,10 @@ class DeepResearchControl:
             job_id = queue.submit(payload)
         except Exception as exc:  # unreachable broker: degrade, never fail the run. Type only - messages may hold URLs.
             self.queue_fallback = type(exc).__name__
-            msg = (f"job queue '{queue.name}' is unreachable ({type(exc).__name__}); "
-                   "running this job in-process instead (start Redis or unset ADR_REDIS_URL)")
+            msg = (
+                f"job queue '{queue.name}' is unreachable ({type(exc).__name__}); "
+                "running this job in-process instead (start Redis or unset ADR_REDIS_URL)"
+            )
             logger.warning(msg)
             run.log(msg, level="warning", queue_fallback=True)
             return None
@@ -239,9 +244,7 @@ class DeepResearchControl:
         if step.kind != "research_task":
             return False, None, "re-run is supported for research_task steps only"
         mode = run.params.get("mode")
-        settings = apply_run_overrides(
-            self.settings_with_keys(mode if isinstance(mode, str) else None), run.params
-        )
+        settings = apply_run_overrides(self.settings_with_keys(mode if isinstance(mode, str) else None), run.params)
         application = ResearchApplication(settings)
         agent = application.build_research_agent()
         objective = str(inputs.get("objective") or "").strip()

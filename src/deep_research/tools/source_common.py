@@ -44,18 +44,22 @@ def elapsed_ms(start: float) -> float:
 
 
 def fail(tool: str, start: float, message: str, kind: str, **extra: Any) -> ToolResult:
-    return ToolResult(success=False, error=message, tool_name=tool, execution_time_ms=elapsed_ms(start),
-                      metadata={"failure_kind": kind, "tool_identifier": tool, **extra})
+    return ToolResult(
+        success=False,
+        error=message,
+        tool_name=tool,
+        execution_time_ms=elapsed_ms(start),
+        metadata={"failure_kind": kind, "tool_identifier": tool, **extra},
+    )
 
 
-def ok(tool: str, start: float, results: list[dict[str, str]], provider: str,
-       errors: dict[str, str] | None = None) -> ToolResult:
+def ok(tool: str, start: float, results: list[dict[str, str]], provider: str, errors: dict[str, str] | None = None) -> ToolResult:
     return ToolResult(
         success=True,
         output=SourceSearchOutput(results=results, provider=provider, errors=errors or {}),
-        tool_name=tool, execution_time_ms=elapsed_ms(start),
-        metadata={"tool_identifier": tool, "provider": provider, "result_count": len(results),
-                  "provider_errors": errors or {}},
+        tool_name=tool,
+        execution_time_ms=elapsed_ms(start),
+        metadata={"tool_identifier": tool, "provider": provider, "result_count": len(results), "provider_errors": errors or {}},
     )
 
 
@@ -86,15 +90,27 @@ def error_kind(exc: Exception) -> str:
 
 
 def hit(*, title: str, url: str, snippet: str, content: str, source_type: str, **extra: Any) -> dict[str, str]:
-    row = {"title": clean(title, 300) or url, "url": url, "snippet": clean(snippet, 400),
-           "content": clean(content), "source_type": source_type}
+    row = {
+        "title": clean(title, 300) or url,
+        "url": url,
+        "snippet": clean(snippet, 400),
+        "content": clean(content),
+        "source_type": source_type,
+    }
     row.update({k: clean(v, 300) for k, v in extra.items() if v not in (None, "", [])})
     return row
 
 
-async def get_with_backoff(client: httpx.AsyncClient, url: str, *, params: dict[str, Any] | None = None,
-                           headers: dict[str, str] | None = None, timeout: float = 15.0,
-                           retries: int = 2, base_delay: float = 1.0) -> httpx.Response:
+async def get_with_backoff(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    params: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    timeout: float = 15.0,
+    retries: int = 2,
+    base_delay: float = 1.0,
+) -> httpx.Response:
     """GET with retry/backoff on HTTP 429 and 503 (honours a short ``Retry-After``); raises on final failure."""
     import asyncio
 
@@ -107,7 +123,7 @@ async def get_with_backoff(client: httpx.AsyncClient, url: str, *, params: dict[
             response.raise_for_status()
             return response
         retry_after = response.headers.get("Retry-After", "")
-        delay = float(retry_after) if retry_after.isdigit() else base_delay * (2 ** attempt)
+        delay = float(retry_after) if retry_after.isdigit() else base_delay * (2**attempt)
         if base_delay > 0:
             await asyncio.sleep(min(delay, 8.0))
     raise AssertionError("unreachable")  # pragma: no cover
@@ -117,7 +133,8 @@ _STOP = frozenset(
     "a an and are as at be by can does do for from has have how in into is it its of on or say says should than that the "
     "their there these this those to was were what when where which while who why will with about recent latest new "
     "research researchers study studies academic paper papers evidence review show shows effect effects role impact "
-    "impacts between vs versus explain explained tell me".split())
+    "impacts between vs versus explain explained tell me".split()
+)
 
 
 def query_terms(query: str) -> list[str]:
@@ -139,8 +156,7 @@ def relevance(query: str, text: str) -> float:
 
 def filter_relevant(query: str, rows: list[dict[str, str]], threshold: float = 0.34) -> list[dict[str, str]]:
     """Drop rows whose title+abstract barely match the query, then sort best-first (stable)."""
-    scored = [(relevance(query, f"{r.get('title', '')} {r.get('content') or r.get('snippet', '')}"), i, r)
-              for i, r in enumerate(rows)]
+    scored = [(relevance(query, f"{r.get('title', '')} {r.get('content') or r.get('snippet', '')}"), i, r) for i, r in enumerate(rows)]
     kept = [(s, i, r) for s, i, r in scored if s >= threshold]
     kept.sort(key=lambda t: (-t[0], t[1]))
     return [{**r, "relevance": f"{s:.2f}"} for s, _, r in kept]

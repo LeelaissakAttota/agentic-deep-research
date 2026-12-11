@@ -31,9 +31,7 @@ class _ExternalRequestScope:
         self.free_requests = free_requests
 
 
-_active_external_scope: ContextVar[_ExternalRequestScope | None] = ContextVar(
-    "adr_active_external_request_scope", default=None
-)
+_active_external_scope: ContextVar[_ExternalRequestScope | None] = ContextVar("adr_active_external_request_scope", default=None)
 
 
 def charge_active_external_request(operation: str) -> None:
@@ -140,10 +138,7 @@ class RuntimeBudgetManager:
             )
 
         if kind is OperationKind.TOOL:
-            if (
-                self._usage.tool_calls_this_iteration
-                >= self.limits.max_tool_calls_per_iteration
-            ):
+            if self._usage.tool_calls_this_iteration >= self.limits.max_tool_calls_per_iteration:
                 self._raise_budget(
                     "Tool-call iteration budget exhausted",
                     operation=operation,
@@ -160,10 +155,7 @@ class RuntimeBudgetManager:
                 # attempt. Later requests are charged by
                 # ``charge_active_external_request`` against this same counter.
                 with self._external_lock:
-                    if (
-                        self._usage.external_api_calls
-                        >= self.limits.max_external_api_calls
-                    ):
+                    if self._usage.external_api_calls >= self.limits.max_external_api_calls:
                         self._raise_budget(
                             "External API-call budget exhausted",
                             operation=operation,
@@ -173,10 +165,7 @@ class RuntimeBudgetManager:
             self._usage.tool_calls += 1
             self._usage.tool_calls_this_iteration += 1
         else:
-            if (
-                self._usage.model_calls_this_iteration
-                >= self.limits.max_model_calls_per_iteration
-            ):
+            if self._usage.model_calls_this_iteration >= self.limits.max_model_calls_per_iteration:
                 self._raise_budget(
                     "Model-call iteration budget exhausted",
                     operation=operation,

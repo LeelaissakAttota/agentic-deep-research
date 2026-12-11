@@ -11,19 +11,48 @@ from deep_research.domain.modality import Modality
 from deep_research.tools.reddit_tool import REDDIT_TOOL_ID, RedditSearchTool
 from deep_research.tools.tool import ToolRequest
 
-SEARCH = {"data": {"children": [
-    {"kind": "t3", "data": {"title": "Is RAG dead?", "permalink": "/r/MachineLearning/comments/a1/is_rag_dead/",
-                            "selftext": "Long context models &amp; retrieval", "subreddit": "MachineLearning",
-                            "score": 120, "num_comments": 30, "author": "u1", "url": "https://www.reddit.com/r/x"}},
-    {"kind": "t3", "data": {"title": "NSFW thing", "permalink": "/r/x/comments/a2/", "over_18": True}},
-    {"kind": "t3", "data": {"title": "Link post", "permalink": "/r/LocalLLaMA/comments/a3/link/", "selftext": "",
-                            "url": "https://arxiv.org/abs/1", "subreddit": "LocalLLaMA"}},
-]}}
-COMMENTS = [{"data": {}}, {"data": {"children": [
-    {"kind": "t1", "data": {"body": "No, it is not."}},
-    {"kind": "t1", "data": {"body": "[deleted]"}},
-    {"kind": "more", "data": {}},
-]}}]
+SEARCH = {
+    "data": {
+        "children": [
+            {
+                "kind": "t3",
+                "data": {
+                    "title": "Is RAG dead?",
+                    "permalink": "/r/MachineLearning/comments/a1/is_rag_dead/",
+                    "selftext": "Long context models &amp; retrieval",
+                    "subreddit": "MachineLearning",
+                    "score": 120,
+                    "num_comments": 30,
+                    "author": "u1",
+                    "url": "https://www.reddit.com/r/x",
+                },
+            },
+            {"kind": "t3", "data": {"title": "NSFW thing", "permalink": "/r/x/comments/a2/", "over_18": True}},
+            {
+                "kind": "t3",
+                "data": {
+                    "title": "Link post",
+                    "permalink": "/r/LocalLLaMA/comments/a3/link/",
+                    "selftext": "",
+                    "url": "https://arxiv.org/abs/1",
+                    "subreddit": "LocalLLaMA",
+                },
+            },
+        ]
+    }
+}
+COMMENTS = [
+    {"data": {}},
+    {
+        "data": {
+            "children": [
+                {"kind": "t1", "data": {"body": "No, it is not."}},
+                {"kind": "t1", "data": {"body": "[deleted]"}},
+                {"kind": "more", "data": {}},
+            ]
+        }
+    },
+]
 
 
 def _client(calls: list[httpx.Request], status: int = 200) -> httpx.AsyncClient:
@@ -62,8 +91,7 @@ def test_search_parses_posts_and_skips_nsfw() -> None:
 
 def test_subreddit_and_comments() -> None:
     calls: list[httpx.Request] = []
-    result = _run(RedditSearchTool(http_client=_client(calls)), query="rag", subreddit="r/MachineLearning",
-                  comments=2, limit=1)
+    result = _run(RedditSearchTool(http_client=_client(calls)), query="rag", subreddit="r/MachineLearning", comments=2, limit=1)
     assert calls[0].url.path == "/r/MachineLearning/search.json"
     assert calls[0].url.params["restrict_sr"] == "on"
     assert "Top comments: No, it is not." in result.output.results[0]["content"]
@@ -99,8 +127,7 @@ def test_live_agent_logs_and_falls_back_when_reddit_blocked(caplog: Any) -> None
     from deep_research.tools.web_tools import WebFetchTool, WebSearchTool
     from uuid import uuid4
 
-    ddg = ('<div class="result"><a class="result__a" href="https://example.org/a">A</a>'
-           '<a class="result__snippet">Alpha snippet</a></div>')
+    ddg = '<div class="result"><a class="result__a" href="https://example.org/a">A</a><a class="result__snippet">Alpha snippet</a></div>'
 
     def web(request: httpx.Request) -> httpx.Response:
         if request.url.host == "html.duckduckgo.com":
@@ -110,11 +137,13 @@ def test_live_agent_logs_and_falls_back_when_reddit_blocked(caplog: Any) -> None
         return httpx.Response(404)
 
     c = httpx.AsyncClient(transport=httpx.MockTransport(web))
-    agent = LiveResearchAgent(search_tool=WebSearchTool(http_client=c), media_tools={},
-                              fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: True),
-                              source_tools={"reddit_search": RedditSearchTool(http_client=c)})
-    task = ResearchTask(plan_id=uuid4(), description="d", objective="o", assigned_tool="reddit_search",
-                        tool_input={"query": "alpha"})
+    agent = LiveResearchAgent(
+        search_tool=WebSearchTool(http_client=c),
+        media_tools={},
+        fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: True),
+        source_tools={"reddit_search": RedditSearchTool(http_client=c)},
+    )
+    task = ResearchTask(plan_id=uuid4(), description="d", objective="o", assigned_tool="reddit_search", tool_input={"query": "alpha"})
     with caplog.at_level(logging.WARNING):
         result = asyncio.run(agent.execute_task(task))
     assert result.success and result.metadata["source_tool_fallback"] == "blocked"

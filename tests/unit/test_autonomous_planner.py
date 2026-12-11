@@ -14,10 +14,7 @@ from deep_research.core.agents.planning_agent import (
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.domain.research_request import ResearchAttachment, ResearchRequest
 
-Q = (
-    "In two sentences, what is a community solar microgrid? "
-    "Cite two reliable sources and their publication dates."
-)
+Q = "In two sentences, what is a community solar microgrid? Cite two reliable sources and their publication dates."
 
 
 def _plan(agent: DeterministicPlanningAgent, request: ResearchRequest, gaps: list[str] | None = None):
@@ -45,10 +42,7 @@ def test_cap_respected_and_every_task_has_a_contract() -> None:
 def test_cap_keeps_attachments_and_contracts_them_too() -> None:
     req = ResearchRequest(
         objective=Q,
-        attachments=[
-            ResearchAttachment(kind="pdf", data="data:application/pdf;base64,JVBERi0xLjQK", name=f"f{i}.pdf")
-            for i in range(2)
-        ],
+        attachments=[ResearchAttachment(kind="pdf", data="data:application/pdf;base64,JVBERi0xLjQK", name=f"f{i}.pdf") for i in range(2)],
     )
     plan = _plan(DeterministicPlanningAgent(["reddit_search"], max_tasks=1), req)
 

@@ -32,10 +32,12 @@ def scanned_pdf() -> bytes:
 
 
 def test_reading_order_groups_lines() -> None:
-    boxes = [([[200, 0], [300, 0], [300, 20], [200, 20]], "world", 0.9),
-             ([[0, 2], [100, 2], [100, 22], [0, 22]], "hello", 0.9),
-             ([[0, 50], [100, 50], [100, 70], [0, 70]], "next", 0.9),
-             ([[0, 90], [100, 90], [100, 110], [0, 110]], "junk", 0.1)]
+    boxes = [
+        ([[200, 0], [300, 0], [300, 20], [200, 20]], "world", 0.9),
+        ([[0, 2], [100, 2], [100, 22], [0, 22]], "hello", 0.9),
+        ([[0, 50], [100, 50], [100, 70], [0, 70]], "next", 0.9),
+        ([[0, 90], [100, 90], [100, 110], [0, 110]], "junk", 0.1),
+    ]
     assert ocr._order(boxes) == ["hello world", "next"]
 
 
@@ -58,8 +60,9 @@ def test_image_tool_adds_ocr_text() -> None:
     from deep_research.tools.image_tool import ImageAnalysisTool
 
     url = "data:image/png;base64," + base64.b64encode(text_png()).decode()
-    res = asyncio.run(ImageAnalysisTool(use_settings=False).execute(
-        ToolRequest(tool_name="image_analyzer", parameters={"image_data": url})))
+    res = asyncio.run(
+        ImageAnalysisTool(use_settings=False).execute(ToolRequest(tool_name="image_analyzer", parameters={"image_data": url}))
+    )
     assert res.success
     assert "bleaching" in (res.output["ocr_text"] or "").lower()
     assert "Text found in the image" in res.output["summary"]
@@ -71,8 +74,7 @@ def test_scanned_pdf_gets_ocr_pages() -> None:
     from deep_research.tools.pdf_tool import PdfReaderTool
 
     url = "data:application/pdf;base64," + base64.b64encode(scanned_pdf()).decode()
-    res = asyncio.run(PdfReaderTool().execute(
-        ToolRequest(tool_name="pdf_reader", parameters={"pdf_data": url})))
+    res = asyncio.run(PdfReaderTool().execute(ToolRequest(tool_name="pdf_reader", parameters={"pdf_data": url})))
     assert res.success and res.output["has_text"] is False
     assert res.output["pages"][0]["page"] == 1
     assert "bleaching" in res.output["pages"][0]["text"].lower()
@@ -85,9 +87,11 @@ def test_offline_report_lists_ocr_image_attachment() -> None:
     from deep_research.core.config import Settings
     from deep_research.domain.research_request import ResearchAttachment
 
-    att = ResearchAttachment(kind="image", data="data:image/png;base64," + base64.b64encode(text_png()).decode(),
-                             name="chart.png")
-    resp = asyncio.run(ResearchApplication(Settings(research_mode="offline")).submit(
-        ResearchSubmission(objective="When do coral reefs bleach?", attachments=[att])))
+    att = ResearchAttachment(kind="image", data="data:image/png;base64," + base64.b64encode(text_png()).decode(), name="chart.png")
+    resp = asyncio.run(
+        ResearchApplication(Settings(research_mode="offline")).submit(
+            ResearchSubmission(objective="When do coral reefs bleach?", attachments=[att])
+        )
+    )
     content = resp.report["content"]
     assert "Attached image: chart.png" in content and "local OCR" in content and "bleaching" in content.lower()

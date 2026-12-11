@@ -25,12 +25,18 @@ def _report(vulns, name="pkg", version="1.0"):
 def _valid_exception(**overrides):
     today = date.today()
     exc = {
-        "id": "CVE-2026-0001", "package": "pkg", "affected_version": "1.0",
-        "severity": "HIGH", "technical_justification": "not reachable in production path",
-        "business_justification": "accepted for this release window", "owner": "owner@example.com",
-        "reviewer": "reviewer@example.com", "approval_date": today.isoformat(),
+        "id": "CVE-2026-0001",
+        "package": "pkg",
+        "affected_version": "1.0",
+        "severity": "HIGH",
+        "technical_justification": "not reachable in production path",
+        "business_justification": "accepted for this release window",
+        "owner": "owner@example.com",
+        "reviewer": "reviewer@example.com",
+        "approval_date": today.isoformat(),
         "expires": (today + timedelta(days=30)).isoformat(),
-        "mitigation": "network egress disabled in container", "evidence_ref": "internal-docs/security-scans/evidence.md",
+        "mitigation": "network egress disabled in container",
+        "evidence_ref": "internal-docs/security-scans/evidence.md",
     }
     exc.update(overrides)
     return exc
@@ -38,13 +44,16 @@ def _valid_exception(**overrides):
 
 def _a08(vulns):
     return {
-        "SchemaVersion": 2, "Trivy": {"Version": "0.76.2"},
-        "CreatedAt": "2026-12-02T14:42:16Z", "ArtifactName": gate.A08_ARTIFACT,
+        "SchemaVersion": 2,
+        "Trivy": {"Version": "0.76.2"},
+        "CreatedAt": "2026-12-02T14:42:16Z",
+        "ArtifactName": gate.A08_ARTIFACT,
         "Results": [{"Vulnerabilities": vulns}],
     }
 
 
 # ---------- severity / scanner ----------
+
 
 def test_severity_blocking():
     d = gate.evaluate_audit(_report([{"id": "CVE-1", "severity": "CRITICAL"}]), [])
@@ -68,6 +77,7 @@ def test_scanner_error():
 
 
 # ---------- F2 null / type validation ----------
+
 
 @pytest.mark.parametrize("key", ["owner", "reviewer", "evidence_ref"])
 def test_null_identity_fields_rejected(key):
@@ -125,6 +135,7 @@ def test_wildcard_rejected():
 
 # ---------- F3 version matching ----------
 
+
 def test_exact_version_match():
     assert gate.exception_matches(_valid_exception(), "pkg", "CVE-2026-0001", "1.0")
     assert not gate.exception_matches(_valid_exception(), "pkg", "CVE-2026-0001", "9.9")
@@ -160,11 +171,14 @@ def test_exception_applies_to_finding(tmp_path):
 
 # ---------- F1 transitive closure ----------
 
+
 def test_direct_and_transitive_production_critical_block():
-    report = {"dependencies": [
-        {"name": "urllib3", "version": "2.0", "vulns": [{"id": "CVE-T", "severity": "CRITICAL"}]},
-        {"name": "pydantic", "version": "2.0", "vulns": [{"id": "CVE-D", "severity": "CRITICAL"}]},
-    ]}
+    report = {
+        "dependencies": [
+            {"name": "urllib3", "version": "2.0", "vulns": [{"id": "CVE-T", "severity": "CRITICAL"}]},
+            {"name": "pydantic", "version": "2.0", "vulns": [{"id": "CVE-D", "severity": "CRITICAL"}]},
+        ]
+    }
     closure = {"urllib3", "pydantic"}
     d = gate.evaluate_audit(report, [], production_only=True, production_closure=closure)
     assert {b["id"] for b in d.blocking} == {"CVE-T", "CVE-D"}
@@ -172,10 +186,12 @@ def test_direct_and_transitive_production_critical_block():
 
 
 def test_direct_and_transitive_production_high_block():
-    report = {"dependencies": [
-        {"name": "urllib3", "version": "2.0", "vulns": [{"id": "CVE-T2", "severity": "HIGH"}]},
-        {"name": "pydantic", "version": "2.0", "vulns": [{"id": "CVE-D2", "severity": "HIGH"}]},
-    ]}
+    report = {
+        "dependencies": [
+            {"name": "urllib3", "version": "2.0", "vulns": [{"id": "CVE-T2", "severity": "HIGH"}]},
+            {"name": "pydantic", "version": "2.0", "vulns": [{"id": "CVE-D2", "severity": "HIGH"}]},
+        ]
+    }
     d = gate.evaluate_audit(report, [], production_only=True, production_closure={"urllib3", "pydantic"})
     assert {b["id"] for b in d.blocking} == {"CVE-T2", "CVE-D2"}
 
@@ -205,6 +221,7 @@ def test_unknown_package_not_silently_dropped():
 
 # ---------- digest ----------
 
+
 def test_digest_verification():
     d = "sha256:" + "a" * 64
     ok, errors = gate.verify_digest(d, d)
@@ -221,6 +238,7 @@ def test_digest_verification():
 
 # ---------- F4 A-08 evidence ----------
 
+
 def test_a08_real_evidence_counts():
     path = SCRIPT.parent.parent / "internal-docs/security-scans/trivy_2026-12-02_adr-f05-after_remediated_f7ffadec_native.json"
     summary = gate.interpret_a08(json.loads(path.read_text(encoding="utf-8")))
@@ -234,19 +252,23 @@ def test_a08_real_evidence_counts():
     assert summary["cve_2026_85091_present"] is False
 
 
-@pytest.mark.parametrize("bad", [
-    {},
-    {"Results": []},
-    {"Results": [{"Vulnerabilities": []}]},
-    {"Results": [{"Vulnerabilities": [{"Severity": "HIGH", "VulnerabilityID": "CVE-1"}]}], "ArtifactName": "wrong"},
-    {"Results": [{"Vulnerabilities": [{"Severity": "HIGH", "VulnerabilityID": "CVE-1"}]}], "ArtifactName": gate.A08_ARTIFACT},
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {},
+        {"Results": []},
+        {"Results": [{"Vulnerabilities": []}]},
+        {"Results": [{"Vulnerabilities": [{"Severity": "HIGH", "VulnerabilityID": "CVE-1"}]}], "ArtifactName": "wrong"},
+        {"Results": [{"Vulnerabilities": [{"Severity": "HIGH", "VulnerabilityID": "CVE-1"}]}], "ArtifactName": gate.A08_ARTIFACT},
+    ],
+)
 def test_a08_empty_or_unauthenticated_evidence_rejected(bad):
     with pytest.raises(gate.GateError):
         gate.interpret_a08(bad)
 
 
 # ---------- F6 duplicate exceptions ----------
+
 
 def test_duplicate_exception_keys_rejected(tmp_path):
     exc_file = tmp_path / "exceptions.json"
@@ -268,6 +290,7 @@ def test_conflicting_scope_duplicate_rejected(tmp_path):
 
 
 # ---------- classification ----------
+
 
 def test_dependency_classification():
     manifest = {

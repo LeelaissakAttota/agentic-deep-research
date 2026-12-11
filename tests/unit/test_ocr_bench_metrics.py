@@ -1,4 +1,3 @@
-
 """CER / WER math tests (no OCR engine required)."""
 
 import sys
@@ -50,7 +49,7 @@ class TestCER:
         assert cer("abc", "xyz") == 1.0
 
     def test_single_char_diff(self):
-        assert cer("hello", "hallo") == 1/5  # 1 edit / 5 chars
+        assert cer("hello", "hallo") == 1 / 5  # 1 edit / 5 chars
 
     def test_empty_expected(self):
         assert cer("", "") == 0.0
@@ -65,13 +64,13 @@ class TestWER:
         assert wer("foo bar", "baz qux") == 1.0
 
     def test_one_word_diff(self):
-        assert wer("hello world", "hello there") == 1/2
+        assert wer("hello world", "hello there") == 1 / 2
 
     def test_extra_word(self):
-        assert wer("hello world extra", "hello world") == 1/2  # 1 edit / 2 ref words
+        assert wer("hello world extra", "hello world") == 1 / 2  # 1 edit / 2 ref words
 
     def test_missing_word(self):
-        assert wer("hello", "hello world") == 1/2
+        assert wer("hello", "hello world") == 1 / 2
 
     def test_case_insensitive(self):
         # wer is case-sensitive: "Hello" != "hello"

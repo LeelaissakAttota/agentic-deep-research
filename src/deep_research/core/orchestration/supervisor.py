@@ -111,9 +111,7 @@ class SafetySupervisor:
         permissions: Mapping[AgentRole, frozenset[str]] | None = None,
     ) -> None:
         self.token = token or CancellationToken()
-        self._permissions: Mapping[AgentRole, frozenset[str]] = dict(
-            permissions if permissions is not None else DEFAULT_PERMISSIONS
-        )
+        self._permissions: Mapping[AgentRole, frozenset[str]] = dict(permissions if permissions is not None else DEFAULT_PERMISSIONS)
 
     def check_cancellation(self) -> None:
         """Honor a cancellation request at a control boundary."""
@@ -166,7 +164,5 @@ class SafetySupervisor:
             "task": TASK_ID,
             "cancellation_requested": self.token.cancelled,
             "permissioned_roles": sorted(role.value for role in self._permissions),
-            "roles_without_tool_access": sorted(
-                role.value for role, granted in self._permissions.items() if not granted
-            ),
+            "roles_without_tool_access": sorted(role.value for role, granted in self._permissions.items() if not granted),
         }

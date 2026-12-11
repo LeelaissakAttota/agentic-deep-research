@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     """
     Application settings.
     """
+
     # Application
     app_name: str = Field(default="Agentic Deep Research")
     environment: str = Field(default="development")
@@ -39,9 +40,7 @@ class Settings(BaseSettings):
     # requests per client per fixed window. Distinct clients are identified by
     # the authenticated ASGI peer host, not the shared bearer token.
     api_rate_limit_per_client: int = Field(default=DEFAULT_API_RATE_LIMIT_PER_CLIENT, ge=0, le=10_000)
-    api_rate_limit_window_seconds: float = Field(
-        default=DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS, gt=0, le=86_400
-    )
+    api_rate_limit_window_seconds: float = Field(default=DEFAULT_API_RATE_LIMIT_WINDOW_SECONDS, gt=0, le=86_400)
     # Number of *trusted* reverse proxies in front of this app. 0 (default)
     # ignores X-Forwarded-For entirely; >0 reads the client IP from the rightmost
     # positions of a validated chain, so one browser cannot spoof its bucket.
@@ -90,8 +89,7 @@ class Settings(BaseSettings):
         default=None,
         description="JSON file for the persisted free-model selection. Unset = per-user cache dir; 'off' disables.",
     )
-    openrouter_probe_count: int = Field(default=3, ge=0, le=10,
-                                        description="Top free models per kind to latency-probe on discovery.")
+    openrouter_probe_count: int = Field(default=3, ge=0, le=10, description="Top free models per kind to latency-probe on discovery.")
     openrouter_probe_timeout_seconds: float = Field(default=8.0, gt=0, le=60)
     openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1")
     nvidia_api_key: SecretStr | None = Field(default=None)
@@ -162,15 +160,11 @@ class Settings(BaseSettings):
     # Off by default so offline/demo runs are unchanged. The control API passes its own
     # ``ControlGate`` explicitly and is unaffected by this setting. An approver callback must
     # be injected on the application; with no callback the gate fails closed (never auto-approves).
-    agent_human_approval_enabled: bool = Field(
-        default=False, description="opt-in human approval gate for direct submissions"
-    )
+    agent_human_approval_enabled: bool = Field(default=False, description="opt-in human approval gate for direct submissions")
     # A-12: opt-in in-memory session repository for deterministic OFFLINE runs only.
     # PostgreSQL remains mandatory by default; enabling this never silently falls back at
     # runtime and is rejected for live/agentic runs.
-    ephemeral_session_repository: bool = Field(
-        default=False, description="opt-in in-memory repository for offline deterministic runs only"
-    )
+    ephemeral_session_repository: bool = Field(default=False, description="opt-in in-memory repository for offline deterministic runs only")
     # P8-05: opt-in gap-triggered adaptive iterations. 0 keeps the fixed bounded
     # 3-iteration loop; the loop checks budget/time blockers before each extra pass.
     agent_adaptive_extra_iterations: int = Field(default=0, ge=0, le=5)
@@ -194,9 +188,7 @@ class Settings(BaseSettings):
     # failed (error, timeout, invalid judge reply or budget cap) stays unverified;
     # set DEEP_RESEARCH_CLAIM_VERIFICATION_ENABLED=false for the legacy advisory behaviour.
     # This is independent of P4-03's opt-in network re-fetch (below).
-    claim_verification_enabled: bool = Field(
-        default=True, description="verify cited claims; failed checks stay unverified"
-    )
+    claim_verification_enabled: bool = Field(default=True, description="verify cited claims; failed checks stay unverified")
     # P4-03: opt-in advisory live citation verification (network only when enabled).
     live_citation_verification: bool = Field(default=False, description="opt-in advisory live citation check")
     live_verify_max_sources: int = Field(default=5, ge=0, le=20)

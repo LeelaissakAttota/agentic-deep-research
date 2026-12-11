@@ -113,10 +113,15 @@ class OpenAIModelGateway(ModelGateway):
 
     def _messages(self, request: ModelRequest) -> list[dict[str, Any]]:
         if request.image_data:
-            return [{"role": "user", "content": [
-                {"type": "text", "text": request.prompt},
-                {"type": "image_url", "image_url": {"url": request.image_data}},
-            ]}]
+            return [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": request.prompt},
+                        {"type": "image_url", "image_url": {"url": request.image_data}},
+                    ],
+                }
+            ]
         return [{"role": "user", "content": request.prompt}]
 
     async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:  # noqa: C901 - retry logic

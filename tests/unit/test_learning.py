@@ -26,8 +26,17 @@ def store(tmp_path: Path) -> LessonStore:
 
 
 def _signals(**kw: object) -> RunSignals:
-    base = dict(run_id="r1", topic="finance", status="completed", elapsed_seconds=40.0, citations=4, claims=4,
-                supported_claims=4, credible_citations=1, tool_calls=3)
+    base = dict(
+        run_id="r1",
+        topic="finance",
+        status="completed",
+        elapsed_seconds=40.0,
+        citations=4,
+        claims=4,
+        supported_claims=4,
+        credible_citations=1,
+        tool_calls=3,
+    )
     base.update(kw)
     return RunSignals(**base)  # type: ignore[arg-type]
 
@@ -59,8 +68,13 @@ def test_core_hash_changes_only_with_core(tmp_path: Path) -> None:
 
 
 def test_store_add_and_list(store: LessonStore) -> None:
-    lesson = store.add("For finance questions, prefer SEC filings and central-bank data.", topic="finance",
-                       evidence="score 50; 4 citations", run_id="r1", confidence=0.6)
+    lesson = store.add(
+        "For finance questions, prefer SEC filings and central-bank data.",
+        topic="finance",
+        evidence="score 50; 4 citations",
+        run_id="r1",
+        confidence=0.6,
+    )
     assert lesson is not None
     [row] = store.all_lessons()
     assert row.text.startswith("For finance") and row.run_id == "r1" and row.usage_count == 0 and row.enabled
@@ -91,8 +105,7 @@ def test_contradiction_lowers_old_lesson(store: LessonStore) -> None:
 def test_prune_decays_and_caps(tmp_path: Path) -> None:
     s = LessonStore(tmp_path / "l.db", max_lessons=3, half_life_days=10)
     now = time.time()
-    s.add("Old lesson about academic sources for science questions.", topic="science", confidence=0.4,
-          now=now - 60 * 86_400)
+    s.add("Old lesson about academic sources for science questions.", topic="science", confidence=0.4, now=now - 60 * 86_400)
     for i, word in enumerate(["alpha", "bravo", "charlie", "delta"]):
         s.add(f"Lesson {word} about distinct planning topic {word}{i} queries.", topic="general", confidence=0.5 + i / 10)
     texts = [x.text for x in s.all_lessons()]
@@ -179,12 +192,20 @@ def test_reflection_uses_llm_when_valid() -> None:
 
 
 def test_collect_signals_uses_report_and_tools() -> None:
-    report = {"citations": [{"url": "https://www.sec.gov/x"}, {"url": "https://someblog.example.com"}],
-              "claims": [{"supported_by": ["a"]}, {"supported_by": []}]}
-    events = [{"tool": "web_search", "success": True, "latency_ms": 10},
-              {"tool": "hackernews", "success": False, "latency_ms": 40_000}]
-    s = collect_signals("r", "stock prices", "completed", report, None, events,
-                        {"agent_decisions": [{"scores": {"coverage": 4, "quality": 2}}], "user_feedback": 1.0})
+    report = {
+        "citations": [{"url": "https://www.sec.gov/x"}, {"url": "https://someblog.example.com"}],
+        "claims": [{"supported_by": ["a"]}, {"supported_by": []}],
+    }
+    events = [{"tool": "web_search", "success": True, "latency_ms": 10}, {"tool": "hackernews", "success": False, "latency_ms": 40_000}]
+    s = collect_signals(
+        "r",
+        "stock prices",
+        "completed",
+        report,
+        None,
+        events,
+        {"agent_decisions": [{"scores": {"coverage": 4, "quality": 2}}], "user_feedback": 1.0},
+    )
     assert (s.citations, s.credible_citations, s.coverage) == (2, 1, 0.5)
     assert s.failed_tools == ["hackernews"] and s.slow_tools == ["hackernews"]
     assert s.quality == 3.0 and s.feedback == 1.0
@@ -239,8 +260,7 @@ def test_identity_page_excludes_failed_runs_from_average(tmp_path: Path, monkeyp
     _setup(tmp_path, monkeypatch)
     monkeypatch.setenv("DEEP_RESEARCH_MEMORY_DIR", str(tmp_path / "mem"))
     store = LessonStore(tmp_path / "mem" / "learning.db")
-    for rid, score, applied, status in [("r1", 80.0, 0, "completed"), ("r2", 90.0, 3, "completed"),
-                                        ("r3", 0.0, 3, "failed")]:
+    for rid, score, applied, status in [("r1", 80.0, 0, "completed"), ("r2", 90.0, 3, "completed"), ("r3", 0.0, 3, "failed")]:
         store.record_run(rid, topic="finance", score=score, lessons_applied=applied, metrics={"status": status})
     at = testing.AppTest.from_file(APP, default_timeout=30)
     at.query_params.update({"page": "learning"})

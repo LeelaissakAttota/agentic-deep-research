@@ -87,7 +87,7 @@ def to_dot(graph: EntityGraph, *, max_nodes: int = 60) -> str:
     """Graphviz DOT of the most connected entities (for the dashboard)."""
     ranked = sorted(graph.entity_chunks, key=lambda k: (-len(graph.entity_chunks[k]), k))[:max_nodes]
     keep = set(ranked)
-    lines = ["graph entities {", '  graph [overlap=false, splines=true]; node [shape=ellipse, fontsize=10];']
+    lines = ["graph entities {", "  graph [overlap=false, splines=true]; node [shape=ellipse, fontsize=10];"]
     for key in ranked:
         lines.append(f'  "{_esc(key)}" [label="{_esc(graph.labels.get(key, key))}\\n({len(graph.entity_chunks[key])})"];')
     seen: set[tuple[str, str]] = set()

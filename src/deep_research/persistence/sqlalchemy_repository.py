@@ -61,10 +61,9 @@ def normalize_database_url(url: str) -> str:
     candidate = str(url).strip()
     for prefix in _ACCEPTED_PREFIXES:
         if candidate.startswith(prefix):
-            return "postgresql+psycopg://" + candidate[len(prefix):]
+            return "postgresql+psycopg://" + candidate[len(prefix) :]
     raise DatabaseConfigurationError(
-        "ADR_DATABASE_URL must be a PostgreSQL URL "
-        "(postgresql:// or postgresql+psycopg://); other database backends are not supported",
+        "ADR_DATABASE_URL must be a PostgreSQL URL (postgresql:// or postgresql+psycopg://); other database backends are not supported",
         error_code="invalid_database_url",
         details={"url": safe_url(candidate)},
     )
@@ -112,17 +111,17 @@ def _split_userinfo(url: str) -> tuple[str, str, str] | None:
         # A raw '?' or '#' in a password is followed by the real '@host'; the
         # prefix looks like user:password rather than host:port in that case.
         if query_at < len(rest) and _looks_like_userinfo(prefix):
-            after_mark = rest[query_at + 1:]
+            after_mark = rest[query_at + 1 :]
             at_after = after_mark.find("@")
             if at_after >= 0 and "/" not in after_mark[:at_after]:
                 # Keep the delimiter in userinfo so the encoding check rejects it,
                 # and return no host to display (never echo the password tail).
-                return scheme, rest[:query_at + 1 + at_after], ""
+                return scheme, rest[: query_at + 1 + at_after], ""
         return scheme, "", rest
 
     cut = min(query_at, _earliest(rest, "/", at + 1))
     authority = rest[:cut]
-    return scheme, authority[:at], authority[at + 1:] + rest[cut:]
+    return scheme, authority[:at], authority[at + 1 :] + rest[cut:]
 
 
 def userinfo_needs_encoding(url: str) -> bool:
@@ -142,7 +141,7 @@ def _host_label(scheme: str, remainder: str) -> str:
         end = remainder.find("]")
         if end < 0:
             return scheme
-        host, tail = remainder[1:end], remainder[end + 1:]
+        host, tail = remainder[1:end], remainder[end + 1 :]
         database = tail.split("/", 1)[1] if "/" in tail else ""
         if not host:
             return scheme
@@ -208,8 +207,7 @@ def _missing_driver(url: str) -> PersistenceError:
 def _rejected_url(url: str, exc: Exception) -> PersistenceError:
     """Engine creation failed; use safe_url only, never the raw URL or driver text."""
     return PersistenceError(
-        f"Unable to initialize research persistence (database {safe_url(url)} rejected the URL; "
-        "check ADR_DATABASE_URL)",
+        f"Unable to initialize research persistence (database {safe_url(url)} rejected the URL; check ADR_DATABASE_URL)",
         error_code="persistence_initialization_failed",
         details={"exception_type": type(exc).__name__},
     )
@@ -320,8 +318,7 @@ class SQLAlchemyResearchRepository:
             privileged = is_super or bypass_rls or owns_objects
             if privileged:
                 logger.warning(
-                    "Connected to PostgreSQL using a privileged role; RLS isolation may be bypassed. "
-                    "Use a restricted application role."
+                    "Connected to PostgreSQL using a privileged role; RLS isolation may be bypassed. Use a restricted application role."
                 )
             restricted_role_required = _restricted_role_required()
             if (is_super or bypass_rls or owns_objects) and restricted_role_required:
@@ -390,7 +387,6 @@ class SQLAlchemyResearchRepository:
             "payload": payload,
         }
 
-
         tenant_id = require_tenant_id()
         if tenant_id is not None:
             values["tenant_id"] = tenant_id
@@ -398,9 +394,7 @@ class SQLAlchemyResearchRepository:
         try:
             with tenant_transaction(self.engine, tenant_id or "") as conn:
                 query = (
-                    sa.select(self.sessions.c.payload, self.sessions.c.tenant_id)
-                    .where(self.sessions.c.session_id == key)
-                    .with_for_update()
+                    sa.select(self.sessions.c.payload, self.sessions.c.tenant_id).where(self.sessions.c.session_id == key).with_for_update()
                 )
                 row = conn.execute(query).first()
                 if row is None:
@@ -439,9 +433,7 @@ class SQLAlchemyResearchRepository:
         try:
             with tenant_transaction(self.engine, tenant_id) as conn:
                 row = conn.execute(
-                    sa.select(self.sessions.c.payload, self.sessions.c.tenant_id).where(
-                        self.sessions.c.session_id == str(session_id)
-                    )
+                    sa.select(self.sessions.c.payload, self.sessions.c.tenant_id).where(self.sessions.c.session_id == str(session_id))
                 ).first()
         except sa.exc.SQLAlchemyError as exc:
             raise self._fail(
@@ -454,7 +446,6 @@ class SQLAlchemyResearchRepository:
         # Ownership and payload are read in one statement: a tenant-bound resume
         # can never pass a separate check and then load a row that changed owner
         # (F-04/R1). Missing/legacy NULL owners fail closed under a tenant context.
-
 
         self._assert_tenant_owner(row[1], tenant_id or None)
         return deserialize_snapshot(str(row[0]))
@@ -469,9 +460,7 @@ class SQLAlchemyResearchRepository:
         tenant_id = require_tenant_id() or ""
         try:
             with tenant_transaction(self.engine, tenant_id) as conn:
-                row = conn.execute(
-                    sa.select(self.sessions.c.tenant_id).where(self.sessions.c.session_id == str(session_id))
-                ).first()
+                row = conn.execute(sa.select(self.sessions.c.tenant_id).where(self.sessions.c.session_id == str(session_id))).first()
         except sa.exc.SQLAlchemyError as exc:
             raise self._fail(
                 f"Unable to read tenant ownership from {self.display_url}",
@@ -486,9 +475,7 @@ class SQLAlchemyResearchRepository:
         tenant_id = require_tenant_id() or ""
         try:
             with tenant_transaction(self.engine, tenant_id) as conn:
-                row = conn.execute(
-                    sa.select(self.sessions.c.saved_at).where(self.sessions.c.session_id == str(session_id))
-                ).first()
+                row = conn.execute(sa.select(self.sessions.c.saved_at).where(self.sessions.c.session_id == str(session_id))).first()
         except sa.exc.SQLAlchemyError as exc:
             raise self._fail(
                 f"Unable to read research session token from {self.display_url}",

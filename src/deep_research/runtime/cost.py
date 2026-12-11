@@ -40,14 +40,12 @@ def load_catalog(path: str | Path) -> PriceCatalog | None:
         return None
     if not catalog.version.strip() or not catalog.as_of.strip():
         return None
-    if any(not isinstance(value, (int, float)) or value < 0 for value in
-           catalog.prices_per_million_tokens.values()):
+    if any(not isinstance(value, (int, float)) or value < 0 for value in catalog.prices_per_million_tokens.values()):
         return None
     return catalog
 
 
-def estimate(usage: BudgetUsage, model_ids: list[str],
-             catalog: PriceCatalog | None) -> CostEstimate:
+def estimate(usage: BudgetUsage, model_ids: list[str], catalog: PriceCatalog | None) -> CostEstimate:
     """Compute a labelled estimate from measured tokens only; never guess prices."""
     prices = catalog.prices_per_million_tokens if catalog is not None else {}
     by_model: dict[str, float | None] = {model: prices.get(model) for model in model_ids}
@@ -56,19 +54,31 @@ def estimate(usage: BudgetUsage, model_ids: list[str],
     matched = [model for model in model_ids if model in prices]
     if not matched:
         return CostEstimate(
-            status="unknown", reason="missing_price", catalog_version=catalog.version,
-            catalog_as_of=catalog.as_of, currency=catalog.currency, by_model=by_model,
+            status="unknown",
+            reason="missing_price",
+            catalog_version=catalog.version,
+            catalog_as_of=catalog.as_of,
+            currency=catalog.currency,
+            by_model=by_model,
         )
     if len(matched) != 1 or not model_ids:
         return CostEstimate(
-            status="unknown", reason="ambiguous_model_split", catalog_version=catalog.version,
-            catalog_as_of=catalog.as_of, currency=catalog.currency, by_model=by_model,
+            status="unknown",
+            reason="ambiguous_model_split",
+            catalog_version=catalog.version,
+            catalog_as_of=catalog.as_of,
+            currency=catalog.currency,
+            by_model=by_model,
         )
     rate = prices[matched[0]]
     total = round(usage.tokens / 1_000_000.0 * rate, 6)
     return CostEstimate(
-        status="estimated", catalog_version=catalog.version, catalog_as_of=catalog.as_of,
-        currency=catalog.currency, total=total, by_model=by_model,
+        status="estimated",
+        catalog_version=catalog.version,
+        catalog_as_of=catalog.as_of,
+        currency=catalog.currency,
+        total=total,
+        by_model=by_model,
     )
 
 

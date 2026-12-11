@@ -59,10 +59,12 @@ def test_no_contradiction_emits_no_section() -> None:
     assert "No contradictions detected" in contradictions_report_markdown(bundle)
 
     state = ResearchState(request_id=UUID(int=7))
-    report = asyncio.run(DeterministicReportAgent().generate_report(
-        state,
-        {"summary": "A short summary.", "claims": [Claim(text=CLAIM_A, supported_by=[UUID(int=101)])]},
-    ))
+    report = asyncio.run(
+        DeterministicReportAgent().generate_report(
+            state,
+            {"summary": "A short summary.", "claims": [Claim(text=CLAIM_A, supported_by=[UUID(int=101)])]},
+        )
+    )
     assert "Contradictions and disagreements (Advisory)" not in report["content"]
     assert report["contradiction_advisory"]["summary"]["conflict_count"] == 0
     assert report["contradiction_advisory"]["markdown_inserted"] is False

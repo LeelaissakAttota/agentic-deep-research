@@ -88,7 +88,10 @@ def live_agent(gateway: ModelGateway | None, **kw: Any) -> LiveResearchAgent:
     return LiveResearchAgent(
         search_tool=WebSearchTool(http_client=client),
         fetch_tool=WebFetchTool(http_client=client, url_validator=lambda u: u.startswith("https://")),
-        gateway=gateway, tool_gateway=gateway, media_tools={}, **kw,
+        gateway=gateway,
+        tool_gateway=gateway,
+        media_tools={},
+        **kw,
     )
 
 
@@ -101,8 +104,7 @@ def state_for(req: ResearchRequest) -> ResearchState:
 
 
 def plan_reply(*queries: str) -> str:
-    return js({"rationale": "cover it", "tasks": [{"section": f"S{i}", "query": q, "focus": "facts"}
-                                                  for i, q in enumerate(queries)]})
+    return js({"rationale": "cover it", "tasks": [{"section": f"S{i}", "query": q, "focus": "facts"} for i, q in enumerate(queries)]})
 
 
 def rate_limited() -> ModelError:
@@ -186,8 +188,17 @@ def _evaluated(reply: Reply, *, iteration: int = 0, evidence: bool = True) -> tu
 
 
 def test_evaluator_continue_returns_gaps_that_drive_replanning() -> None:
-    result, state = _evaluated(js({"decision": "CONTINUE", "confidence": 0.6, "reasoning": "thin",
-                                   "scores": {"coverage": 2}, "gaps": ["alpha costs", "alpha risks"]}))
+    result, state = _evaluated(
+        js(
+            {
+                "decision": "CONTINUE",
+                "confidence": 0.6,
+                "reasoning": "thin",
+                "scores": {"coverage": 2},
+                "gaps": ["alpha costs", "alpha risks"],
+            }
+        )
+    )
     assert result.decision == "CONTINUE" and result.gaps == ["alpha costs", "alpha risks"]
     decision = state.metadata["agent_decisions"][-1]
     assert decision["source"] == "llm" and decision["scores"] == {"coverage": 2}
@@ -221,13 +232,15 @@ def test_evaluator_continue_on_last_round_becomes_complete() -> None:
 
 
 def _task(query: str = "alpha") -> ResearchTask:
-    return ResearchTask(plan_id=uuid4(), description="d", objective="alpha facts",
-                        tool_input={"query": query}, metadata={"question": "What is alpha?"})
+    return ResearchTask(
+        plan_id=uuid4(), description="d", objective="alpha facts", tool_input={"query": query}, metadata={"question": "What is alpha?"}
+    )
 
 
 def test_llm_chooses_tools_search_fetch_finish() -> None:
-    llm = ScriptedLLM(tool=[js({"action": "search", "query": "alpha explained"}),
-                            js({"action": "fetch", "results": [2]}), js({"action": "finish"})])
+    llm = ScriptedLLM(
+        tool=[js({"action": "search", "query": "alpha explained"}), js({"action": "fetch", "results": [2]}), js({"action": "finish"})]
+    )
     result = asyncio.run(live_agent(llm).execute_task(_task()))
     assert result.success
     meta = result.metadata
@@ -283,19 +296,19 @@ def test_tool_choice_respects_model_call_budget() -> None:
 
 
 def _agentic_app(monkeypatch: pytest.MonkeyPatch, llm: ScriptedLLM) -> ResearchApplication:
-    app = ResearchApplication(Settings(_env_file=None, research_mode="live",
-                                       openrouter_api_key=SecretStr("test-key")))
+    app = ResearchApplication(Settings(_env_file=None, research_mode="live", openrouter_api_key=SecretStr("test-key")))
     monkeypatch.setattr(app, "_agent_gateway", lambda: llm)
-    monkeypatch.setattr(app, "_build_research_agent",
-                        lambda: live_agent(llm, budget_hook=app._run_budget_hook))
+    monkeypatch.setattr(app, "_build_research_agent", lambda: live_agent(llm, budget_hook=app._run_budget_hook))
     return app
 
 
 def test_end_to_end_llm_plan_evaluate_replan(monkeypatch: pytest.MonkeyPatch) -> None:
     llm = ScriptedLLM(
         plan=[plan_reply("alpha definition"), plan_reply("alpha adoption 2026")],
-        eval=[js({"decision": "CONTINUE", "confidence": 0.5, "gaps": ["alpha adoption"]}),
-              js({"decision": "COMPLETE", "confidence": 0.8, "reasoning": "covered"})],
+        eval=[
+            js({"decision": "CONTINUE", "confidence": 0.5, "gaps": ["alpha adoption"]}),
+            js({"decision": "COMPLETE", "confidence": 0.8, "reasoning": "covered"}),
+        ],
         tool=[js({"action": "fetch", "results": [1]}), js({"action": "finish"})],
     )
     app = _agentic_app(monkeypatch, llm)
@@ -305,7 +318,11 @@ def test_end_to_end_llm_plan_evaluate_replan(monkeypatch: pytest.MonkeyPatch) ->
     assert report["agent_mode"] == "llm_with_fallback"
     decisions = report["agent_decisions"]
     assert [(d["agent"], d["source"]) for d in decisions if d["agent"] not in ("researcher", "analysis")] == [
-        ("planner", "llm"), ("evaluator", "llm"), ("planner", "llm"), ("evaluator", "llm")]
+        ("planner", "llm"),
+        ("evaluator", "llm"),
+        ("planner", "llm"),
+        ("evaluator", "llm"),
+    ]
     planners = [d for d in decisions if d["agent"] == "planner"]
     assert planners[1]["replan"] is True and planners[1]["iteration"] == 1
     researchers = [d for d in decisions if d["agent"] == "researcher"]
@@ -329,5 +346,6 @@ def test_agent_mode_defaults() -> None:
     key = SecretStr("k")
     assert ResearchApplication(Settings(_env_file=None, research_mode="live", openrouter_api_key=key)).agentic
     assert not ResearchApplication(Settings(_env_file=None, research_mode="live")).agentic  # no key
-    assert not ResearchApplication(Settings(_env_file=None, research_mode="live", openrouter_api_key=key,
-                                            agent_mode="deterministic")).agentic
+    assert not ResearchApplication(
+        Settings(_env_file=None, research_mode="live", openrouter_api_key=key, agent_mode="deterministic")
+    ).agentic

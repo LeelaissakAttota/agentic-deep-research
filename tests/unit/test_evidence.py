@@ -1,6 +1,7 @@
 """
 Unit tests for evidence models.
 """
+
 from uuid import UUID
 from deep_research.evidence.source import Source
 from deep_research.evidence.evidence import Evidence
@@ -22,7 +23,7 @@ def test_evidence_creation():
     """
     Test that an Evidence can be created.
     """
-    source_id = UUID('12345678-1234-5678-1234-567812345678')
+    source_id = UUID("12345678-1234-5678-1234-567812345678")
     ev = Evidence(source_id=source_id, content="Test evidence")
     assert ev.source_id == source_id
     assert ev.content == "Test evidence"

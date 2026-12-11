@@ -40,8 +40,7 @@ def test_partial_report_is_labeled_unverified_and_blocked() -> None:
 
 
 def test_partial_timeout_failure_is_exposed_in_report_runtime() -> None:
-    state = ResearchState(request_id=uuid4(), metadata={"partial_report": "timeout: tool limit 0.01s",
-                                                         "runtime": {"failure_count": 0}})
+    state = ResearchState(request_id=uuid4(), metadata={"partial_report": "timeout: tool limit 0.01s", "runtime": {"failure_count": 0}})
     orchestrator = object.__new__(MasterResearchOrchestrator)
     orchestrator.research_state = state
     orchestrator.execution_harness = None
@@ -63,9 +62,7 @@ def test_partial_timeout_failure_is_exposed_in_report_runtime() -> None:
 
 @pytest.mark.asyncio
 async def test_only_reports_marked_partial_are_gated_again() -> None:
-    async def reporting_result(
-        report: dict[str, object], *, partial_reason: str | None = None
-    ) -> dict[str, object]:
+    async def reporting_result(report: dict[str, object], *, partial_reason: str | None = None) -> dict[str, object]:
         state = ResearchState(request_id=uuid4(), status="reporting", status_history=["reporting"])
         if partial_reason is not None:
             state.metadata["partial_report"] = partial_reason
@@ -86,9 +83,7 @@ async def test_only_reports_marked_partial_are_gated_again() -> None:
     complete_result = await reporting_result(complete)
     assert complete_result == {"content": "complete report"}
 
-    partial_result = await reporting_result(
-        {"content": "partial findings"}, partial_reason="timeout: tool limit 0.01s"
-    )
+    partial_result = await reporting_result({"content": "partial findings"}, partial_reason="timeout: tool limit 0.01s")
     assert partial_result["partial"] is True
     assert partial_result["partial_reason"] == "timeout: tool limit 0.01s"
     assert partial_result["publication_status"] == "blocked"

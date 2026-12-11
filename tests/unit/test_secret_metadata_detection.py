@@ -34,13 +34,8 @@ def test_nested_token_values_are_detected() -> None:
 
 
 def test_bearer_authorization_text_is_detected() -> None:
-    assert (
-        find_sensitive_data_path({"note": f"Authorization: Bearer {SECRET}"}, "metadata")
-        == "metadata.note"
-    )
-    assert find_sensitive_data_path({"note": f"Bearer {SECRET}"}, "metadata") == (
-        "metadata.note"
-    )
+    assert find_sensitive_data_path({"note": f"Authorization: Bearer {SECRET}"}, "metadata") == "metadata.note"
+    assert find_sensitive_data_path({"note": f"Bearer {SECRET}"}, "metadata") == ("metadata.note")
 
 
 @pytest.mark.parametrize("name", ["api_key", "access_token", "token", "password", "secret"])
@@ -50,9 +45,7 @@ def test_sensitive_url_query_parameters_are_detected(name: str) -> None:
 
 
 def test_scheme_less_url_query_parameter_is_detected() -> None:
-    assert find_sensitive_data_path(
-        {"callback": f"example.com/cb?api_key={SECRET}"}, "metadata"
-    ) == "metadata.callback"
+    assert find_sensitive_data_path({"callback": f"example.com/cb?api_key={SECRET}"}, "metadata") == "metadata.callback"
 
 
 def test_multiple_nested_credential_formats_are_detected() -> None:
@@ -121,10 +114,7 @@ def test_persistence_error_does_not_leak_secret_value() -> None:
 
 def test_prose_with_example_credentials_is_not_rejected() -> None:
     """Legitimate text quoting example secrets (e.g. redaction tests) stays usable."""
-    objective = (
-        "What are the health benefits of green tea? "
-        "api_key=EXAMPLE-VALUE-123 password EXAMPLE-VALUE-456"
-    )
+    objective = "What are the health benefits of green tea? api_key=EXAMPLE-VALUE-123 password EXAMPLE-VALUE-456"
     assert find_sensitive_data_path({"objective": objective}, "snapshot") is None
     assert ResearchSubmission(objective=objective).objective == objective
 
@@ -139,21 +129,15 @@ def test_report_prose_with_url_and_example_credential_is_not_rejected() -> None:
 
 
 def test_camel_case_sensitive_keys_are_detected() -> None:
-    assert find_sensitive_data_path({"accessToken": SECRET}, "metadata") == (
-        "metadata.accessToken"
-    )
+    assert find_sensitive_data_path({"accessToken": SECRET}, "metadata") == ("metadata.accessToken")
     assert find_sensitive_data_path({"apiKey": SECRET}, "metadata") == "metadata.apiKey"
 
 
 def test_userinfo_url_credentials_are_still_detected() -> None:
-    assert find_sensitive_data_path(
-        {"source": "https://user:password@example.com/resource"}, "snapshot"
-    ) == "snapshot.source"
+    assert find_sensitive_data_path({"source": "https://user:password@example.com/resource"}, "snapshot") == "snapshot.source"
 
 
 def test_credential_like_key_is_redacted_in_diagnostic_path() -> None:
-    path = find_sensitive_data_path(
-        {f"Authorization: Bearer {SECRET}": "safe value"}, "metadata"
-    )
+    path = find_sensitive_data_path({f"Authorization: Bearer {SECRET}": "safe value"}, "metadata")
     assert path == "metadata.<redacted-key>"
     assert SECRET not in path

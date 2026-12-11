@@ -12,18 +12,40 @@ ROOT = Path(__file__).resolve().parents[2]
 REPORT = {
     "content": "## A\n\nX grew [1].\n\n## Charts\n\n```text\nSupported █ 1\n```\n\n## Sources\n\n[1] S - https://a.org",
     "citations": [{"number": 1, "title": "S", "url": "https://a.org"}],
-    "charts": [{"id": "verification", "title": "Claim verification verdicts", "unit": "claims",
-                "data": [{"label": "Supported", "value": 1}, {"label": "bad", "value": "x"}]}, {"id": "empty", "data": []}, "junk"],
-    "verification": {"support_score": 0.75, "methods": ["heuristic"],
-                     "claims": [{"claim": "X grew", "citations": [1], "verdict": "supported", "method": "heuristic"},
-                                {"claim": "Y fell", "citations": [1], "verdict": "contradicted", "method": "llm:m:free"}]},
+    "charts": [
+        {
+            "id": "verification",
+            "title": "Claim verification verdicts",
+            "unit": "claims",
+            "data": [{"label": "Supported", "value": 1}, {"label": "bad", "value": "x"}],
+        },
+        {"id": "empty", "data": []},
+        "junk",
+    ],
+    "verification": {
+        "support_score": 0.75,
+        "methods": ["heuristic"],
+        "claims": [
+            {"claim": "X grew", "citations": [1], "verdict": "supported", "method": "heuristic"},
+            {"claim": "Y fell", "citations": [1], "verdict": "contradicted", "method": "llm:m:free"},
+        ],
+    },
     "contradictions": [{"kind": "claim_vs_source", "claims": ["Y fell"], "reason": "r"}],
 }
 
 
 def test_report_charts_rows_skip_bad_data() -> None:
-    assert report_charts(REPORT) == [{"id": "verification", "title": "Claim verification verdicts", "unit": "claims",
-                                      "labels": ["Supported"], "values": [1.0], "kind": "bar", "explanation": ""}]
+    assert report_charts(REPORT) == [
+        {
+            "id": "verification",
+            "title": "Claim verification verdicts",
+            "unit": "claims",
+            "labels": ["Supported"],
+            "values": [1.0],
+            "kind": "bar",
+            "explanation": "",
+        }
+    ]
     assert report_charts({}) == []
 
 
@@ -31,7 +53,9 @@ def test_verification_rows_badges_and_methods() -> None:
     ver = verification_rows(REPORT)
     assert ver["score"] == "75%" and len(ver["contradictions"]) == 1
     assert [(r["label"], r["css"], r["method"]) for r in ver["rows"]] == [
-        ("Supported", "b-ok", "offline heuristic"), ("Contradicted", "b-bad", "LLM judge")]
+        ("Supported", "b-ok", "offline heuristic"),
+        ("Contradicted", "b-bad", "LLM judge"),
+    ]
     assert verification_rows({})["rows"] == []
 
 
@@ -44,8 +68,15 @@ def test_report_view_renders_charts(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     testing = pytest.importorskip("streamlit.testing.v1")
     monkeypatch.setenv("DEEP_RESEARCH_DASHBOARD_DIR", str(tmp_path))
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
-    RunStore(tmp_path).save({"run_id": "r1", "status": "completed", "created_at": "2026-10-24T10:00:00+00:00",
-                             "params": {"objective": "Q", "mode": "live"}, "result": {"report": REPORT}})
+    RunStore(tmp_path).save(
+        {
+            "run_id": "r1",
+            "status": "completed",
+            "created_at": "2026-10-24T10:00:00+00:00",
+            "params": {"objective": "Q", "mode": "live"},
+            "result": {"report": REPORT},
+        }
+    )
     at = testing.AppTest.from_file(str(ROOT / "src/deep_research/dashboard/app.py"), default_timeout=30)
     at.query_params.update({"page": "researches", "run": "r1", "view": "report"})
     at.run()
@@ -57,20 +88,33 @@ def test_report_view_renders_charts(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_report_view_renders_claims_evidence_and_empty_fallback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     testing = pytest.importorskip("streamlit.testing.v1")
     monkeypatch.setenv("DEEP_RESEARCH_DASHBOARD_DIR", str(tmp_path))
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
     report = {
         "content": "",
-        "claims": [{"text": "Claim based on evidence a3668a3d-4982-5a40-b68d-a1c6a3002c09",
-                    "evidence_ids": ["a3668a3d-4982-5a40-b68d-a1c6a3002c09"], "confidence": 0.8}],
+        "claims": [
+            {
+                "text": "Claim based on evidence a3668a3d-4982-5a40-b68d-a1c6a3002c09",
+                "evidence_ids": ["a3668a3d-4982-5a40-b68d-a1c6a3002c09"],
+                "confidence": 0.8,
+            }
+        ],
         "evidence_gathered": ["a3668a3d-4982-5a40-b68d-a1c6a3002c09"],
         "citations": [],
     }
-    RunStore(tmp_path).save({"run_id": "r2", "status": "completed", "created_at": "2026-10-24T10:00:00+00:00",
-                             "params": {"objective": "Q", "mode": "offline"}, "result": {"report": report}})
+    RunStore(tmp_path).save(
+        {
+            "run_id": "r2",
+            "status": "completed",
+            "created_at": "2026-10-24T10:00:00+00:00",
+            "params": {"objective": "Q", "mode": "offline"},
+            "result": {"report": report},
+        }
+    )
     at = testing.AppTest.from_file(str(ROOT / "src/deep_research/dashboard/app.py"), default_timeout=30)
     at.query_params.update({"page": "researches", "run": "r2", "view": "report"})
     at.run()
@@ -84,10 +128,14 @@ def test_report_view_renders_claims_evidence_and_empty_fallback(
 
 
 def _verified_run(rid: str) -> dict:
-    report = {**REPORT, "verification": {**REPORT["verification"], "total": 2,
-                                         "counts": {"supported": 1, "contradicted": 1}}}
-    return {"run_id": rid, "status": "completed", "created_at": "2026-10-24T10:00:00+00:00",
-            "params": {"objective": "Q", "mode": "live"}, "result": {"report": report}}
+    report = {**REPORT, "verification": {**REPORT["verification"], "total": 2, "counts": {"supported": 1, "contradicted": 1}}}
+    return {
+        "run_id": rid,
+        "status": "completed",
+        "created_at": "2026-10-24T10:00:00+00:00",
+        "params": {"objective": "Q", "mode": "live"},
+        "result": {"report": report},
+    }
 
 
 def test_knowledge_and_sources_carry_verification() -> None:

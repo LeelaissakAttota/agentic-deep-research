@@ -63,20 +63,28 @@ def test_peer_is_public_classifies_parseable_peers(addr: Any, expected: bool) ->
 @pytest.mark.parametrize(
     "stream",
     [
-        None,                                   # extension present, no stream object
-        SimpleNamespace(),                      # stream without get_extra_info
-        _BrokenStream(),                        # get_extra_info raises
-        _stream(None),                          # no server_addr at all
-        _stream(""),                            # empty address
-        _stream(()),                            # empty tuple
-        _stream("not-an-ip"),                   # hostname, not an IP literal
-        _stream((None, 443)),                   # unparseable first element
-        _stream([{}, 443]),                     # non-string address
-        _stream(7),                             # wrong type entirely
+        None,  # extension present, no stream object
+        SimpleNamespace(),  # stream without get_extra_info
+        _BrokenStream(),  # get_extra_info raises
+        _stream(None),  # no server_addr at all
+        _stream(""),  # empty address
+        _stream(()),  # empty tuple
+        _stream("not-an-ip"),  # hostname, not an IP literal
+        _stream((None, 443)),  # unparseable first element
+        _stream([{}, 443]),  # non-string address
+        _stream(7),  # wrong type entirely
     ],
     ids=[
-        "stream-none", "no-method", "raises", "addr-none", "addr-empty", "addr-empty-tuple",
-        "hostname", "tuple-none", "tuple-dict", "integer",
+        "stream-none",
+        "no-method",
+        "raises",
+        "addr-none",
+        "addr-empty",
+        "addr-empty-tuple",
+        "hostname",
+        "tuple-none",
+        "tuple-dict",
+        "integer",
     ],
 )
 def test_peer_is_public_fails_closed_on_unparseable_peer(stream: Any) -> None:
@@ -93,8 +101,7 @@ def test_web_fetch_rejects_a_transport_that_exposes_an_unreadable_peer() -> None
 
 
 def test_web_fetch_keeps_injected_mock_transport_working() -> None:
-    client = httpx.AsyncClient(transport=httpx.MockTransport(
-        lambda _request: httpx.Response(200, text="hello from a mock")))
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: httpx.Response(200, text="hello from a mock")))
     tool = WebFetchTool(http_client=client, url_validator=lambda _url: True)
     result = asyncio.run(tool.execute(_fetch_request()))
     assert result.success is True
@@ -106,7 +113,9 @@ def test_sec_connector_uses_the_fail_closed_peer_guard() -> None:
     from deep_research.tools.sec_connector import _FetchFailure, fetch_json
 
     response = httpx.Response(
-        200, json={"ok": True}, extensions={"network_stream": _BrokenStream()},
+        200,
+        json={"ok": True},
+        extensions={"network_stream": _BrokenStream()},
         headers={"content-type": "application/json"},
     )
     client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _request: response))
@@ -174,8 +183,8 @@ def test_internal_docs_have_short_dated_superseded_notes_without_rewriting_histo
     assert "SUPERSEDED (2026-11-25)" in head
     assert "historical snapshots" in head
     assert head.lstrip().startswith("# ")  # original title preserved
-    assert len(head.splitlines()) <= 8     # short note, not a rewrite
-    assert "## " in text                  # dated history sections still present below
+    assert len(head.splitlines()) <= 8  # short note, not a rewrite
+    assert "## " in text  # dated history sections still present below
 
 
 def test_decisions_python_version_matches_supported_matrix() -> None:
@@ -183,4 +192,4 @@ def test_decisions_python_version_matches_supported_matrix() -> None:
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "Python 3.11-3.13" in decisions
     assert "Python 3.12+" not in decisions
-    assert "requires-python = \">=3.11,<3.14\"" in pyproject
+    assert 'requires-python = ">=3.11,<3.14"' in pyproject

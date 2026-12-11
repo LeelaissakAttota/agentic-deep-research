@@ -118,8 +118,9 @@ def test_save_export_key() -> None:
 
 
 def _client(tmp_path: Path, store: Any) -> tuple[TestClient, DeepResearchControl]:
-    control = DeepResearchControl(Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg",
-                                  assistant_db=tmp_path / "a.db")
+    control = DeepResearchControl(
+        Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db"
+    )
     return TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t", artifacts=store)), control
 
 
@@ -166,8 +167,12 @@ def test_api_store_unavailable_is_503(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(not os.environ.get("ADR_TEST_S3_BUCKET"), reason="set ADR_TEST_S3_* to test real MinIO/S3")
 def test_real_s3_roundtrip() -> None:
-    scale = ScaleSettings(s3_bucket=os.environ["ADR_TEST_S3_BUCKET"], s3_endpoint=os.environ.get("ADR_TEST_S3_ENDPOINT", ""),
-                          s3_access_key=os.environ.get("ADR_TEST_S3_ACCESS_KEY"), s3_secret_key=os.environ.get("ADR_TEST_S3_SECRET_KEY"))
+    scale = ScaleSettings(
+        s3_bucket=os.environ["ADR_TEST_S3_BUCKET"],
+        s3_endpoint=os.environ.get("ADR_TEST_S3_ENDPOINT", ""),
+        s3_access_key=os.environ.get("ADR_TEST_S3_ACCESS_KEY"),
+        s3_secret_key=os.environ.get("ADR_TEST_S3_SECRET_KEY"),
+    )
     store = S3ArtifactStore.from_settings(scale)
     store.put("tests/hello.txt", b"hello")
     assert store.get("tests/hello.txt") == b"hello"
@@ -181,8 +186,9 @@ def test_dashboard_client_methods(tmp_path: Path) -> None:
     tc, _ = _client(tmp_path, LocalArtifactStore(tmp_path / "art"))
 
     def handler(request: httpx.Request) -> httpx.Response:
-        resp = tc.request(request.method, request.url.path, params=request.url.params,
-                          headers=dict(request.headers), content=request.content)
+        resp = tc.request(
+            request.method, request.url.path, params=request.url.params, headers=dict(request.headers), content=request.content
+        )
         return httpx.Response(resp.status_code, content=resp.content, headers=resp.headers)
 
     api = ControlClient("http://test", TOKEN, transport=httpx.MockTransport(handler))

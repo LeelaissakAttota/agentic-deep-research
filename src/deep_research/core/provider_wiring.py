@@ -169,11 +169,7 @@ def _build_text_vision_gateway(
     if not key_value.strip():
         return None
 
-    configured = (
-        settings.openrouter_vision_model
-        if capability == ModelCapability.VISION
-        else settings.openrouter_model
-    )
+    configured = settings.openrouter_vision_model if capability == ModelCapability.VISION else settings.openrouter_model
     configured = (configured or AUTO_MODEL_ID).strip() or AUTO_MODEL_ID
     kind = "vision" if capability == ModelCapability.VISION else "text"
     raw_gateway: ModelGateway = OpenRouterModelGateway(
@@ -331,8 +327,13 @@ def _shared_catalog(settings: Settings, *, metrics: Any | None = None) -> OpenRo
     path = resolve_model_cache_path(settings)
     # In-memory key only: a key fingerprint (never persisted) keeps different accounts apart.
     fingerprint = hashlib.sha256(settings.openrouter_api_key.get_secret_value().encode()).hexdigest()[:16]
-    key = (fingerprint, settings.openrouter_base_url, str(path or ""), settings.openrouter_model_cache_seconds,
-           settings.openrouter_probe_count)
+    key = (
+        fingerprint,
+        settings.openrouter_base_url,
+        str(path or ""),
+        settings.openrouter_model_cache_seconds,
+        settings.openrouter_probe_count,
+    )
     catalog = _CATALOGS.get(key)
     if catalog is None:
         catalog = OpenRouterFreeModelCatalog(

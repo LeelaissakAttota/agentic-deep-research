@@ -49,8 +49,7 @@ def _fragments(page: Any) -> list[tuple[float, float, str]]:
     return found
 
 
-def _ordered_lines(fragments: list[tuple[float, float, str]], vertical: bool = False
-                   ) -> list[tuple[Bbox, str]]:
+def _ordered_lines(fragments: list[tuple[float, float, str]], vertical: bool = False) -> list[tuple[Bbox, str]]:
     """Group text fragments into reading-order lines (rotation- and column-aware)."""
 
     def primary(item: tuple[float, float, str]) -> float:
@@ -91,8 +90,9 @@ def _bounds(items: list[tuple[float, float, str]]) -> Bbox:
     return (min(xs), min(ys), max(xs), max(ys))
 
 
-def _split_columns(fragments: list[tuple[float, float, str]]) -> tuple[list[tuple[float, float, str]],
-                                                                        list[tuple[float, float, str]]] | None:
+def _split_columns(
+    fragments: list[tuple[float, float, str]],
+) -> tuple[list[tuple[float, float, str]], list[tuple[float, float, str]]] | None:
     """Split two-column pages at a wide, well-populated x gap (not a lone page number)."""
 
     xs = sorted({round(item[0], 1) for item in fragments})
@@ -190,12 +190,28 @@ def extract_native(reader: Any, doc_id: str) -> NativeExtraction:
                 method, confidence = EQUATION, 0.9
             else:
                 method, confidence = NATIVE, 1.0
-            blocks.append(Block(doc_id=doc_id, page=number, ord=ord_index, section=section,
-                                text=line, extraction_method=method, bbox=bbox, confidence=confidence,
-                                provenance={"source": "pypdf_native", "page": str(number)}))
+            blocks.append(
+                Block(
+                    doc_id=doc_id,
+                    page=number,
+                    ord=ord_index,
+                    section=section,
+                    text=line,
+                    extraction_method=method,
+                    bbox=bbox,
+                    confidence=confidence,
+                    provenance={"source": "pypdf_native", "page": str(number)},
+                )
+            )
             ord_index += 1
-        pages.append(Page(number=number, rotation=rotation,
-                          text="\n".join(text for _, text in lines),
-                          detected_page_number=detected_number, image_refs=image_refs))
+        pages.append(
+            Page(
+                number=number,
+                rotation=rotation,
+                text="\n".join(text for _, text in lines),
+                detected_page_number=detected_number,
+                image_refs=image_refs,
+            )
+        )
         links.extend(_links(page, number))
     return NativeExtraction(blocks=tuple(blocks), pages=tuple(pages), links=tuple(links))

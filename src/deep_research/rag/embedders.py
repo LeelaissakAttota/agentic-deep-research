@@ -70,8 +70,9 @@ class LocalSTEmbedder:
 class OpenAICompatEmbedder:
     """POST ``{api_base}/embeddings`` (OpenAI wire format; OpenRouter, Ollama, LM Studio...)."""
 
-    def __init__(self, api_base: str, model: str, api_key: str = "", *, timeout: float = 30.0,
-                 client: Any | None = None, batch_size: int = 64) -> None:
+    def __init__(
+        self, api_base: str, model: str, api_key: str = "", *, timeout: float = 30.0, client: Any | None = None, batch_size: int = 64
+    ) -> None:
         if not free_api_model(api_base, model):
             raise EmbeddingUnavailable(f"embeddings model {model!r} is not free (use a ':free' model or a local server)")
         self.api_base = api_base.rstrip("/")
@@ -108,7 +109,7 @@ class OpenAICompatEmbedder:
     def embed(self, texts: list[str]) -> list[list[float]]:
         out: list[list[float]] = []
         for i in range(0, len(texts), self._batch):
-            out.extend(self._post(texts[i:i + self._batch]))
+            out.extend(self._post(texts[i : i + self._batch]))
         if out:
             self.dimension = len(out[0])
         return out
@@ -154,7 +155,6 @@ def build_embedder(settings: RagSettings) -> Embedder | None:
             return HashingEmbedder(settings.hashing_dim)
         if settings.embeddings == "local":
             return LocalSTEmbedder(settings.model)
-        return OpenAICompatEmbedder(settings.api_base, settings.api_model, _api_key(settings),
-                                    timeout=settings.timeout_seconds)
+        return OpenAICompatEmbedder(settings.api_base, settings.api_model, _api_key(settings), timeout=settings.timeout_seconds)
     except Exception:  # noqa: BLE001 - weights not downloadable offline, bad model name, ...
         return None

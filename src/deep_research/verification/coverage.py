@@ -285,8 +285,7 @@ def _limitations(state: ResearchState, report: Mapping[str, Any]) -> list[str]:
     if state.failed_task_ids:
         items.append(f"{len(state.failed_task_ids)} research task(s) failed; their objectives are unresolved.")
     items.append(
-        "Coverage is computed offline from existing evaluation results using lexical term overlap; "
-        "semantic-only matches may be missed."
+        "Coverage is computed offline from existing evaluation results using lexical term overlap; semantic-only matches may be missed."
     )
     if not isinstance(report.get("verification"), Mapping):
         items.append("Claim verification was not run for this report; unverified-claim status is unavailable.")
@@ -320,17 +319,13 @@ def build_coverage(
             question["status"] = DEMO_STATUS
             question["confidence"] = 0.0
         evidence["confidence"] = 0.0
-        evidence["confidence_note"] = (
-            "Synthetic demo run: placeholder evidence carries no factual confidence."
-        )
+        evidence["confidence_note"] = "Synthetic demo run: placeholder evidence carries no factual confidence."
     elif no_live_evidence:
         for question in questions:
             question["status"] = NO_LIVE_EVIDENCE_STATUS
             question["confidence"] = 0.0
         evidence["confidence"] = 0.0
-        evidence["confidence_note"] = (
-            "Live run: no excerpts were retrieved, so no answer carries factual confidence."
-        )
+        evidence["confidence_note"] = "Live run: no excerpts were retrieved, so no answer carries factual confidence."
     # Missing evidence is grounded in real evaluation gaps / unresolved work.
     # The lexical "missed_points" signal stays inside evidence_coverage so a
     # citation-free offline report is not misreported as missing evidence.
@@ -383,8 +378,7 @@ def coverage_markdown(coverage: Mapping[str, Any]) -> str:  # noqa: C901 - addit
     elif no_live:
         lines += [
             "",
-            "**No live evidence:** no research question was answered with real evidence. "
-            "Every question has confidence 0.",
+            "**No live evidence:** no research question was answered with real evidence. Every question has confidence 0.",
         ]
     lines += ["", "**Questions and evidence**"]
     questions = coverage.get("questions") or []
@@ -394,9 +388,7 @@ def coverage_markdown(coverage: Mapping[str, Any]) -> str:  # noqa: C901 - addit
             confidence = ""
             if "confidence" in question:
                 confidence = f" — confidence: {question['confidence']}"
-            lines.append(
-                f"- **[{question.get('status')}]** {question.get('text')} — evidence: {evidence_ids}{confidence}"
-            )
+            lines.append(f"- **[{question.get('status')}]** {question.get('text')} — evidence: {evidence_ids}{confidence}")
             if question.get("note"):
                 lines.append(f"  - Note: {question['note']}")
     else:
@@ -415,9 +407,7 @@ def coverage_markdown(coverage: Mapping[str, Any]) -> str:  # noqa: C901 - addit
     ]
     if "confidence" in evidence:
         label = "Synthetic demo confidence" if synthetic else "Evidence confidence (live)"
-        lines.append(
-            f"- {label}: {evidence.get('confidence')}. {evidence.get('confidence_note', '')}".strip()
-        )
+        lines.append(f"- {label}: {evidence.get('confidence')}. {evidence.get('confidence_note', '')}".strip())
     score_note = evidence.get("score_note")
     if score_note:
         lines.append(f"- {score_note}")

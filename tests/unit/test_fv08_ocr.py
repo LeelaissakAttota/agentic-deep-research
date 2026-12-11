@@ -35,9 +35,14 @@ class _FakeOcr:
     def ocr_image(self, data: bytes, page: int):
         from deep_research.document_ingest.ocr_adapter import OcrLine, OcrPageResult
 
-        return OcrPageResult(page=page, lines=(OcrLine("SCAN", (1.0, 2.0, 3.0, 4.0), 0.91),),
-                             engine_name="fake", engine_version="9.9.9", mean_confidence=0.91,
-                             coords_available=True)
+        return OcrPageResult(
+            page=page,
+            lines=(OcrLine("SCAN", (1.0, 2.0, 3.0, 4.0), 0.91),),
+            engine_name="fake",
+            engine_version="9.9.9",
+            mean_confidence=0.91,
+            coords_available=True,
+        )
 
 
 def test_unavailable_adapter_never_returns_text() -> None:

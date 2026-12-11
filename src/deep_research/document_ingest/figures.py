@@ -16,9 +16,7 @@ from deep_research.document_ingest.models import Bbox, Figure, NULL_UNDERSTANDIN
 MAX_IMAGES = 50
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 _CAPTION = re.compile(r"^(?:Figure|Fig\.?|FIGURE)\s*\d+", re.I)
-_PLACEMENT = re.compile(
-    r"(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+cm\s*/([A-Za-z0-9_.-]+)\s+Do"
-)
+_PLACEMENT = re.compile(r"(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+cm\s*/([A-Za-z0-9_.-]+)\s+Do")
 
 
 @dataclass(frozen=True)
@@ -79,16 +77,24 @@ def embedded_images(reader: Any, limit: int = MAX_IMAGES) -> tuple[EmbeddedImage
             except Exception:
                 pass
             key = name.split()[-1].split(".")[0] if name else name
-            found.append(EmbeddedImage(
-                page=number, name=name, data=data, image_format=fmt, width=width, height=height,
-                bbox=placements.get(key) or placements.get(name),
-                image_ref=hashlib.sha256(data).hexdigest()[:16],
-            ))
+            found.append(
+                EmbeddedImage(
+                    page=number,
+                    name=name,
+                    data=data,
+                    image_format=fmt,
+                    width=width,
+                    height=height,
+                    bbox=placements.get(key) or placements.get(name),
+                    image_ref=hashlib.sha256(data).hexdigest()[:16],
+                )
+            )
     return tuple(found)
 
 
-def associate_caption(lines: list[tuple[Bbox, str]], page: int, bbox: Bbox | None,
-                      kind: str = "Figure") -> tuple[str | None, int | None, float, str]:
+def associate_caption(
+    lines: list[tuple[Bbox, str]], page: int, bbox: Bbox | None, kind: str = "Figure"
+) -> tuple[str | None, int | None, float, str]:
     """Nearest labelled caption below an object; returns (caption, page, confidence, method)."""
 
     if not lines:
@@ -132,22 +138,32 @@ class NullImageUnderstandingAdapter:
         return None
 
 
-def build_figures(doc_id: str, reader: Any, images: tuple[EmbeddedImage, ...],
-                  adapter: ImageUnderstandingAdapter | None = None) -> tuple[Figure, ...]:
+def build_figures(
+    doc_id: str, reader: Any, images: tuple[EmbeddedImage, ...], adapter: ImageUnderstandingAdapter | None = None
+) -> tuple[Figure, ...]:
     understander = adapter or NullImageUnderstandingAdapter()
     figures: list[Figure] = []
     for index, image in enumerate(images, 1):
         lines = page_lines(reader.pages[image.page - 1])
         caption, caption_page, confidence, method = associate_caption(lines, image.page, image.bbox)
         description = understander.describe(image.data, image.page, image.bbox) if understander.semantic else None
-        figures.append(Figure(
-            doc_id=doc_id, page=image.page, figure_id=f"{doc_id}:fig{index}",
-            image_ref=image.image_ref, image_format=image.image_format,
-            width=image.width, height=image.height, bbox=image.bbox,
-            caption=caption, caption_page=caption_page, caption_confidence=confidence,
-            association_method=method,
-            understanding=description,
-            understanding_status=NULL_UNDERSTANDING if description is None else "described",
-            understanding_adapter=understander.name,
-        ))
+        figures.append(
+            Figure(
+                doc_id=doc_id,
+                page=image.page,
+                figure_id=f"{doc_id}:fig{index}",
+                image_ref=image.image_ref,
+                image_format=image.image_format,
+                width=image.width,
+                height=image.height,
+                bbox=image.bbox,
+                caption=caption,
+                caption_page=caption_page,
+                caption_confidence=confidence,
+                association_method=method,
+                understanding=description,
+                understanding_status=NULL_UNDERSTANDING if description is None else "described",
+                understanding_adapter=understander.name,
+            )
+        )
     return tuple(figures)

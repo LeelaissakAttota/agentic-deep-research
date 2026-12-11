@@ -21,9 +21,7 @@ from deep_research.persistence.contracts import (
 )
 
 _WORD_PATTERN = re.compile(r"[\w]+", re.UNICODE)
-_STOP_WORDS = frozenset(
-    {"a", "an", "and", "for", "in", "is", "of", "on", "or", "the", "to", "with"}
-)
+_STOP_WORDS = frozenset({"a", "an", "and", "for", "in", "is", "of", "on", "or", "the", "to", "with"})
 
 
 class MemoryQuery(BaseModel):

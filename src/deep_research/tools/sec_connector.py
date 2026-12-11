@@ -119,8 +119,7 @@ async def fetch_json(
     for _ in range(max_redirects + 1):
         if not url_validator(url):
             raise _FetchFailure("blocked_url", "SEC data URL rejected by the SSRF guard")
-        async with client.stream("GET", url, headers={"User-Agent": USER_AGENT},
-                                 timeout=timeout, follow_redirects=False) as response:
+        async with client.stream("GET", url, headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=False) as response:
             if not peer_is_public(response):
                 raise _FetchFailure("blocked_peer", "connected peer is not a public address")
             if response.is_redirect:
@@ -168,16 +167,24 @@ def _filings(body: Any, cik: str, form: str | None, limit: int) -> list[dict[str
         if form and filing_form.upper() != form:
             continue
         url = f"{FILING_INDEX_ROOT}{int(cik)}/{accession.replace('-', '')}/{document}"
-        rows.append(hit(
-            title=f"{company or cik} - {filing_form} filed {filing_date}",
-            url=url,
-            snippet=f"{filing_form} filing submitted {filing_date} (accession {accession}).",
-            content=(f"{company or cik} filed form {filing_form} on {filing_date}; "
-                     f"accession {accession}; primary document {document}."),
-            source_type="structured_data", provider="sec_edgar", cik=cik, company=company,
-            form=filing_form, filing_date=filing_date, accession_number=accession,
-            primary_document=document,
-        ))
+        rows.append(
+            hit(
+                title=f"{company or cik} - {filing_form} filed {filing_date}",
+                url=url,
+                snippet=f"{filing_form} filing submitted {filing_date} (accession {accession}).",
+                content=(
+                    f"{company or cik} filed form {filing_form} on {filing_date}; accession {accession}; primary document {document}."
+                ),
+                source_type="structured_data",
+                provider="sec_edgar",
+                cik=cik,
+                company=company,
+                form=filing_form,
+                filing_date=filing_date,
+                accession_number=accession,
+                primary_document=document,
+            )
+        )
         if len(rows) >= limit:
             break
     if not rows:
@@ -188,9 +195,16 @@ def _filings(body: Any, cik: str, form: str | None, limit: int) -> list[dict[str
 class SecFilingsConnectorTool(Tool):
     """Keyless, opt-in question-driven connector; off unless ``enabled=True``."""
 
-    def __init__(self, *, enabled: bool = False, http_client: httpx.AsyncClient | None = None,
-                 timeout: float = 15.0, max_bytes: int = 2_000_000, max_redirects: int = 2,
-                 url_validator: Any = is_sec_data_url) -> None:
+    def __init__(
+        self,
+        *,
+        enabled: bool = False,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        max_bytes: int = 2_000_000,
+        max_redirects: int = 2,
+        url_validator: Any = is_sec_data_url,
+    ) -> None:
         self._enabled = enabled
         self._client = http_client
         self._timeout = timeout
@@ -206,15 +220,25 @@ class SecFilingsConnectorTool(Tool):
         return ToolDefinition(
             identifier=SEC_CONNECTOR_ID,
             name="SEC EDGAR Filings",
-            description=(f"{JUSTIFYING_QUESTION} Reads recent filings for two companies from the "
-                         "keyless public SEC submissions API; no invented data."),
+            description=(
+                f"{JUSTIFYING_QUESTION} Reads recent filings for two companies from the "
+                "keyless public SEC submissions API; no invented data."
+            ),
             modality=Modality.STRUCTURED_DATA,
             capabilities=[ToolCapability.SEARCH, ToolCapability.READ],
             input_schema=SecFilingsInput,
             output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="HIGH",
-            metadata={"source_type": "structured_data", "justification_question": JUSTIFYING_QUESTION,
-                      "opt_in": True, "keyless": True, "enabled": self._enabled},
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="HIGH",
+            metadata={
+                "source_type": "structured_data",
+                "justification_question": JUSTIFYING_QUESTION,
+                "opt_in": True,
+                "keyless": True,
+                "enabled": self._enabled,
+            },
         )
 
     async def health_check(self) -> bool:
@@ -224,13 +248,11 @@ class SecFilingsConnectorTool(Tool):
     async def execute(self, request: ToolRequest) -> ToolResult:
         start = time.monotonic()
         if not self._enabled:
-            return fail(SEC_CONNECTOR_ID, start,
-                        "SEC EDGAR connector is disabled; opt in explicitly to enable it.", "disabled")
+            return fail(SEC_CONNECTOR_ID, start, "SEC EDGAR connector is disabled; opt in explicitly to enable it.", "disabled")
         try:
             params = SecFilingsInput.model_validate(request.parameters)
         except ValidationError as exc:
-            return fail(SEC_CONNECTOR_ID, start, f"Invalid SEC connector input: {exc.errors()[0]['msg']}",
-                        "invalid_input")
+            return fail(SEC_CONNECTOR_ID, start, f"Invalid SEC connector input: {exc.errors()[0]['msg']}", "invalid_input")
         client = self._client or httpx.AsyncClient()
         rows: list[dict[str, str]] = []
         errors: dict[str, str] = {}
@@ -238,8 +260,12 @@ class SecFilingsConnectorTool(Tool):
             for cik in (params.cik_a, params.cik_b):
                 try:
                     body = await fetch_json(
-                        submissions_url(cik), client, timeout=self._timeout, max_bytes=self._max_bytes,
-                        max_redirects=self._max_redirects, url_validator=self._validate,
+                        submissions_url(cik),
+                        client,
+                        timeout=self._timeout,
+                        max_bytes=self._max_bytes,
+                        max_redirects=self._max_redirects,
+                        url_validator=self._validate,
                     )
                     rows.extend(_filings(body, cik, params.form, params.limit))
                 except _FetchFailure as exc:
@@ -256,9 +282,14 @@ class SecFilingsConnectorTool(Tool):
                 await client.aclose()
         if not rows:
             kind = next(iter(errors.values()), "unavailable")
-            return fail(SEC_CONNECTOR_ID, start,
-                        "SEC EDGAR returned no usable filings; no data was fabricated.",
-                        kind, provider="sec_edgar", provider_errors=errors)
+            return fail(
+                SEC_CONNECTOR_ID,
+                start,
+                "SEC EDGAR returned no usable filings; no data was fabricated.",
+                kind,
+                provider="sec_edgar",
+                provider_errors=errors,
+            )
         return ok(SEC_CONNECTOR_ID, start, rows, "sec_edgar", errors)
 
 

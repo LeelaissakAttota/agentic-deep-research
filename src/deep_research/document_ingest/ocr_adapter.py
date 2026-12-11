@@ -72,8 +72,9 @@ class FreeOcrAdapter:
         if result is None or not str(result.text).strip():
             return None
         engine = str(result.engine)
-        lines = tuple(OcrLine(text=line.strip(), bbox=None, confidence=result.confidence)
-                      for line in result.text.splitlines() if line.strip())
+        lines = tuple(
+            OcrLine(text=line.strip(), bbox=None, confidence=result.confidence) for line in result.text.splitlines() if line.strip()
+        )
         package = _PACKAGES.get(engine)
         engine_version: str | None = None
         if package:
@@ -81,8 +82,14 @@ class FreeOcrAdapter:
                 engine_version = version(package)
             except PackageNotFoundError:
                 engine_version = None
-        return OcrPageResult(page=page, lines=lines, engine_name=engine, engine_version=engine_version,
-                             mean_confidence=result.confidence, coords_available=False)
+        return OcrPageResult(
+            page=page,
+            lines=lines,
+            engine_name=engine,
+            engine_version=engine_version,
+            mean_confidence=result.confidence,
+            coords_available=False,
+        )
 
 
 def resolve_ocr_adapter(preferred: str | None = None) -> OcrAdapter:
@@ -105,9 +112,14 @@ def pages_needing_ocr(page_texts: tuple[str, ...], min_chars: int = MIN_PAGE_CHA
     return tuple(number for number, text in enumerate(page_texts, 1) if len(text.strip()) < min_chars)
 
 
-def ocr_blocks(doc_id: str, adapter: OcrAdapter, page_texts: tuple[str, ...],
-               images_by_page: dict[int, list[bytes]], start_ord: int,
-               min_chars: int = MIN_PAGE_CHARS) -> tuple[list[Block], str, str | None, str | None]:
+def ocr_blocks(
+    doc_id: str,
+    adapter: OcrAdapter,
+    page_texts: tuple[str, ...],
+    images_by_page: dict[int, list[bytes]],
+    start_ord: int,
+    min_chars: int = MIN_PAGE_CHARS,
+) -> tuple[list[Block], str, str | None, str | None]:
     """OCR image-only pages. Returns (blocks, status, engine, engine_version)."""
 
     needed = pages_needing_ocr(page_texts, min_chars)
@@ -128,18 +140,30 @@ def ocr_blocks(doc_id: str, adapter: OcrAdapter, page_texts: tuple[str, ...],
             succeeded += 1
             engine, engine_version = result.engine_name, result.engine_version
             for line in result.lines:
-                confidence = line.confidence if line.confidence is not None else (
-                    result.mean_confidence if result.mean_confidence is not None else 0.5)
-                blocks.append(Block(
-                    doc_id=doc_id, page=page, ord=ord_index, section="", text=line.text,
-                    extraction_method=OCR, confidence=confidence, bbox=line.bbox,
-                    provenance={
-                        "source": "ocr", "engine": result.engine_name,
-                        "engine_version": str(result.engine_version or "unknown"),
-                        "coords": "available" if result.coords_available else "unavailable",
-                        "page": str(page),
-                    },
-                ))
+                confidence = (
+                    line.confidence
+                    if line.confidence is not None
+                    else (result.mean_confidence if result.mean_confidence is not None else 0.5)
+                )
+                blocks.append(
+                    Block(
+                        doc_id=doc_id,
+                        page=page,
+                        ord=ord_index,
+                        section="",
+                        text=line.text,
+                        extraction_method=OCR,
+                        confidence=confidence,
+                        bbox=line.bbox,
+                        provenance={
+                            "source": "ocr",
+                            "engine": result.engine_name,
+                            "engine_version": str(result.engine_version or "unknown"),
+                            "coords": "available" if result.coords_available else "unavailable",
+                            "page": str(page),
+                        },
+                    )
+                )
                 ord_index += 1
     if succeeded == 0:
         return [], OCR_UNAVAILABLE, None, None

@@ -61,8 +61,7 @@ def materialize_report_evidence(snapshot: ResearchSessionSnapshot) -> ResearchSe
     sources = {s.id: s for s in snapshot.sources}
     evidence = {e.id: e for e in snapshot.evidence}
     title = str(report.get("title") or snapshot.request.objective)[:300]
-    report_src = Source(id=uuid5(ns, "report"), title=title, description=snapshot.request.objective[:500],
-                        metadata={"origin": "report"})
+    report_src = Source(id=uuid5(ns, "report"), title=title, description=snapshot.request.objective[:500], metadata={"origin": "report"})
     sources.setdefault(report_src.id, report_src)
 
     def add(key: str, content: str, source_id: UUID, kind: str) -> None:
@@ -82,8 +81,12 @@ def materialize_report_evidence(snapshot: ResearchSessionSnapshot) -> ResearchSe
             continue
         ctitle = str(cite.get("title") or "")
         try:
-            src = Source(id=uuid5(ns, f"cite:{cite.get('url') or ctitle}"), url=cite.get("url") or None,
-                         title=ctitle or None, metadata={"origin": "citation"})
+            src = Source(
+                id=uuid5(ns, f"cite:{cite.get('url') or ctitle}"),
+                url=cite.get("url") or None,
+                title=ctitle or None,
+                metadata={"origin": "citation"},
+            )
         except ValidationError:
             src = Source(id=uuid5(ns, f"cite:{ctitle}"), title=ctitle or None, metadata={"origin": "citation"})
         sources.setdefault(src.id, src)
@@ -141,6 +144,5 @@ def build_long_term_memory(mode: str, memory_dir: str | Path) -> LongTermMemory 
     from deep_research.memory.reranker import get_reranker
     from deep_research.memory.vector_store import get_vector_store
 
-    memory = SemanticResearchMemory(repo, embedder=get_embedder(), store=get_vector_store(base / "vector_store"),
-                                    reranker=get_reranker())
+    memory = SemanticResearchMemory(repo, embedder=get_embedder(), store=get_vector_store(base / "vector_store"), reranker=get_reranker())
     return LongTermMemory("semantic", IndexingSessionRepository(repo, memory), memory)

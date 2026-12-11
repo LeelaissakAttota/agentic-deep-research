@@ -49,8 +49,7 @@ def _run_batch(gateway: ModelGateway, count: int) -> list[ModelResponse]:
     return asyncio.run(run())
 
 
-def run_model_concurrency_benchmark(*, calls: int = 8, delay: float = 0.02, repeats: int = 7,
-                                    max_concurrent: int = 2) -> dict[str, Any]:
+def run_model_concurrency_benchmark(*, calls: int = 8, delay: float = 0.02, repeats: int = 7, max_concurrent: int = 2) -> dict[str, Any]:
     """Measure unbounded vs bounded parallel fake model calls; return structured observations."""
     results: dict[str, list[float]] = {"unbounded": [], "bounded": []}
     peaks: dict[str, list[int]] = {"unbounded": [], "bounded": []}

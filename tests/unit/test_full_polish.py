@@ -30,13 +30,15 @@ from deep_research.tools.tool import Tool, ToolRequest, ToolResult
 from tests.unit.test_multimodal_tools import make_pdf, pdf_url
 
 KEY = "sk-or-test-SECRET-never-on-disk"
-MODELS = {"data": [
-    {"id": "slow/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 900_000},
-    {"id": "fast/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 8_000},
-    {"id": "busy/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 500_000},
-    {"id": "vis/a:free", "architecture": {"input_modalities": ["text", "image"]}, "context_length": 100_000},
-    {"id": "paid/x", "architecture": {"input_modalities": ["text"]}, "context_length": 1},
-]}
+MODELS = {
+    "data": [
+        {"id": "slow/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 900_000},
+        {"id": "fast/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 8_000},
+        {"id": "busy/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 500_000},
+        {"id": "vis/a:free", "architecture": {"input_modalities": ["text", "image"]}, "context_length": 100_000},
+        {"id": "paid/x", "architecture": {"input_modalities": ["text"]}, "context_length": 1},
+    ]
+}
 
 
 def run(coro: Any) -> Any:
@@ -71,12 +73,19 @@ class Clock:
 
 
 def catalog(api: Api, path: Path, clock: Clock, probe: int = 3) -> OpenRouterFreeModelCatalog:
-    return OpenRouterFreeModelCatalog(api_key=SecretStr(KEY), http_client=httpx.AsyncClient(transport=httpx.MockTransport(api)),
-                                      cache_path=path, probe_count=probe, probe_timeout=2.0, clock=clock,
-                                      cache_ttl_seconds=21_600)
+    return OpenRouterFreeModelCatalog(
+        api_key=SecretStr(KEY),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(api)),
+        cache_path=path,
+        probe_count=probe,
+        probe_timeout=2.0,
+        clock=clock,
+        cache_ttl_seconds=21_600,
+    )
 
 
 # -- 1) persisted, probed selection -------------------------------------------------
+
 
 def test_first_run_probes_picks_fastest_and_persists_without_key(tmp_path: Path) -> None:
     path, clock, api = tmp_path / "cache" / "models.json", Clock(), Api()
@@ -162,6 +171,7 @@ def test_cache_path_resolution(tmp_path: Path) -> None:
 
 # -- 3) image-only PDFs ---------------------------------------------------------------
 
+
 def scanned_pdf() -> bytes:
     img = Image.new("RGB", (120, 80), "white")
     buf = io.BytesIO()
@@ -218,6 +228,7 @@ def test_text_pdf_exposes_pages() -> None:
 
 # -- 2) attachments are primary sources ----------------------------------------------
 
+
 def pdf_output(text_pages: list[str]) -> dict[str, Any]:
     return pdf_run(PdfReaderTool(), make_pdf(text_pages)).output  # type: ignore[no-any-return]
 
@@ -248,8 +259,11 @@ class Search(Tool):
     async def execute(self, request: ToolRequest) -> ToolResult:
         if not self.ok:
             return ToolResult(success=False, error="blocked", tool_name="web_search", metadata={})
-        return ToolResult(success=True, tool_name="web_search", output={"results": [
-            {"url": "https://web.example/a", "title": "Web A", "snippet": "web context about reactors"}]})
+        return ToolResult(
+            success=True,
+            tool_name="web_search",
+            output={"results": [{"url": "https://web.example/a", "title": "Web A", "snippet": "web context about reactors"}]},
+        )
 
 
 class Fetch(Search):
@@ -274,10 +288,14 @@ class Recorder(ModelGateway):
 
 
 def live_task(entries: list[dict[str, Any]]) -> ResearchTask:
-    return ResearchTask(plan_id=uuid4(), description="d", objective="Identify the risks relevant to q",
-                        assigned_tool="web_search", tool_input={"query": "risks zephyr", "limit": 5},
-                        metadata={"attachment_context": entries, "question": "What does Zephyr-9 cost?",
-                                  "section": "Risks", "focus": "the risks only"})
+    return ResearchTask(
+        plan_id=uuid4(),
+        description="d",
+        objective="Identify the risks relevant to q",
+        assigned_tool="web_search",
+        tool_input={"query": "risks zephyr", "limit": 5},
+        metadata={"attachment_context": entries, "question": "What does Zephyr-9 cost?", "section": "Risks", "focus": "the risks only"},
+    )
 
 
 def test_live_agent_puts_attachment_first_in_prompt_and_sources() -> None:
@@ -309,12 +327,15 @@ def test_orchestrated_live_run_cites_attachment_and_handles_scan() -> None:
     gw = Recorder()
     app = ResearchApplication(Settings(_env_file=None, research_mode="live"))
     app._build_research_agent = lambda: LiveResearchAgent(  # type: ignore[method-assign]
-        search_tool=Search(), fetch_tool=Fetch(), gateway=gw,
-        media_tools={"pdf_reader": PdfReaderTool()})
-    sub = ResearchSubmission(objective="What are the cost risks of Zephyr-9?", attachments=[
-        ResearchAttachment(kind="pdf", data=pdf_url(make_pdf(["Reactor Zephyr-9 costs 4.2 billion"])), name="z.pdf"),
-        ResearchAttachment(kind="pdf", data=pdf_url(scanned_pdf()), name="scan.pdf"),
-    ])
+        search_tool=Search(), fetch_tool=Fetch(), gateway=gw, media_tools={"pdf_reader": PdfReaderTool()}
+    )
+    sub = ResearchSubmission(
+        objective="What are the cost risks of Zephyr-9?",
+        attachments=[
+            ResearchAttachment(kind="pdf", data=pdf_url(make_pdf(["Reactor Zephyr-9 costs 4.2 billion"])), name="z.pdf"),
+            ResearchAttachment(kind="pdf", data=pdf_url(scanned_pdf()), name="scan.pdf"),
+        ],
+    )
     resp = run(app.submit(sub))
     report = resp.report or {}
     assert resp.status == "completed", resp.error
@@ -328,6 +349,7 @@ def test_orchestrated_live_run_cites_attachment_and_handles_scan() -> None:
 
 # -- 4) concise headings --------------------------------------------------------------
 
+
 def test_planner_sections_from_question_keywords() -> None:
     q = "What are the main benefits and risks of small modular nuclear reactors?"
     req = ResearchRequest(objective=q)
@@ -336,8 +358,7 @@ def test_planner_sections_from_question_keywords() -> None:
     assert all(q not in t.metadata["section"] for t in plan.tasks)
     assert plan.tasks[1].tool_input["query"].startswith("benefits")
     # no false positive on "construction"/"consider"; generic questions get default aspects
-    assert [a[0] for a in detect_aspects("Consider construction of bridges")] == [
-        "Recent developments", "Significance and impact"]
+    assert [a[0] for a in detect_aspects("Consider construction of bridges")] == ["Recent developments", "Significance and impact"]
     assert [a[0] for a in detect_aspects("solar pros and cons")] == ["Benefits", "Risks"]
 
 
@@ -350,9 +371,15 @@ def test_section_heading_fallbacks() -> None:
 
 def test_report_uses_sections_not_question() -> None:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "objective": "Understand the fundamentals of What is X?", "section": "Fundamentals", "summary": "X [1].",
-        "model_id": "m:free", "sources": [{"source_id": "1", "url": "https://x.example", "title": "X"}]}]
+    state.metadata["live_findings"] = [
+        {
+            "objective": "Understand the fundamentals of What is X?",
+            "section": "Fundamentals",
+            "summary": "X [1].",
+            "model_id": "m:free",
+            "sources": [{"source_id": "1", "url": "https://x.example", "title": "X"}],
+        }
+    ]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "s"}))
     body = str(report["content"]).split("\n\n", 1)[-1]
     assert body.startswith("## Fundamentals\n\nX [1].")
@@ -381,19 +408,31 @@ def test_gateway_falls_back_on_null_content_and_error_body() -> None:
 
 def test_report_normalizes_fullwidth_citations() -> None:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "section": "Benefits", "summary": "Cuts time to 31\u202fmonths\u30101\u3011\u30102\u3011.", "model_id": "m:free",
-        "sources": [{"source_id": "a", "url": None, "title": "k.pdf (attached pdf, p.1)", "kind": "attachment", "page": 1},
-                    {"source_id": "b", "url": "https://w.example", "title": "W"}]}]
+    state.metadata["live_findings"] = [
+        {
+            "section": "Benefits",
+            "summary": "Cuts time to 31\u202fmonths\u30101\u3011\u30102\u3011.",
+            "model_id": "m:free",
+            "sources": [
+                {"source_id": "a", "url": None, "title": "k.pdf (attached pdf, p.1)", "kind": "attachment", "page": 1},
+                {"source_id": "b", "url": "https://w.example", "title": "W"},
+            ],
+        }
+    ]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "s"}))
     assert "31 months[1, 2]." in report["content"] and "[1] k.pdf (attached pdf, p.1) - user attachment" in report["content"]
 
 
 def test_attachment_description_headings_flattened() -> None:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "kind": "attachment", "section": "Attached pdf: s.pdf", "summary": "Intro\n---\n### Transcription\ntext",
-        "attachment": {"page_count": 1, "has_text": False, "note": "no extractable text", "image_count": 1},
-        "sources": [{"source_id": "a", "url": None, "title": "s.pdf", "kind": "attachment"}]}]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "attachment",
+            "section": "Attached pdf: s.pdf",
+            "summary": "Intro\n---\n### Transcription\ntext",
+            "attachment": {"page_count": 1, "has_text": False, "note": "no extractable text", "image_count": 1},
+            "sources": [{"source_id": "a", "url": None, "title": "s.pdf", "kind": "attachment"}],
+        }
+    ]
     content = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "s"}))["content"]
     assert "**Transcription**" in content and "###" not in content and "\n---" not in content

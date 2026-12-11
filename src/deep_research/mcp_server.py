@@ -19,19 +19,29 @@ from deep_research.rag.service import build_service
 
 PROTOCOL_VERSION = "2025-06-18"
 READ_ONLY_TOOLS = (
-    {"name": "rag_search", "description": "Hybrid BM25+vector search over indexed reports (advisory).",
-     "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "k": {"type": "integer"}},
-                     "required": ["query"]}},
-    {"name": "list_runs", "description": "List saved research runs (run_id, status, objective).",
-     "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "get_report", "description": "Read one saved report by run id.",
-     "inputSchema": {"type": "object", "properties": {"run_id": {"type": "string"}}, "required": ["run_id"]}},
-    {"name": "rag_status", "description": "Resolved RAG index and embedding status.",
-     "inputSchema": {"type": "object", "properties": {}}},
+    {
+        "name": "rag_search",
+        "description": "Hybrid BM25+vector search over indexed reports (advisory).",
+        "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "k": {"type": "integer"}}, "required": ["query"]},
+    },
+    {
+        "name": "list_runs",
+        "description": "List saved research runs (run_id, status, objective).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_report",
+        "description": "Read one saved report by run id.",
+        "inputSchema": {"type": "object", "properties": {"run_id": {"type": "string"}}, "required": ["run_id"]},
+    },
+    {"name": "rag_status", "description": "Resolved RAG index and embedding status.", "inputSchema": {"type": "object", "properties": {}}},
 )
 WRITE_TOOLS = (
-    {"name": "rag_backfill", "description": "Reindex saved reports (write; requires ADR_MCP_WRITE=true).",
-     "inputSchema": {"type": "object", "properties": {"force": {"type": "boolean"}}}},
+    {
+        "name": "rag_backfill",
+        "description": "Reindex saved reports (write; requires ADR_MCP_WRITE=true).",
+        "inputSchema": {"type": "object", "properties": {"force": {"type": "boolean"}}},
+    },
 )
 
 
@@ -57,11 +67,25 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
             return {"error": "RAG is not available (ADR_RAG_ENABLED / rag extra)"}
         k = args.get("k")
         hits = service.search(query, k=int(k) if isinstance(k, int) else None)
-        return {"hits": [{"text": h.chunk.text, "run_id": h.chunk.run_id, "kind": h.chunk.kind,
-                          "source_id": h.chunk.source_id, "score": round(float(h.score), 6)} for h in hits]}
+        return {
+            "hits": [
+                {
+                    "text": h.chunk.text,
+                    "run_id": h.chunk.run_id,
+                    "kind": h.chunk.kind,
+                    "source_id": h.chunk.source_id,
+                    "score": round(float(h.score), 6),
+                }
+                for h in hits
+            ]
+        }
     if name == "list_runs":
-        return {"runs": [{"run_id": r.get("run_id"), "status": r.get("status"),
-                          "objective": (r.get("params") or {}).get("objective")} for r in _store().list()]}
+        return {
+            "runs": [
+                {"run_id": r.get("run_id"), "status": r.get("status"), "objective": (r.get("params") or {}).get("objective")}
+                for r in _store().list()
+            ]
+        }
     if name == "get_report":
         run = _store().get(str(args.get("run_id") or ""))
         if not run:
@@ -88,9 +112,15 @@ def handle(message: dict[str, Any]) -> dict[str, Any] | None:
     if method.startswith("notifications/"):
         return None
     if method == "initialize":
-        return {"jsonrpc": "2.0", "id": msg_id,
-                "result": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {}},
-                           "serverInfo": {"name": "agentic-deep-research", "version": "1.3.0"}}}
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "agentic-deep-research", "version": "1.3.0"},
+            },
+        }
     if method == "tools/list":
         tools = list(READ_ONLY_TOOLS) + (list(WRITE_TOOLS) if write_enabled() else [])
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": tools}}
@@ -98,8 +128,11 @@ def handle(message: dict[str, Any]) -> dict[str, Any] | None:
         raw_params = message.get("params")
         params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
         payload = call_tool(str(params.get("name") or ""), params.get("arguments") if isinstance(params.get("arguments"), dict) else {})
-        return {"jsonrpc": "2.0", "id": msg_id, "result": {"content": [
-            {"type": "text", "text": json.dumps(payload, ensure_ascii=False, default=str)}]}}
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, default=str)}]},
+        }
     return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": "method not found"}}
 
 
@@ -121,8 +154,7 @@ def main() -> int:
         try:
             message = json.loads(line)
         except ValueError:
-            print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}),
-                  flush=True)
+            print(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}), flush=True)
             continue
         if not isinstance(message, dict):
             continue

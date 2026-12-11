@@ -21,8 +21,19 @@ from deep_research.control.service import DeepResearchControl, _attachments
 from deep_research.core.config import Settings
 from deep_research.dashboard import core
 from deep_research.dashboard.core import (
-    ControlClient, ControlError, RunStore, build_attachment, citations, claims, local_time, merge_runs,
-    preview_text, provider_health, run_stats, shorten, stage_rows,
+    ControlClient,
+    ControlError,
+    RunStore,
+    build_attachment,
+    citations,
+    claims,
+    local_time,
+    merge_runs,
+    preview_text,
+    provider_health,
+    run_stats,
+    shorten,
+    stage_rows,
 )
 
 TOKEN = "d" * 32
@@ -36,8 +47,9 @@ def api(tmp_path: Path) -> ControlClient:
     test_client = TestClient(app)
 
     def handler(request: httpx.Request) -> httpx.Response:
-        resp = test_client.request(request.method, request.url.path, params=request.url.params,
-                                   headers=dict(request.headers), content=request.content)
+        resp = test_client.request(
+            request.method, request.url.path, params=request.url.params, headers=dict(request.headers), content=request.content
+        )
         return httpx.Response(resp.status_code, content=resp.content, headers=resp.headers)
 
     return ControlClient("http://test", TOKEN, transport=httpx.MockTransport(handler))
@@ -45,6 +57,7 @@ def api(tmp_path: Path) -> ControlClient:
 
 def _wait(api: ControlClient, run_id: str, pred: Any, timeout: float = 15.0) -> dict[str, Any]:
     import time
+
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         run = api.get_run(run_id)
@@ -117,8 +130,12 @@ def test_service_attachment_validation() -> None:
 
 def test_run_store_persists_and_drops_attachment_bytes(tmp_path: Path) -> None:
     store = RunStore(tmp_path / "runs")
-    run = {"run_id": "abc123", "status": "completed", "created_at": "2026-10-24T10:00:00+00:00",
-           "params": {"objective": "q", "attachments": [{"kind": "pdf", "name": "f.pdf", "data": "data:xx"}]}}
+    run = {
+        "run_id": "abc123",
+        "status": "completed",
+        "created_at": "2026-10-24T10:00:00+00:00",
+        "params": {"objective": "q", "attachments": [{"kind": "pdf", "name": "f.pdf", "data": "data:xx"}]},
+    }
     store.save(run)
     store.save({"run_id": "zzz", "created_at": "2026-10-24T11:00:00+00:00"})
     again = RunStore(tmp_path / "runs")
@@ -158,8 +175,10 @@ def test_run_store_surfaces_persistent_permissionerror(tmp_path: Path, monkeypat
 
 
 def test_merge_runs_prefers_live() -> None:
-    stored = [{"run_id": "a", "status": "running", "created_at": "1", "result": {"x": 1}},
-              {"run_id": "b", "status": "completed", "created_at": "0"}]
+    stored = [
+        {"run_id": "a", "status": "running", "created_at": "1", "result": {"x": 1}},
+        {"run_id": "b", "status": "completed", "created_at": "0"},
+    ]
     live = [{"run_id": "a", "status": "completed", "created_at": "1"}]
     merged = merge_runs(live, stored)
     assert merged[0]["status"] == "completed" and merged[0]["result"] == {"x": 1}
@@ -168,21 +187,38 @@ def test_merge_runs_prefers_live() -> None:
 
 def test_display_helpers() -> None:
     assert shorten("a " * 200, 20).endswith("…") and len(shorten("a " * 200, 20)) <= 20
-    rows = stage_rows([{"index": 0, "step_id": "s", "kind": "planning", "name": "planning (iteration 0)",
-                        "state": "pending_approval", "risk": "low"},
-                       {"index": 1, "kind": "mystery", "state": "failed", "error": "boom"}])
+    rows = stage_rows(
+        [
+            {"index": 0, "step_id": "s", "kind": "planning", "name": "planning (iteration 0)", "state": "pending_approval", "risk": "low"},
+            {"index": 1, "kind": "mystery", "state": "failed", "error": "boom"},
+        ]
+    )
     assert rows[0].awaiting and rows[0].icon == "!" and rows[0].agent == "planning_agent"
     assert rows[1].label == "Mystery" and "boom" in rows[1].detail
-    report = {"content": "## Head\n- Attached pdf: x\nBody **bold** [1]", "citations": [
-        {"number": 1, "title": "T", "url": None, "kind": "attachment", "page": 2}, "junk"],
-        "claims": [{"text": "C", "evidence_ids": ["e"], "confidence": 0.8}], "evidence_gathered": ["e"]}
+    report = {
+        "content": "## Head\n- Attached pdf: x\nBody **bold** [1]",
+        "citations": [{"number": 1, "title": "T", "url": None, "kind": "attachment", "page": 2}, "junk"],
+        "claims": [{"text": "C", "evidence_ids": ["e"], "confidence": 0.8}],
+        "evidence_gathered": ["e"],
+    }
     assert preview_text(report["content"]) == "Body bold [1]"
-    assert citations(report) == [{"number": 1, "title": "T", "url": None, "kind": "attachment", "page": 2,
-                                 "credibility": {"score": 0.85, "label": "Provided", "reason": "user-attached file (primary material)"}}]
+    assert citations(report) == [
+        {
+            "number": 1,
+            "title": "T",
+            "url": None,
+            "kind": "attachment",
+            "page": 2,
+            "credibility": {"score": 0.85, "label": "Provided", "reason": "user-attached file (primary material)"},
+        }
+    ]
     assert [(c["text"], c["citations"], c["label"]) for c in claims(report)] == [("Body bold", [1], "Medium")]
     assert claims({"claims": report["claims"]}) == [{"text": "C", "evidence": 1, "confidence": "80%"}]
-    run = {"status": "waiting_approval", "step_count": 3,
-           "result": {"report": report, "runtime": {"usage": {"tool_calls": 2, "model_calls": 1, "elapsed_seconds": 4.25}}}}
+    run = {
+        "status": "waiting_approval",
+        "step_count": 3,
+        "result": {"report": report, "runtime": {"usage": {"tool_calls": 2, "model_calls": 1, "elapsed_seconds": 4.25}}},
+    }
     assert run_stats(run) == {"status": "Waiting Approval", "steps": "3", "calls": "3", "evidence": "1", "elapsed": "4.2 s"}
     assert run_stats({})["calls"] == "–"
     assert local_time("bad")[:3] == "bad"
@@ -214,8 +250,11 @@ def test_app_smoke_renders_every_page(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
     RunStore(tmp_path).save(_run("abc123", cites=2, atts=["pdf"]))
     views = [{"page": p} for p in ("dashboard", "new", "researches", "knowledge", "sources", "tools", "settings", "bogus")]
-    views += [{"page": "researches", "run": "abc123", "view": "report"}, {"page": "new", "run": "abc123", "view": "live"},
-              {"page": "researches", "run": "missing", "view": "report"}]
+    views += [
+        {"page": "researches", "run": "abc123", "view": "report"},
+        {"page": "new", "run": "abc123", "view": "live"},
+        {"page": "researches", "run": "missing", "view": "report"},
+    ]
     for q in views:
         at = testing.AppTest.from_file(str(ROOT / "src/deep_research/dashboard/app.py"), default_timeout=30)
         for k, v in q.items():
@@ -228,13 +267,27 @@ def test_app_smoke_renders_every_page(tmp_path: Path, monkeypatch: pytest.Monkey
 
 # ----- v2 aggregates -------------------------------------------------------------------------------
 
-def _run(rid: str, status: str = "completed", *, cites: int = 0, mode: str = "offline",
-         atts: list[str] | None = None, elapsed: float | None = 30.0) -> dict[str, Any]:
-    report = {"content": "# R\nPrice is $4,000.", "claims": [{"text": "c", "confidence": 0.8, "evidence_ids": ["e"]}],
-              "citations": [{"number": i + 1, "title": f"S{i}", "url": f"https://www.site{i}.org/p"} for i in range(cites)]}
-    run: dict[str, Any] = {"run_id": rid, "status": status, "created_at": f"2026-10-24T10:0{len(rid) % 9}:00+00:00",
-                           "params": {"objective": f"Q {rid}", "mode": mode,
-                                      "attachments": [{"kind": k, "name": f"f.{k}"} for k in atts or []]}}
+
+def _run(
+    rid: str,
+    status: str = "completed",
+    *,
+    cites: int = 0,
+    mode: str = "offline",
+    atts: list[str] | None = None,
+    elapsed: float | None = 30.0,
+) -> dict[str, Any]:
+    report = {
+        "content": "# R\nPrice is $4,000.",
+        "claims": [{"text": "c", "confidence": 0.8, "evidence_ids": ["e"]}],
+        "citations": [{"number": i + 1, "title": f"S{i}", "url": f"https://www.site{i}.org/p"} for i in range(cites)],
+    }
+    run: dict[str, Any] = {
+        "run_id": rid,
+        "status": status,
+        "created_at": f"2026-10-24T10:0{len(rid) % 9}:00+00:00",
+        "params": {"objective": f"Q {rid}", "mode": mode, "attachments": [{"kind": k, "name": f"f.{k}"} for k in atts or []]},
+    }
     if status == "completed":
         run["result"] = {"report": report, "runtime": {"usage": {"elapsed_seconds": elapsed}}}
     return run
@@ -242,8 +295,12 @@ def _run(rid: str, status: str = "completed", *, cites: int = 0, mode: str = "of
 
 def test_summary_counts_only_real_runs() -> None:
     assert core.summary([])["total"] == 0 and core.summary([])["avg"] == "–"
-    runs = [_run("a", elapsed=30), _run("b", elapsed=90), _run("c", "failed"),
-            {**_run("d", "waiting_approval"), "pending_approvals": ["s1"]}]
+    runs = [
+        _run("a", elapsed=30),
+        _run("b", elapsed=90),
+        _run("c", "failed"),
+        {**_run("d", "waiting_approval"), "pending_approvals": ["s1"]},
+    ]
     s = core.summary(runs)
     assert (s["total"], s["completed"], s["active"], s["failed"], s["awaiting"]) == (4, 2, 1, 1, 1)
     assert s["success_rate"] == "50%" and s["avg"] == "1.0 min" and s["timed"] == 2
@@ -332,6 +389,7 @@ def test_attachment_from_url_files_pages_and_ssrf() -> None:
     with pytest.raises(ValueError, match="https"):
         core.attachment_from_url("ftp://ex.org/a.pdf", transport=tr)
 
+
 def test_md_safe_needs_detail_and_ist_display(monkeypatch: pytest.MonkeyPatch) -> None:
     assert core.md_safe("from $4,000 to $7,000") == r"from \$4,000 to \$7,000"
     assert core.md_safe(r"already \$5") == r"already \$5"
@@ -353,10 +411,24 @@ def test_live_feed_splits_sources_and_terminal_lines() -> None:
 
     logs = [
         {"seq": 0, "at": "2026-10-24T06:00:00+00:00", "level": "info", "message": "run started"},
-        {"seq": 1, "at": "2026-10-24T06:00:01+00:00", "level": "info", "message": "search: ocean co2",
-         "event": "search", "query": "ocean co2"},
-        {"seq": 2, "at": "2026-10-24T06:00:02+00:00", "level": "info", "message": "source: A <https://www.noaa.gov/a>",
-         "event": "source", "url": "https://www.noaa.gov/a", "title": "A", "snippet": "s"},
+        {
+            "seq": 1,
+            "at": "2026-10-24T06:00:01+00:00",
+            "level": "info",
+            "message": "search: ocean co2",
+            "event": "search",
+            "query": "ocean co2",
+        },
+        {
+            "seq": 2,
+            "at": "2026-10-24T06:00:02+00:00",
+            "level": "info",
+            "message": "source: A <https://www.noaa.gov/a>",
+            "event": "source",
+            "url": "https://www.noaa.gov/a",
+            "title": "A",
+            "snippet": "s",
+        },
         {"seq": 3, "at": "2026-10-24T06:00:03+00:00", "level": "info", "message": "source: B", "event": "source", "url": "", "title": "B"},
         {"seq": 4, "at": "2026-10-24T06:00:04+00:00", "level": "info", "message": "evaluator: COMPLETE", "event": "verdict"},
     ]
@@ -378,15 +450,21 @@ def test_control_gate_trace_logs_real_events() -> None:
         def log(self, message: str, **extra: object) -> None:
             got.append((message, dict(extra)))
 
-    ControlGate(FakeRun()).trace([  # type: ignore[arg-type]
-        {"event": "plan", "task": "Find data", "tool": "web_search"},
-        {"event": "search", "query": "q1"},
-        {"event": "source", "url": "https://x.org/p", "title": "Paper", "snippet": ""},
-        {"event": "verdict", "decision": "CONTINUE", "gaps": ["more data"]},
-    ])
+    ControlGate(FakeRun()).trace(
+        [  # type: ignore[arg-type]
+            {"event": "plan", "task": "Find data", "tool": "web_search"},
+            {"event": "search", "query": "q1"},
+            {"event": "source", "url": "https://x.org/p", "title": "Paper", "snippet": ""},
+            {"event": "verdict", "decision": "CONTINUE", "gaps": ["more data"]},
+        ]
+    )
     msgs = [m for m, _ in got]
-    assert msgs == ["plan task: Find data [web_search]", "search: q1", "source: Paper <https://x.org/p>",
-                    "evaluator: CONTINUE (gaps: more data)"]
+    assert msgs == [
+        "plan task: Find data [web_search]",
+        "search: q1",
+        "source: Paper <https://x.org/p>",
+        "evaluator: CONTINUE (gaps: more data)",
+    ]
     assert got[2][1]["url"] == "https://x.org/p" and "gaps" not in got[3][1]
 
 
@@ -395,9 +473,13 @@ def test_orchestrator_source_events_from_tool_result() -> None:
 
     from deep_research.core.orchestration.master_research_orchestrator import MasterResearchOrchestrator
 
-    result = SimpleNamespace(metadata={"queries": ["a", "b"]},
-                             output={"results": [{"url": "https://e.org", "title": "E"}, {"title": "no url"}],
-                                     "source_objects": [SimpleNamespace(url=None, title="report.pdf")]})
+    result = SimpleNamespace(
+        metadata={"queries": ["a", "b"]},
+        output={
+            "results": [{"url": "https://e.org", "title": "E"}, {"title": "no url"}],
+            "source_objects": [SimpleNamespace(url=None, title="report.pdf")],
+        },
+    )
     ev = MasterResearchOrchestrator._source_events(result)
     assert [x["event"] for x in ev] == ["search", "search", "source", "source", "source"]
     assert ev[2]["title"] == "report.pdf" and ev[2]["snippet"] == "attached file" and ev[3]["url"] == "https://e.org"
@@ -433,10 +515,13 @@ def test_sources_and_tools_pages_render_phase2_tools(tmp_path: Path, monkeypatch
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
     run = _run("p2run", cites=1)
     run["result"]["report"]["citations"].append(
-        {"number": 2, "title": "Attention paper", "url": "https://arxiv.org/abs/1706.03762", "kind": "academic"})
+        {"number": 2, "title": "Attention paper", "url": "https://arxiv.org/abs/1706.03762", "kind": "academic"}
+    )
     RunStore(tmp_path).save(run)
-    for page, expected in (("sources", ["Academic Search", "YouTube Transcripts", "Attention paper", "Academic ·"]),
-                           ("tools", ["Reddit Discussions", "Image Search"])):
+    for page, expected in (
+        ("sources", ["Academic Search", "YouTube Transcripts", "Attention paper", "Academic ·"]),
+        ("tools", ["Reddit Discussions", "Image Search"]),
+    ):
         at = testing.AppTest.from_file(str(ROOT / "src/deep_research/dashboard/app.py"), default_timeout=30)
         at.query_params["page"] = page
         at.run()

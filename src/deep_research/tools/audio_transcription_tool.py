@@ -215,6 +215,7 @@ class AudioTranscriptionTool(Tool):
             # stay with None (graceful degradation).
             from deep_research.core.config import settings
             from deep_research.core.provider_wiring import build_provider_gateway
+
             gateway = build_provider_gateway(settings, capability=ModelCapability.AUDIO_TRANSCRIPTION)
         self._gateway = gateway
 
@@ -441,10 +442,7 @@ class AudioTranscriptionTool(Tool):
         if len(audio_data) > _MAX_AUDIO_BYTES_ENCODED:
             return ToolResult(
                 success=False,
-                error=(
-                    f"Audio data exceeds the maximum allowed size "
-                    f"({_MAX_AUDIO_BYTES_ENCODED // (1024 * 1024)} MiB encoded)."
-                ),
+                error=(f"Audio data exceeds the maximum allowed size ({_MAX_AUDIO_BYTES_ENCODED // (1024 * 1024)} MiB encoded)."),
                 tool_name=AUDIO_TRANSCRIPTION_TOOL_ID,
                 execution_time_ms=_elapsed(start_ms),
                 metadata={
@@ -494,7 +492,7 @@ def _is_supported_audio_representation(audio_data: str) -> bool:
     # Recognised audio data URL?
     for prefix in _ALLOWED_AUDIO_PREFIXES:
         if stripped.lower().startswith(prefix.lower()):
-            b64_part = stripped[len(prefix):]
+            b64_part = stripped[len(prefix) :]
             return _is_valid_base64(b64_part)
 
     # Reject any other data: URL (unknown media type, or non-audio)
@@ -517,6 +515,7 @@ def _is_valid_base64(data: str) -> bool:
         return True
     except Exception:
         return False
+
 
 def _build_provenance(
     transcript: str,

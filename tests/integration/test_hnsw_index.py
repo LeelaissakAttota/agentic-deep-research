@@ -55,10 +55,12 @@ def hnsw_schema(pg_test_url: str, monkeypatch: pytest.MonkeyPatch):
 
 
 def _vector_type(conn: object) -> str:
-    row = conn.execute(sa.text(  # type: ignore[attr-defined]
-        "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
-        "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
-    )).first()
+    row = conn.execute(
+        sa.text(  # type: ignore[attr-defined]
+            "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+        )
+    ).first()
     if row is None:
         pg_skip("pgvector extension not installed on the test server")
     return str(row[0])
@@ -69,15 +71,24 @@ def _seed(conn: object, vector_type: str) -> None:
     rows = []
     for g in range(1, 1501):
         vector = [float(((g * (i + 1)) % 997) / 997.0) for i in range(_HNSW_INDEX_DIM)]
-        rows.append({
-            "id": f"chunk-{g}", "e": _vec_literal(vector), "o": g, "m": MODEL, "tn": TENANT,
-        })
-    conn.execute(sa.text(
-        f"INSERT INTO {TABLE} (chunk_id, session_id, run_id, model, source_url, kind, ord, "
-        f"title, section, chunk_text, citations, embedding, tenant_id) "
-        f"VALUES (:id, 'hnsw-session', 'hnsw-run', :m, 'https://example.test/x', 'report', :o, "
-        f"'t', 's', 'text', '[]', CAST(:e AS {vector_type}), :tn)"
-    ), rows)
+        rows.append(
+            {
+                "id": f"chunk-{g}",
+                "e": _vec_literal(vector),
+                "o": g,
+                "m": MODEL,
+                "tn": TENANT,
+            }
+        )
+    conn.execute(
+        sa.text(
+            f"INSERT INTO {TABLE} (chunk_id, session_id, run_id, model, source_url, kind, ord, "
+            f"title, section, chunk_text, citations, embedding, tenant_id) "
+            f"VALUES (:id, 'hnsw-session', 'hnsw-run', :m, 'https://example.test/x', 'report', :o, "
+            f"'t', 's', 'text', '[]', CAST(:e AS {vector_type}), :tn)"
+        ),
+        rows,
+    )
     conn.execute(sa.text(f"ANALYZE {TABLE}"))
 
 
@@ -105,9 +116,7 @@ def test_hnsw_index_is_present_and_used(hnsw_schema: str) -> None:
     try:
         with engine.begin() as conn:
             vector_type = _vector_type(conn)
-            definition = conn.execute(sa.text(
-                "SELECT indexdef FROM pg_indexes WHERE indexname = :n"
-            ), {"n": INDEX}).scalar()
+            definition = conn.execute(sa.text("SELECT indexdef FROM pg_indexes WHERE indexname = :n"), {"n": INDEX}).scalar()
             assert definition is not None
             assert "USING hnsw" in str(definition)
             assert "vector_cosine_ops" in str(definition)
@@ -139,9 +148,7 @@ def test_ann_recall_matches_exact_search(hnsw_schema: str) -> None:
             _seed(conn, vector_type)
             # A real stored vector is the query: its own row is the unique
             # nearest neighbour, so recall can be asserted deterministically.
-            query_vector = conn.execute(sa.text(
-                f"SELECT embedding::text FROM {TABLE} WHERE chunk_id = 'chunk-1'"
-            )).scalar()
+            query_vector = conn.execute(sa.text(f"SELECT embedding::text FROM {TABLE} WHERE chunk_id = 'chunk-1'")).scalar()
             ranked = f"embedding::{vector_type}({_HNSW_INDEX_DIM})"
             schema = vector_type.rsplit(".", 1)[0]
             op = f"OPERATOR({schema}.<=>)"

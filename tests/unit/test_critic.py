@@ -16,9 +16,11 @@ from deep_research.verification.critic import build_critic, critic_markdown
 
 RUN = UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 S1, S2 = UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
-E1, E2, E3 = (UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
-              UUID("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
-              UUID("ffffffff-ffff-4fff-8fff-ffffffffffff"))
+E1, E2, E3 = (
+    UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+    UUID("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+    UUID("ffffffff-ffff-4fff-8fff-ffffffffffff"),
+)
 TEXT = "Gold prices may increase due to geopolitical uncertainty."
 
 
@@ -48,8 +50,7 @@ def _record(cid=E1, text=TEXT, status="SUPPORTED", edges=None):
 
 
 def _verdict_row(text=TEXT, verdict="supported", label="High"):
-    return {"claim": text, "citations": [1], "verdict": verdict, "confidence": 0.9,
-            "method": "heuristic", "rationale": "test verdict"}
+    return {"claim": text, "citations": [1], "verdict": verdict, "confidence": 0.9, "method": "heuristic", "rationale": "test verdict"}
 
 
 def _report(records=None, verdicts=None, coverage=None, contradictions=None, scores=None, unmapped=None):
@@ -192,8 +193,9 @@ def test_critic_does_not_modify_any_existing_report_data() -> None:
 
 # --- 19 ---------------------------------------------------------------------
 def test_markdown_renders_structured_entries() -> None:
-    result = _critique(_report([_record(status="MIXED", edges=[
-        _edge(eid=1, relation="supporting"), _edge(eid=2, relation="opposing", sid=S2)])]))
+    result = _critique(
+        _report([_record(status="MIXED", edges=[_edge(eid=1, relation="supporting"), _edge(eid=2, relation="opposing", sid=S2)])])
+    )
     md = critic_markdown(result)
     for counter in result["counter_arguments"]:
         for eid in counter["evidence_ids"]:
@@ -205,17 +207,36 @@ def _integration_report():
     state = ResearchState(id=RUN, request_id=uuid4())
     state.gathered_evidence = [E1, E2]
     state.metadata["objective"] = "What determines gold prices?"
-    state.metadata["live_findings"] = [{
-        "kind": "web", "section": "Findings", "summary": TEXT + " [1, 2].",
-        "sources": [
-            {"source_id": str(S1), "url": "https://a.org", "title": "Alpha", "retrieved_at": "2026-01-15T00:00:00+00:00",
-             "excerpt": TEXT, "evidence_ids": [str(E1)]},
-            {"source_id": str(S2), "url": "https://b.org", "title": "Beta", "retrieved_at": "2026-01-15T00:00:00+00:00",
-             "excerpt": TEXT, "evidence_ids": [str(E2)]},
-        ],
-    }]
-    analysis = {"claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[E1, E2], confidence=0.8)],
-                "summary": TEXT, "gaps": []}
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Findings",
+            "summary": TEXT + " [1, 2].",
+            "sources": [
+                {
+                    "source_id": str(S1),
+                    "url": "https://a.org",
+                    "title": "Alpha",
+                    "retrieved_at": "2026-01-15T00:00:00+00:00",
+                    "excerpt": TEXT,
+                    "evidence_ids": [str(E1)],
+                },
+                {
+                    "source_id": str(S2),
+                    "url": "https://b.org",
+                    "title": "Beta",
+                    "retrieved_at": "2026-01-15T00:00:00+00:00",
+                    "excerpt": TEXT,
+                    "evidence_ids": [str(E2)],
+                },
+            ],
+        }
+    ]
+    analysis = {
+        "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[E1, E2], confidence=0.8)],
+        "summary": TEXT,
+        "gaps": [],
+    }
     return state, analysis
 
 
@@ -234,8 +255,7 @@ def test_report_integration_section_placement_and_regressions() -> None:
 
 
 # --- 21 + 22 ----------------------------------------------------------------
-def test_failure_is_sanitized_and_does_not_block_report(monkeypatch: pytest.MonkeyPatch,
-                                                        caplog: pytest.LogCaptureFixture) -> None:
+def test_failure_is_sanitized_and_does_not_block_report(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     def explode(*_args, **_kwargs):
         raise ValueError("SECRET claim text api_key=do-not-leak")
 

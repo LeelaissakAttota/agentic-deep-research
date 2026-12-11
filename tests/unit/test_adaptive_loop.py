@@ -32,10 +32,19 @@ class FakePlanner(PlanningAgent):
 
     async def create_plan(self, request: ResearchRequest, state: Any, context: Any = None) -> ResearchPlan:
         self.calls += 1
-        plan = ResearchPlan(request_id=request.id, objective=request.objective, tasks=[
-            ResearchTask(plan_id=UUID(int=0), description=f"task {self.calls}", objective=f"task {self.calls}",
-                         assigned_tool="web_search", tool_input={"query": f"q{self.calls}"})
-        ])
+        plan = ResearchPlan(
+            request_id=request.id,
+            objective=request.objective,
+            tasks=[
+                ResearchTask(
+                    plan_id=UUID(int=0),
+                    description=f"task {self.calls}",
+                    objective=f"task {self.calls}",
+                    assigned_tool="web_search",
+                    tool_input={"query": f"q{self.calls}"},
+                )
+            ],
+        )
         plan.tasks[0].plan_id = plan.id
         return plan
 
@@ -55,8 +64,7 @@ class FakeEvaluator(EvaluationAgent):
         self.results = results
         self.calls = 0
 
-    async def evaluate(self, state: Any, plan: ResearchPlan, analysis_result: dict[str, Any],
-                       context: Any = None) -> EvaluationResult:
+    async def evaluate(self, state: Any, plan: ResearchPlan, analysis_result: dict[str, Any], context: Any = None) -> EvaluationResult:
         index = min(self.calls, len(self.results) - 1)
         self.calls += 1
         return self.results[index]
@@ -66,8 +74,9 @@ class FakeReporter(ReportAgent):
     def __init__(self) -> None:
         self.calls = 0
 
-    async def generate_report(self, state: Any, analysis_result: dict[str, Any], context: Any = None,
-                              plan: Any = None, plans: Any = None) -> dict[str, Any]:
+    async def generate_report(
+        self, state: Any, analysis_result: dict[str, Any], context: Any = None, plan: Any = None, plans: Any = None
+    ) -> dict[str, Any]:
         self.calls += 1
         return {"content": "offline report"}
 
@@ -83,8 +92,7 @@ class TraceGate:
     async def before(self, kind: str, name: str, inputs: dict[str, Any]) -> GateOutcome:
         return GateOutcome(approved=True)
 
-    async def after(self, outcome: GateOutcome, *, ok: bool, output: Any = None,
-                    error: str | None = None) -> None:
+    async def after(self, outcome: GateOutcome, *, ok: bool, output: Any = None, error: str | None = None) -> None:
         return None
 
     def trace(self, events: list[dict[str, Any]]) -> None:
@@ -95,9 +103,14 @@ def _continue(gap: str) -> EvaluationResult:
     return EvaluationResult(decision="CONTINUE", confidence=0.5, reasoning="gap remains", gaps=[gap])
 
 
-def _orchestrator(*, max_iterations: int = 1, adaptive: int = 0, results: list[EvaluationResult] | None = None,
-                  harness: ExecutionHarness | None = None, gate: TraceGate | None = None,
-                  ) -> tuple[MasterResearchOrchestrator, FakePlanner, FakeEvaluator, FakeReporter]:
+def _orchestrator(
+    *,
+    max_iterations: int = 1,
+    adaptive: int = 0,
+    results: list[EvaluationResult] | None = None,
+    harness: ExecutionHarness | None = None,
+    gate: TraceGate | None = None,
+) -> tuple[MasterResearchOrchestrator, FakePlanner, FakeEvaluator, FakeReporter]:
     planner, evaluator, reporter = FakePlanner(), FakeEvaluator(results or []), FakeReporter()
     orchestrator = MasterResearchOrchestrator(
         planning_agent=planner,
@@ -116,8 +129,9 @@ def _orchestrator(*, max_iterations: int = 1, adaptive: int = 0, results: list[E
 def test_gap_triggered_extra_iterations_are_observable_and_stop_when_gaps_close() -> None:
     gate = TraceGate()
     orchestrator, planner, evaluator, reporter = _orchestrator(
-        adaptive=2, results=[_continue("gap-a"), _continue("gap-b"),
-                             EvaluationResult("COMPLETE", confidence=0.9)], gate=gate,
+        adaptive=2,
+        results=[_continue("gap-a"), _continue("gap-b"), EvaluationResult("COMPLETE", confidence=0.9)],
+        gate=gate,
     )
 
     state = asyncio.run(orchestrator.start_research(ResearchRequest(objective="offline question")))
@@ -136,9 +150,7 @@ def test_gap_triggered_extra_iterations_are_observable_and_stop_when_gaps_close(
 
 
 def test_extra_iterations_are_opt_in_and_legacy_termination_is_unchanged() -> None:
-    orchestrator, _, evaluator, reporter = _orchestrator(
-        max_iterations=2, results=[_continue("still open")]
-    )
+    orchestrator, _, evaluator, reporter = _orchestrator(max_iterations=2, results=[_continue("still open")])
 
     state = asyncio.run(orchestrator.start_research(ResearchRequest(objective="offline question")))
 
@@ -162,9 +174,7 @@ def test_terminal_decisions_are_never_extended(decision: str) -> None:
 
 
 def test_continue_without_gaps_does_not_extend() -> None:
-    orchestrator, _, evaluator, _ = _orchestrator(
-        adaptive=3, results=[EvaluationResult("CONTINUE", confidence=0.5, gaps=[])]
-    )
+    orchestrator, _, evaluator, _ = _orchestrator(adaptive=3, results=[EvaluationResult("CONTINUE", confidence=0.5, gaps=[])])
 
     state = asyncio.run(orchestrator.start_research(ResearchRequest(objective="offline question")))
 
@@ -181,9 +191,7 @@ def test_harness_iteration_budget_blocks_extra_iteration_with_reason() -> None:
 
     assert state.status == "failed"
     assert evaluator.calls == 1
-    assert state.metadata["adaptive_iterations"] == [
-        {"event": "adaptive_stop", "reason": "iteration budget exhausted", "gap_count": 1}
-    ]
+    assert state.metadata["adaptive_iterations"] == [{"event": "adaptive_stop", "reason": "iteration budget exhausted", "gap_count": 1}]
 
 
 def test_budget_blocker_checks_iteration_cost_and_time_independently() -> None:
@@ -200,8 +208,10 @@ def test_budget_blocker_checks_iteration_cost_and_time_independently() -> None:
     assert _adaptive_budget_blocker(usage=BudgetUsage(tool_calls=10), **base) == "cost budget exhausted"
     assert _adaptive_budget_blocker(usage=BudgetUsage(model_calls=10), **base) == "cost budget exhausted"
     assert _adaptive_budget_blocker(usage=BudgetUsage(tokens=1000), **base) == "cost budget exhausted"
-    assert _adaptive_budget_blocker(usage=BudgetUsage(iterations_started=1), **{**base, "remaining_seconds": 10.0}) == \
-        "time budget insufficient for a report"
+    assert (
+        _adaptive_budget_blocker(usage=BudgetUsage(iterations_started=1), **{**base, "remaining_seconds": 10.0})
+        == "time budget insufficient for a report"
+    )
     assert _adaptive_budget_blocker(usage=BudgetUsage(iterations_started=1), **base) is None
 
     with pytest.raises(ValueError, match="adaptive_extra_iterations"):

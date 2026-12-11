@@ -42,28 +42,34 @@ def _run(**extra: object) -> dict[str, object]:
             "warnings": [],
         },
         "verification": {
-            "claims": [{
-                "claim": "The reactor design is licensed.",
-                "verdict": "supported",
-                "verified": True,
-                "method": "llm:openrouter/free",
-                "citations": [1],
-                "rationale": "The source states the licence.",
-            }],
+            "claims": [
+                {
+                    "claim": "The reactor design is licensed.",
+                    "verdict": "supported",
+                    "verified": True,
+                    "method": "llm:openrouter/free",
+                    "citations": [1],
+                    "rationale": "The source states the licence.",
+                }
+            ],
         },
         "claim_evidence_map": {
-            "claims": [{
-                "claim_id": "c1",
-                "claim_text": "The reactor design is licensed.",
-                "overall_status": "supported",
-                "evidence": [{
-                    "evidence_id": "e1",
-                    "excerpt": f"Licence text {SECRET_KEY}",
-                    "verdict": "supported",
-                    "url": "https://example.com/licence",
-                    "title": "Licence note",
-                }],
-            }],
+            "claims": [
+                {
+                    "claim_id": "c1",
+                    "claim_text": "The reactor design is licensed.",
+                    "overall_status": "supported",
+                    "evidence": [
+                        {
+                            "evidence_id": "e1",
+                            "excerpt": f"Licence text {SECRET_KEY}",
+                            "verdict": "supported",
+                            "url": "https://example.com/licence",
+                            "title": "Licence note",
+                        }
+                    ],
+                }
+            ],
         },
         "citations": [{"number": 1, "title": "Licence note", "url": "https://example.com/licence"}],
         "freshness": {
@@ -74,11 +80,13 @@ def _run(**extra: object) -> dict[str, object]:
         },
         "contradiction_advisory": {
             "summary": {"conflict_count": 1},
-            "items": [{
-                "kind": "cross_source",
-                "reason": "opposite direction",
-                "sides": [{"claim_text": "Output rose."}, {"claim_text": "Output fell."}],
-            }],
+            "items": [
+                {
+                    "kind": "cross_source",
+                    "reason": "opposite direction",
+                    "sides": [{"claim_text": "Output rose."}, {"claim_text": "Output fell."}],
+                }
+            ],
         },
         "token_usage": {
             "total_tokens": 120,
@@ -94,13 +102,21 @@ def _run(**extra: object) -> dict[str, object]:
         "params": {"mode": "live"},
         "steps": [
             {
-                "index": 0, "kind": "planning", "name": "Plan the question", "state": "succeeded",
-                "created_at": "2026-12-01T10:00:00Z", "finished_at": "2026-12-01T10:00:02Z",
+                "index": 0,
+                "kind": "planning",
+                "name": "Plan the question",
+                "state": "succeeded",
+                "created_at": "2026-12-01T10:00:00Z",
+                "finished_at": "2026-12-01T10:00:02Z",
             },
             {
-                "index": 1, "kind": "research_task", "name": "Search sources", "state": "failed",
+                "index": 1,
+                "kind": "research_task",
+                "name": "Search sources",
+                "state": "failed",
                 "error": f"TimeoutError: timed out token={SECRET_BEARER}",
-                "created_at": "2026-12-01T10:00:02Z", "finished_at": "2026-12-01T10:00:08Z",
+                "created_at": "2026-12-01T10:00:02Z",
+                "finished_at": "2026-12-01T10:00:08Z",
             },
         ],
         "result": {"report": report, "runtime": {"last_failure": {"failure_kind": "timeout"}, "usage": {"tokens": 120}}},
@@ -138,7 +154,11 @@ def test_publication_gate_passed_and_blocked() -> None:
 
     passed_run = _run()
     _report_of(passed_run)["publication"] = {
-        "status": "verified", "verified": True, "counts": {"errors": 0}, "errors": [], "warnings": [],
+        "status": "verified",
+        "verified": True,
+        "counts": {"errors": 0},
+        "errors": [],
+        "warnings": [],
     }
     passed = publication_gate_panel(passed_run)
     assert passed["result"] == "passed"
@@ -196,11 +216,14 @@ def test_offline_mode_says_claims_are_not_ai_verified() -> None:
     panel = claim_panel(run)
     assert panel["notice"] == OFFLINE_NOTICE
     assert panel["items"][0]["verifier"] == "offline"
-    html = render_trust_html(trust_bundle(
-        run, [run],
-        health=system_health_view(tenant_mode=False, restricted_role_guard=False, legacy_control_token=None),
-        test_counts={"available": False, "reason": "missing", "passed": None, "skipped": None, "failed": None},
-    ))
+    html = render_trust_html(
+        trust_bundle(
+            run,
+            [run],
+            health=system_health_view(tenant_mode=False, restricted_role_guard=False, legacy_control_token=None),
+            test_counts={"available": False, "reason": "missing", "passed": None, "skipped": None, "failed": None},
+        )
+    )
     assert OFFLINE_NOTICE in html
     assert "AI judge" not in html
 
@@ -253,8 +276,10 @@ def test_cost_card_and_total_from_recorded_usage() -> None:
 def test_cost_estimate_when_ledger_is_absent() -> None:
     run = {
         "params": {"mode": "live"},
-        "result": {"runtime": {"usage": {"tokens": 40}, "cost_estimate": {"total": 1.5, "currency": "USD", "status": "estimated"}},
-                   "report": {}},
+        "result": {
+            "runtime": {"usage": {"tokens": 40}, "cost_estimate": {"total": 1.5, "currency": "USD", "status": "estimated"}},
+            "report": {},
+        },
     }
     card = cost_card(run)
     assert card["source"] == "result.runtime.cost_estimate"
@@ -277,9 +302,17 @@ def test_freshness_and_contradictions_and_missing() -> None:
     assert freshness_panel(bare)["available"] is False
     assert "no freshness" in freshness_panel(bare)["reason"]
     assert contradictions_panel(bare)["available"] is False
-    listed = contradictions_panel({"result": {"report": {"contradictions": [
-        {"kind": "claim_vs_source", "reason": "source disagrees", "claims": ["A claim."]},
-    ]}}})
+    listed = contradictions_panel(
+        {
+            "result": {
+                "report": {
+                    "contradictions": [
+                        {"kind": "claim_vs_source", "reason": "source disagrees", "claims": ["A claim."]},
+                    ]
+                }
+            }
+        }
+    )
     assert listed["source"] == "report.contradictions"
     assert listed["items"][0]["sides"] == ["A claim."]
     errored = freshness_panel({"result": {"report": {"freshness_error": {"error_type": "ValueError"}}}})
@@ -308,9 +341,14 @@ def test_system_health_reader_never_renders_secrets(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("ADR_DATABASE_URL", SECRET_URL)
     monkeypatch.setenv("ADR_DB_REQUIRE_RESTRICTED_ROLE", "true")
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", SECRET_TOKEN)
-    monkeypatch.setenv("DEEP_RESEARCH_API_TOKEN_TENANTS", json.dumps({
-        SECRET_TOKEN: {"tenant_id": "tenant-secret-id", "user_id": "user-secret-id"},
-    }))
+    monkeypatch.setenv(
+        "DEEP_RESEARCH_API_TOKEN_TENANTS",
+        json.dumps(
+            {
+                SECRET_TOKEN: {"tenant_id": "tenant-secret-id", "user_id": "user-secret-id"},
+            }
+        ),
+    )
     health = read_system_health()
     rendered = json.dumps(health) + render_system_html(health, {"available": False, "reason": "no generated test-count file"})
     values = {row["name"]: row["value"] for row in health["rows"]}
@@ -344,8 +382,13 @@ def test_test_counts_file_and_not_available(tmp_path: Path) -> None:
     path.write_text(json.dumps({"passed": 3, "skipped": 1, "failed": 0, "generated_at": "2026-12-10T00:00:00Z"}), encoding="utf-8")
     loaded = load_test_counts(path)
     assert loaded == {
-        "available": True, "reason": "", "passed": 3, "skipped": 1, "failed": 0,
-        "generated_at": "2026-12-10T00:00:00Z", "source": "generated test-count file",
+        "available": True,
+        "reason": "",
+        "passed": 3,
+        "skipped": 1,
+        "failed": 0,
+        "generated_at": "2026-12-10T00:00:00Z",
+        "source": "generated test-count file",
     }
     path.write_text(json.dumps({"passed": True, "skipped": 0, "failed": 0}), encoding="utf-8")
     assert load_test_counts(path)["available"] is False

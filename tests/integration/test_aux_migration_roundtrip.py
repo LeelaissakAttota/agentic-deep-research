@@ -61,9 +61,7 @@ def _exec(engine: sa.Engine, sql: str) -> None:
         conn.execute(sa.text(sql))
 
 
-def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
-    alembic_scope: tuple[str, Config, str], tracked_schemas: Callable[[str], str]
-) -> None:
+def test_upgrade_downgrade_upgrade_keeps_legacy_rows(alembic_scope: tuple[str, Config, str], tracked_schemas: Callable[[str], str]) -> None:
     url, config, _schema = alembic_scope
     command.upgrade(config, PARENT)
 
@@ -86,8 +84,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
         )
         _exec(
             engine,
-            f"INSERT INTO \"{assistant_schema}\".chat VALUES "
-            "(7, 'run-legacy', 'user', 'kept', '{}', '2020-01-01T00:00:00+00:00')",
+            f"INSERT INTO \"{assistant_schema}\".chat VALUES (7, 'run-legacy', 'user', 'kept', '{{}}', '2020-01-01T00:00:00+00:00')",
         )
         _exec(
             engine,
@@ -97,8 +94,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
         )
         _exec(
             engine,
-            f"INSERT INTO \"{assistant_schema}\".shares VALUES "
-            "('s1', 'run-legacy', 't', 'h', '<p>', '2020-01-01T00:00:00+00:00', NULL)",
+            f"INSERT INTO \"{assistant_schema}\".shares VALUES ('s1', 'run-legacy', 't', 'h', '<p>', '2020-01-01T00:00:00+00:00', NULL)",
         )
         _exec(engine, f'CREATE SCHEMA "{learning_schema}"')
         tracked_schemas(learning_schema)
@@ -111,7 +107,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
         )
         _exec(
             engine,
-            f"INSERT INTO \"{learning_schema}\".lessons VALUES "
+            f'INSERT INTO "{learning_schema}".lessons VALUES '
             "('les1', 'Prefer archived lesson text here', 'general', 'e', 'r', 1, 0.5, 0, 1, "
             "'deterministic', NULL)",
         )
@@ -126,8 +122,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
         )
         _exec(
             engine,
-            f"INSERT INTO \"{tracing_schema}\".spans VALUES "
-            "('run-legacy', 't', 'sp', '', 'n', 1, 2, 'UNSET', '', '{}')",
+            f"INSERT INTO \"{tracing_schema}\".spans VALUES ('run-legacy', 't', 'sp', '', 'n', 1, 2, 'UNSET', '', '{{}}')",
         )
 
         command.upgrade(config, "head")
@@ -141,9 +136,7 @@ def test_upgrade_downgrade_upgrade_keeps_legacy_rows(
         assert loaded[0]["span_id"] == "sp" and loaded[0]["attrs"] == {}
 
         with engine.connect() as conn:
-            tenant = conn.execute(
-                sa.text("SELECT tenant_id, user_id FROM adr_assistant_chat WHERE text = 'kept'")
-            ).one()
+            tenant = conn.execute(sa.text("SELECT tenant_id, user_id FROM adr_assistant_chat WHERE text = 'kept'")).one()
             assert tenant.tenant_id == LEGACY_TENANT_ID
             assert tenant.user_id is None
 

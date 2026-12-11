@@ -266,9 +266,7 @@ def build_control_app(  # noqa: C901 - flat route table
 
     @app.put("/control/settings", dependencies=[*auth, require_permission("provider.configure")])
     def put_settings(body: SettingsBody, x_operator: str | None = Header(default=None)) -> dict[str, bool]:
-        updated = manager.settings.update(
-            approval_mode=body.approval_mode, auto_approve_low_risk=body.auto_approve_low_risk
-        )
+        updated = manager.settings.update(approval_mode=body.approval_mode, auto_approve_low_risk=body.auto_approve_low_risk)
         manager.audit.record({"event": "settings_changed", "by": _operator(x_operator), **updated})
         return updated
 
@@ -437,8 +435,7 @@ def build_control_app(  # noqa: C901 - flat route table
             run_or_404(run_id)  # D-2: a foreign run id is not confirmed
         window = limit * 3 * _TENANT_AUDIT_SCAN_FACTOR
         return [
-            e for e in manager.audit.tail(window, run_id)
-            if e.get("event") == "step_decision" and _audit_event_visible(manager, e, ctx)
+            e for e in manager.audit.tail(window, run_id) if e.get("event") == "step_decision" and _audit_event_visible(manager, e, ctx)
         ][:limit]
 
     @app.get("/control/audit", dependencies=[*auth, admin_guard])
@@ -461,8 +458,7 @@ def build_control_app(  # noqa: C901 - flat route table
             raise HTTPException(status_code=404, detail="unknown key name") from None
         except ValueError:
             raise HTTPException(status_code=422, detail="invalid key value") from None
-        manager.audit.record({"event": "key_changed", "name": name, "by": _operator(x_operator),
-                              "cleared": not body.value.strip()})
+        manager.audit.record({"event": "key_changed", "name": name, "by": _operator(x_operator), "cleared": not body.value.strip()})
         return {"name": name, "configured": bool(body.value.strip()), "masked": mask(body.value.strip())}
 
     if assistant is not None:
@@ -587,8 +583,12 @@ def _artifact_routes(  # noqa: C901 - flat route table
         return build_artifact_store(tenant_id=ctx.tenant_id if ctx is not None else None)
 
     @app.post("/control/runs/{run_id}/artifacts", dependencies=[*auth, admin_guard], status_code=201)
-    def save_artifact(run_id: str, body: ArtifactBody, format: str = Query(default="md", pattern="^(pdf|docx|pptx|json|md|html)$"),
-                      x_operator: str | None = Header(default=None)) -> dict[str, Any]:
+    def save_artifact(
+        run_id: str,
+        body: ArtifactBody,
+        format: str = Query(default="md", pattern="^(pdf|docx|pptx|json|md|html)$"),
+        x_operator: str | None = Header(default=None),
+    ) -> dict[str, Any]:
         from deep_research.export import ExportUnavailable
         from deep_research.scale.storage import save_export
 
@@ -609,8 +609,9 @@ def _artifact_routes(  # noqa: C901 - flat route table
             raise HTTPException(status_code=501, detail=str(exc)) from None
         except Exception as exc:  # storage unreachable: report the type only (no endpoint or credentials)
             raise HTTPException(status_code=503, detail=f"artifact store unavailable ({type(exc).__name__})") from None
-        manager.audit.record({"event": "artifact_saved", "run_id": run_id, "key": info["key"], "store": info["store"],
-                              "by": _operator(x_operator)})
+        manager.audit.record(
+            {"event": "artifact_saved", "run_id": run_id, "key": info["key"], "store": info["store"], "by": _operator(x_operator)}
+        )
         return info
 
     @app.get("/control/artifacts", dependencies=[*auth, admin_guard])
@@ -658,8 +659,15 @@ def _share_routes(  # noqa: C901 - flat route table
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", run_id):
             raise HTTPException(status_code=422, detail="invalid run id")
         info, token = shares.create(run_id, report_for(run_id), expires_in_days=body.expires_in_days)
-        manager.audit.record({"event": "share_created", "share_id": info["id"], "run_id": run_id, "expires_at": info["expires_at"],
-                              "by": _operator(x_operator)})
+        manager.audit.record(
+            {
+                "event": "share_created",
+                "share_id": info["id"],
+                "run_id": run_id,
+                "expires_at": info["expires_at"],
+                "by": _operator(x_operator),
+            }
+        )
         return {
             **info,
             # A-16: the fragment URL is the default `path`. The token lives in
@@ -701,8 +709,7 @@ def _share_routes(  # noqa: C901 - flat route table
         if frag and not supplied and not view:
             info = shares.info(share_id)
             if info is None or not info.get("active"):
-                return Response("Share link not found or revoked.", status_code=404,
-                                media_type="text/plain", headers=SHARE_HEADERS)
+                return Response("Share link not found or revoked.", status_code=404, media_type="text/plain", headers=SHARE_HEADERS)
             bootstrap_headers = dict(SHARE_HEADERS)
             bootstrap_headers["Content-Security-Policy"] = (
                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -710,10 +717,8 @@ def _share_routes(  # noqa: C901 - flat route table
             )
             return HTMLResponse(_FRAGMENT_BOOTSTRAP, headers=bootstrap_headers)
         if view and not x_share_token:
-            return Response("Share link not found or revoked.", status_code=404, media_type="text/plain",
-                            headers=SHARE_HEADERS)
+            return Response("Share link not found or revoked.", status_code=404, media_type="text/plain", headers=SHARE_HEADERS)
         html = shares.open(share_id, supplied)
         if html is None:
-            return Response("Share link not found or revoked.", status_code=404, media_type="text/plain",
-                            headers=SHARE_HEADERS)
+            return Response("Share link not found or revoked.", status_code=404, media_type="text/plain", headers=SHARE_HEADERS)
         return HTMLResponse(html, headers=SHARE_HEADERS)

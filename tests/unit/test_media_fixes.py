@@ -22,8 +22,7 @@ from deep_research.media.config import MediaSettings
 from deep_research.media.errors import MediaError
 from deep_research.media.pipeline import MediaPipeline
 from deep_research.media.timecode import Segment
-from deep_research.media.transcribe import (ApiTranscriber, LocalWhisper, TranscriptionCancelled,
-                                            is_free_endpoint)
+from deep_research.media.transcribe import ApiTranscriber, LocalWhisper, TranscriptionCancelled, is_free_endpoint
 from deep_research.tools.media_tool import MediaAnalysisTool
 from deep_research.tools.tool import ToolRequest
 
@@ -36,6 +35,7 @@ def public(url: str) -> bool:
 
 # ----- fake yt-dlp -------------------------------------------------------------------------------
 
+
 class _Resp:
     def __init__(self, url: str, body: bytes = b"ok") -> None:
         self.url, self.body, self.closed = url, body, False
@@ -47,8 +47,9 @@ class _Resp:
         self.closed = True
 
 
-def fake_ytdlp(monkeypatch: pytest.MonkeyPatch, *, redirects: dict[str, str] | None = None,
-               formats: list[str] | None = None) -> dict[str, list[Any]]:
+def fake_ytdlp(
+    monkeypatch: pytest.MonkeyPatch, *, redirects: dict[str, str] | None = None, formats: list[str] | None = None
+) -> dict[str, list[Any]]:
     log: dict[str, list[Any]] = {"sent": [], "downloaded": [], "responses": []}
 
     class YoutubeDL:
@@ -90,8 +91,7 @@ def fake_ytdlp(monkeypatch: pytest.MonkeyPatch, *, redirects: dict[str, str] | N
     return log
 
 
-def test_download_checks_every_chosen_format_url_before_fetching(monkeypatch: pytest.MonkeyPatch,
-                                                                 tmp_path: Path) -> None:
+def test_download_checks_every_chosen_format_url_before_fetching(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     log = fake_ytdlp(monkeypatch, formats=["https://cdn.example/v.mp4", "http://169.254.169.254/a"])
     with pytest.raises(MediaError) as err:
         remote.download("https://www.youtube.com/watch?v=x", tmp_path, MediaSettings(), video=True, validator=public)
@@ -100,8 +100,7 @@ def test_download_checks_every_chosen_format_url_before_fetching(monkeypatch: py
 
 def test_download_happy_path_and_native_downloader(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     log = fake_ytdlp(monkeypatch)
-    path = remote.download("https://www.youtube.com/watch?v=x", tmp_path, MediaSettings(), video=False,
-                           validator=public)
+    path = remote.download("https://www.youtube.com/watch?v=x", tmp_path, MediaSettings(), video=False, validator=public)
     assert path.exists() and log["downloaded"] == ["https://cdn.example/a.m4a"]
     assert remote._ydl({}, public).params["hls_prefer_native"] is True
 
@@ -126,9 +125,7 @@ def test_intermediate_redirect_hop_is_validated_before_next_request() -> None:
     target = remote.check_redirect_target("https://public.example/a", "/relative/page", public)
     assert target == "https://public.example/relative/page"
     with pytest.raises(MediaError) as err:
-        remote.check_redirect_target(
-            "https://public.example/a", "http://169.254.169.254/latest/meta-data", public
-        )
+        remote.check_redirect_target("https://public.example/a", "http://169.254.169.254/latest/meta-data", public)
     assert err.value.kind == "blocked_url"
 
 
@@ -139,8 +136,7 @@ def test_guarded_ytdlp_validates_every_redirect_hop(monkeypatch: pytest.MonkeyPa
         def __init__(self, params: dict[str, Any]) -> None:
             self.params = params
 
-        def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
-                             headers: Any, newurl: str) -> Any:
+        def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
             calls.append(newurl)
             return None
 
@@ -173,32 +169,50 @@ def test_tool_validator_reaches_caption_check(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(remote, "fetch_info", lambda url, validator=None: info)
     monkeypatch.setattr(remote, "download_caption", lambda *a, **k: pytest.fail("fetched private caption"))
     monkeypatch.setattr(remote, "download", lambda *a, **k: (_ for _ in ()).throw(MediaError("no dl", "x")))
-    result = asyncio.run(MediaAnalysisTool(settings=MediaSettings(enabled=True), url_validator=public).execute(
-        ToolRequest(tool_name="media_analyzer", parameters={"media_data": "https://www.youtube.com/watch?v=x"})))
+    result = asyncio.run(
+        MediaAnalysisTool(settings=MediaSettings(enabled=True), url_validator=public).execute(
+            ToolRequest(tool_name="media_analyzer", parameters={"media_data": "https://www.youtube.com/watch?v=x"})
+        )
+    )
     assert not result.success
 
 
 # ----- ':free' only on OpenRouter -------------------------------------------------------------------
 
-@pytest.mark.parametrize(("base", "model", "ok"), [
-    ("https://openrouter.ai/api/v1", "openai/whisper:free", True),
-    ("https://openrouter.ai/api/v1", "openai/whisper", False),
-    ("https://api.openai.com/v1", "whisper-1:free", False),
-    ("https://evil.example/v1", "x:free", False),
-    ("https://openrouter.ai.evil.example/v1", "x:free", False),
-    ("http://localhost:8000/v1", "whisper-1", True),
-    ("http://127.0.0.1:8000/v1", "anything", True),
-    ("https://gpu.local/v1", "whisper-1", True),
-])
+
+@pytest.mark.parametrize(
+    ("base", "model", "ok"),
+    [
+        ("https://openrouter.ai/api/v1", "openai/whisper:free", True),
+        ("https://openrouter.ai/api/v1", "openai/whisper", False),
+        ("https://api.openai.com/v1", "whisper-1:free", False),
+        ("https://evil.example/v1", "x:free", False),
+        ("https://openrouter.ai.evil.example/v1", "x:free", False),
+        ("http://localhost:8000/v1", "whisper-1", True),
+        ("http://127.0.0.1:8000/v1", "anything", True),
+        ("https://gpu.local/v1", "whisper-1", True),
+    ],
+)
 def test_free_suffix_only_counts_on_openrouter(base: str, model: str, ok: bool) -> None:
     assert is_free_endpoint(base, model) is ok
 
 
 # ----- malformed json3 ----------------------------------------------------------------------------
 
-@pytest.mark.parametrize("raw", [b"[]", b'"text"', b"42", b"null", b'{"events": {}}', b'{"events": [1]}',
-                                 b'{"events": [{"segs": "x"}]}',
-                                 b'{"events": [{"tStartMs": "abc", "segs": [{"utf8": "hi"}]}]}'])
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"[]",
+        b'"text"',
+        b"42",
+        b"null",
+        b'{"events": {}}',
+        b'{"events": [1]}',
+        b'{"events": [{"segs": "x"}]}',
+        b'{"events": [{"tStartMs": "abc", "segs": [{"utf8": "hi"}]}]}',
+    ],
+)
 def test_malformed_json3_is_media_error(raw: bytes) -> None:
     with pytest.raises(MediaError) as err:
         remote.parse_captions(raw, "json3")
@@ -225,12 +239,16 @@ def test_bad_captions_fall_back_to_transcription(monkeypatch: pytest.MonkeyPatch
         def transcribe(self, path: Path) -> list[Segment]:
             return [Segment(0, 2, "spoken words")]
 
-    result = asyncio.run(MediaPipeline(MediaSettings(enabled=True), transcriber_factory=lambda s: Fake(),
-                                       url_validator=lambda u: True).analyze_url("https://youtu.be/x"))
+    result = asyncio.run(
+        MediaPipeline(MediaSettings(enabled=True), transcriber_factory=lambda s: Fake(), url_validator=lambda u: True).analyze_url(
+            "https://youtu.be/x"
+        )
+    )
     assert result.transcript_source == "fake" and any("captions unusable" in n for n in result.notes)
 
 
 # ----- timeouts stop the work -----------------------------------------------------------------------
+
 
 class _SlowModel:
     def __init__(self) -> None:
@@ -242,14 +260,14 @@ class _SlowModel:
                 time.sleep(0.02)
                 self.yielded += 1
                 yield types.SimpleNamespace(start=i, end=i + 1, text=f"w{i}")
+
         return gen(), None
 
 
 def test_whisper_stops_at_next_segment_after_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = MediaSettings(enabled=True, timeout_seconds=0.2)
     model = _SlowModel()
-    monkeypatch.setitem(transcribe._MODELS, (settings.whisper_model, settings.whisper_device,
-                                             settings.whisper_compute_type), model)
+    monkeypatch.setitem(transcribe._MODELS, (settings.whisper_model, settings.whisper_device, settings.whisper_compute_type), model)
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=None))
     monkeypatch.setattr(pipeline_mod, "whisper_available", lambda: True)
     monkeypatch.setattr(frames_mod, "frame_backend", lambda: None)
@@ -259,9 +277,11 @@ def test_whisper_stops_at_next_segment_after_timeout(monkeypatch: pytest.MonkeyP
         made.append(LocalWhisper(s))
         return made[-1]
 
-    result = asyncio.run(MediaAnalysisTool(settings=settings, pipeline=MediaPipeline(
-        settings, transcriber_factory=factory)).execute(ToolRequest(tool_name="media_analyzer",
-                                                                    parameters={"media_data": AUDIO})))
+    result = asyncio.run(
+        MediaAnalysisTool(settings=settings, pipeline=MediaPipeline(settings, transcriber_factory=factory)).execute(
+            ToolRequest(tool_name="media_analyzer", parameters={"media_data": AUDIO})
+        )
+    )
     assert result.metadata["failure_kind"] == "transcription_timeout" and made[0].cancel.is_set()
     time.sleep(0.15)
     stopped_at = model.yielded
@@ -273,8 +293,10 @@ def test_api_transcriber_honours_cancel_and_uses_bounded_timeout(tmp_path: Path)
     audio = tmp_path / "a.mp3"
     audio.write_bytes(b"ID3")
     calls: list[Any] = []
-    t = ApiTranscriber(MediaSettings(transcriber="api"),
-                       client=httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(500))))
+    t = ApiTranscriber(
+        MediaSettings(transcriber="api"),
+        client=httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(500))),
+    )
     t.cancel.set()
     with pytest.raises(TranscriptionCancelled):
         t.transcribe(audio)

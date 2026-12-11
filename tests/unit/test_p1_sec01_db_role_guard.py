@@ -60,9 +60,7 @@ def test_multitenant_override_warns_and_starts(
     assert "password" not in caplog.text.lower()
 
 
-def test_guard_on_privileged_role_refuses_startup(
-    repository: SQLAlchemyResearchRepository, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_guard_on_privileged_role_refuses_startup(repository: SQLAlchemyResearchRepository, monkeypatch: pytest.MonkeyPatch) -> None:
     _role(monkeypatch, superuser=False, bypass=False, owner=True)
     _policy(monkeypatch, guard=True, tenants=True)
 

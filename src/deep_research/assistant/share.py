@@ -22,7 +22,7 @@ _SHARE_ID = re.compile(r"^[A-Za-z0-9_-]{8,32}$")
 #: Response headers for the read-only share page (no scripts, no external loads, not indexed, not cached).
 SHARE_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; "
-                               "form-action 'none'; frame-ancestors 'none'",
+    "form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex, nofollow",
@@ -61,11 +61,12 @@ def render_html(report: dict[str, Any]) -> str:
         body.append('<h2>Sources</h2><ol class="src">')
         body += [_source_html(src, source_line(src)) for src in doc.sources]
         body.append("</ol>")
-    return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            "<meta name=\"robots\" content=\"noindex,nofollow\">"
-            f"<title>{escape(doc.title)}</title><style>{_CSS}</style></head><body>"
-            + "\n".join(body) + "</body></html>\n")
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta name="robots" content="noindex,nofollow">'
+        f"<title>{escape(doc.title)}</title><style>{_CSS}</style></head><body>" + "\n".join(body) + "</body></html>\n"
+    )
 
 
 def _block_html(block: Any) -> str:
@@ -138,8 +139,9 @@ class ShareService:
         self.store = store
         self.default_ttl_days = _ttl(default_ttl_days, DEFAULT_TTL_DAYS)
 
-    def create(self, run_id: str, report: dict[str, Any], *, expires_in_days: float | None = None,
-               now: datetime | None = None) -> tuple[dict[str, Any], str]:
+    def create(
+        self, run_id: str, report: dict[str, Any], *, expires_in_days: float | None = None, now: datetime | None = None
+    ) -> tuple[dict[str, Any], str]:
         """Snapshot the report as HTML; returns (share info, token). The token is not stored."""
         if not isinstance(report, dict) or not report.get("content"):
             raise ValueError("report has no content to share")
@@ -150,10 +152,10 @@ class ShareService:
         token = secrets.token_urlsafe(32)
         title = str(report.get("title") or "Research report")[:200]
         with self.store.connect() as db:
-            db.execute("INSERT INTO shares (id, run_id, title, token_hash, html, created_at, expires_at) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (share_id, run_id, title, _hash(token), render_html(report),
-                        created.isoformat(timespec="seconds"), expires))
+            db.execute(
+                "INSERT INTO shares (id, run_id, title, token_hash, html, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (share_id, run_id, title, _hash(token), render_html(report), created.isoformat(timespec="seconds"), expires),
+            )
         return self.info(share_id), token  # type: ignore[return-value]
 
     def _by_id(self, sql: str, share_id: str) -> Any:
@@ -185,8 +187,10 @@ class ShareService:
         # when unbound) and the view predicate + RLS restrict rows to that
         # tenant and store.
         with self.store.connect() as db:
-            rows = db.execute(f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "")
-                              + " ORDER BY created_at DESC", (run_id,) if run_id else ()).fetchall()
+            rows = db.execute(
+                f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "") + " ORDER BY created_at DESC",
+                (run_id,) if run_id else (),
+            ).fetchall()
         return [_public(r) for r in rows]
 
     def revoke(self, share_id: str) -> dict[str, Any]:

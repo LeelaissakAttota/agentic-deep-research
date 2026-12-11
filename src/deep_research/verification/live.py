@@ -31,12 +31,17 @@ async def _fetch_text(fetcher: Any, url: str) -> tuple[str | None, str]:
     return (text if isinstance(text, str) else None), "" if text else "no_text"
 
 
-async def live_verify(report: dict[str, Any], excerpts: dict[int, str], *,
-                      fetcher: Any | None = None, max_sources: int = 5) -> dict[str, Any]:
+async def live_verify(
+    report: dict[str, Any], excerpts: dict[int, str], *, fetcher: Any | None = None, max_sources: int = 5
+) -> dict[str, Any]:
     """Re-fetch a bounded set of cited URLs and record advisory verdicts."""
     base: dict[str, Any] = {
-        "schema_version": 1, "task": "P4-03", "status": "disabled",
-        "checked": 0, "results": [], "blocking": False,
+        "schema_version": 1,
+        "task": "P4-03",
+        "status": "disabled",
+        "checked": 0,
+        "results": [],
+        "blocking": False,
         "reason": "live citation verification is not enabled",
     }
     if fetcher is None or max_sources <= 0:
@@ -53,25 +58,38 @@ async def live_verify(report: dict[str, Any], excerpts: dict[int, str], *,
         number = citation.get("number")
         url = citation.get("url")
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):
-            results.append({"number": number, "url": None, "status": "unavailable",
-                            "reason": "no public URL", "method": "live-heuristic"})
+            results.append({"number": number, "url": None, "status": "unavailable", "reason": "no public URL", "method": "live-heuristic"})
             continue
         text, error = await _fetch_text(fetcher, url)
         if text is None:
-            results.append({"number": number, "url": url, "status": "unavailable",
-                            "reason": error or "fetch_failed", "method": "live-heuristic"})
+            results.append(
+                {"number": number, "url": url, "status": "unavailable", "reason": error or "fetch_failed", "method": "live-heuristic"}
+            )
             continue
-        claim_texts = [claim.text for claim in claims
-                       if number in getattr(claim, "citations", [])] or [str(report.get("content") or "")[:500]]
+        claim_texts = [claim.text for claim in claims if number in getattr(claim, "citations", [])] or [
+            str(report.get("content") or "")[:500]
+        ]
         excerpt = excerpts.get(number, "") if isinstance(number, int) else ""
         verdict, confidence, rationale = heuristic_verdict(claim_texts[0], [text, excerpt])
-        results.append({"number": number, "url": url, "status": "checked", "verdict": verdict,
-                        "confidence": confidence, "rationale": rationale, "method": "live-heuristic"})
+        results.append(
+            {
+                "number": number,
+                "url": url,
+                "status": "checked",
+                "verdict": verdict,
+                "confidence": confidence,
+                "rationale": rationale,
+                "method": "live-heuristic",
+            }
+        )
 
     checked = sum(1 for item in results if item["status"] == "checked")
     return {
-        "schema_version": 1, "task": "P4-03",
+        "schema_version": 1,
+        "task": "P4-03",
         "status": "checked" if checked else "inconclusive",
-        "checked": checked, "results": results, "blocking": False,
+        "checked": checked,
+        "results": results,
+        "blocking": False,
         "reason": "" if checked else "no cited source could be re-fetched",
     }

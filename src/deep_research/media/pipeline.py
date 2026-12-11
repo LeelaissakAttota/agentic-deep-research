@@ -18,12 +18,28 @@ from deep_research.media.errors import MediaError, MediaUnavailable
 from deep_research.media.timecode import Segment, fmt_ts
 from deep_research.media.transcribe import Transcriber, build_transcriber, whisper_available
 
-FRAME_PROMPT = ("Describe this video frame for a research report in 2-3 factual sentences: the scene, any people's "
-                "actions, and all readable on-screen text, charts or slide titles. Do not guess beyond what is visible.")
-_SUFFIX = {"audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav",
-           "audio/wave": ".wav", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/ogg": ".ogg",
-           "audio/webm": ".webm", "audio/flac": ".flac", "audio/x-flac": ".flac", "video/mp4": ".mp4",
-           "video/webm": ".webm", "video/quicktime": ".mov", "video/x-matroska": ".mkv", "video/ogg": ".ogv"}
+FRAME_PROMPT = (
+    "Describe this video frame for a research report in 2-3 factual sentences: the scene, any people's "
+    "actions, and all readable on-screen text, charts or slide titles. Do not guess beyond what is visible."
+)
+_SUFFIX = {
+    "audio/mpeg": ".mp3",
+    "audio/mp3": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/wave": ".wav",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/ogg": ".ogg",
+    "audio/webm": ".webm",
+    "audio/flac": ".flac",
+    "audio/x-flac": ".flac",
+    "video/mp4": ".mp4",
+    "video/webm": ".webm",
+    "video/quicktime": ".mov",
+    "video/x-matroska": ".mkv",
+    "video/ogg": ".ogv",
+}
 #: Transcription runs on its own small pool: a timed-out job that is still finishing its current segment
 #: (or a model load, which cannot be interrupted) occupies at most these threads; new jobs queue behind it.
 TRANSCRIBE_WORKERS = 2
@@ -49,8 +65,9 @@ async def caption_frame(gateway: Any, jpeg: bytes) -> tuple[str | None, str | No
     from deep_research.models.model_gateway import ModelRequest
 
     data_url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
-    request = ModelRequest(prompt=FRAME_PROMPT, image_data=data_url,
-                           parameters={"required_capability": ModelCapability.VISION.value, "max_tokens": 300})
+    request = ModelRequest(
+        prompt=FRAME_PROMPT, image_data=data_url, parameters={"required_capability": ModelCapability.VISION.value, "max_tokens": 300}
+    )
     try:
         response = await gateway.generate(request)
     except Exception:  # noqa: BLE001 - a failed caption is reported as a note, never invented
@@ -60,9 +77,14 @@ async def caption_frame(gateway: Any, jpeg: bytes) -> tuple[str | None, str | No
 
 
 class MediaPipeline:
-    def __init__(self, settings: MediaSettings, *, vision_gateway: Any = None,
-                 transcriber_factory: Callable[[MediaSettings], Transcriber] = build_transcriber,
-                 url_validator: Callable[[str], bool] | None = None) -> None:
+    def __init__(
+        self,
+        settings: MediaSettings,
+        *,
+        vision_gateway: Any = None,
+        transcriber_factory: Callable[[MediaSettings], Transcriber] = build_transcriber,
+        url_validator: Callable[[str], bool] | None = None,
+    ) -> None:
         self.settings = settings
         self.url_validator = url_validator
         self.vision_gateway = vision_gateway
@@ -81,12 +103,13 @@ class MediaPipeline:
         info = await asyncio.to_thread(remote.fetch_info, url, self.url_validator)
         duration = float(info.get("duration") or 0)
         if duration > self.settings.max_duration_seconds:
-            raise MediaError(f"Media is {fmt_ts(duration)} long; the limit is "
-                             f"{fmt_ts(self.settings.max_duration_seconds)} (ADR_MEDIA_MAX_DURATION_SECONDS).",
-                             "media_too_long")
+            raise MediaError(
+                f"Media is {fmt_ts(duration)} long; the limit is "
+                f"{fmt_ts(self.settings.max_duration_seconds)} (ADR_MEDIA_MAX_DURATION_SECONDS).",
+                "media_too_long",
+            )
         has_video = bool(info.get("vcodec") not in (None, "none") or info.get("width"))
-        result = MediaAnalysis(media_kind="video" if has_video else "audio", duration=duration,
-                               title=title or info.get("title"))
+        result = MediaAnalysis(media_kind="video" if has_video else "audio", duration=duration, title=title or info.get("title"))
         if self.settings.prefer_captions:
             picked = remote.pick_caption(info, self.settings.language)
             if picked:
@@ -104,14 +127,11 @@ class MediaPipeline:
                 result.notes.append("keyframes skipped for remote video (set ADR_MEDIA_YOUTUBE_FRAMES=true)")
             return result
         with tempfile.TemporaryDirectory(prefix="dr-media-") as tmp:
-            path = await asyncio.to_thread(remote.download, url, Path(tmp), self.settings, video=want_frames,
-                                           validator=self.url_validator)
-            await self._local_file(path, Path(tmp), result, frames=want_frames,
-                                   transcribe=not result.segments)
+            path = await asyncio.to_thread(remote.download, url, Path(tmp), self.settings, video=want_frames, validator=self.url_validator)
+            await self._local_file(path, Path(tmp), result, frames=want_frames, transcribe=not result.segments)
         return result
 
-    async def _local_file(self, path: Path, tmp: Path, result: MediaAnalysis, *, frames: bool,
-                          transcribe: bool = True) -> None:
+    async def _local_file(self, path: Path, tmp: Path, result: MediaAnalysis, *, frames: bool, transcribe: bool = True) -> None:
         backend = frames_mod.frame_backend()
         if backend is not None:
             try:
@@ -122,8 +142,9 @@ class MediaPipeline:
             except MediaError as exc:
                 result.notes.append(str(exc))
         if result.duration > self.settings.max_duration_seconds:
-            raise MediaError(f"Media is {fmt_ts(result.duration)} long; the limit is "
-                             f"{fmt_ts(self.settings.max_duration_seconds)}.", "media_too_long")
+            raise MediaError(
+                f"Media is {fmt_ts(result.duration)} long; the limit is {fmt_ts(self.settings.max_duration_seconds)}.", "media_too_long"
+            )
         if transcribe:
             await self._transcribe(path, tmp, result)
         if frames:
@@ -139,18 +160,17 @@ class MediaPipeline:
         cancel = getattr(transcriber, "cancel", None)
         loop = asyncio.get_running_loop()
         try:
-            segments = await asyncio.wait_for(loop.run_in_executor(_TRANSCRIBE_POOL, transcriber.transcribe, source),
-                                              timeout=self.settings.timeout_seconds)
+            segments = await asyncio.wait_for(
+                loop.run_in_executor(_TRANSCRIBE_POOL, transcriber.transcribe, source), timeout=self.settings.timeout_seconds
+            )
         except TimeoutError as exc:
             if isinstance(cancel, threading.Event):
                 cancel.set()  # the worker stops at its next segment / before its next request
-            raise MediaError(f"Transcription timed out after {self.settings.timeout_seconds:.0f}s.",
-                             "transcription_timeout") from exc
+            raise MediaError(f"Transcription timed out after {self.settings.timeout_seconds:.0f}s.", "transcription_timeout") from exc
         except MediaError:
             raise
         except Exception as exc:  # decoder / model runtime errors: report, never fake a transcript
-            raise MediaError(f"Transcription failed ({type(exc).__name__}: {str(exc)[:200]}).",
-                             "transcription_failed") from exc
+            raise MediaError(f"Transcription failed ({type(exc).__name__}: {str(exc)[:200]}).", "transcription_failed") from exc
         result.segments = list(result.segments) + segments
         result.transcript_source = transcriber.name
         if not segments:

@@ -41,7 +41,11 @@ def test_demo_api_is_offline_loopback_and_runs_hybrid_kg_rag() -> None:
     assert env["DEEP_RESEARCH_RESEARCH_MODE"] == "offline"
     assert env["DEEP_RESEARCH_CONTROL_TOKEN"].startswith("${DEEP_RESEARCH_CONTROL_TOKEN:?")  # fail closed if unset
     assert {k: env[k] for k in ("ADR_RAG_ENABLED", "ADR_RAG_RESEARCH_CONTEXT", "ADR_RAG_AUTO_INDEX", "ADR_RAG_KG")} == {
-        "ADR_RAG_ENABLED": "true", "ADR_RAG_RESEARCH_CONTEXT": "true", "ADR_RAG_AUTO_INDEX": "true", "ADR_RAG_KG": "true"}
+        "ADR_RAG_ENABLED": "true",
+        "ADR_RAG_RESEARCH_CONTEXT": "true",
+        "ADR_RAG_AUTO_INDEX": "true",
+        "ADR_RAG_KG": "true",
+    }
     assert env["ADR_RAG_EMBEDDINGS"] == "hashing" and env["ADR_RAG_INDEX"] == "pgvector"
     assert all(str(port).startswith("127.0.0.1:") for port in api["ports"])
     assert not any("KEY" in name and not name.startswith("DEEP_RESEARCH_CONTROL") for name in env)

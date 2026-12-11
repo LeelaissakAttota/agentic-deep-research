@@ -6,8 +6,7 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from deep_research.assistant.followup import REFUSAL, answer_question, ask_report, build_chat_gateway, \
-    extractive_answer, report_passages
+from deep_research.assistant.followup import REFUSAL, answer_question, ask_report, build_chat_gateway, extractive_answer, report_passages
 from deep_research.assistant.store import AssistantStore, default_db_path
 from deep_research.core.config import Settings
 from deep_research.errors.base import ModelError

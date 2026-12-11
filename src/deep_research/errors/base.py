@@ -1,6 +1,7 @@
 """
 Base error classes.
 """
+
 from typing import Optional, Dict, Any
 
 
@@ -8,6 +9,7 @@ class DeepResearchError(Exception):
     """
     Base exception for all deep research application errors.
     """
+
     def __init__(
         self,
         message: str,
@@ -24,6 +26,7 @@ class ConfigurationError(DeepResearchError):
     """
     Raised when there is an error in configuration.
     """
+
     pass
 
 
@@ -31,6 +34,7 @@ class ValidationError(DeepResearchError):
     """
     Raised when validation fails.
     """
+
     pass
 
 
@@ -38,6 +42,7 @@ class ModelError(DeepResearchError):
     """
     Raised when a model operation fails.
     """
+
     pass
 
 
@@ -45,6 +50,7 @@ class ToolError(DeepResearchError):
     """
     Raised when a tool operation fails.
     """
+
     pass
 
 
@@ -52,4 +58,5 @@ class ResearchError(DeepResearchError):
     """
     Raised when a research operation fails.
     """
+
     pass

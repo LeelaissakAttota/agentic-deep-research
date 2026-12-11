@@ -16,8 +16,13 @@ from typing import Any
 from deep_research.evidence.evidence import Evidence
 from deep_research.evidence.source import Source
 
-ATTACHMENT_TOOL_KINDS = {"pdf_reader": "pdf", "image_analyzer": "image", "document_parser": "document",
-                         "web_page_reader": "web page", "media_analyzer": "media"}
+ATTACHMENT_TOOL_KINDS = {
+    "pdf_reader": "pdf",
+    "image_analyzer": "image",
+    "document_parser": "document",
+    "web_page_reader": "web page",
+    "media_analyzer": "media",
+}
 CHUNK_CHARS = 1_200
 MAX_ENTRY_CHARS = 40_000
 _WORD = re.compile(r"[a-z0-9]{3,}")
@@ -102,13 +107,21 @@ def select_attachment_sources(
         page = chunk.get("page")
         unit = "at " if entry.get("timestamps") else "§" if entry.get("url") else "p."
         label = f"{entry['title']} (attached {entry['kind']}{f', {unit}{page}' if page else ''})"
-        source = Source(title=label, url=chunk.get("url") or entry.get("url") or None, description=f"User-attached {entry['kind']}",
-                        metadata={"attachment": True, "attachment_kind": entry["kind"], "page": page,
-                                  "attachment_title": entry["title"]})
+        source = Source(
+            title=label,
+            url=chunk.get("url") or entry.get("url") or None,
+            description=f"User-attached {entry['kind']}",
+            metadata={"attachment": True, "attachment_kind": entry["kind"], "page": page, "attachment_title": entry["title"]},
+        )
         sources.append(source)
-        evidence.append(Evidence(source_id=source.id, content=str(chunk["text"])[:max_chars],
-                                 content_type=f"attachment_{entry['kind']}",
-                                 metadata={"attachment": True, "page": page, "provenance": "attachment"}))
+        evidence.append(
+            Evidence(
+                source_id=source.id,
+                content=str(chunk["text"])[:max_chars],
+                content_type=f"attachment_{entry['kind']}",
+                metadata={"attachment": True, "page": page, "provenance": "attachment"},
+            )
+        )
     return sources, evidence
 
 

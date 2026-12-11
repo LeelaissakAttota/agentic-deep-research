@@ -18,11 +18,18 @@ from typing import Any, Iterable, Mapping
 from urllib.parse import urlsplit
 
 KINDS = ("report", "claim", "source", "domain", "entity")
-_STYLE = {"report": ("box", "#4f7cff"), "claim": ("ellipse", "#f5b94a"), "source": ("note", "#36c48f"),
-          "domain": ("hexagon", "#9b8cff"), "entity": ("diamond", "#ff8fa3")}
+_STYLE = {
+    "report": ("box", "#4f7cff"),
+    "claim": ("ellipse", "#f5b94a"),
+    "source": ("note", "#36c48f"),
+    "domain": ("hexagon", "#9b8cff"),
+    "entity": ("diamond", "#ff8fa3"),
+}
 _ENTITY = re.compile(r"\b(?:[A-Z]{2,6}[0-9]*s?|[A-Z][a-z0-9]+(?:[ -](?:of |de |the )?[A-Z][A-Za-z0-9]+)+)\b")
-_NOT_ENTITY = frozenset("The This That These Those It In On At For And But Or If When While As By To From With Of A An "
-                        "However Moreover According Overall Most Some Many More".split())
+_NOT_ENTITY = frozenset(
+    "The This That These Those It In On At For And But Or If When While As By To From With Of A An "
+    "However Moreover According Overall Most Some Many More".split()
+)
 
 
 def extract_entities(text: str, limit: int = 8) -> list[str]:
@@ -159,8 +166,10 @@ def top_sources(graph: KnowledgeGraph, limit: int = 5) -> list[tuple[str, int]]:
         ranked = support.most_common()
     else:
         g = to_networkx(graph)
-        ranked = sorted(((n, sum(1 for _, _, k in g.in_edges(n, keys=True) if k == "supported_by")) for n in g
-                         if graph.nodes[n]["kind"] == "source"), key=lambda x: (-x[1], x[0]))
+        ranked = sorted(
+            ((n, sum(1 for _, _, k in g.in_edges(n, keys=True) if k == "supported_by")) for n in g if graph.nodes[n]["kind"] == "source"),
+            key=lambda x: (-x[1], x[0]),
+        )
     return [(graph.nodes[n]["label"], c) for n, c in ranked if c][:limit]
 
 
@@ -173,9 +182,12 @@ def to_dot(graph: KnowledgeGraph, *, max_nodes: int = 80) -> str:
     degree = Counter([s for s, _, _ in graph.edges] + [d for _, d, _ in graph.edges])
     keep = set(sorted(graph.nodes, key=lambda n: (-degree[n], n))[:max_nodes])
     ids = {n: f"n{i}" for i, n in enumerate(sorted(keep))}
-    lines = ["digraph KG {", '  graph [rankdir=LR, bgcolor="transparent"];',
-             '  node [style=filled, fontname="Helvetica", fontsize=10, fontcolor="#0b1020"];',
-             '  edge [color="#8892b0", fontsize=8, fontcolor="#8892b0"];']
+    lines = [
+        "digraph KG {",
+        '  graph [rankdir=LR, bgcolor="transparent"];',
+        '  node [style=filled, fontname="Helvetica", fontsize=10, fontcolor="#0b1020"];',
+        '  edge [color="#8892b0", fontsize=8, fontcolor="#8892b0"];',
+    ]
     for node_id in sorted(keep):
         node = graph.nodes[node_id]
         shape, color = _STYLE.get(node["kind"], ("ellipse", "#cccccc"))
@@ -193,24 +205,34 @@ def sync_neo4j(graph: KnowledgeGraph, driver: Any = None, *, database: str | Non
     own = driver is None
     if own:
         driver = neo4j_driver()
-    nodes = [{"id": n, "kind": a["kind"], "label": a["label"], "url": a.get("url") or "",
-              "runs": sorted(a["runs"])} for n, a in graph.nodes.items()]
-    edges = [{"src": s, "dst": d, "rel": r, "runs": sorted(graph.edge_runs.get((s, d, r), set()))}
-             for s, d, r in sorted(graph.edges)]
+    nodes = [
+        {"id": n, "kind": a["kind"], "label": a["label"], "url": a.get("url") or "", "runs": sorted(a["runs"])}
+        for n, a in graph.nodes.items()
+    ]
+    edges = [{"src": s, "dst": d, "rel": r, "runs": sorted(graph.edge_runs.get((s, d, r), set()))} for s, d, r in sorted(graph.edges)]
     runs = sorted({r for n in nodes for r in n["runs"]})
 
     def write(tx: Any) -> None:
         # runs are unioned so syncing one run never drops the others from a shared claim/source
-        tx.run("UNWIND $rows AS r MERGE (n:AdrNode {id: r.id}) "
-               "SET n.kind = r.kind, n.label = r.label, n.url = r.url, "
-               "n.runs = [x IN coalesce(n.runs, []) WHERE NOT x IN r.runs] + r.runs", rows=nodes)
+        tx.run(
+            "UNWIND $rows AS r MERGE (n:AdrNode {id: r.id}) "
+            "SET n.kind = r.kind, n.label = r.label, n.url = r.url, "
+            "n.runs = [x IN coalesce(n.runs, []) WHERE NOT x IN r.runs] + r.runs",
+            rows=nodes,
+        )
         # replace the synced runs' edges: forget these runs on every edge, re-add the current ones, then drop
         # edges no run references any more (other runs' edges keep their run lists untouched)
-        tx.run("MATCH ()-[e:REL]->() WHERE any(x IN coalesce(e.runs, []) WHERE x IN $runs) "
-               "SET e.runs = [x IN e.runs WHERE NOT x IN $runs], e.adr_pruned = true", runs=runs)
-        tx.run("UNWIND $rows AS r MATCH (a:AdrNode {id: r.src}), (b:AdrNode {id: r.dst}) "
-               "MERGE (a)-[e:REL {type: r.rel}]->(b) "
-               "SET e.runs = [x IN coalesce(e.runs, []) WHERE NOT x IN r.runs] + r.runs REMOVE e.adr_pruned", rows=edges)
+        tx.run(
+            "MATCH ()-[e:REL]->() WHERE any(x IN coalesce(e.runs, []) WHERE x IN $runs) "
+            "SET e.runs = [x IN e.runs WHERE NOT x IN $runs], e.adr_pruned = true",
+            runs=runs,
+        )
+        tx.run(
+            "UNWIND $rows AS r MATCH (a:AdrNode {id: r.src}), (b:AdrNode {id: r.dst}) "
+            "MERGE (a)-[e:REL {type: r.rel}]->(b) "
+            "SET e.runs = [x IN coalesce(e.runs, []) WHERE NOT x IN r.runs] + r.runs REMOVE e.adr_pruned",
+            rows=edges,
+        )
         tx.run("MATCH ()-[e:REL]->() WHERE e.adr_pruned AND size(e.runs) = 0 DELETE e")
         tx.run("MATCH ()-[e:REL]->() WHERE e.adr_pruned REMOVE e.adr_pruned")
 
@@ -237,5 +259,9 @@ def neo4j_driver(timeout: float = 10.0) -> Any:
         from neo4j import GraphDatabase
     except ImportError as exc:
         raise RuntimeError("install the 'graph' extra for Neo4j support") from exc
-    return GraphDatabase.driver(s.neo4j_uri, auth=(s.neo4j_user, s.secret("neo4j_password")) if s.neo4j_user else None,
-                                connection_timeout=timeout, connection_acquisition_timeout=timeout)
+    return GraphDatabase.driver(
+        s.neo4j_uri,
+        auth=(s.neo4j_user, s.secret("neo4j_password")) if s.neo4j_user else None,
+        connection_timeout=timeout,
+        connection_acquisition_timeout=timeout,
+    )

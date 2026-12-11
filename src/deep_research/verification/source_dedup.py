@@ -69,7 +69,7 @@ def _near_shingles(row: Mapping[str, Any]) -> frozenset[tuple[str, ...]]:
     tokens = _WORD.findall(text.lower())
     if len(tokens) < MIN_NEAR_TOKENS:
         return frozenset()
-    return frozenset(tuple(tokens[i:i + NEAR_SHINGLE_SIZE]) for i in range(len(tokens) - NEAR_SHINGLE_SIZE + 1))
+    return frozenset(tuple(tokens[i : i + NEAR_SHINGLE_SIZE]) for i in range(len(tokens) - NEAR_SHINGLE_SIZE + 1))
 
 
 def _fingerprint(row: Mapping[str, Any]) -> tuple[str, str]:
@@ -114,16 +114,14 @@ def _near_unions(
     eligible = [index for index in sorted(shingles) if shingles[index]]
     merged: set[tuple[int, int]] = set()
     for position, left in enumerate(eligible):
-        for right in eligible[position + 1:]:
+        for right in eligible[position + 1 :]:
             overlap = len(shingles[left] & shingles[right])
             union_size = len(shingles[left] | shingles[right])
             if overlap / union_size < threshold:
                 continue
             left_id = citations[left].get("source_id")
             right_id = citations[right].get("source_id")
-            if (left_id is not None and str(left_id) in contradicting) or (
-                right_id is not None and str(right_id) in contradicting
-            ):
+            if (left_id is not None and str(left_id) in contradicting) or (right_id is not None and str(right_id) in contradicting):
                 continue
             if union(left, right):
                 merged.add((left, right))
@@ -207,11 +205,15 @@ def build_source_dedup(report: Mapping[str, Any]) -> dict[str, Any]:
         has_url = any(signal.startswith("url:") for signal in signals)
         has_content = any(signal.startswith("content:") for signal in signals)
         basis = (
-            "near" if near_used else
-            "url+content" if has_url and has_content else
-            "url" if has_url else
-            "content" if has_content else
-            "missing"
+            "near"
+            if near_used
+            else "url+content"
+            if has_url and has_content
+            else "url"
+            if has_url
+            else "content"
+            if has_content
+            else "missing"
         )
         representative = members[0]
         ids = [str(m.get("source_id")) for m in members if m.get("source_id")]
@@ -220,17 +222,19 @@ def build_source_dedup(report: Mapping[str, Any]) -> dict[str, Any]:
             contradictory_groups += 1
         if len(members) > 1:
             duplicates += len(members) - 1
-        summaries.append({
-            "fingerprint": primary_key,
-            "basis": basis,
-            "match_signals": signals,
-            "representative_number": representative.get("number"),
-            "member_numbers": [m.get("number") for m in members],
-            "source_ids": ids,
-            "overlap_reported": len(members) > 1,
-            "contradictory": conflict,
-            "merged": len(members) > 1 and not conflict,
-        })
+        summaries.append(
+            {
+                "fingerprint": primary_key,
+                "basis": basis,
+                "match_signals": signals,
+                "representative_number": representative.get("number"),
+                "member_numbers": [m.get("number") for m in members],
+                "source_ids": ids,
+                "overlap_reported": len(members) > 1,
+                "contradictory": conflict,
+                "merged": len(members) > 1 and not conflict,
+            }
+        )
     summaries.sort(key=lambda group: int(group["representative_number"] or 0))
     return {
         "schema_version": SCHEMA_VERSION,
@@ -252,16 +256,21 @@ def source_dedup_markdown(result: Mapping[str, Any]) -> str:
     summary = result.get("summary")
     summary = summary if isinstance(summary, Mapping) else {}
     lines = [
-        "## Source Deduplication (Advisory)", "",
-        (f"{summary.get('citations_reviewed', 0)} citation(s) -> "
-         f"{summary.get('unique_fingerprints', 0)} unique fingerprint(s); "
-         f"{summary.get('duplicate_citations', 0)} duplicate(s) grouped. "
-         "Contradicting sources are never silently merged."),
+        "## Source Deduplication (Advisory)",
+        "",
+        (
+            f"{summary.get('citations_reviewed', 0)} citation(s) -> "
+            f"{summary.get('unique_fingerprints', 0)} unique fingerprint(s); "
+            f"{summary.get('duplicate_citations', 0)} duplicate(s) grouped. "
+            "Contradicting sources are never silently merged."
+        ),
         "",
     ]
     for group in _rows(result.get("groups")):
         if group.get("overlap_reported"):
-            lines.append(f"- Numbers {group.get('member_numbers')} share {group.get('basis')} fingerprint "
-                         f"(representative: {group.get('representative_number')}, "
-                         f"contradictory: {bool(group.get('contradictory'))}).")
+            lines.append(
+                f"- Numbers {group.get('member_numbers')} share {group.get('basis')} fingerprint "
+                f"(representative: {group.get('representative_number')}, "
+                f"contradictory: {bool(group.get('contradictory'))})."
+            )
     return "\n".join(lines)

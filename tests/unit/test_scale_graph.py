@@ -17,14 +17,27 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _reports() -> list[dict[str, Any]]:
-    cites = [{"number": 1, "title": "Tea study", "url": "https://www.nih.gov/tea?token=SECRET123"},
-             {"number": 2, "title": 'Quote "x"', "url": "https://user:pw@example.org/a#frag"}]
+    cites = [
+        {"number": 1, "title": "Tea study", "url": "https://www.nih.gov/tea?token=SECRET123"},
+        {"number": 2, "title": 'Quote "x"', "url": "https://user:pw@example.org/a#frag"},
+    ]
     return [
-        {"run_id": "r1", "title": "Green tea", "citations": cites,
-         "claims": [{"text": "Green tea contains catechins.", "citations": [1, 2], "label": "supported"},
-                    {"text": "Tea lowers LDL.", "citations": [1, 9]}, {"text": "  "}]},
-        {"run_id": "r2", "title": "Tea again", "citations": cites[:1],
-         "claims": [{"text": "green tea CONTAINS catechins", "citations": [1]}]},
+        {
+            "run_id": "r1",
+            "title": "Green tea",
+            "citations": cites,
+            "claims": [
+                {"text": "Green tea contains catechins.", "citations": [1, 2], "label": "supported"},
+                {"text": "Tea lowers LDL.", "citations": [1, 9]},
+                {"text": "  "},
+            ],
+        },
+        {
+            "run_id": "r2",
+            "title": "Tea again",
+            "citations": cites[:1],
+            "claims": [{"text": "green tea CONTAINS catechins", "citations": [1]}],
+        },
     ]
 
 
@@ -143,8 +156,7 @@ def test_real_neo4j_sync() -> None:  # pragma: no cover - needs a service
 
     from neo4j import GraphDatabase
 
-    driver = GraphDatabase.driver(os.environ["ADR_TEST_NEO4J_URI"],
-                                  auth=("neo4j", os.environ.get("ADR_TEST_NEO4J_PASSWORD", "")))
+    driver = GraphDatabase.driver(os.environ["ADR_TEST_NEO4J_URI"], auth=("neo4j", os.environ.get("ADR_TEST_NEO4J_PASSWORD", "")))
     try:
         assert sync_neo4j(build_graph(_reports()), driver) == {"nodes": 9, "edges": 12}
         assert sync_neo4j(build_graph(_reports()), driver) == {"nodes": 9, "edges": 12}  # idempotent

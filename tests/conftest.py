@@ -37,26 +37,28 @@ if not os.environ.get("ADR_TEST_DATABASE_URL"):
         with open(_env_path, encoding="utf-8-sig") as _env_file:
             for _line in _env_file:
                 if _line.strip().startswith("ADR_TEST_DATABASE_URL="):
-                    os.environ["ADR_TEST_DATABASE_URL"] = (
-                        _line.strip().split("=", 1)[1].strip().strip('"').strip("'")
-                    )
+                    os.environ["ADR_TEST_DATABASE_URL"] = _line.strip().split("=", 1)[1].strip().strip('"').strip("'")
                     break
     except OSError:
         pass
 
 # ADR_* scale backends (Redis, Postgres, S3, OTel, Neo4j) are off in tests; integration tests opt in with
 # ADR_TEST_* variables and pass them explicitly.
-for _name in [n for n in os.environ if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))
-              and not n.upper().startswith("ADR_TEST_") and n.upper() not in ("ADR_LIVE_TESTS", "ADR_REQUIRE_PG", "ADR_REQUIRE_ALL_EXTRAS")
-              and n.upper() != "DEEP_RESEARCH_DISABLE_DOTENV"]:
+for _name in [
+    n
+    for n in os.environ
+    if n.upper().startswith(("DEEP_RESEARCH_", "ADR_"))
+    and not n.upper().startswith("ADR_TEST_")
+    and n.upper() not in ("ADR_LIVE_TESTS", "ADR_REQUIRE_PG", "ADR_REQUIRE_ALL_EXTRAS")
+    and n.upper() != "DEEP_RESEARCH_DISABLE_DOTENV"
+]:
     del os.environ[_name]
 # Long-term memory writes only vector files (state lives in PostgreSQL); tests opt in with a tmp dir.
 os.environ["DEEP_RESEARCH_LONG_TERM_MEMORY"] = "off"
 # Self-improvement uses the PostgreSQL store (logical id data/learning.db); tests opt in with a tmp dir.
 os.environ["DEEP_RESEARCH_SELF_IMPROVEMENT"] = "false"
 # Assistant store (profile/notes/shares): use an isolated logical id, never the developer's data/assistant.db.
-os.environ["DEEP_RESEARCH_ASSISTANT_DB"] = os.path.join(
-    __import__("tempfile").mkdtemp(prefix="adr-test-assistant-"), "assistant.db")
+os.environ["DEEP_RESEARCH_ASSISTANT_DB"] = os.path.join(__import__("tempfile").mkdtemp(prefix="adr-test-assistant-"), "assistant.db")
 # Hermetic env pin: several config modules (Settings, GraphSettings, MediaSettings, RagSettings, ...)
 # resolve their ``env_file`` from this variable at import time. Point it at a non-existent file so a
 # developer's real .env can never leak into the test suite. Explicit ``_env_file=...`` still win.
@@ -151,9 +153,7 @@ def _no_legacy_store_schema_growth() -> Iterator[None]:
     yield
     after = _legacy_store_schema_count()
     if before is not None and after is not None:
-        assert after <= before, (
-            f"legacy store schemas grew during the test session: {before} -> {after}"
-        )
+        assert after <= before, f"legacy store schemas grew during the test session: {before} -> {after}"
 
 
 @pytest.fixture
@@ -185,9 +185,7 @@ def tracked_schemas(pg_test_url: str) -> Iterator[Callable[[str], str]]:
         with engine.connect() as conn:
             database = conn.execute(sa.text("SELECT current_database()")).scalar()
         if database != "adr_test":
-            raise RuntimeError(
-                f"refusing to drop tracked test schemas in database {database!r}"
-            )
+            raise RuntimeError(f"refusing to drop tracked test schemas in database {database!r}")
         with engine.begin() as conn:
             for name in created:
                 conn.execute(sa.text(f'DROP SCHEMA IF EXISTS "{name}" CASCADE'))
@@ -230,9 +228,7 @@ def _migrated_database_for_aux_stores() -> None:
     engine = sa.create_engine(normalize_database_url(_PG_TEST_URL))
     try:
         with engine.connect() as conn:
-            is_super = conn.execute(
-                sa.text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
-            ).scalar()
+            is_super = conn.execute(sa.text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")).scalar()
         if not is_super:
             return
         _alembic_upgrade_head(_PG_TEST_URL)

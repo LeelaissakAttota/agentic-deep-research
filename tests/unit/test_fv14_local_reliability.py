@@ -112,9 +112,7 @@ def test_bench_url_uses_adr_test_and_does_not_mutate_env(monkeypatch: pytest.Mon
         (_test_db_url(host="db.example.invalid"), "loopback"),
     ],
 )
-def test_bench_url_refuses_reserved_port_and_remote_host(
-    monkeypatch: pytest.MonkeyPatch, raw: str, fragment: str
-) -> None:
+def test_bench_url_refuses_reserved_port_and_remote_host(monkeypatch: pytest.MonkeyPatch, raw: str, fragment: str) -> None:
     monkeypatch.setenv("ADR_TEST_DATABASE_URL", raw)
     url, reason = bench._bench_url()
     assert url is None and reason is not None and fragment in reason
@@ -167,9 +165,7 @@ def test_termination_sql_is_scoped_to_own_tagged_backends() -> None:
     assert bench.FORBIDDEN_PORT == 5434
 
 
-def test_pytest_lock_writes_owner_and_removes_only_own_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_pytest_lock_writes_owner_and_removes_only_own_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     lock = tmp_path / "pytest"
     sibling = tmp_path / "other"
     sibling.mkdir()

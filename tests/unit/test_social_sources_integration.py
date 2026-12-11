@@ -15,8 +15,7 @@ def test_registry_and_settings_include_social_sources() -> None:
     reg = default_registry()
     assert reg.get_definition("hackernews_search").cost_class == "FREE"  # type: ignore[union-attr]
     assert list(build_source_tools(["bluesky_search", "hackernews_search"])) == ["bluesky_search", "hackernews_search"]
-    assert Settings(live_source_tools="hackernews_search,bluesky_search").enabled_source_tools() == [
-        "hackernews_search", "bluesky_search"]
+    assert Settings(live_source_tools="hackernews_search,bluesky_search").enabled_source_tools() == ["hackernews_search", "bluesky_search"]
 
 
 def test_planner_routes_social_sources_by_keyword() -> None:
@@ -28,9 +27,19 @@ def test_planner_routes_social_sources_by_keyword() -> None:
 
 
 def test_social_hits_keep_citation_metadata() -> None:
-    hits = [{"title": "Story", "url": "https://news.ycombinator.com/item?id=1", "content": "text body",
-             "source_type": "social", "provider": "hackernews", "points": "10", "num_comments": "2",
-             "created_at": "2025-01-01", "hn_url": "https://news.ycombinator.com/item?id=1"}]
+    hits = [
+        {
+            "title": "Story",
+            "url": "https://news.ycombinator.com/item?id=1",
+            "content": "text body",
+            "source_type": "social",
+            "provider": "hackernews",
+            "points": "10",
+            "num_comments": "2",
+            "created_at": "2025-01-01",
+            "hn_url": "https://news.ycombinator.com/item?id=1",
+        }
+    ]
     sources, evidence = source_hits_to_evidence(hits, "hackernews_search", "q")
     meta = sources[0].metadata
     assert meta["points"] == "10" and meta["num_comments"] == "2" and meta["provider"] == "hackernews" and evidence
@@ -51,7 +60,17 @@ def test_stackexchange_is_registered_routed_and_listed() -> None:
     assert route_source_tools("Stack Overflow answers on Python asyncio errors", every) == ["stackexchange_search"]
     live = {r["name"]: r["state"] for r in core.source_catalog(Settings(), "live")}
     assert live["Stack Exchange"] == "Active"
-    hits = [{"title": "Q", "url": "https://stackoverflow.com/questions/1", "content": "body", "source_type": "social",
-             "site": "stackoverflow", "answer_count": "2", "is_answered": "true", "creation_date": "2024-01-01T00:00:00Z"}]
+    hits = [
+        {
+            "title": "Q",
+            "url": "https://stackoverflow.com/questions/1",
+            "content": "body",
+            "source_type": "social",
+            "site": "stackoverflow",
+            "answer_count": "2",
+            "is_answered": "true",
+            "creation_date": "2024-01-01T00:00:00Z",
+        }
+    ]
     meta = source_hits_to_evidence(hits, "stackexchange_search", "q")[0][0].metadata
     assert meta["site"] == "stackoverflow" and meta["answer_count"] == "2" and meta["is_answered"] == "true"

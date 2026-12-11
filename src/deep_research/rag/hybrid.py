@@ -49,4 +49,3 @@ def rrf(rankings: Sequence[Sequence[T]], k: int = RRF_K) -> dict[T, float]:
 def rank_by(keys: Sequence[T], scores: Sequence[float], *, positive_only: bool = True) -> list[T]:
     order = sorted(range(len(keys)), key=lambda i: (-scores[i], i))
     return [keys[i] for i in order if not positive_only or scores[i] > 0]
-

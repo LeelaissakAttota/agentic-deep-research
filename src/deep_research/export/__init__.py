@@ -54,8 +54,9 @@ class Doc:
     media_notes: list[str] = field(default_factory=list)
 
 
-def _count_chart(chart_id: str, title: str, source: object, labels: dict[str, str],
-                 keys: tuple[str, ...], kind: str, unit: str, explanation: str) -> dict[str, Any] | None:
+def _count_chart(
+    chart_id: str, title: str, source: object, labels: dict[str, str], keys: tuple[str, ...], kind: str, unit: str, explanation: str
+) -> dict[str, Any] | None:
     data: list[dict[str, Any]] = []
     if isinstance(source, dict):
         for key in keys:
@@ -64,8 +65,7 @@ def _count_chart(chart_id: str, title: str, source: object, labels: dict[str, st
                 data.append({"label": labels.get(key, key), "value": float(value)})
     if not data:
         return None
-    return {"id": chart_id, "title": title, "kind": kind, "unit": unit,
-            "data": data, "explanation": explanation}
+    return {"id": chart_id, "title": title, "kind": kind, "unit": unit, "data": data, "explanation": explanation}
 
 
 def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C901 - flat chart builders
@@ -74,11 +74,20 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
     verification = report.get("verification")
     if isinstance(verification, dict):
         chart = _count_chart(
-            "verdict_pie", "Verdict mix (pie)", verification.get("counts"),
-            {"supported": "Supported", "partially_supported": "Partial", "unsupported": "Unsupported",
-             "contradicted": "Contradicted", "no_evidence": "No evidence", "unverified": "Unverified"},
+            "verdict_pie",
+            "Verdict mix (pie)",
+            verification.get("counts"),
+            {
+                "supported": "Supported",
+                "partially_supported": "Partial",
+                "unsupported": "Unsupported",
+                "contradicted": "Contradicted",
+                "no_evidence": "No evidence",
+                "unverified": "Unverified",
+            },
             ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence", "unverified"),
-            "pie", "claims",
+            "pie",
+            "claims",
             "How the heuristic/LLM verdicts are distributed across cited claims. Advisory signal only — not a fact check.",
         )
         if chart:
@@ -86,10 +95,13 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
     credibility = report.get("source_credibility")
     if isinstance(credibility, dict):
         chart = _count_chart(
-            "credibility_donut", "Source credibility (donut)", credibility.get("summary"),
+            "credibility_donut",
+            "Source credibility (donut)",
+            credibility.get("summary"),
             {"well_supported": "Well supported", "limited": "Limited", "insufficient_metadata": "Insufficient metadata"},
             ("well_supported", "limited", "insufficient_metadata"),
-            "donut", "sources",
+            "donut",
+            "sources",
             "Sources grouped by traceable metadata (authors, venue, year). A domain tier alone is never treated as proof.",
         )
         if chart:
@@ -97,10 +109,13 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
     freshness = report.get("freshness")
     if isinstance(freshness, dict):
         chart = _count_chart(
-            "freshness_pie", "Source freshness (pie)", freshness.get("summary"),
+            "freshness_pie",
+            "Source freshness (pie)",
+            freshness.get("summary"),
             {"fresh": "Fresh", "stale": "Stale", "undated": "Undated", "time_sensitive": "Time-sensitive"},
             ("fresh", "stale", "undated", "time_sensitive"),
-            "pie", "sources",
+            "pie",
+            "sources",
             "Freshness relative to the report's reference time; undated or stale sources need human checking.",
         )
         if chart:
@@ -108,11 +123,19 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
     grounding = report.get("grounding")
     if isinstance(grounding, dict):
         chart = _count_chart(
-            "grounding_bar", "Grounding status (bar)", grounding.get("summary"),
-            {"supported": "Supported", "weakly_supported": "Weak", "contradicted": "Contradicted",
-             "unverified": "Unverified", "insufficient_evidence": "Insufficient"},
+            "grounding_bar",
+            "Grounding status (bar)",
+            grounding.get("summary"),
+            {
+                "supported": "Supported",
+                "weakly_supported": "Weak",
+                "contradicted": "Contradicted",
+                "unverified": "Unverified",
+                "insufficient_evidence": "Insufficient",
+            },
             ("supported", "weakly_supported", "contradicted", "unverified", "insufficient_evidence"),
-            "bar", "claims",
+            "bar",
+            "claims",
             "Claim-by-claim advisory grounding: whether linked evidence actually supports each claim.",
         )
         if chart:
@@ -125,29 +148,44 @@ def advisory_charts(report: dict[str, Any]) -> list[dict[str, Any]]:  # noqa: C9
                 label = str(row["label"])
                 bands[label] = bands.get(label, 0) + 1
         chart = _count_chart(
-            "confidence_bar", "Claim confidence bands (bar)", bands,
+            "confidence_bar",
+            "Claim confidence bands (bar)",
+            bands,
             {"High": "High", "Medium": "Medium", "Low": "Low", "Unverified": "Unverified"},
             ("High", "Medium", "Low", "Unverified"),
-            "bar", "claims",
+            "bar",
+            "claims",
             "Heuristic, uncalibrated confidence bands from source count and credibility — not measured probabilities.",
         )
         if chart:
             out.append(chart)
-    for saved in (report.get("charts") or []):
+    for saved in report.get("charts") or []:
         if isinstance(saved, dict) and saved.get("id") == "section_citations" and saved.get("data"):
-            out.append({
-                "id": "citations_line", "title": "Citations trend (line graph)", "kind": "line",
-                "unit": "citations", "data": saved["data"],
-                "explanation": "Citation counts across report sections as a connected line — shows where evidence is concentrated.",
-            })
+            out.append(
+                {
+                    "id": "citations_line",
+                    "title": "Citations trend (line graph)",
+                    "kind": "line",
+                    "unit": "citations",
+                    "data": saved["data"],
+                    "explanation": "Citation counts across report sections as a connected line — shows where evidence is concentrated.",
+                }
+            )
             break
     if isinstance(grounding, dict):
         chart = _count_chart(
-            "grounding_pie", "Grounding mix (pie)", grounding.get("summary"),
-            {"supported": "Supported", "contradicted": "Contradicted", "unverified": "Unverified",
-             "insufficient_evidence": "Insufficient evidence"},
+            "grounding_pie",
+            "Grounding mix (pie)",
+            grounding.get("summary"),
+            {
+                "supported": "Supported",
+                "contradicted": "Contradicted",
+                "unverified": "Unverified",
+                "insufficient_evidence": "Insufficient evidence",
+            },
             ("supported", "contradicted", "unverified", "insufficient_evidence"),
-            "pie", "claims",
+            "pie",
+            "claims",
             "Claim-to-evidence grounding statuses as shares of all checked claims — multiple colours for each status.",
         )
         if chart:
@@ -216,7 +254,7 @@ def parse(report: dict[str, Any]) -> Doc:  # noqa: C901 - one linear markdown sc
     doc.claims = [c for c in report.get("claim_scores") or [] if isinstance(c, dict)]
     doc.charts = [c for c in report.get("charts") or [] if isinstance(c, dict)]
     doc.charts.extend(advisory_charts(report))
-    for item in (report.get("attachments") or []):
+    for item in report.get("attachments") or []:
         if not isinstance(item, dict):
             continue
         kind = str(item.get("kind") or "").lower()
@@ -264,7 +302,10 @@ _CHARTS_PALETTES = (
 
 
 _BACKGROUND_TINTS = (
-    (250, 247, 242), (243, 248, 252), (248, 243, 250), (242, 250, 246),
+    (250, 247, 242),
+    (243, 248, 252),
+    (248, 243, 250),
+    (242, 250, 246),
 )
 
 
@@ -296,7 +337,7 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
     except ImportError:
         return None
     rows: list[tuple[str, float]] = []
-    for item in (chart.get("data") or []):
+    for item in chart.get("data") or []:
         if not isinstance(item, dict):
             continue
         try:
@@ -326,16 +367,25 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
             # the honest single value and percentage.
             for wedge in range(6):
                 start = -90.0 + wedge * 60.0
-                draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
-                              start=start, end=start + 60.0,
-                              fill=palette[wedge % len(palette)],
-                              outline=(255, 255, 255), width=2)
+                draw.pieslice(
+                    [cx - radius, cy - radius, cx + radius, cy + radius],
+                    start=start,
+                    end=start + 60.0,
+                    fill=palette[wedge % len(palette)],
+                    outline=(255, 255, 255),
+                    width=2,
+                )
         else:
             for index, (_label, value) in enumerate(rows):
                 end = angle + 360.0 * value / total
-                draw.pieslice([cx - radius, cy - radius, cx + radius, cy + radius],
-                              start=angle, end=end, fill=palette[index % len(palette)],
-                              outline=(255, 255, 255), width=2)
+                draw.pieslice(
+                    [cx - radius, cy - radius, cx + radius, cy + radius],
+                    start=angle,
+                    end=end,
+                    fill=palette[index % len(palette)],
+                    outline=(255, 255, 255),
+                    width=2,
+                )
                 angle = end
         if kind == "donut":
             inner = radius // 2
@@ -343,8 +393,7 @@ def chart_png(chart: dict[str, Any]) -> io.BytesIO | None:  # noqa: C901 - flat 
         for index, (label, value) in enumerate(rows):
             y = 45 + index * 36
             draw.rectangle([440, y, 462, y + 20], fill=palette[index % len(palette)])
-            draw.text((472, y + 3), f"{label[:28]}  {value:g} ({value / total * 100:.0f}%)",
-                      fill=(30, 36, 45))
+            draw.text((472, y + 3), f"{label[:28]}  {value:g} ({value / total * 100:.0f}%)", fill=(30, 36, 45))
     elif kind == "line":
         height = 320
         seed = sum(ord(char) for char in str(chart.get("id") or chart.get("title") or "line"))
@@ -443,12 +492,29 @@ _BOLD = {"DejaVuSans.ttf": "DejaVuSans-Bold.ttf", "arial.ttf": "arialbd.ttf", "s
 # Emoji are missing from normal text fonts (fpdf2 prints '?'); map the ones reports use to text labels
 # and drop any other pictographs, so PDFs never show '?' boxes.
 _EMOJI_LABELS = {
-    "\u2705": "[OK]", "\u2714": "[OK]", "\u2611": "[OK]", "\U0001f7e2": "[OK]", "\U0001f7e1": "[~]", "\U0001f7e0": "[~]",
-    "\u26aa": "[?]", "\u2753": "[?]", "\u2754": "[?]", "\u274c": "[X]", "\u2716": "[X]", "\U0001f534": "[X]",
-    "\u26a0": "[!]", "\u2757": "[!]", "\U0001f4a1": "*", "\U0001f50d": "", "\U0001f4c4": "", "\U0001f310": "",
-    "\u2b50": "*", "\u2192": "->", "\u2190": "<-",
+    "\u2705": "[OK]",
+    "\u2714": "[OK]",
+    "\u2611": "[OK]",
+    "\U0001f7e2": "[OK]",
+    "\U0001f7e1": "[~]",
+    "\U0001f7e0": "[~]",
+    "\u26aa": "[?]",
+    "\u2753": "[?]",
+    "\u2754": "[?]",
+    "\u274c": "[X]",
+    "\u2716": "[X]",
+    "\U0001f534": "[X]",
+    "\u26a0": "[!]",
+    "\u2757": "[!]",
+    "\U0001f4a1": "*",
+    "\U0001f50d": "",
+    "\U0001f4c4": "",
+    "\U0001f310": "",
+    "\u2b50": "*",
+    "\u2192": "->",
+    "\u2190": "<-",
 }
-_PICTOGRAPH = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0E\uFE0F\u200D]")
+_PICTOGRAPH = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\ufe0e\ufe0f\u200d]")
 
 
 def pdf_safe_text(s: str) -> str:
@@ -631,7 +697,7 @@ def _docx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
 
 # ---------------------------------------------------------------- PPTX
 def _chunks(items: list[str], size: int) -> list[list[str]]:
-    return [items[i:i + size] for i in range(0, len(items), size)] or [[]]
+    return [items[i : i + size] for i in range(0, len(items), size)] or [[]]
 
 
 def _pptx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer

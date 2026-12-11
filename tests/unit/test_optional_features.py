@@ -34,9 +34,11 @@ def _importable(name: str) -> bool:
         return False
 
 
-@pytest.mark.skipif(os.environ.get("ADR_REQUIRE_ALL_EXTRAS") != "1",
-                    reason="only meaningful where every extra is installed: the CI optional-features job "
-                           "sets ADR_REQUIRE_ALL_EXTRAS=1 (the default job installs test+dashboard only)")
+@pytest.mark.skipif(
+    os.environ.get("ADR_REQUIRE_ALL_EXTRAS") != "1",
+    reason="only meaningful where every extra is installed: the CI optional-features job "
+    "sets ADR_REQUIRE_ALL_EXTRAS=1 (the default job installs test+dashboard only)",
+)
 def test_all_required_optional_packages_installed():
     missing = {extra: [p for p in pkgs if not _importable(p)] for extra, pkgs in REQUIRED.items()}
     missing = {k: v for k, v in missing.items() if v}

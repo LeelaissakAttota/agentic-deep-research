@@ -35,8 +35,12 @@ class _FakeCollection:
 
     def query(self, query_embeddings: Any, n_results: int) -> dict[str, Any]:
         ids = sorted(self.rows)[:n_results]
-        return {"ids": [ids], "distances": [[0.25] * len(ids)], "documents": [[self.rows[i][1] for i in ids]],
-                "metadatas": [[self.rows[i][2] for i in ids]]}
+        return {
+            "ids": [ids],
+            "distances": [[0.25] * len(ids)],
+            "documents": [[self.rows[i][1] for i in ids]],
+            "metadatas": [[self.rows[i][2] for i in ids]],
+        }
 
 
 class _FakeClient:

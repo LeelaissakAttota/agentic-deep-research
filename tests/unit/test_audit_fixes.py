@@ -94,9 +94,7 @@ def test_search_reliability_enforces_hard_per_attempt_deadline() -> None:
     async def hang() -> None:
         await asyncio.Event().wait()
 
-    config = SearchReliabilityConfig(
-        timeout_seconds=0.01, max_retries=1, backoff_seconds=0, max_backoff_seconds=0
-    )
+    config = SearchReliabilityConfig(timeout_seconds=0.01, max_retries=1, backoff_seconds=0, max_backoff_seconds=0)
     reliability = SearchReliability(config, sleeper=lambda _: asyncio.sleep(0))
     outcome = asyncio.run(reliability.run("fake", hang, limit=5))
     assert outcome.success is False
@@ -108,9 +106,7 @@ def test_token_budget_is_enforced_when_recording() -> None:
     from deep_research.runtime.budget import RuntimeBudgetManager
     from deep_research.runtime.contracts import RuntimeControlError, RuntimeLimits
 
-    budget = RuntimeBudgetManager(
-        RuntimeLimits(max_tokens_per_call=10, max_tokens_total=15), lambda: 0.0
-    )
+    budget = RuntimeBudgetManager(RuntimeLimits(max_tokens_per_call=10, max_tokens_total=15), lambda: 0.0)
     budget.record_tokens(10, operation="call-1")
     with pytest.raises(RuntimeControlError):
         budget.record_tokens(10, operation="call-2")
@@ -129,9 +125,7 @@ def test_external_api_task_classification(tool: str, expected: bool) -> None:
 
     from uuid import uuid4
 
-    task = ResearchTask(
-        plan_id=uuid4(), description="x", objective="x", assigned_tool=tool
-    )
+    task = ResearchTask(plan_id=uuid4(), description="x", objective="x", assigned_tool=tool)
     assert _is_external_task(task) is expected
 
 
@@ -141,9 +135,7 @@ def test_live_http_tools_consume_external_api_budget(tool: str) -> None:
 
     from deep_research.core.orchestration.master_research_orchestrator import _is_external_task
 
-    task = ResearchTask(
-        plan_id=uuid4(), description="x", objective="x", assigned_tool=tool
-    )
+    task = ResearchTask(plan_id=uuid4(), description="x", objective="x", assigned_tool=tool)
     assert _is_external_task(task) is True
 
 

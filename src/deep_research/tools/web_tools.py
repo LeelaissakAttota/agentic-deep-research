@@ -50,8 +50,13 @@ def _elapsed(start: float) -> float:
 
 
 def _fail(tool: str, start: float, message: str, kind: str) -> ToolResult:
-    return ToolResult(success=False, error=message, tool_name=tool, execution_time_ms=_elapsed(start),
-                      metadata={"failure_kind": kind, "tool_identifier": tool})
+    return ToolResult(
+        success=False,
+        error=message,
+        tool_name=tool,
+        execution_time_ms=_elapsed(start),
+        metadata={"failure_kind": kind, "tool_identifier": tool},
+    )
 
 
 class _SearchUnavailable(httpx.HTTPError):
@@ -444,9 +449,7 @@ class WebSearchTool(Tool):
             backends.append(("tavily", self._tavily))
         return backends + free_chain
 
-    async def _search_chain(
-        self, client: httpx.AsyncClient, query: str, limit: int
-    ) -> tuple[list[dict[str, str]], str]:
+    async def _search_chain(self, client: httpx.AsyncClient, query: str, limit: int) -> tuple[list[dict[str, str]], str]:
         backends = self._backends()
         last_error: Exception | None = None
         failures = 0
@@ -498,10 +501,12 @@ class WebSearchTool(Tool):
         if remaining <= 0:
             raise _SearchDeadlineExceeded("search deadline exhausted")
         base = self.reliability.config
-        effective = base.model_copy(update={
-            "timeout_seconds": min(base.timeout_seconds, remaining),
-            "total_budget_seconds": min(base.total_budget_seconds or remaining, remaining),
-        })
+        effective = base.model_copy(
+            update={
+                "timeout_seconds": min(base.timeout_seconds, remaining),
+                "total_budget_seconds": min(base.total_budget_seconds or remaining, remaining),
+            }
+        )
         captured: list[Exception] = []
 
         async def call() -> Any:
@@ -709,9 +714,16 @@ class WebFetchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=WEB_FETCH_TOOL_ID, name="Live Web Fetch", description="Fetch a public web page as text.",
-            modality=Modality.WEB, capabilities=[ToolCapability.READ], input_schema=WebFetchInput,
-            output_schema=WebFetchOutput, cost_class="FREE", network_required=True, reliability="MEDIUM",
+            identifier=WEB_FETCH_TOOL_ID,
+            name="Live Web Fetch",
+            description="Fetch a public web page as text.",
+            modality=Modality.WEB,
+            capabilities=[ToolCapability.READ],
+            input_schema=WebFetchInput,
+            output_schema=WebFetchOutput,
+            cost_class="FREE",
+            network_required=True,
+            reliability="MEDIUM",
         )
 
     async def health_check(self) -> bool:
@@ -740,7 +752,8 @@ class WebFetchTool(Tool):
         return ToolResult(
             success=True,
             output=WebFetchOutput(url=url, title=title, text=text[: self._max_chars], truncated=truncated),
-            tool_name=WEB_FETCH_TOOL_ID, execution_time_ms=_elapsed(start),
+            tool_name=WEB_FETCH_TOOL_ID,
+            execution_time_ms=_elapsed(start),
             metadata={"tool_identifier": WEB_FETCH_TOOL_ID, "url": url},
         )
 
@@ -750,11 +763,11 @@ class WebFetchTool(Tool):
             # A-05: the first GET is covered by the harness charge; each
             # redirect is another real HTTP request and consumes budget.
             charge_active_external_request("live_web_fetch")
-            async with client.stream("GET", url, headers={"User-Agent": _USER_AGENT}, timeout=self._timeout,
-                                     follow_redirects=False) as response:
+            async with client.stream(
+                "GET", url, headers={"User-Agent": _USER_AGENT}, timeout=self._timeout, follow_redirects=False
+            ) as response:
                 if not peer_is_public(response):
-                    return _fail(WEB_FETCH_TOOL_ID, start,
-                                 "Connected peer is not a public address.", "blocked_peer")
+                    return _fail(WEB_FETCH_TOOL_ID, start, "Connected peer is not a public address.", "blocked_peer")
                 if response.is_redirect:
                     url = urljoin(url, response.headers.get("location", ""))
                     if not self._validate(url):

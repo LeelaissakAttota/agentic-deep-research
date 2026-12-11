@@ -27,9 +27,18 @@ BLOCKING = {"CRITICAL", "HIGH"}
 KNOWN_SEVERITIES = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"}
 MAX_EXCEPTION_DAYS = 180
 EXCEPTION_FIELDS = {
-    "id", "package", "affected_version", "severity", "technical_justification",
-    "business_justification", "owner", "reviewer", "approval_date", "expires",
-    "mitigation", "evidence_ref",
+    "id",
+    "package",
+    "affected_version",
+    "severity",
+    "technical_justification",
+    "business_justification",
+    "owner",
+    "reviewer",
+    "approval_date",
+    "expires",
+    "mitigation",
+    "evidence_ref",
 }
 _STRING_FIELDS = EXCEPTION_FIELDS
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -254,8 +263,9 @@ def interpret_a08(scan: dict[str, Any], *, expected_artifact: str = A08_ARTIFACT
         vulns.extend(v for v in found if isinstance(v, dict))
     if not vulns:
         raise GateError("A-08 evidence contains no vulnerability records; refusing empty clean result")
-    severity_counts = {sev: sum(1 for v in vulns if str(v.get("Severity", "")).upper() == sev)
-                       for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")}
+    severity_counts = {
+        sev: sum(1 for v in vulns if str(v.get("Severity", "")).upper() == sev) for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
+    }
     if sum(severity_counts.values()) > len(vulns):
         raise GateError("A-08 evidence has inconsistent severity counts")
     high = [v for v in vulns if str(v.get("Severity", "")).upper() == "HIGH"]
@@ -303,8 +313,7 @@ def _print_decision(d: Decision) -> None:
             print(f"  - {err}")
     if d.excluded_nonprod:
         print(f"Excluded (authoritative non-production closure): {len(d.excluded_nonprod)}")
-    print(f"Blocking: {len(d.blocking)} | Unknown: {len(d.unknown)} | "
-          f"Warned: {len(d.warned)} | Exceptions used: {len(d.used_exceptions)}")
+    print(f"Blocking: {len(d.blocking)} | Unknown: {len(d.unknown)} | Warned: {len(d.warned)} | Exceptions used: {len(d.used_exceptions)}")
     print("PASS" if d.passed else "BLOCKED")
 
 

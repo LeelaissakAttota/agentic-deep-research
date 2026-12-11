@@ -57,10 +57,7 @@ def restricted_stores(app_engine: sa.Engine, monkeypatch: pytest.MonkeyPatch) ->
 def _assert_restricted(engine: sa.Engine) -> None:
     with engine.connect() as conn:
         row = conn.execute(
-            sa.text(
-                "SELECT r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreatedb "
-                "FROM pg_roles r WHERE r.rolname = current_user"
-            )
+            sa.text("SELECT r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreatedb FROM pg_roles r WHERE r.rolname = current_user")
         ).one()
         assert row.rolname == "adr_app"
         assert row.rolsuper is False
@@ -148,13 +145,9 @@ def test_tenant_cannot_read_other_tenant_aux_rows(restricted_stores: sa.Engine) 
     with restricted_stores.connect() as conn:
         conn.execute(sa.text("SELECT set_config('app.current_tenant', :t, true)"), {"t": TENANT_B})
         conn.execute(sa.text("SELECT set_config('app.store_key', :k, true)"), {"k": store_key})
-        visible = conn.execute(
-            sa.text("SELECT text FROM adr_assistant_chat WHERE run_id = 'run-a'")
-        ).all()
+        visible = conn.execute(sa.text("SELECT text FROM adr_assistant_chat WHERE run_id = 'run-a'")).all()
         assert visible == []
-        own = conn.execute(
-            sa.text("SELECT text FROM adr_assistant_chat WHERE run_id = 'run-b'")
-        ).scalar()
+        own = conn.execute(sa.text("SELECT text FROM adr_assistant_chat WHERE run_id = 'run-b'")).scalar()
         assert own == "secret-b"
         conn.execute(sa.text("SELECT set_config('app.current_tenant', :t, true)"), {"t": TENANT_A})
         stamped = conn.execute(sa.text("SELECT user_id FROM adr_assistant_chat WHERE run_id = 'run-a'")).scalar()

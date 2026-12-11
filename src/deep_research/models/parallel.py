@@ -17,8 +17,7 @@ from deep_research.models.model_gateway import ModelGateway, ModelRequest, Model
 class BoundedModelGateway(ModelGateway):
     """Limit concurrent model calls with an asyncio semaphore, delegating unchanged."""
 
-    def __init__(self, inner: ModelGateway, *, max_concurrent: int = 2,
-                 limiter: asyncio.Semaphore | None = None) -> None:
+    def __init__(self, inner: ModelGateway, *, max_concurrent: int = 2, limiter: asyncio.Semaphore | None = None) -> None:
         if max_concurrent < 1:
             raise ValueError("max_concurrent must be at least 1")
         self._inner = inner

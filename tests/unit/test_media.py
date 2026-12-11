@@ -29,9 +29,11 @@ from deep_research.tools.tool import ToolRequest
 
 AUDIO = "data:audio/mpeg;base64," + base64.b64encode(b"ID3fake-mp3-bytes").decode()
 VIDEO = "data:video/mp4;base64," + base64.b64encode(b"\x00\x00\x00\x18ftypmp42fake").decode()
-SPEECH = [Segment(0.0, 4.0, "Coral reefs bleach when water is too warm."),
-          Segment(4.0, 9.5, "Heat stress above one degree for weeks is the trigger."),
-          Segment(65.0, 70.0, "Recovery takes ten to fifteen years.")]
+SPEECH = [
+    Segment(0.0, 4.0, "Coral reefs bleach when water is too warm."),
+    Segment(4.0, 9.5, "Heat stress above one degree for weeks is the trigger."),
+    Segment(65.0, 70.0, "Recovery takes ten to fifteen years."),
+]
 
 
 class FakeTranscriber:
@@ -63,8 +65,7 @@ def enabled(**kw: Any) -> MediaSettings:
 
 
 def run(tool: MediaAnalysisTool, data: str, title: str | None = "Reef talk") -> Any:
-    return asyncio.run(tool.execute(ToolRequest(tool_name="media_analyzer",
-                                                parameters={"media_data": data, "source_title": title})))
+    return asyncio.run(tool.execute(ToolRequest(tool_name="media_analyzer", parameters={"media_data": data, "source_title": title})))
 
 
 @pytest.fixture
@@ -74,6 +75,7 @@ def no_frames(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # ----- timecodes ---------------------------------------------------------------------------------
+
 
 def test_fmt_ts_and_windows_group_speech_and_keep_frames() -> None:
     assert fmt_ts(0) == "00:00" and fmt_ts(65.9) == "01:05" and fmt_ts(3725) == "1:02:05" and fmt_ts(-3) == "00:00"
@@ -90,36 +92,45 @@ def test_sample_times_are_centred() -> None:
 
 # ----- captions ----------------------------------------------------------------------------------
 
+
 def test_parse_vtt_strips_tags_and_rolling_duplicates() -> None:
-    vtt = ("WEBVTT\n\n00:00:01.000 --> 00:00:03.500\nHello <c>reef</c> world\n\n"
-           "00:00:03.500 --> 00:00:05.000\nHello reef world\n\n"
-           "00:00:05.000 --> 00:00:07.000\nHello reef world and fish\n\n"
-           "01:02:03.000 --> 01:02:04.000\nlate line\n")
+    vtt = (
+        "WEBVTT\n\n00:00:01.000 --> 00:00:03.500\nHello <c>reef</c> world\n\n"
+        "00:00:03.500 --> 00:00:05.000\nHello reef world\n\n"
+        "00:00:05.000 --> 00:00:07.000\nHello reef world and fish\n\n"
+        "01:02:03.000 --> 01:02:04.000\nlate line\n"
+    )
     segs = remote.parse_vtt(vtt)
     assert [(s.start, s.text) for s in segs] == [(1.0, "Hello reef world"), (5.0, "and fish"), (3723.0, "late line")]
 
 
 def test_parse_json3() -> None:
-    raw = (b'{"events":[{"tStartMs":1500,"dDurationMs":2000,"segs":[{"utf8":"warm "},{"utf8":"water"}]},'
-           b'{"tStartMs":4000,"segs":[{"utf8":"\\n"}]}]}')
+    raw = (
+        b'{"events":[{"tStartMs":1500,"dDurationMs":2000,"segs":[{"utf8":"warm "},{"utf8":"water"}]},'
+        b'{"tStartMs":4000,"segs":[{"utf8":"\\n"}]}]}'
+    )
     assert remote.parse_captions(raw, "json3") == [Segment(1.5, 3.5, "warm water")]
     with pytest.raises(MediaError):
         remote.parse_json3("not json")
 
 
 def test_pick_caption_prefers_manual_then_original_auto_never_translations() -> None:
-    info = {"subtitles": {"de": [{"ext": "vtt", "url": "u-de"}], "en": [{"ext": "srv1", "url": "x"},
-                                                                         {"ext": "vtt", "url": "u-en"}]},
-            "automatic_captions": {"en": [{"ext": "json3", "url": "a-en"}]}}
+    info = {
+        "subtitles": {"de": [{"ext": "vtt", "url": "u-de"}], "en": [{"ext": "srv1", "url": "x"}, {"ext": "vtt", "url": "u-en"}]},
+        "automatic_captions": {"en": [{"ext": "json3", "url": "a-en"}]},
+    }
     assert remote.pick_caption(info, None) == ("u-en", "vtt", False)
-    auto_only = {"language": "fr", "automatic_captions": {"de": [{"ext": "vtt", "url": "a-de"}],
-                                                           "fr-orig": [{"ext": "json3", "url": "a-fr"}]}}
+    auto_only = {
+        "language": "fr",
+        "automatic_captions": {"de": [{"ext": "vtt", "url": "a-de"}], "fr-orig": [{"ext": "json3", "url": "a-fr"}]},
+    }
     assert remote.pick_caption(auto_only, None) == ("a-fr", "json3", True)
     assert remote.pick_caption({"automatic_captions": {"de": [{"ext": "vtt", "url": "a-de"}]}}, "en") is None
     assert remote.pick_caption({}, None) is None
 
 
 # ----- transcribers ------------------------------------------------------------------------------
+
 
 def test_free_endpoint_guard_refuses_paid_apis() -> None:
     assert is_free_endpoint("http://127.0.0.1:8000/v1", "whisper-1")
@@ -152,8 +163,7 @@ def test_api_transcriber_posts_multipart_and_parses_segments(tmp_path: Path) -> 
 def test_api_transcriber_errors_are_clear(tmp_path: Path) -> None:
     audio = tmp_path / "a.wav"
     audio.write_bytes(b"RIFF")
-    t = ApiTranscriber(MediaSettings(transcriber="api"),
-                       client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))))
+    t = ApiTranscriber(MediaSettings(transcriber="api"), client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))))
     with pytest.raises(MediaError) as err:
         t.transcribe(audio)
     assert err.value.kind == "transcription_api_error"
@@ -177,6 +187,7 @@ def test_local_whisper_missing_gives_install_hint(monkeypatch: pytest.MonkeyPatc
 
 
 # ----- the tool ----------------------------------------------------------------------------------
+
 
 def test_off_by_default() -> None:
     assert MediaSettings().enabled is False
@@ -258,11 +269,16 @@ def test_bad_mime_rejected() -> None:
 
 
 def test_youtube_captions_used_without_downloading(monkeypatch: pytest.MonkeyPatch) -> None:
-    info = {"title": "Reef lecture", "duration": 600, "vcodec": "avc1",
-            "subtitles": {"en": [{"ext": "vtt", "url": "https://captions.example/en.vtt"}]}}
+    info = {
+        "title": "Reef lecture",
+        "duration": 600,
+        "vcodec": "avc1",
+        "subtitles": {"en": [{"ext": "vtt", "url": "https://captions.example/en.vtt"}]},
+    }
     monkeypatch.setattr(remote, "fetch_info", lambda url, validator=None: info)
-    monkeypatch.setattr(remote, "download_caption",
-                        lambda url, validator=None: b"WEBVTT\n\n00:01:15.000 --> 00:01:20.000\nWarm water bleaches coral.\n")
+    monkeypatch.setattr(
+        remote, "download_caption", lambda url, validator=None: b"WEBVTT\n\n00:01:15.000 --> 00:01:20.000\nWarm water bleaches coral.\n"
+    )
 
     def no_download(*a: Any, **k: Any) -> Path:
         raise AssertionError("must not download when captions exist")
@@ -295,8 +311,7 @@ def test_youtube_without_captions_downloads_audio_and_transcribes(monkeypatch: p
     monkeypatch.setattr(remote, "download", fake_download)
     settings = enabled()
     pipe = MediaPipeline(settings, transcriber_factory=lambda s: FakeTranscriber(SPEECH[:1]))
-    out = run(MediaAnalysisTool(settings=settings, pipeline=pipe, url_validator=lambda u: True),
-              "https://youtu.be/abcdefghijk").output
+    out = run(MediaAnalysisTool(settings=settings, pipeline=pipe, url_validator=lambda u: True), "https://youtu.be/abcdefghijk").output
     assert out["transcript_source"] == "fake-whisper" and out["media_kind"] == "audio"
 
 
@@ -308,15 +323,14 @@ def test_private_media_links_blocked_before_any_fetch(monkeypatch: pytest.Monkey
 
 # ----- A-01: DNS rebinding / peer IP validation ----------------------------------------------------
 
+
 def test_peer_ip_validation_blocks_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
     """A connection to a loopback address is rejected even if DNS initially resolved to public IP."""
     from deep_research.tools.web_tools import peer_is_public
 
     # Mock response with a loopback peer address
     class MockResponse:
-        extensions = {"network_stream": type("MockStream", (), {
-            "get_extra_info": lambda self, key: ("127.0.0.1", 8080)
-        })()}
+        extensions = {"network_stream": type("MockStream", (), {"get_extra_info": lambda self, key: ("127.0.0.1", 8080)})()}
 
     mock_resp = MockResponse()
     assert peer_is_public(mock_resp) is False
@@ -327,9 +341,7 @@ def test_peer_ip_validation_allows_public(monkeypatch: pytest.MonkeyPatch) -> No
     from deep_research.tools.web_tools import peer_is_public
 
     class MockResponse:
-        extensions = {"network_stream": type("MockStream", (), {
-            "get_extra_info": lambda self, key: ("8.8.8.8", 443)
-        })()}
+        extensions = {"network_stream": type("MockStream", (), {"get_extra_info": lambda self, key: ("8.8.8.8", 443)})()}
 
     mock_resp = MockResponse()
     assert peer_is_public(mock_resp) is True
@@ -340,9 +352,7 @@ def test_peer_ip_validation_blocks_link_local(monkeypatch: pytest.MonkeyPatch) -
     from deep_research.tools.web_tools import peer_is_public
 
     class MockResponse:
-        extensions = {"network_stream": type("MockStream", (), {
-            "get_extra_info": lambda self, key: ("169.254.1.1", 80)
-        })()}
+        extensions = {"network_stream": type("MockStream", (), {"get_extra_info": lambda self, key: ("169.254.1.1", 80)})()}
 
     mock_resp = MockResponse()
     assert peer_is_public(mock_resp) is False
@@ -353,9 +363,7 @@ def test_peer_ip_validation_blocks_private(monkeypatch: pytest.MonkeyPatch) -> N
     from deep_research.tools.web_tools import peer_is_public
 
     class MockResponse:
-        extensions = {"network_stream": type("MockStream", (), {
-            "get_extra_info": lambda self, key: ("10.0.0.1", 443)
-        })()}
+        extensions = {"network_stream": type("MockStream", (), {"get_extra_info": lambda self, key: ("10.0.0.1", 443)})()}
 
     mock_resp = MockResponse()
     assert peer_is_public(mock_resp) is False
@@ -392,6 +400,7 @@ def test_media_peer_validation_without_socket_uses_preflight_guard() -> None:
 
 # ----- A-04: bounded caption download -------------------------------------------------------------
 
+
 def test_download_caption_bounded_streaming_read(monkeypatch: pytest.MonkeyPatch) -> None:
     """Caption download reads in chunks and respects the size limit."""
     from deep_research.media.remote import download_caption
@@ -406,14 +415,17 @@ def test_download_caption_bounded_streaming_read(monkeypatch: pytest.MonkeyPatch
                 return next(chunk_iter)
             except StopIteration:
                 return b""
+
         def close(self) -> None:
             pass
 
     class MockYDL:
         def __enter__(self):
             return self
+
         def __exit__(self, exc_type, exc_val, exc_tb):
             return False
+
         def urlopen(self, url: str):
             return MockResponse()
 
@@ -436,14 +448,17 @@ def test_download_caption_exceeds_size_limit(monkeypatch: pytest.MonkeyPatch) ->
         def read(self, size: int) -> bytes:
             # Return a large chunk that exceeds the limit
             return b"x" * 100
+
         def close(self) -> None:
             pass
 
     class MockYDL:
         def __enter__(self):
             return self
+
         def __exit__(self, exc_type, exc_val, exc_tb):
             return False
+
         def urlopen(self, url: str):
             return MockResponse()
 
@@ -482,8 +497,10 @@ def test_download_caption_peer_validation_called(monkeypatch: pytest.MonkeyPatch
     class MockYDL:
         def __enter__(self):
             return self
+
         def __exit__(self, exc_type, exc_val, exc_tb):
             return False
+
         def urlopen(self, url: str):
             return MockResponse()
 
@@ -508,14 +525,17 @@ def test_download_caption_default_max_bytes(monkeypatch: pytest.MonkeyPatch) -> 
     class MockResponse:
         def read(self, size: int) -> bytes:
             return b"x"
+
         def close(self) -> None:
             pass
 
     class MockYDL:
         def __enter__(self):
             return self
+
         def __exit__(self, exc_type, exc_val, exc_tb):
             return False
+
         def urlopen(self, url: str):
             return MockResponse()
 
@@ -562,8 +582,10 @@ def test_ydl_guarded_validates_peer_ip(monkeypatch: pytest.MonkeyPatch) -> None:
     class MockYDL:
         def __enter__(self):
             return self
+
         def __exit__(self, exc_type, exc_val, exc_tb):
             return False
+
         def urlopen(self, url: str):
             return MockResponse()
 
@@ -591,15 +613,16 @@ def test_ytdlp_missing_gives_install_hint(monkeypatch: pytest.MonkeyPatch) -> No
     import builtins
 
     real = builtins.__import__
-    monkeypatch.setattr(builtins, "__import__",
-                        lambda name, *a, **k: (_ for _ in ()).throw(ImportError(name)) if name == "yt_dlp"
-                        else real(name, *a, **k))
+    monkeypatch.setattr(
+        builtins, "__import__", lambda name, *a, **k: (_ for _ in ()).throw(ImportError(name)) if name == "yt_dlp" else real(name, *a, **k)
+    )
     with pytest.raises(MediaUnavailable) as err:
         remote.fetch_info("https://youtu.be/abcdefghijk")
     assert "yt-dlp" in str(err.value) and ".[media]" in str(err.value)
 
 
 # ----- request model / planner / CLI -------------------------------------------------------------
+
 
 def test_media_attachment_kind_and_planner_task() -> None:
     from deep_research.core.agents.planning_agent import PlanningAgent  # noqa: F401 - import check
@@ -627,8 +650,10 @@ def test_offline_run_with_media_off_fails_task_clearly() -> None:
     from deep_research.api.research_service import ResearchApplication, ResearchSubmission
     from deep_research.core.config import Settings
 
-    sub = ResearchSubmission(objective="What does the talk say about coral bleaching?",
-                             attachments=[ResearchAttachment(kind="media", data=AUDIO, name="talk.mp3")])
+    sub = ResearchSubmission(
+        objective="What does the talk say about coral bleaching?",
+        attachments=[ResearchAttachment(kind="media", data=AUDIO, name="talk.mp3")],
+    )
     app = ResearchApplication(Settings(research_mode="offline"))
     resp = asyncio.run(app.submit(sub))
     # The media task fails closed, but sibling tasks still gathered evidence, so the
@@ -642,13 +667,22 @@ def test_offline_run_with_media_off_fails_task_clearly() -> None:
 
 # ----- RAG: timestamps survive into the index ----------------------------------------------------
 
+
 def test_rag_chunks_keep_mm_ss_from_media_citations() -> None:
     from deep_research.rag.chunking import chunk_report
 
-    report = {"content": "Bleaching starts with heat stress [1].",
-              "citations": [{"number": 1, "kind": "attachment", "page": "01:15",
-                             "title": "Reef lecture (attached video, at 01:15)",
-                             "excerpt": "[01:15-01:20] Warm water bleaches coral."}]}
+    report = {
+        "content": "Bleaching starts with heat stress [1].",
+        "citations": [
+            {
+                "number": 1,
+                "kind": "attachment",
+                "page": "01:15",
+                "title": "Reef lecture (attached video, at 01:15)",
+                "excerpt": "[01:15-01:20] Warm water bleaches coral.",
+            }
+        ],
+    }
     chunks = chunk_report("run-1", report)
     source = [c for c in chunks if c.kind == "source"]
     assert source and "at 01:15" in source[0].text and "[01:15-01:20]" in source[0].text
@@ -656,11 +690,27 @@ def test_rag_chunks_keep_mm_ss_from_media_citations() -> None:
 
 # ----- real ffmpeg (no network, no model) --------------------------------------------------------
 
+
 @pytest.mark.skipif(not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="ffmpeg not installed")
 def test_real_ffmpeg_probe_and_keyframes(tmp_path: Path) -> None:
     clip = tmp_path / "test.mp4"
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=10",
-                    "-pix_fmt", "yuv420p", str(clip)], check=True, timeout=60)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=4:size=320x240:rate=10",
+            "-pix_fmt",
+            "yuv420p",
+            str(clip),
+        ],
+        check=True,
+        timeout=60,
+    )
     meta = frames_mod.probe(clip)
     assert meta["has_video"] and 3.5 < meta["duration"] < 4.5
     shots = frames_mod.extract_frames(clip, frames_mod.sample_times(meta["duration"], 2))
@@ -676,6 +726,5 @@ def test_transcriber_crash_becomes_clear_failure(no_frames: None) -> None:
             raise TypeError("open() got an unexpected keyword argument")
 
     settings = enabled()
-    result = run(MediaAnalysisTool(settings=settings, pipeline=MediaPipeline(settings, transcriber_factory=lambda s: Broken())),
-                 AUDIO)
+    result = run(MediaAnalysisTool(settings=settings, pipeline=MediaPipeline(settings, transcriber_factory=lambda s: Broken())), AUDIO)
     assert result.metadata["failure_kind"] == "transcription_failed" and "TypeError" in str(result.error)

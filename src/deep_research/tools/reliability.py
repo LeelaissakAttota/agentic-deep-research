@@ -102,9 +102,7 @@ class SearchReliabilityConfig(BaseModel):
     # tool-call budget before the search chain can reach the next provider.
     total_budget_seconds: float = Field(default=0.0, ge=0)
     retryable_kinds: frozenset[SearchFailureKind] = Field(
-        default_factory=lambda: frozenset(
-            {SearchFailureKind.TIMEOUT, SearchFailureKind.RATE_LIMITED, SearchFailureKind.NETWORK}
-        )
+        default_factory=lambda: frozenset({SearchFailureKind.TIMEOUT, SearchFailureKind.RATE_LIMITED, SearchFailureKind.NETWORK})
     )
 
     @model_validator(mode="after")
@@ -297,11 +295,7 @@ class SearchReliability:
             try:
                 payload = await asyncio.wait_for(call(), timeout=attempt_timeout)
             except Exception as exc:  # provider failures are data, never evidence
-                kind = (
-                    SearchFailureKind.TIMEOUT
-                    if isinstance(exc, (asyncio.TimeoutError, TimeoutError))
-                    else classify_search_error(exc)
-                )
+                kind = SearchFailureKind.TIMEOUT if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) else classify_search_error(exc)
                 failures.append(
                     SearchFailure(
                         provider=provider,

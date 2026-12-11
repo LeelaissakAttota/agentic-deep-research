@@ -97,8 +97,7 @@ class PitrPlan(BaseModel):
         host = (parts.hostname or "").lower()
         if host not in _LOOPBACK_HOSTS and not self.allow_nonlocal:
             raise PitrTargetError(
-                "non-loopback PITR target rejected; set allow_nonlocal only for an "
-                "explicitly authorised production operation"
+                "non-loopback PITR target rejected; set allow_nonlocal only for an explicitly authorised production operation"
             )
         if not parts.path or parts.path == "/":
             raise PitrTargetError("PITR source must name a database")
@@ -111,8 +110,7 @@ class PitrPlan(BaseModel):
     def connection_parts(self) -> tuple[str, int, str, str]:
         """``(host, port, user, database)``; never includes the password."""
         parts = urlsplit(self.source_url.get_secret_value())
-        return (parts.hostname or "localhost", parts.port or 5432,
-                unquote(parts.username or ""), parts.path.lstrip("/"))
+        return (parts.hostname or "localhost", parts.port or 5432, unquote(parts.username or ""), parts.path.lstrip("/"))
 
     def password_env(self) -> dict[str, str]:
         """Process environment containing the password only."""
@@ -128,9 +126,7 @@ class PitrPlan(BaseModel):
 
 def _require_acknowledgement(plan: PitrPlan) -> None:
     if not plan.acknowledge_destructive:
-        raise PitrNotAcknowledged(
-            "PITR restore helpers require acknowledge_destructive=True on the plan"
-        )
+        raise PitrNotAcknowledged("PITR restore helpers require acknowledge_destructive=True on the plan")
 
 
 def wal_archive_command(plan: PitrPlan) -> str:
@@ -143,9 +139,22 @@ def build_basebackup_command(plan: PitrPlan) -> list[str]:
     """Shell-free ``pg_basebackup`` argv (plain format, streamed WAL, no password prompt)."""
     _require_acknowledgement(plan)
     host, port, user, database = plan.connection_parts()
-    args = ["pg_basebackup", "--host", host, "--port", str(port), "--dbname", database,
-            "--pgdata", plan.data_dir.as_posix(), "--format=plain", "--wal-method=stream",
-            "--checkpoint=fast", "--progress", "--no-password"]
+    args = [
+        "pg_basebackup",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--dbname",
+        database,
+        "--pgdata",
+        plan.data_dir.as_posix(),
+        "--format=plain",
+        "--wal-method=stream",
+        "--checkpoint=fast",
+        "--progress",
+        "--no-password",
+    ]
     if user:
         args.extend(["--username", user])
     return [*plan.command_prefix, *args]
@@ -210,8 +219,7 @@ def run_basebackup(
     process_env = dict(env or {})
     process_env.update(plan.password_env())
     argv = build_basebackup_command(plan)
-    completed = runner(argv, env=process_env, capture_output=True, text=True,
-                       timeout=plan.timeout_seconds, check=False)
+    completed = runner(argv, env=process_env, capture_output=True, text=True, timeout=plan.timeout_seconds, check=False)
     return {"returncode": int(completed.returncode), "command": argv[0]}
 
 
@@ -236,8 +244,16 @@ def run_pitr_sequence(
 
 
 __all__ = [
-    "PitrNotAcknowledged", "PitrPlan", "PitrTargetError", "TASK_ID",
-    "build_basebackup_command", "parse_recovery_time", "render_recovery_config",
-    "recovery_settings", "run_basebackup", "run_pitr_sequence", "wal_archive_command",
+    "PitrNotAcknowledged",
+    "PitrPlan",
+    "PitrTargetError",
+    "TASK_ID",
+    "build_basebackup_command",
+    "parse_recovery_time",
+    "render_recovery_config",
+    "recovery_settings",
+    "run_basebackup",
+    "run_pitr_sequence",
+    "wal_archive_command",
     "write_recovery_files",
 ]

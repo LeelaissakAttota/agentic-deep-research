@@ -19,8 +19,10 @@ TRACKS = [
     {"baseUrl": "https://www.youtube.com/api/timedtext?v=X&lang=en&kind=asr", "languageCode": "en", "kind": "asr"},
     {"baseUrl": "https://www.youtube.com/api/timedtext?v=X\\u0026lang=en", "languageCode": "en"},
 ]
-WATCH = ('<html><meta name="title" content="Intro to Transformers &amp; Attention">'
-         f'<script>var x = {{"captions":{{"captionTracks":{json.dumps(TRACKS)},"other":1}}}};</script></html>')
+WATCH = (
+    '<html><meta name="title" content="Intro to Transformers &amp; Attention">'
+    f'<script>var x = {{"captions":{{"captionTracks":{json.dumps(TRACKS)},"other":1}}}};</script></html>'
+)
 CAPTIONS = '<?xml version="1.0"?><transcript><text start="0">Hello &amp;amp; welcome</text><text start="1">to attention</text></transcript>'
 
 

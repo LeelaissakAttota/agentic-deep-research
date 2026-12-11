@@ -80,9 +80,7 @@ class _CacheOnlyRepository:
     def load_session(self, session_id: UUID) -> Any:
         from deep_research.persistence.contracts import PersistenceNotFoundError
 
-        raise PersistenceNotFoundError(
-            f"Research session not found: {session_id}", error_code="session_not_found"
-        )
+        raise PersistenceNotFoundError(f"Research session not found: {session_id}", error_code="session_not_found")
 
 
 class _CacheEntry(NamedTuple):
@@ -119,9 +117,7 @@ class _RunContext:
 
 # Per-run state lives in a ContextVar: concurrent submit() calls run in separate
 # asyncio tasks with isolated contexts, and child tasks inherit the right one.
-_RUN_CONTEXT: contextvars.ContextVar[_RunContext | None] = contextvars.ContextVar(
-    "adr_run_context", default=None
-)
+_RUN_CONTEXT: contextvars.ContextVar[_RunContext | None] = contextvars.ContextVar("adr_run_context", default=None)
 
 
 def _current_run() -> _RunContext:
@@ -221,13 +217,33 @@ def _normalize_runtime(runtime: dict[str, Any]) -> dict[str, Any]:
 #: offline demo path. Free-text mentions are deliberately NOT in this list.
 _DEMO_PLACEHOLDER_HOST = "example.com"
 _OFFLINE_MODE_VALUES = frozenset({"offline", "offline_demo", "offline_deterministic", "demo"})
-_TOOL_ID_FIELDS = frozenset({
-    "tool", "tool_id", "tool_name", "assigned_tool", "identifier", "tools", "tool_calls", "steps", "plan",
-})
-_URL_FIELDS = frozenset({
-    "url", "source", "source_url", "link", "href", "citation_url",
-    "citations", "sources", "sources_consulted", "references",
-})
+_TOOL_ID_FIELDS = frozenset(
+    {
+        "tool",
+        "tool_id",
+        "tool_name",
+        "assigned_tool",
+        "identifier",
+        "tools",
+        "tool_calls",
+        "steps",
+        "plan",
+    }
+)
+_URL_FIELDS = frozenset(
+    {
+        "url",
+        "source",
+        "source_url",
+        "link",
+        "href",
+        "citation_url",
+        "citations",
+        "sources",
+        "sources_consulted",
+        "references",
+    }
+)
 
 
 def _string_leaves(node: Any, key: str = "") -> Iterator[tuple[str, str]]:
@@ -278,10 +294,7 @@ def _has_structured_demo_signal(report: Mapping[str, Any], state: ResearchState)
     metadata = state.metadata if isinstance(state.metadata, dict) else {}
     mode_values: list[Any] = [metadata.get("mode"), metadata.get("research_mode")]
     mode_values.extend(value for key, value in leaves if key == "mode")
-    return any(
-        isinstance(value, str) and value.strip().casefold() in _OFFLINE_MODE_VALUES
-        for value in mode_values
-    )
+    return any(isinstance(value, str) and value.strip().casefold() in _OFFLINE_MODE_VALUES for value in mode_values)
 
 
 def _snapshot_provenance(report: Mapping[str, Any], state: ResearchState) -> tuple[bool | None, str]:
@@ -363,9 +376,7 @@ class ResearchSubmission(BaseModel):
 
     @field_validator("metadata")
     @classmethod
-    def validate_metadata(
-        cls, value: dict[str, str | int | float | bool | None]
-    ) -> dict[str, str | int | float | bool | None]:
+    def validate_metadata(cls, value: dict[str, str | int | float | bool | None]) -> dict[str, str | int | float | bool | None]:
         sensitive_path = find_sensitive_data_path(value, "metadata")
         if sensitive_path is not None:
             raise ValueError(f"secret-like metadata is not accepted at {sensitive_path}")
@@ -433,11 +444,8 @@ class HumanApprovalGate:
         self._remember({"kind": kind, "name": name, "approved": approved})
         return GateOutcome(approved=approved, inputs=safe_inputs)
 
-    async def after(
-        self, outcome: GateOutcome, *, ok: bool, output: Any = None, error: str | None = None
-    ) -> None:
-        self._remember({"outcome_recorded": True, "approved": outcome.approved, "ok": ok,
-                        "error": error[:200] if error else None})
+    async def after(self, outcome: GateOutcome, *, ok: bool, output: Any = None, error: str | None = None) -> None:
+        self._remember({"outcome_recorded": True, "approved": outcome.approved, "ok": ok, "error": error[:200] if error else None})
 
 
 class ResearchApplication:
@@ -523,9 +531,11 @@ class ResearchApplication:
                             used += len(text)
                         orchestrator.prior_work = lines
                         # Step 4: say which retrieval fed the run (labels and counts only).
-                        ctx.rag_context_info = {"retrieval": str(getattr(service, "label", "unknown")),
-                                                "kg": bool(getattr(rag_settings, "kg", False)),
-                                                "advisory_hits": len(lines)}
+                        ctx.rag_context_info = {
+                            "retrieval": str(getattr(service, "label", "unknown")),
+                            "kg": bool(getattr(rag_settings, "kg", False)),
+                            "advisory_hits": len(lines),
+                        }
             except PermissionError:
                 raise  # lost tenant context: fail closed (D1), never an unscoped fallback
             except Exception as exc:  # noqa: BLE001 - advisory context must never fail a run
@@ -543,9 +553,15 @@ class ResearchApplication:
             from deep_research.scale.tracing import aspan, run_context
 
             with run_context(run_id):
-                async with aspan("adr.run", **{"adr.mode": self.settings.research_mode, "adr.agentic": self.agentic,
-                                                "adr.objective_chars": len(request.objective),
-                                                "adr.attachments": [a.kind for a in request.attachments]}) as run_span:
+                async with aspan(
+                    "adr.run",
+                    **{
+                        "adr.mode": self.settings.research_mode,
+                        "adr.agentic": self.agentic,
+                        "adr.objective_chars": len(request.objective),
+                        "adr.attachments": [a.kind for a in request.attachments],
+                    },
+                ) as run_span:
                     state = await self._resume_or_start(orchestrator, submission, request)
                     run_span.set("adr.status", str(state.status))
                     run_span.set("adr.iterations", int(getattr(state, "iteration", 0) or 0))
@@ -561,9 +577,7 @@ class ResearchApplication:
                 token_usage = self._token_usage_report(ctx, str(run_id or state.id))
                 if token_usage is not None:
                     report["token_usage"] = token_usage
-                report["synthetic"] = bool(
-                    report.get("synthetic", self.settings.research_mode != "live")
-                )
+                report["synthetic"] = bool(report.get("synthetic", self.settings.research_mode != "live"))
             if isinstance(report, dict):
                 # Opt-in: index the finished report so the next run can reuse it
                 # as advisory prior work. Retrieval never changes this report.
@@ -582,10 +596,16 @@ class ResearchApplication:
                     report["rag_index_error"] = {"error_type": type(exc).__name__}
             if learning is not None and ctx.learning_run is not None:
                 summary = await learning.after_run(
-                    ctx.learning_run, run_id=run_id or str(state.id), objective=request.objective,
-                    status=str(state.status), report=report if isinstance(report, dict) else None,
-                    runtime=state.metadata.get("runtime"), metadata=state.metadata, gateway=ctx.gateway,
-                    timeout_seconds=self.settings.agent_llm_timeout_seconds)
+                    ctx.learning_run,
+                    run_id=run_id or str(state.id),
+                    objective=request.objective,
+                    status=str(state.status),
+                    report=report if isinstance(report, dict) else None,
+                    runtime=state.metadata.get("runtime"),
+                    metadata=state.metadata,
+                    gateway=ctx.gateway,
+                    timeout_seconds=self.settings.agent_llm_timeout_seconds,
+                )
                 state.metadata["learning"] = summary
                 if isinstance(report, dict):
                     report["learning"] = summary
@@ -648,22 +668,14 @@ class ResearchApplication:
             return await orchestrator.resume_research(submission.resume_session_id)
         except ResumeNotAllowedError as exc:
             # A terminal/inconsistent checkpoint is a 409, not an outage.
-            raise ResumeNotAllowedError(
-                "requested checkpoint cannot be resumed", error_code="resume_not_allowed"
-            ) from exc
+            raise ResumeNotAllowedError("requested checkpoint cannot be resumed", error_code="resume_not_allowed") from exc
         except PersistenceNotFoundError as exc:
             # An unknown resume session is a 404.
-            raise PersistenceNotFoundError(
-                "resume session not found", error_code="session_not_found"
-            ) from exc
+            raise PersistenceNotFoundError("resume session not found", error_code="session_not_found") from exc
         except PersistenceConflictError as exc:
-            raise PersistenceConflictError(
-                "resume conflicts with persisted research state", error_code="persistence_conflict"
-            ) from exc
+            raise PersistenceConflictError("resume conflicts with persisted research state", error_code="persistence_conflict") from exc
         except PersistenceSchemaError as exc:
-            raise PersistenceSchemaError(
-                "resume checkpoint has an incompatible schema", error_code="persistence_schema"
-            ) from exc
+            raise PersistenceSchemaError("resume checkpoint has an incompatible schema", error_code="persistence_schema") from exc
 
     def _effective_step_gate(self, explicit: StepGate | None) -> StepGate | None:
         """Resolve the gate for one submission without changing default behaviour.
@@ -732,9 +744,7 @@ class ResearchApplication:
         self._record_cache_event("denied")
         raise PermissionError(detail)
 
-    def _assert_visible_to_tenant(
-        self, session_id: UUID, entry: _CacheEntry | None, tenant_id: str | None
-    ) -> None:
+    def _assert_visible_to_tenant(self, session_id: UUID, entry: _CacheEntry | None, tenant_id: str | None) -> None:
         """Reject NULL/legacy or foreign cache entries and re-verify the owner (D2)."""
         if entry is None or tenant_id is None:
             return
@@ -843,8 +853,10 @@ class ResearchApplication:
             sources = [t for t in run.tool_order if t in sources]
         preamble = run.preamble if run is not None else ""
         planning_agent: PlanningAgent = DeterministicPlanningAgent(
-            sources, self.settings.preferred_sources(),
-            self.settings.saved_topic_list(), max_tasks=self.settings.agent_max_plan_tasks,
+            sources,
+            self.settings.preferred_sources(),
+            self.settings.saved_topic_list(),
+            max_tasks=self.settings.agent_max_plan_tasks,
             web_tool="web_search" if self.settings.research_mode == "live" else "demo_web_search",
         )
         evaluation_agent: EvaluationAgent = DeterministicEvaluationAgent(
@@ -854,17 +866,20 @@ class ResearchApplication:
             from deep_research.core.agents.llm_agents import LlmEvaluationAgent, LlmPlanningAgent
 
             planning_agent = LlmPlanningAgent(
-                gateway, max_tasks=self.settings.agent_max_plan_tasks,
+                gateway,
+                max_tasks=self.settings.agent_max_plan_tasks,
                 max_iterations=limits.max_research_iterations,
                 timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                source_tools=sources, preferred=self.settings.preferred_sources(),
+                source_tools=sources,
+                preferred=self.settings.preferred_sources(),
                 saved_topics=self.settings.saved_topic_list(),
                 style=self.settings.agent_plan_style,
                 preamble=preamble,
                 budget_hook=charge_model_call,
             )
             evaluation_agent = LlmEvaluationAgent(
-                gateway, max_iterations=limits.max_research_iterations,
+                gateway,
+                max_iterations=limits.max_research_iterations,
                 timeout_seconds=self.settings.agent_llm_timeout_seconds,
                 budget_hook=charge_model_call,
             )
@@ -901,9 +916,7 @@ class ResearchApplication:
             adaptive_extra_iterations=self.settings.agent_adaptive_extra_iterations,
             supervisor=(
                 # A-08: explicit finite researcher allowlist, never the "*" wildcard.
-                SafetySupervisor(permissions=researcher_permissions())
-                if self.settings.agent_supervisor_enabled
-                else None
+                SafetySupervisor(permissions=researcher_permissions()) if self.settings.agent_supervisor_enabled else None
             ),
         )
 
@@ -968,9 +981,11 @@ class ResearchApplication:
 
             from deep_research.learning import SelfImprovement
 
-            self._learning = SelfImprovement(Path(self.settings.memory_dir) / "learning.db",
-                                             top_k=self.settings.self_improvement_top_k,
-                                             max_lessons=self.settings.self_improvement_max_lessons)
+            self._learning = SelfImprovement(
+                Path(self.settings.memory_dir) / "learning.db",
+                top_k=self.settings.self_improvement_top_k,
+                max_lessons=self.settings.self_improvement_max_lessons,
+            )
         return self._learning
 
     def _report_agent(self, gateway: Any, charge: Any) -> Callable[..., ReportAgent]:
@@ -984,8 +999,7 @@ class ResearchApplication:
 
         from deep_research.core.agents.llm_report_agent import LlmReportAgent
 
-        return partial(LlmReportAgent, gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                       budget_hook=charge)
+        return partial(LlmReportAgent, gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds, budget_hook=charge)
 
     def _claim_verifier(self, gateway: Any, budget_hook: Any) -> ClaimVerifier:
         """Reuse the guarded live run gateway; offline verification stays heuristic-only."""
@@ -1002,8 +1016,12 @@ class ResearchApplication:
             return DeterministicAnalysisAgent()
         from deep_research.core.agents.live_analysis_agent import LiveAnalysisAgent
 
-        return LiveAnalysisAgent(gateway, timeout_seconds=self.settings.agent_llm_timeout_seconds,
-                                 budget_hook=charge if gateway is not None else None, preamble=preamble)
+        return LiveAnalysisAgent(
+            gateway,
+            timeout_seconds=self.settings.agent_llm_timeout_seconds,
+            budget_hook=charge if gateway is not None else None,
+            preamble=preamble,
+        )
 
     @property
     def long_term_memory(self) -> LongTermMemory | None:
@@ -1099,7 +1117,8 @@ class ResearchApplication:
         bounded: ModelGateway = BoundedModelGateway(gateway, limiter=limiter)
         if ctx.harness is not None:
             bounded = MeteredModelGateway(
-                bounded, lambda tokens: self._record_run_tokens(ctx, tokens),
+                bounded,
+                lambda tokens: self._record_run_tokens(ctx, tokens),
                 record_usage=lambda model_id, usage: ctx.token_ledger.record(current_operation(), model_id, usage),
             )
         return bounded

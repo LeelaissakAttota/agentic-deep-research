@@ -15,8 +15,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from deep_research.scale import backend_status
 from deep_research.scale.spanstore import SpanStore, load_spans, open_store, safe_run_id, waterfall
-from deep_research.scale.tracing import (configure_tracing, current_run_id, reset_tracing, run_context, span,
-                                         tracing_enabled)
+from deep_research.scale.tracing import configure_tracing, current_run_id, reset_tracing, run_context, span, tracing_enabled
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRETS = ("sk-or-v1-abcdef1234567890", "hunter2pw", "abc.def.ghi")
@@ -30,8 +29,18 @@ def _reset() -> Iterator[None]:
 
 
 def _row(rid: str, sid: str, parent: str, start: int, end: int, name: str = "adr.agent", **kw: Any) -> dict[str, Any]:
-    return {"run_id": rid, "trace_id": "t", "span_id": sid, "parent_id": parent, "name": name, "start_ns": start,
-            "end_ns": end, "status": kw.get("status", "UNSET"), "error": kw.get("error", ""), "attrs": kw.get("attrs", {})}
+    return {
+        "run_id": rid,
+        "trace_id": "t",
+        "span_id": sid,
+        "parent_id": parent,
+        "name": name,
+        "start_ns": start,
+        "end_ns": end,
+        "status": kw.get("status", "UNSET"),
+        "error": kw.get("error", ""),
+        "attrs": kw.get("attrs", {}),
+    }
 
 
 def test_off_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,8 +56,7 @@ def test_off_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 @pytest.mark.parametrize("fmt", ["postgres", "jsonl"])
 def test_store_round_trip(tmp_path: Path, fmt: str) -> None:
     store = SpanStore(tmp_path, fmt)
-    store.write([_row("r1", "b", "a", 5, 9), _row("r1", "a", "", 1, 10, "adr.run"), _row("r2", "c", "", 0, 1),
-                 _row("", "x", "", 0, 1)])
+    store.write([_row("r1", "b", "a", 5, 9), _row("r1", "a", "", 1, 10, "adr.run"), _row("r2", "c", "", 0, 1), _row("", "x", "", 0, 1)])
     store.write([_row("r1", "b", "a", 5, 8)])  # same span id rewritten -> one row
     rows = store.load("r1")
     assert [r["span_id"] for r in rows] == ["a", "b"] and rows[1]["end_ns"] == 8
@@ -59,9 +67,13 @@ def test_store_round_trip(tmp_path: Path, fmt: str) -> None:
 
 
 def test_waterfall_rows() -> None:
-    rows = waterfall([_row("r", "a", "", 0, 1_000_000_000, "adr.run"),
-                      _row("r", "b", "a", 250_000_000, 750_000_000, attrs={"adr.agent": "research", "adr.run_id": "r"}),
-                      _row("r", "c", "b", 500_000_000, 500_000_000, "adr.tool", status="ERROR", error="TimeoutError")])
+    rows = waterfall(
+        [
+            _row("r", "a", "", 0, 1_000_000_000, "adr.run"),
+            _row("r", "b", "a", 250_000_000, 750_000_000, attrs={"adr.agent": "research", "adr.run_id": "r"}),
+            _row("r", "c", "b", 500_000_000, 500_000_000, "adr.tool", status="ERROR", error="TimeoutError"),
+        ]
+    )
     assert [r["depth"] for r in rows] == [0, 1, 2]
     assert rows[1]["offset_pct"] == 25 and rows[1]["width_pct"] == 50 and rows[1]["duration_ms"] == 500
     assert rows[1]["label"] == "research" and "adr.run_id" not in rows[1]["attrs"]
@@ -95,8 +107,7 @@ def test_spans_tagged_by_run_and_redacted(tmp_path: Path) -> None:
     run = next(r for r in rows if r["name"] == "adr.run")
     assert next(r for r in rows if r["name"] == "adr.agent")["parent_id"] == run["span_id"]
     with store._connect() as db:
-        stored = " ".join(str(value) for row in db.execute("SELECT name, error, attrs FROM spans").fetchall()
-                          for value in row)
+        stored = " ".join(str(value) for row in db.execute("SELECT name, error, attrs FROM spans").fetchall() for value in row)
     assert not any(s in stored for s in SECRETS) and "api_key" not in stored
     assert len(exporter.get_finished_spans()) == 4  # the collector export still gets every span
 
@@ -117,8 +128,9 @@ def test_full_offline_run_records_timeline(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path))
     settings = Settings(_env_file=None, research_mode="offline", memory_dir=str(tmp_path / "mem"))
-    response = asyncio.run(ResearchApplication(settings).submit(
-        ResearchSubmission(objective="What are the health benefits of green tea?"), run_id="ctl-1"))
+    response = asyncio.run(
+        ResearchApplication(settings).submit(ResearchSubmission(objective="What are the health benefits of green tea?"), run_id="ctl-1")
+    )
     assert response.status == "completed", response.error
     rows = waterfall(load_spans("ctl-1"))
     names = {r["name"] for r in rows}
@@ -139,10 +151,12 @@ def test_dashboard_trace_tab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert any("Trace timeline is off" in c.value for c in at.caption)
     monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path / "traces"))
-    SpanStore(tmp_path / "traces").write([
-        _row("tea1", "a", "", 0, 2_000_000_000, "adr.run", attrs={"adr.mode": "offline"}),
-        _row("tea1", "b", "a", 0, 1_000_000_000, "adr.tool", status="ERROR", error="TimeoutError",
-             attrs={"adr.tool": "web"})])
+    SpanStore(tmp_path / "traces").write(
+        [
+            _row("tea1", "a", "", 0, 2_000_000_000, "adr.run", attrs={"adr.mode": "offline"}),
+            _row("tea1", "b", "a", 0, 1_000_000_000, "adr.tool", status="ERROR", error="TimeoutError", attrs={"adr.tool": "web"}),
+        ]
+    )
     at = testing.AppTest.from_file(APP, default_timeout=30)
     at.query_params.update({"page": "researches", "run": "tea1", "view": "report"})
     at.run()

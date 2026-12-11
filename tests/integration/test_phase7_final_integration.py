@@ -103,12 +103,8 @@ async def test_full_stack_offline_run_preserves_bounds_provenance_and_recovery(
         "reporting",
         "completed",
     ]
-    assert report["evidence_gathered"] == [
-        str(evidence_id) for evidence_id in state.gathered_evidence
-    ]
-    assert report["sources_consulted"] == [
-        str(source_id) for source_id in state.consulted_sources
-    ]
+    assert report["evidence_gathered"] == [str(evidence_id) for evidence_id in state.gathered_evidence]
+    assert report["sources_consulted"] == [str(source_id) for source_id in state.consulted_sources]
     assert runtime["usage"]["iterations_started"] == 1
     assert runtime["usage"]["tool_calls"] == 3
     assert runtime["usage"]["model_calls"] == 0
@@ -139,9 +135,7 @@ async def test_product_registry_and_demo_batch_remain_bounded() -> None:
     assert [result.status for result in demos] == ["completed", "completed"]
     assert all(result.runtime is not None for result in demos)
     with pytest.raises(ValueError, match="cannot exceed"):
-        await run_demo_scenarios(
-            [f"scenario {index}" for index in range(MAX_DEMO_SCENARIOS + 1)]
-        )
+        await run_demo_scenarios([f"scenario {index}" for index in range(MAX_DEMO_SCENARIOS + 1)])
     with pytest.raises(ValueError, match="At least one"):
         await run_demo_scenarios([])
 
@@ -170,9 +164,7 @@ def test_submission_rejects_adversarial_or_unbounded_metadata() -> None:
             metadata={"score": float("inf")},
         )
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-        ResearchSubmission.model_validate(
-            {"objective": "safe objective", "unexpected": "field"}
-        )
+        ResearchSubmission.model_validate({"objective": "safe objective", "unexpected": "field"})
 
 
 def test_sensitive_data_detection_never_returns_the_secret_value() -> None:
@@ -244,12 +236,9 @@ async def test_offline_orchestrator_run_publishes_evidence_coverage() -> None:
     coverage = report["coverage"]
 
     assert state.status == "completed"
-    assert set(coverage["question_counts"]) == {
-        "answered", "partially_answered", "unanswered", "not answered (demo)"
-    }
+    assert set(coverage["question_counts"]) == {"answered", "partially_answered", "unanswered", "not answered (demo)"}
     assert coverage["question_counts"]["not answered (demo)"] == len(coverage["questions"])
-    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0
-               for q in coverage["questions"])
+    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0 for q in coverage["questions"])
     assert len(coverage["questions"]) >= 1
     assert sum(coverage["question_counts"].values()) == len(coverage["questions"])
     assert isinstance(coverage["evidence_coverage"]["score"], float)
@@ -288,9 +277,7 @@ async def test_replanning_preserves_original_objectives_in_coverage() -> None:
         report_agent=DeterministicReportAgent(),
         max_iterations=2,
     )
-    state = await orchestrator.start_research(
-        ResearchRequest(id=UUID(int=7400), objective="Assess multi-iteration coverage preservation")
-    )
+    state = await orchestrator.start_research(ResearchRequest(id=UUID(int=7400), objective="Assess multi-iteration coverage preservation"))
 
     coverage = state.metadata["report"]["coverage"]
     first_plan_objectives = {task.objective for task in orchestrator._plans[0].tasks}

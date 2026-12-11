@@ -103,6 +103,7 @@ def test_a_run_started_by_tenant_a_stored_under_a(settings: ControlSettings, aud
 
 def test_b_tenant_b_cannot_see_tenant_a_run(settings: ControlSettings, audit_log: AuditLog) -> None:
     """(b) Tenant B cannot list/read tenant A's run (visibility filtered at API layer)."""
+
     def worker(run):  # type: ignore[no-untyped-def]
         return {"status": "completed"}
 
@@ -407,9 +408,7 @@ def _share_auth(token: str) -> dict[str, str]:
 
 
 @pytest.fixture()
-def share_app(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_test_url: str
-) -> Iterator[tuple[TestClient, DeepResearchControl, Path]]:
+def share_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_test_url: str) -> Iterator[tuple[TestClient, DeepResearchControl, Path]]:
     identifier = Path(f"adr_it/assistant/{uuid4().hex}")
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", _SHARE_LEGACY)
     monkeypatch.setenv(
@@ -432,9 +431,7 @@ def share_app(
         return Role.ADMIN if (tenant_id, user_id) in _SHARE_MEMBERS else Role.VIEWER
 
     monkeypatch.setattr("deep_research.tenancy.api.resolve_membership", fake_membership)
-    control = DeepResearchControl(
-        Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=identifier
-    )
+    control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=identifier)
     app = build_control_app(
         control.manager,
         control.secrets,
@@ -479,4 +476,3 @@ def test_share_routes_are_tenant_isolated(
     assert revoked_a.status_code == 200
     assert revoked_a.json()["id"] == share_id
     assert revoked_a.json()["active"] is False
-

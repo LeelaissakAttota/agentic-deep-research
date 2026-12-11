@@ -193,23 +193,38 @@ class PgVectorIndex:
         import sqlalchemy as sa
 
         with self.engine.begin() as conn:
-            conn.execute(sa.text(
-                f"CREATE TABLE IF NOT EXISTS {TABLE} (model text NOT NULL, chunk_id text NOT NULL, run_id text NOT NULL, "
-                "kind text NOT NULL, ord integer NOT NULL, text text NOT NULL, citations text NOT NULL DEFAULT '[]', "
-                "title text NOT NULL DEFAULT '', section text NOT NULL DEFAULT '', doc_hash text NOT NULL DEFAULT '', "
-                "embedding vector NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (model, chunk_id))"))
+            conn.execute(
+                sa.text(
+                    f"CREATE TABLE IF NOT EXISTS {TABLE} (model text NOT NULL, chunk_id text NOT NULL, run_id text NOT NULL, "
+                    "kind text NOT NULL, ord integer NOT NULL, text text NOT NULL, citations text NOT NULL DEFAULT '[]', "
+                    "title text NOT NULL DEFAULT '', section text NOT NULL DEFAULT '', doc_hash text NOT NULL DEFAULT '', "
+                    "embedding vector NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (model, chunk_id))"
+                )
+            )
             conn.execute(sa.text(f"CREATE INDEX IF NOT EXISTS {TABLE}_run ON {TABLE} (model, run_id)"))
-            conn.execute(sa.text(
-                f"CREATE TABLE IF NOT EXISTS {DOCS} (model text NOT NULL, run_id text NOT NULL, doc_hash text NOT NULL, "
-                "chunks integer NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(), "
-                "PRIMARY KEY (model, run_id))"))
+            conn.execute(
+                sa.text(
+                    f"CREATE TABLE IF NOT EXISTS {DOCS} (model text NOT NULL, run_id text NOT NULL, doc_hash text NOT NULL, "
+                    "chunks integer NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(), "
+                    "PRIMARY KEY (model, run_id))"
+                )
+            )
         self._ready = True
 
     @staticmethod
     def _chunk(row: Any) -> Chunk:
         m = row._mapping
-        return Chunk(m["chunk_id"], m["run_id"], m["kind"], int(m["ord"]), m["text"], [int(n) for n in json.loads(m["citations"])],
-                     m["title"], m["section"], m["doc_hash"])
+        return Chunk(
+            m["chunk_id"],
+            m["run_id"],
+            m["kind"],
+            int(m["ord"]),
+            m["text"],
+            [int(n) for n in json.loads(m["citations"])],
+            m["title"],
+            m["section"],
+            m["doc_hash"],
+        )
 
     _COLS = "chunk_id, run_id, kind, ord, text, citations, title, section, doc_hash"
 
@@ -218,11 +233,13 @@ class PgVectorIndex:
 
         self._ensure()
         with self.engine.connect() as conn:
-            row = conn.execute(sa.text(f"SELECT doc_hash FROM {DOCS} WHERE model = :m AND run_id = :r"),
-                               {"m": self.model, "r": run_id}).first()
+            row = conn.execute(
+                sa.text(f"SELECT doc_hash FROM {DOCS} WHERE model = :m AND run_id = :r"), {"m": self.model, "r": run_id}
+            ).first()
             if row is None:  # chunks indexed before adr_rag_docs existed
-                row = conn.execute(sa.text(f"SELECT doc_hash FROM {TABLE} WHERE model = :m AND run_id = :r LIMIT 1"),
-                                   {"m": self.model, "r": run_id}).first()
+                row = conn.execute(
+                    sa.text(f"SELECT doc_hash FROM {TABLE} WHERE model = :m AND run_id = :r LIMIT 1"), {"m": self.model, "r": run_id}
+                ).first()
         return str(row[0]) if row else None
 
     def replace_run(self, run_id: str, chunks: list[Chunk], vectors: list[list[float]], doc_hash: str = "") -> None:
@@ -231,21 +248,41 @@ class PgVectorIndex:
         if len(chunks) != len(vectors):
             raise ValueError("chunks and vectors differ in length")
         self._ensure()
-        rows = [{"m": self.model, "id": c.chunk_id, "r": run_id, "k": c.kind, "o": c.ord, "t": c.text,
-                 "c": json.dumps(c.citations), "ti": c.title, "s": c.section, "h": c.doc_hash, "e": _vec_literal(v)}
-                for c, v in zip(chunks, vectors)]
+        rows = [
+            {
+                "m": self.model,
+                "id": c.chunk_id,
+                "r": run_id,
+                "k": c.kind,
+                "o": c.ord,
+                "t": c.text,
+                "c": json.dumps(c.citations),
+                "ti": c.title,
+                "s": c.section,
+                "h": c.doc_hash,
+                "e": _vec_literal(v),
+            }
+            for c, v in zip(chunks, vectors)
+        ]
         with self.engine.begin() as conn:  # one transaction: readers never see a half-indexed run
             conn.execute(sa.text(f"DELETE FROM {TABLE} WHERE model = :m AND run_id = :r"), {"m": self.model, "r": run_id})
             if rows:
-                conn.execute(sa.text(
-                    f"INSERT INTO {TABLE} (model, chunk_id, run_id, kind, ord, text, citations, title, section, doc_hash, "
-                    "embedding) VALUES (:m, :id, :r, :k, :o, :t, :c, :ti, :s, :h, CAST(:e AS vector))"), rows)
+                conn.execute(
+                    sa.text(
+                        f"INSERT INTO {TABLE} (model, chunk_id, run_id, kind, ord, text, citations, title, section, doc_hash, "
+                        "embedding) VALUES (:m, :id, :r, :k, :o, :t, :c, :ti, :s, :h, CAST(:e AS vector))"
+                    ),
+                    rows,
+                )
             doc_hash = doc_hash or (chunks[0].doc_hash if chunks else "")
             if doc_hash:
-                conn.execute(sa.text(
-                    f"INSERT INTO {DOCS} (model, run_id, doc_hash, chunks) VALUES (:m, :r, :h, :n) ON CONFLICT (model, run_id) "
-                    "DO UPDATE SET doc_hash = EXCLUDED.doc_hash, chunks = EXCLUDED.chunks, updated_at = now()"),
-                    {"m": self.model, "r": run_id, "h": doc_hash, "n": len(chunks)})
+                conn.execute(
+                    sa.text(
+                        f"INSERT INTO {DOCS} (model, run_id, doc_hash, chunks) VALUES (:m, :r, :h, :n) ON CONFLICT (model, run_id) "
+                        "DO UPDATE SET doc_hash = EXCLUDED.doc_hash, chunks = EXCLUDED.chunks, updated_at = now()"
+                    ),
+                    {"m": self.model, "r": run_id, "h": doc_hash, "n": len(chunks)},
+                )
 
     def chunks(self, run_id: str | None = None) -> list[Chunk]:
         import sqlalchemy as sa
@@ -253,8 +290,9 @@ class PgVectorIndex:
         self._ensure()
         where = "model = :m" + (" AND run_id = :r" if run_id is not None else "")
         with self.engine.connect() as conn:
-            rows = conn.execute(sa.text(f"SELECT {self._COLS} FROM {TABLE} WHERE {where} ORDER BY run_id, ord"),
-                                {"m": self.model, "r": run_id}).all()
+            rows = conn.execute(
+                sa.text(f"SELECT {self._COLS} FROM {TABLE} WHERE {where} ORDER BY run_id, ord"), {"m": self.model, "r": run_id}
+            ).all()
         return [self._chunk(r) for r in rows]
 
     def count(self) -> int:
@@ -269,16 +307,18 @@ class PgVectorIndex:
 
         self._ensure()
         where = "model = :m AND vector_dims(embedding) = :d" + (" AND run_id = :r" if run_id is not None else "")
-        sql = (f"SELECT {self._COLS}, 1 - (embedding <=> CAST(:e AS vector)) AS score FROM {TABLE} WHERE {where} "
-               "ORDER BY embedding <=> CAST(:e AS vector) LIMIT :k")
+        sql = (
+            f"SELECT {self._COLS}, 1 - (embedding <=> CAST(:e AS vector)) AS score FROM {TABLE} WHERE {where} "
+            "ORDER BY embedding <=> CAST(:e AS vector) LIMIT :k"
+        )
         with self.engine.connect() as conn:
-            rows = conn.execute(sa.text(sql), {"m": self.model, "d": len(vector), "r": run_id, "e": _vec_literal(vector),
-                                               "k": int(k)}).all()
+            rows = conn.execute(
+                sa.text(sql), {"m": self.model, "d": len(vector), "r": run_id, "e": _vec_literal(vector), "k": int(k)}
+            ).all()
         return [(self._chunk(r), float(r._mapping["score"])) for r in rows]
 
 
-def open_index(settings: RagSettings, model: str, *, database_url: str | None = None,
-               engine: Any | None = None) -> tuple[ChunkIndex, str]:
+def open_index(settings: RagSettings, model: str, *, database_url: str | None = None, engine: Any | None = None) -> tuple[ChunkIndex, str]:
     """``(index, reason)``: pgvector when allowed and available, else the local store."""
     local = LocalIndex(Path(settings.index_dir), model)
     if settings.index == "local":

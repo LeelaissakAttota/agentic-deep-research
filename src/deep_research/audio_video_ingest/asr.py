@@ -76,8 +76,7 @@ class FasterWhisperAsrAdapter:
 
     name = ENGINE_FASTER_WHISPER
 
-    def __init__(self, model_name: str = "base", device: str = "auto", compute_type: str = "int8",
-                 local_files_only: bool = True) -> None:
+    def __init__(self, model_name: str = "base", device: str = "auto", compute_type: str = "int8", local_files_only: bool = True) -> None:
         self.model_name = model_name
         self.device = device
         self.compute_type = compute_type
@@ -90,13 +89,19 @@ class FasterWhisperAsrAdapter:
     def transcribe(self, path: Path, *, language: str | None = None, source_file: str | None = None) -> AsrResult:
         src_file = source_file or str(path)
         if not self.available():
-            return AsrResult(status=ASR_UNAVAILABLE, engine=self.name, engine_version=self.version,
-                             reason="faster-whisper is not installed", source_file=src_file)
+            return AsrResult(
+                status=ASR_UNAVAILABLE,
+                engine=self.name,
+                engine_version=self.version,
+                reason="faster-whisper is not installed",
+                source_file=src_file,
+            )
         try:
             from faster_whisper import WhisperModel
 
-            model = WhisperModel(self.model_name, device=self.device, compute_type=self.compute_type,
-                                 local_files_only=self.local_files_only)
+            model = WhisperModel(
+                self.model_name, device=self.device, compute_type=self.compute_type, local_files_only=self.local_files_only
+            )
             segments, info = model.transcribe(str(path), language=language or None, vad_filter=True)
             lang = getattr(info, "language", None)
             lang_prob = getattr(info, "language_probability", None)
@@ -105,21 +110,41 @@ class FasterWhisperAsrAdapter:
                 text = str(getattr(seg, "text", "") or "").strip()
                 if not text:
                     continue
-                out.append(TranscriptSegment(start=float(getattr(seg, "start", 0.0)),
-                                             end=float(getattr(seg, "end", 0.0)), text=text,
-                                             language=lang, confidence=None, segment_id=i))
+                out.append(
+                    TranscriptSegment(
+                        start=float(getattr(seg, "start", 0.0)),
+                        end=float(getattr(seg, "end", 0.0)),
+                        text=text,
+                        language=lang,
+                        confidence=None,
+                        segment_id=i,
+                    )
+                )
             status = ASR_OK if out else ASR_NO_SPEECH
-            return AsrResult(status=status, segments=tuple(out), language=lang,
-                             language_confidence=float(lang_prob) if lang_prob is not None else None,
-                             language_source="engine" if lang else None, engine=self.name,
-                             engine_version=self.version, source_file=src_file)
+            return AsrResult(
+                status=status,
+                segments=tuple(out),
+                language=lang,
+                language_confidence=float(lang_prob) if lang_prob is not None else None,
+                language_source="engine" if lang else None,
+                engine=self.name,
+                engine_version=self.version,
+                source_file=src_file,
+            )
         except Exception as exc:  # missing model weights / decode errors: honest unavailable, never fake
             name = type(exc).__name__
             reason = f"{name}: {str(exc)[:160]}"
             unsupported = language is not None and "language" in reason.lower()
-            return AsrResult(status=ASR_UNSUPPORTED_LANGUAGE if unsupported else ASR_UNAVAILABLE,
-                             segments=(), language=None, unsupported_language=unsupported, engine=self.name,
-                             engine_version=self.version, reason=reason, source_file=src_file)
+            return AsrResult(
+                status=ASR_UNSUPPORTED_LANGUAGE if unsupported else ASR_UNAVAILABLE,
+                segments=(),
+                language=None,
+                unsupported_language=unsupported,
+                engine=self.name,
+                engine_version=self.version,
+                reason=reason,
+                source_file=src_file,
+            )
 
 
 class ScriptedAsrAdapter:

@@ -50,8 +50,10 @@ def probe(path: Path) -> dict[str, Any]:
         except (subprocess.SubprocessError, ValueError, OSError) as exc:
             raise MediaError("ffprobe could not read the media file.", "invalid_media") from exc
         streams = info.get("streams") or []
-        return {"duration": float((info.get("format") or {}).get("duration") or 0),
-                "has_video": any(s.get("codec_type") == "video" for s in streams)}
+        return {
+            "duration": float((info.get("format") or {}).get("duration") or 0),
+            "has_video": any(s.get("codec_type") == "video" for s in streams),
+        }
     if backend == "pyav":
         import av
 
@@ -76,8 +78,25 @@ def extract_frames(path: Path, times: list[float]) -> list[tuple[float, bytes]]:
 def _ffmpeg_frames(path: Path, times: list[float]) -> list[tuple[float, bytes]]:
     frames: list[tuple[float, bytes]] = []
     for t in times:
-        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
-               "-vf", f"scale='min({FRAME_WIDTH},iw)':-2", "-f", "image2", "-c:v", "mjpeg", "pipe:1"]
+        cmd = [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-ss",
+            f"{t:.2f}",
+            "-i",
+            str(path),
+            "-frames:v",
+            "1",
+            "-vf",
+            f"scale='min({FRAME_WIDTH},iw)':-2",
+            "-f",
+            "image2",
+            "-c:v",
+            "mjpeg",
+            "pipe:1",
+        ]
         try:
             data = subprocess.run(cmd, capture_output=True, check=True, timeout=60).stdout
         except (subprocess.SubprocessError, OSError):
@@ -113,8 +132,7 @@ def extract_audio(path: Path, out_dir: Path) -> Path:
     if not ffmpeg_path():
         return path
     target = out_dir / "audio.mp3"
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
-           "-b:a", "48k", str(target)]
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(target)]
     try:
         subprocess.run(cmd, capture_output=True, check=True, timeout=1800)
     except (subprocess.SubprocessError, OSError):

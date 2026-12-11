@@ -56,8 +56,7 @@ def _plan(**overrides: object) -> BackupPlan:
 def test_production_guard_rejects_nonloopback_targets_by_default() -> None:
     with pytest.raises(BackupTargetError):
         _plan(database_url="postgresql://user:pw@db.internal.example:5432/prod")
-    assert _plan(database_url="postgresql://user:pw@db.internal.example:5432/prod",
-                 allow_nonlocal=True).allow_nonlocal is True
+    assert _plan(database_url="postgresql://user:pw@db.internal.example:5432/prod", allow_nonlocal=True).allow_nonlocal is True
     with pytest.raises(BackupTargetError):
         _plan(database_url="mysql://local/db")
 
@@ -75,8 +74,7 @@ def test_commands_and_results_never_carry_credentials() -> None:
 
 
 def test_commands_use_posix_paths_for_container_exec() -> None:
-    plan = _plan(output_path=Path("/tmp/adr_phase3.dump"),
-                 command_prefix=("docker", "exec", "adr-pg"))
+    plan = _plan(output_path=Path("/tmp/adr_phase3.dump"), command_prefix=("docker", "exec", "adr-pg"))
     dump = build_dump_command(plan)
     restore = build_restore_command(plan, Path("/tmp/adr_phase3.dump"))
     assert "/tmp/adr_phase3.dump" in dump

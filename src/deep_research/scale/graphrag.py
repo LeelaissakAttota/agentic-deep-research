@@ -31,8 +31,9 @@ REL_FACTOR = {"contradicts": 1.0, "shared_source": 0.8, "shared_entity": 0.6}
 class GraphSettings(BaseSettings):
     rag: bool = Field(default=False, description="expand report-chat RAG hits through knowledge-graph neighbours")
     auto_sync: bool = Field(default=False, description="MERGE every finished run into Neo4j (needs ADR_NEO4J_URI)")
-    backend: Literal["auto", "neo4j", "local"] = Field(default="auto", description="auto = Neo4j when configured "
-                                                       "and reachable, else the local graph")
+    backend: Literal["auto", "neo4j", "local"] = Field(
+        default="auto", description="auto = Neo4j when configured and reachable, else the local graph"
+    )
     weight: float = Field(default=0.5, ge=0.0, le=1.0, description="neighbour score = weight x seed score x relation")
     max_neighbours: int = Field(default=4, ge=0, le=20)
     timeout_seconds: float = Field(default=5.0, gt=0, le=60)
@@ -62,13 +63,24 @@ class GraphBackend(Protocol):
 # ----- report -> graph input ---------------------------------------------------------------------------
 def report_input(run_id: str, report: Mapping[str, Any], title: str = "") -> dict[str, Any]:
     """Graph input for one report, using the raw ``claim_scores`` text (the same text the RAG chunks carry)."""
-    claims = [{"text": str(c["text"]), "citations": list(c.get("citations") or []), "label": c.get("label")}
-              for c in report.get("claim_scores") or [] if isinstance(c, Mapping) and c.get("text")]
-    cits = [{"number": c.get("number"), "title": c.get("title"), "url": c.get("url")}
-            for c in report.get("citations") or [] if isinstance(c, Mapping)]
+    claims = [
+        {"text": str(c["text"]), "citations": list(c.get("citations") or []), "label": c.get("label")}
+        for c in report.get("claim_scores") or []
+        if isinstance(c, Mapping) and c.get("text")
+    ]
+    cits = [
+        {"number": c.get("number"), "title": c.get("title"), "url": c.get("url")}
+        for c in report.get("citations") or []
+        if isinstance(c, Mapping)
+    ]
     conflicts = [c for c in report.get("contradictions") or [] if isinstance(c, Mapping)]
-    return {"run_id": run_id, "title": title or str(report.get("title") or "Report"), "claims": claims,
-            "citations": cits, "contradictions": conflicts}
+    return {
+        "run_id": run_id,
+        "title": title or str(report.get("title") or "Report"),
+        "claims": claims,
+        "citations": cits,
+        "contradictions": conflicts,
+    }
 
 
 def source_ids(report: Mapping[str, Any], numbers: Iterable[int]) -> list[str]:
@@ -156,8 +168,9 @@ class Neo4jGraphBackend:
             get = row.get if hasattr(row, "get") else row.__getitem__
             out.append(Neighbour(str(get("id")), str(get("rel")), str(get("sid"))))
         order = {s: i for i, s in enumerate(seeds)}
-        out.sort(key=lambda n: (order.get(n.seed, len(seeds)), list(REL_FACTOR).index(n.relation)
-                                if n.relation in REL_FACTOR else 9, n.claim_id))
+        out.sort(
+            key=lambda n: (order.get(n.seed, len(seeds)), list(REL_FACTOR).index(n.relation) if n.relation in REL_FACTOR else 9, n.claim_id)
+        )
         return _dedupe(out)[:limit]
 
 
@@ -177,8 +190,9 @@ def neo4j_configured() -> bool:
     return bool(ScaleSettings().neo4j_uri) and has_module("neo4j")
 
 
-def open_backend(run_id: str, report: Mapping[str, Any], settings: GraphSettings | None = None,
-                 driver: Any = None) -> tuple[GraphBackend, str]:
+def open_backend(
+    run_id: str, report: Mapping[str, Any], settings: GraphSettings | None = None, driver: Any = None
+) -> tuple[GraphBackend, str]:
     """``(backend, note)``: Neo4j when configured and reachable (and this run is synced), else the local graph."""
     settings = settings or GraphSettings()
     note = ""
@@ -200,8 +214,13 @@ def open_backend(run_id: str, report: Mapping[str, Any], settings: GraphSettings
     return LocalGraphBackend(build_graph([report_input(run_id, report)])), note
 
 
-def expand(run_id: str, report: Mapping[str, Any], seeds: list[tuple[float, list[str]]],
-           backend: GraphBackend, settings: GraphSettings | None = None) -> list[tuple[float, dict[str, Any], str, str]]:
+def expand(
+    run_id: str,
+    report: Mapping[str, Any],
+    seeds: list[tuple[float, list[str]]],
+    backend: GraphBackend,
+    settings: GraphSettings | None = None,
+) -> list[tuple[float, dict[str, Any], str, str]]:
     """Graph neighbours of the seed hits as ``(score, claim_row, relation, seed id)``; ``seeds`` = ``(score, [node ids])``.
 
     Only claims of this report with at least one valid citation are returned; scores are
@@ -231,10 +250,9 @@ def expand(run_id: str, report: Mapping[str, Any], seeds: list[tuple[float, list
         row = claims.get(n.claim_id)
         if row is None or n.claim_id in seed_claims:
             continue
-        out.append((settings.weight * score_of.get(n.seed, 0.0) * REL_FACTOR.get(n.relation, 0.5), row, n.relation,
-                    n.seed))
+        out.append((settings.weight * score_of.get(n.seed, 0.0) * REL_FACTOR.get(n.relation, 0.5), row, n.relation, n.seed))
     out.sort(key=lambda x: -x[0])
-    return out[:settings.max_neighbours]
+    return out[: settings.max_neighbours]
 
 
 # ----- sync --------------------------------------------------------------------------------------------

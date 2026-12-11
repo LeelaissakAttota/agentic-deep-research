@@ -15,7 +15,11 @@ from urllib.parse import urlparse
 
 from deep_research.context.context_builder import AgentContext
 from deep_research.core.agents.llm_support import (
-    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, wrap_untrusted,
+    AgentDecisionError,
+    UNTRUSTED_PREAMBLE,
+    ask_json,
+    clean_text,
+    wrap_untrusted,
 )
 from deep_research.core.agents.research_agent import ResearchAgent
 from deep_research.core.attachment_context import select_attachment_sources
@@ -116,9 +120,7 @@ class LiveResearchAgent(ResearchAgent):
         start = time.monotonic()
         params = task.tool_input or {}
         if task.assigned_tool and task.assigned_tool in self.media_tools:
-            return await traced_tool(self.media_tools[task.assigned_tool],
-                ToolRequest(tool_name=task.assigned_tool, parameters=params)
-            )
+            return await traced_tool(self.media_tools[task.assigned_tool], ToolRequest(tool_name=task.assigned_tool, parameters=params))
         query = params.get("query") if isinstance(params.get("query"), str) else None
         query = (query or task.objective or task.description).strip()
         objective = str(task.metadata.get("question") or query)
@@ -127,14 +129,14 @@ class LiveResearchAgent(ResearchAgent):
         focus = str(task.metadata.get("focus") or "")
         source_fallback: str | None = None
         if task.assigned_tool and task.assigned_tool in self.source_tools:
-            sourced = await self._source_task(task.assigned_tool, params, query=query, objective=objective,
-                                              focus=focus, att=(att_sources, att_evidence), start=start)
+            sourced = await self._source_task(
+                task.assigned_tool, params, query=query, objective=objective, focus=focus, att=(att_sources, att_evidence), start=start
+            )
             if sourced.success:
                 return sourced
             # Honest fallback: the public source failed or was empty, so research the same query on the web.
             source_fallback = str(sourced.metadata.get("failure_kind") or sourced.error or "source_failed")
-            logger.warning("Source tool %s unavailable (%s); falling back to web search for this task",
-                           task.assigned_tool, source_fallback)
+            logger.warning("Source tool %s unavailable (%s); falling back to web search for this task", task.assigned_tool, source_fallback)
         run = _ToolRun()
         if self.tool_gateway is not None:
             await self._llm_tool_loop(run, objective=objective, query=query, focus=focus, start=start)
@@ -144,26 +146,37 @@ class LiveResearchAgent(ResearchAgent):
         # Pages the agent read come first so they survive the source cap.
         hits = sorted(run.hits, key=lambda h: h["url"] not in run.fetched)[: self.max_results]
         if not hits and search is not None and not search.success and not att_sources:
-            return ToolResult(success=False, error=search.error or "Web search failed", tool_name=LIVE_RESEARCH_TOOL_ID,
-                              execution_time_ms=_ms(start),
-                              metadata={**search.metadata, "stage": "search", **run.labels()})
+            return ToolResult(
+                success=False,
+                error=search.error or "Web search failed",
+                tool_name=LIVE_RESEARCH_TOOL_ID,
+                execution_time_ms=_ms(start),
+                metadata={**search.metadata, "stage": "search", **run.labels()},
+            )
         if not hits and not att_sources:
-            return ToolResult(success=False, error=f"No web results for: {query}", tool_name=LIVE_RESEARCH_TOOL_ID,
-                              execution_time_ms=_ms(start),
-                              metadata={"failure_kind": "no_results", "stage": "search", **run.labels()})
+            return ToolResult(
+                success=False,
+                error=f"No web results for: {query}",
+                tool_name=LIVE_RESEARCH_TOOL_ID,
+                execution_time_ms=_ms(start),
+                metadata={"failure_kind": "no_results", "stage": "search", **run.labels()},
+            )
 
-        web_sources, web_evidence = await self._web_sources(
-            hits, query, prefetched=run.pages if run.fetched else None
-        )
+        web_sources, web_evidence = await self._web_sources(hits, query, prefetched=run.pages if run.fetched else None)
         sources = [*att_sources, *web_sources]
         evidence = [*att_evidence, *web_evidence]
         if not evidence:
-            return ToolResult(success=False, error="Web results contained no usable content",
-                              tool_name=LIVE_RESEARCH_TOOL_ID, execution_time_ms=_ms(start),
-                              metadata={"failure_kind": "no_content"})
+            return ToolResult(
+                success=False,
+                error="Web results contained no usable content",
+                tool_name=LIVE_RESEARCH_TOOL_ID,
+                execution_time_ms=_ms(start),
+                metadata={"failure_kind": "no_content"},
+            )
 
-        summary, model_id, synth_error = await self._synthesize(objective, sources, evidence, focus=focus,
-                                                                has_attachments=bool(att_sources))
+        summary, model_id, synth_error = await self._synthesize(
+            objective, sources, evidence, focus=focus, has_attachments=bool(att_sources)
+        )
         return ToolResult(
             success=True,
             output={
@@ -176,50 +189,86 @@ class LiveResearchAgent(ResearchAgent):
             },
             tool_name=LIVE_RESEARCH_TOOL_ID,
             execution_time_ms=_ms(start),
-            metadata={"tool_identifier": LIVE_RESEARCH_TOOL_ID, "query": run.searches[0] if run.searches else query,
-                      "queries": list(run.searches), **run.labels(), "model_id": model_id,
-                      "synthesis": "llm" if model_id else "snippets", "synthesis_error": synth_error,
-                      "attachment_sources": len(att_sources),
-                      "provider": run.providers[-1] if run.providers else None,
-                      "search_providers": list(run.providers),
-                      **({"source_tool": task.assigned_tool, "source_tool_fallback": source_fallback}
-                         if source_fallback else {}),
-                      "search_error": None if search is None or search.success
-                      else (search.error or "search_failed")},
+            metadata={
+                "tool_identifier": LIVE_RESEARCH_TOOL_ID,
+                "query": run.searches[0] if run.searches else query,
+                "queries": list(run.searches),
+                **run.labels(),
+                "model_id": model_id,
+                "synthesis": "llm" if model_id else "snippets",
+                "synthesis_error": synth_error,
+                "attachment_sources": len(att_sources),
+                "provider": run.providers[-1] if run.providers else None,
+                "search_providers": list(run.providers),
+                **({"source_tool": task.assigned_tool, "source_tool_fallback": source_fallback} if source_fallback else {}),
+                "search_error": None if search is None or search.success else (search.error or "search_failed"),
+            },
         )
 
-    async def _source_task(self, tool_id: str, params: dict[str, Any], *, query: str, objective: str, focus: str,
-                           att: tuple[list[Source], list[Evidence]], start: float) -> ToolResult:
+    async def _source_task(
+        self,
+        tool_id: str,
+        params: dict[str, Any],
+        *,
+        query: str,
+        objective: str,
+        focus: str,
+        att: tuple[list[Source], list[Evidence]],
+        start: float,
+    ) -> ToolResult:
         """Run one public-source tool (academic/video/social/image) and synthesise from its hits."""
         tool_params = {k: v for k, v in params.items() if k != "query"}
         tool_params["query"] = query
         result = await traced_tool(self.source_tools[tool_id], ToolRequest(tool_name=tool_id, parameters=tool_params))
         hits = [h for h in (_get(result.output, "results") or []) if isinstance(h, dict)] if result.success else []
         hits = [h for h in hits if not self.is_blocked(h.get("url"))]
-        sources, evidence = source_hits_to_evidence(hits[: self.max_results], tool_id, query,
-                                                    max_chars=self.max_source_chars)
+        sources, evidence = source_hits_to_evidence(hits[: self.max_results], tool_id, query, max_chars=self.max_source_chars)
         if not evidence:
-            return ToolResult(success=False, error=result.error or f"No {tool_id} results for: {query}",
-                              tool_name=tool_id, execution_time_ms=_ms(start),
-                              metadata={**result.metadata, "failure_kind": result.metadata.get("failure_kind")
-                                        or "no_results", "tool_identifier": tool_id})
+            return ToolResult(
+                success=False,
+                error=result.error or f"No {tool_id} results for: {query}",
+                tool_name=tool_id,
+                execution_time_ms=_ms(start),
+                metadata={
+                    **result.metadata,
+                    "failure_kind": result.metadata.get("failure_kind") or "no_results",
+                    "tool_identifier": tool_id,
+                },
+            )
         att_sources, att_evidence = att
         all_sources, all_evidence = [*att_sources, *sources], [*att_evidence, *evidence]
-        summary, model_id, synth_error = await self._synthesize(objective, all_sources, all_evidence, focus=focus,
-                                                                has_attachments=bool(att_sources))
+        summary, model_id, synth_error = await self._synthesize(
+            objective, all_sources, all_evidence, focus=focus, has_attachments=bool(att_sources)
+        )
         return ToolResult(
             success=True,
-            output={"summary": summary, "evidence_ids": [e.id for e in all_evidence],
-                    "source_ids": [s.id for s in all_sources], "evidence_objects": all_evidence,
-                    "source_objects": all_sources, "results": hits},
-            tool_name=LIVE_RESEARCH_TOOL_ID, execution_time_ms=_ms(start),
-            metadata={"tool_identifier": LIVE_RESEARCH_TOOL_ID, "source_tool": tool_id, "query": query,
-                      "queries": [query], "tool_policy": "planner", "tool_fallback_reason": None,
-                      "tool_model_id": None, "tool_trace": [{"action": tool_id, "query": query, "source": "planner"}],
-                      "model_id": model_id, "synthesis": "llm" if model_id else "snippets",
-                      "synthesis_error": synth_error, "attachment_sources": len(att_sources),
-                      "provider": result.metadata.get("provider"),
-                      "provider_errors": result.metadata.get("provider_errors") or {}, "search_error": None},
+            output={
+                "summary": summary,
+                "evidence_ids": [e.id for e in all_evidence],
+                "source_ids": [s.id for s in all_sources],
+                "evidence_objects": all_evidence,
+                "source_objects": all_sources,
+                "results": hits,
+            },
+            tool_name=LIVE_RESEARCH_TOOL_ID,
+            execution_time_ms=_ms(start),
+            metadata={
+                "tool_identifier": LIVE_RESEARCH_TOOL_ID,
+                "source_tool": tool_id,
+                "query": query,
+                "queries": [query],
+                "tool_policy": "planner",
+                "tool_fallback_reason": None,
+                "tool_model_id": None,
+                "tool_trace": [{"action": tool_id, "query": query, "source": "planner"}],
+                "model_id": model_id,
+                "synthesis": "llm" if model_id else "snippets",
+                "synthesis_error": synth_error,
+                "attachment_sources": len(att_sources),
+                "provider": result.metadata.get("provider"),
+                "provider_errors": result.metadata.get("provider_errors") or {},
+                "search_error": None,
+            },
         )
 
     def is_blocked(self, url: Any) -> bool:
@@ -234,8 +283,8 @@ class LiveResearchAgent(ResearchAgent):
         return any(d and (host == d or host.endswith("." + d)) for d in domains)
 
     async def _search(self, run: "_ToolRun", query: str) -> None:
-        result = await traced_tool(self.search_tool,
-            ToolRequest(tool_name=WEB_SEARCH_TOOL_ID, parameters={"query": query, "limit": self.max_results})
+        result = await traced_tool(
+            self.search_tool, ToolRequest(tool_name=WEB_SEARCH_TOOL_ID, parameters={"query": query, "limit": self.max_results})
         )
         run.searches.append(query)
         run.last_search = result
@@ -260,8 +309,10 @@ class LiveResearchAgent(ResearchAgent):
         run.fetched.append(url)
         page = await traced_tool(self.fetch_tool, ToolRequest(tool_name=WEB_FETCH_TOOL_ID, parameters={"url": url}))
         if page.success and _get(page.output, "text"):
-            run.pages[url] = (str(_get(page.output, "title") or hit.get("title", "")),
-                              str(_get(page.output, "text"))[: self.max_source_chars])
+            run.pages[url] = (
+                str(_get(page.output, "title") or hit.get("title", "")),
+                str(_get(page.output, "text"))[: self.max_source_chars],
+            )
 
     async def _llm_tool_loop(self, run: "_ToolRun", *, objective: str, query: str, focus: str, start: float) -> None:
         """Let the LLM pick tool calls; on any problem, finish with the fixed sequence."""
@@ -277,8 +328,7 @@ class LiveResearchAgent(ResearchAgent):
             llm_acted = any(step.get("source") == "llm" for step in run.trace)
             run.policy = "llm_then_deterministic" if llm_acted else "deterministic"
             run.fallback_reason = exc.reason
-            run.trace.append({"action": "fallback", "reason": exc.reason, "detail": exc.detail[:160],
-                              "source": "deterministic"})
+            run.trace.append({"action": "fallback", "reason": exc.reason, "detail": exc.detail[:160], "source": "deterministic"})
             if not run.searches:
                 await self._search(run, query)
                 run.trace.append({"action": "search", "query": query, "source": "deterministic"})
@@ -288,8 +338,7 @@ class LiveResearchAgent(ResearchAgent):
                 await self._fetch(run, hit)
             run.trace.append({"action": "fetch", "urls": run.fetched[:], "source": "deterministic"})
 
-    async def _llm_step(self, run: "_ToolRun", *, step: int, objective: str, query: str, focus: str,
-                        start: float) -> bool:
+    async def _llm_step(self, run: "_ToolRun", *, step: int, objective: str, query: str, focus: str, start: float) -> bool:
         """One LLM tool decision. Returns True when the agent chose to finish."""
         assert self.tool_gateway is not None
         remaining = self.decision_budget_seconds - (time.monotonic() - start)
@@ -303,7 +352,9 @@ class LiveResearchAgent(ResearchAgent):
         reply, model_id = await ask_json(
             self.tool_gateway,
             self._tool_prompt(run, objective=objective, focus=focus, steps_left=self.tool_steps - step),
-            max_tokens=400, timeout_seconds=min(self.decision_timeout_seconds, remaining), operation="tool_choice",
+            max_tokens=400,
+            timeout_seconds=min(self.decision_timeout_seconds, remaining),
+            operation="tool_choice",
         )
         run.model_id = model_id
         action = str(reply.get("action") or "").strip().lower()
@@ -345,15 +396,23 @@ class LiveResearchAgent(ResearchAgent):
         return [h["url"] for h in targets[:room]]
 
     def _tool_prompt(self, run: "_ToolRun", *, objective: str, focus: str, steps_left: int) -> str:
-        results = "\n".join(
-            f"{i}. {h.get('title', '')} ({h.get('url')}){' [read]' if h['url'] in run.fetched else ''}: "
-            f"{str(h.get('snippet', ''))[:160]}"
-            for i, h in enumerate(run.hits[:12], 1)
-        ) or "(none yet - start with a search)"
+        results = (
+            "\n".join(
+                f"{i}. {h.get('title', '')} ({h.get('url')}){' [read]' if h['url'] in run.fetched else ''}: "
+                f"{str(h.get('snippet', ''))[:160]}"
+                for i, h in enumerate(run.hits[:12], 1)
+            )
+            or "(none yet - start with a search)"
+        )
         return _TOOL_PROMPT.format(
-            max_searches=self.max_searches, max_fetch=self.max_fetch, objective=objective,
-            focus=f"Focus: {focus}\n" if focus else "", searches=run.searches or "none",
-            fetched=len(run.fetched), steps_left=steps_left, results=wrap_untrusted(results),
+            max_searches=self.max_searches,
+            max_fetch=self.max_fetch,
+            objective=objective,
+            focus=f"Focus: {focus}\n" if focus else "",
+            searches=run.searches or "none",
+            fetched=len(run.fetched),
+            steps_left=steps_left,
+            results=wrap_untrusted(results),
             guard=UNTRUSTED_PREAMBLE,
         )
 
@@ -371,9 +430,7 @@ class LiveResearchAgent(ResearchAgent):
                     title, content = prefetched[hit["url"]][0] or title, prefetched[hit["url"]][1]
                     fetched = True
             elif index < self.max_fetch:
-                page = await traced_tool(self.fetch_tool,
-                    ToolRequest(tool_name=WEB_FETCH_TOOL_ID, parameters={"url": hit["url"]})
-                )
+                page = await traced_tool(self.fetch_tool, ToolRequest(tool_name=WEB_FETCH_TOOL_ID, parameters={"url": hit["url"]}))
                 if page.success and _get(page.output, "text"):
                     content = str(_get(page.output, "text"))[: self.max_source_chars]
                     title = str(_get(page.output, "title") or title)
@@ -384,34 +441,48 @@ class LiveResearchAgent(ResearchAgent):
                 meta = {"tool_identifier": WEB_SEARCH_TOOL_ID, "query": query}
                 if hit.get("provider"):
                     meta["provider"] = str(hit["provider"])
-                source = Source.model_validate({
-                    "url": hit["url"], "title": title or None, "description": hit.get("snippet") or None,
-                    "metadata": meta,
-                })
+                source = Source.model_validate(
+                    {
+                        "url": hit["url"],
+                        "title": title or None,
+                        "description": hit.get("snippet") or None,
+                        "metadata": meta,
+                    }
+                )
             except ValueError:
                 continue
             sources.append(source)
-            evidence.append(Evidence(source_id=source.id, content=content, content_type="web_text",
-                                     metadata={"fetched": fetched, "url": hit["url"], "provenance": "live_research"}))
+            evidence.append(
+                Evidence(
+                    source_id=source.id,
+                    content=content,
+                    content_type="web_text",
+                    metadata={"fetched": fetched, "url": hit["url"], "provenance": "live_research"},
+                )
+            )
         return sources, evidence
 
-    async def _synthesize(self, objective: str, sources: list[Source], evidence: list[Evidence], *,
-                          focus: str = "", has_attachments: bool = False) -> tuple[str, str | None, str | None]:
+    async def _synthesize(
+        self, objective: str, sources: list[Source], evidence: list[Evidence], *, focus: str = "", has_attachments: bool = False
+    ) -> tuple[str, str | None, str | None]:
         numbered = "\n\n".join(
-            f"[{i}] {s.title or s.url} ({s.url or 'user attachment'})\n{e.content}"
-            for i, (s, e) in enumerate(zip(sources, evidence), 1)
+            f"[{i}] {s.title or s.url} ({s.url or 'user attachment'})\n{e.content}" for i, (s, e) in enumerate(zip(sources, evidence), 1)
         )
-        fallback = "\n".join(f"[{i}] {s.title or s.url}: {(s.description or e.content)[:300]}"
-                             for i, (s, e) in enumerate(zip(sources, evidence), 1))
+        fallback = "\n".join(
+            f"[{i}] {s.title or s.url}: {(s.description or e.content)[:300]}" for i, (s, e) in enumerate(zip(sources, evidence), 1)
+        )
         if self.gateway is None:
             return fallback, None, None
         request = ModelRequest(
-            prompt=self.preamble + _SYNTH_PROMPT.format(objective=objective, sources=wrap_untrusted(numbered),
-                                        focus=f"Focus for this section: {focus}\n" if focus else "",
-                                        attachment_note=_ATTACHMENT_NOTE if has_attachments else "",
-                                        guard=UNTRUSTED_PREAMBLE),
-            parameters={"max_tokens": self.max_tokens,
-                        "required_capability": ModelCapability.TEXT_GENERATION.value},
+            prompt=self.preamble
+            + _SYNTH_PROMPT.format(
+                objective=objective,
+                sources=wrap_untrusted(numbered),
+                focus=f"Focus for this section: {focus}\n" if focus else "",
+                attachment_note=_ATTACHMENT_NOTE if has_attachments else "",
+                guard=UNTRUSTED_PREAMBLE,
+            ),
+            parameters={"max_tokens": self.max_tokens, "required_capability": ModelCapability.TEXT_GENERATION.value},
         )
         try:
             response = await self.gateway.generate(request)
@@ -440,20 +511,51 @@ class _ToolRun:
         self.trace: list[dict[str, Any]] = []
 
     def labels(self) -> dict[str, Any]:
-        return {"tool_policy": self.policy, "tool_fallback_reason": self.fallback_reason,
-                "tool_model_id": self.model_id, "tool_trace": list(self.trace)}
+        return {
+            "tool_policy": self.policy,
+            "tool_fallback_reason": self.fallback_reason,
+            "tool_model_id": self.model_id,
+            "tool_trace": list(self.trace),
+        }
 
 
 #: Hit fields copied into Source.metadata so citations can show what kind of source it is.
-_SOURCE_META_FIELDS = ("source_type", "provider", "authors", "year", "venue", "doi", "arxiv_id", "video_id",
-                       "subreddit", "score", "image_url", "license", "artist", "caption_kind", "language",
-                       "points", "num_comments", "created_at", "story_url", "hn_url", "likes", "reposts",
-                       "replies", "author", "site",
-                       "answer_count", "is_answered", "creation_date", "tags")
+_SOURCE_META_FIELDS = (
+    "source_type",
+    "provider",
+    "authors",
+    "year",
+    "venue",
+    "doi",
+    "arxiv_id",
+    "video_id",
+    "subreddit",
+    "score",
+    "image_url",
+    "license",
+    "artist",
+    "caption_kind",
+    "language",
+    "points",
+    "num_comments",
+    "created_at",
+    "story_url",
+    "hn_url",
+    "likes",
+    "reposts",
+    "replies",
+    "author",
+    "site",
+    "answer_count",
+    "is_answered",
+    "creation_date",
+    "tags",
+)
 
 
-def source_hits_to_evidence(hits: list[dict[str, Any]], tool_id: str, query: str, *,
-                            max_chars: int = 3_000) -> tuple[list[Source], list[Evidence]]:
+def source_hits_to_evidence(
+    hits: list[dict[str, Any]], tool_id: str, query: str, *, max_chars: int = 3_000
+) -> tuple[list[Source], list[Evidence]]:
     """Turn public-source tool hits into citable Source + Evidence pairs (hits without text are skipped)."""
     sources: list[Source] = []
     evidence: list[Evidence] = []
@@ -461,17 +563,22 @@ def source_hits_to_evidence(hits: list[dict[str, Any]], tool_id: str, query: str
         content = str(h.get("content") or h.get("snippet") or "").strip()
         if not content or not h.get("url"):
             continue
-        meta = {"tool_identifier": tool_id, "query": query,
-                **{k: h[k] for k in _SOURCE_META_FIELDS if h.get(k)}}
+        meta = {"tool_identifier": tool_id, "query": query, **{k: h[k] for k in _SOURCE_META_FIELDS if h.get(k)}}
         try:
-            source = Source.model_validate({"url": h["url"], "title": h.get("title") or None,
-                                            "description": h.get("snippet") or None, "metadata": meta})
+            source = Source.model_validate(
+                {"url": h["url"], "title": h.get("title") or None, "description": h.get("snippet") or None, "metadata": meta}
+            )
         except ValueError:
             continue
         sources.append(source)
-        evidence.append(Evidence(source_id=source.id, content=content[:max_chars],
-                                 content_type=f"{meta.get('source_type') or 'web'}_text",
-                                 metadata={"fetched": False, "url": h["url"], "provenance": tool_id}))
+        evidence.append(
+            Evidence(
+                source_id=source.id,
+                content=content[:max_chars],
+                content_type=f"{meta.get('source_type') or 'web'}_text",
+                metadata={"fetched": False, "url": h["url"], "provenance": tool_id},
+            )
+        )
     return sources, evidence
 
 
@@ -493,6 +600,11 @@ def _default_media_tools() -> dict[str, Tool]:
 
     from deep_research.tools.web_page_tool import WebPageReaderTool
 
-    tools: list[Tool] = [PdfReaderTool(), ImageAnalysisTool(use_settings=False), DocumentReaderTool(),
-                         WebPageReaderTool(), MediaAnalysisTool()]
+    tools: list[Tool] = [
+        PdfReaderTool(),
+        ImageAnalysisTool(use_settings=False),
+        DocumentReaderTool(),
+        WebPageReaderTool(),
+        MediaAnalysisTool(),
+    ]
     return {tool.name: tool for tool in tools}

@@ -23,8 +23,16 @@ from deep_research.verification.text import (
 )
 
 VERDICTS = ("supported", "partially_supported", "unsupported", "contradicted", "no_evidence", "unverified")
-_SKIP_SECTIONS = {"sources", "attached files", "agent decisions", "claim verification",
-                  "contradictions and disagreements", "charts", "evidence coverage report", "claim evidence map"}
+_SKIP_SECTIONS = {
+    "sources",
+    "attached files",
+    "agent decisions",
+    "claim verification",
+    "contradictions and disagreements",
+    "charts",
+    "evidence coverage report",
+    "claim evidence map",
+}
 # Advisory reasons contain citation markers; never re-extract them as claims.
 _SKIP_SECTION_PREFIXES = ("citation verification",)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
@@ -33,17 +41,17 @@ _BATCH_EVIDENCE_CHARS = 500
 
 JUDGE_PROMPT = (
     "You are a strict fact-checking judge. Decide whether the EVIDENCE supports the CLAIM.\n"
-    "Answer with ONE JSON object only: {{\"verdict\": one of [\"supported\", \"partially_supported\", "
-    "\"unsupported\", \"contradicted\"], \"confidence\": number 0-1, \"rationale\": short string}}.\n"
-    "Use \"contradicted\" only when the evidence states the opposite or a conflicting figure.\n\n"
+    'Answer with ONE JSON object only: {{"verdict": one of ["supported", "partially_supported", '
+    '"unsupported", "contradicted"], "confidence": number 0-1, "rationale": short string}}.\n'
+    'Use "contradicted" only when the evidence states the opposite or a conflicting figure.\n\n'
     "{guard}CLAIM: {claim}\n\nEVIDENCE:\n{evidence}\n\nJSON:"
 )
 
 BATCH_JUDGE_PROMPT = (
     "You are a strict fact-checking judge. For EACH item decide whether the EVIDENCE supports the CLAIM.\n"
-    "Answer with ONE JSON object only: {{\"results\": [{{\"verdict\": one of "
-    "[\"supported\", \"partially_supported\", \"unsupported\", \"contradicted\"], "
-    "\"confidence\": number 0-1, \"rationale\": short string}}, ...]}}.\n"
+    'Answer with ONE JSON object only: {{"results": [{{"verdict": one of '
+    '["supported", "partially_supported", "unsupported", "contradicted"], '
+    '"confidence": number 0-1, "rationale": short string}}, ...]}}.\n'
     "Return exactly {count} results in the SAME order as the items. Never invent evidence.\n\n"
     "{guard}{items}\n\nJSON:"
 )
@@ -63,9 +71,15 @@ class ClaimCheck:
     fallback_reason: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        row: dict[str, Any] = {"claim": self.claim, "citations": list(self.citations), "section": self.section,
-                               "verdict": self.verdict, "confidence": round(self.confidence, 2),
-                               "method": self.method, "rationale": self.rationale}
+        row: dict[str, Any] = {
+            "claim": self.claim,
+            "citations": list(self.citations),
+            "section": self.section,
+            "verdict": self.verdict,
+            "confidence": round(self.confidence, 2),
+            "method": self.method,
+            "rationale": self.rationale,
+        }
         if self.fallback_reason:
             row["fallback_reason"] = self.fallback_reason
         return row
@@ -153,8 +167,15 @@ def _best_window(text: str, terms: set[str]) -> str:
 class ClaimVerifier:
     """Verify claims with a free LLM judge, falling back to the offline heuristic per claim."""
 
-    def __init__(self, gateway: Any | None = None, *, max_llm_claims: int = 12, timeout_seconds: float = 30.0,
-                 budget_hook: Any | None = None, batch_size: int = 1) -> None:
+    def __init__(
+        self,
+        gateway: Any | None = None,
+        *,
+        max_llm_claims: int = 12,
+        timeout_seconds: float = 30.0,
+        budget_hook: Any | None = None,
+        batch_size: int = 1,
+    ) -> None:
         self.gateway = gateway
         self.max_llm_claims = max_llm_claims
         self.timeout_seconds = timeout_seconds
@@ -181,8 +202,16 @@ class ClaimVerifier:
                 check, reason = await self._judge(claim, evidence)
             if check is None:
                 verdict, conf, why = heuristic_verdict(claim.text, evidence)
-                check = ClaimCheck(claim.text, claim.citations, claim.section, verdict, conf, "heuristic", why,
-                                   fallback_reason=reason if reason not in (None, "no_gateway") else None)
+                check = ClaimCheck(
+                    claim.text,
+                    claim.citations,
+                    claim.section,
+                    verdict,
+                    conf,
+                    "heuristic",
+                    why,
+                    fallback_reason=reason if reason not in (None, "no_gateway") else None,
+                )
             checks.append(check)
         return summarize(checks)
 
@@ -191,7 +220,7 @@ class ClaimVerifier:
         checks: list[ClaimCheck] = []
         judged = 0
         for start in range(0, len(claims), self.batch_size):
-            batch = claims[start:start + self.batch_size]
+            batch = claims[start : start + self.batch_size]
             pairs: list[tuple[ExtractedClaim, list[str]]] = [
                 (claim, [excerpts[n] for n in claim.citations if excerpts.get(n)]) for claim in batch
             ]
@@ -219,21 +248,32 @@ class ClaimVerifier:
             for index, (claim, evidence) in enumerate(pairs):
                 if index in results:
                     verdict, confidence, rationale, model_id = results[index]
-                    checks.append(ClaimCheck(claim.text, claim.citations, claim.section, verdict,
-                                             confidence, f"llm:{model_id}", rationale))
+                    checks.append(ClaimCheck(claim.text, claim.citations, claim.section, verdict, confidence, f"llm:{model_id}", rationale))
                     continue
                 verdict, confidence, why = heuristic_verdict(claim.text, evidence)
                 reason = reasons.get(index)
-                checks.append(ClaimCheck(claim.text, claim.citations, claim.section, verdict, confidence,
-                                         "heuristic", why,
-                                         fallback_reason=None if reason in (None, "no_gateway") else reason))
+                checks.append(
+                    ClaimCheck(
+                        claim.text,
+                        claim.citations,
+                        claim.section,
+                        verdict,
+                        confidence,
+                        "heuristic",
+                        why,
+                        fallback_reason=None if reason in (None, "no_gateway") else reason,
+                    )
+                )
         return summarize(checks)
 
     async def _judge_batch(
         self, pairs: list[tuple[ExtractedClaim, list[str]]]
     ) -> tuple[list[tuple[str, float, str, str] | None] | None, str | None]:
         from deep_research.core.agents.llm_support import (
-            AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, wrap_untrusted,
+            AgentDecisionError,
+            UNTRUSTED_PREAMBLE,
+            ask_json,
+            wrap_untrusted,
         )
 
         assert self.gateway is not None
@@ -243,10 +283,13 @@ class ClaimVerifier:
             for i, (claim, evidence) in enumerate(pairs)
         )
         try:
-            reply, model_id = await ask_json(self.gateway, BATCH_JUDGE_PROMPT.format(
-                count=len(pairs), guard=UNTRUSTED_PREAMBLE, items=items),
-                max_tokens=min(900, 200 * len(pairs)), timeout_seconds=min(self.timeout_seconds, 8.0),
-                operation="claim_verification")
+            reply, model_id = await ask_json(
+                self.gateway,
+                BATCH_JUDGE_PROMPT.format(count=len(pairs), guard=UNTRUSTED_PREAMBLE, items=items),
+                max_tokens=min(900, 200 * len(pairs)),
+                timeout_seconds=min(self.timeout_seconds, 8.0),
+                operation="claim_verification",
+            )
         except AgentDecisionError as exc:
             return None, exc.reason
         except Exception as exc:
@@ -255,7 +298,7 @@ class ClaimVerifier:
         if not isinstance(rows, list):
             return None, "invalid_json"
         out: list[tuple[str, float, str, str] | None] = []
-        for row in rows[:len(pairs)]:
+        for row in rows[: len(pairs)]:
             if not isinstance(row, dict):
                 out.append(None)
                 continue
@@ -275,7 +318,10 @@ class ClaimVerifier:
 
     async def _judge(self, claim: ExtractedClaim, evidence: list[str]) -> tuple[ClaimCheck | None, str | None]:
         from deep_research.core.agents.llm_support import (
-            AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, wrap_untrusted,
+            AgentDecisionError,
+            UNTRUSTED_PREAMBLE,
+            ask_json,
+            wrap_untrusted,
         )
 
         assert self.gateway is not None
@@ -283,11 +329,13 @@ class ClaimVerifier:
         try:
             if self.budget_hook is not None:
                 self.budget_hook("claim_verification")
-            reply, model_id = await ask_json(self.gateway, JUDGE_PROMPT.format(
-                claim=wrap_untrusted(claim.text), evidence=wrap_untrusted(joined),
-                guard=UNTRUSTED_PREAMBLE),
-                                             max_tokens=300, timeout_seconds=self.timeout_seconds,
-                                             operation="claim_verification")
+            reply, model_id = await ask_json(
+                self.gateway,
+                JUDGE_PROMPT.format(claim=wrap_untrusted(claim.text), evidence=wrap_untrusted(joined), guard=UNTRUSTED_PREAMBLE),
+                max_tokens=300,
+                timeout_seconds=self.timeout_seconds,
+                operation="claim_verification",
+            )
         except AgentDecisionError as exc:
             return None, exc.reason
         except Exception as exc:  # budget exhaustion or provider bug: fall back, never fail the report
@@ -300,8 +348,7 @@ class ClaimVerifier:
         except (TypeError, ValueError):
             confidence = 0.5
         rationale = " ".join(str(reply.get("rationale") or "").split())[:240]
-        return ClaimCheck(claim.text, claim.citations, claim.section, verdict, confidence, f"llm:{model_id}",
-                          rationale), None
+        return ClaimCheck(claim.text, claim.citations, claim.section, verdict, confidence, f"llm:{model_id}", rationale), None
 
 
 def summarize(checks: list[ClaimCheck]) -> dict[str, Any]:
@@ -311,12 +358,23 @@ def summarize(checks: list[ClaimCheck]) -> dict[str, Any]:
     checked = len(checks) - counts["no_evidence"]
     score = ((counts["supported"] + 0.5 * counts["partially_supported"]) / checked) if checked else 0.0
     methods = sorted({"llm" if c.method.startswith("llm") else "heuristic" for c in checks})
-    return {"claims": [c.as_dict() for c in checks], "counts": counts, "total": len(checks),
-            "support_score": round(score, 3), "methods": methods}
+    return {
+        "claims": [c.as_dict() for c in checks],
+        "counts": counts,
+        "total": len(checks),
+        "support_score": round(score, 3),
+        "methods": methods,
+    }
 
 
-_LABEL = {"supported": "✅ supported", "partially_supported": "🟡 partial", "unsupported": "⚪ unsupported",
-          "contradicted": "❌ contradicted", "no_evidence": "– no evidence", "unverified": "⚪ unverified"}
+_LABEL = {
+    "supported": "✅ supported",
+    "partially_supported": "🟡 partial",
+    "unsupported": "⚪ unsupported",
+    "contradicted": "❌ contradicted",
+    "no_evidence": "– no evidence",
+    "unverified": "⚪ unverified",
+}
 
 
 def verification_markdown(result: Mapping[str, Any], *, max_rows: int = 25) -> str:
@@ -324,11 +382,14 @@ def verification_markdown(result: Mapping[str, Any], *, max_rows: int = 25) -> s
     if not rows:
         return "## Claim verification\n\nNo cited claims to verify."
     counts = result.get("counts") or {}
-    head = (f"## Claim verification\n\n{len(rows)} cited claims checked "
-            f"({', '.join(result.get('methods') or [])}); support score "
-            f"{float(result.get('support_score') or 0):.0%}. "
-            + ", ".join(f"{_LABEL[v]}: {counts.get(v, 0)}" for v in VERDICTS if counts.get(v)) + ".\n\n"
-            "| # | Claim | Cites | Verdict |\n|---|---|---|---|")
+    head = (
+        f"## Claim verification\n\n{len(rows)} cited claims checked "
+        f"({', '.join(result.get('methods') or [])}); support score "
+        f"{float(result.get('support_score') or 0):.0%}. "
+        + ", ".join(f"{_LABEL[v]}: {counts.get(v, 0)}" for v in VERDICTS if counts.get(v))
+        + ".\n\n"
+        "| # | Claim | Cites | Verdict |\n|---|---|---|---|"
+    )
     lines = []
     for i, row in enumerate(rows[:max_rows], start=1):
         text = str(row.get("claim", "")).replace("|", "\\|")

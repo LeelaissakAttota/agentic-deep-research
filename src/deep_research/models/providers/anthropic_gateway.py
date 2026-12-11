@@ -134,9 +134,7 @@ class AnthropicModelGateway(ModelGateway):
         last_exc: Exception | None = None
         for attempt in range(self._max_retries + 1):
             try:
-                response = await client.post(
-                    f"{self._base_url}{path}", headers=self._headers(), json=payload, timeout=self._timeout
-                )
+                response = await client.post(f"{self._base_url}{path}", headers=self._headers(), json=payload, timeout=self._timeout)
             except httpx.TimeoutException as exc:
                 last_exc = exc
                 if attempt < self._max_retries:

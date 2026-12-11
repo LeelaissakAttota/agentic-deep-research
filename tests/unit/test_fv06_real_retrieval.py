@@ -16,7 +16,14 @@ MODULE_PATH = ROOT / "scripts" / "bench_retrieval_real.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "real_retrieval" / "v1"
 RESULT_PATH = ROOT / "docs" / "benchmarks" / "results" / "retrieval_real.json"
 ROW_KEYS = {
-    "capability", "metric", "value", "unit", "higher_is_better", "fixture", "status", "reason",
+    "capability",
+    "metric",
+    "value",
+    "unit",
+    "higher_is_better",
+    "fixture",
+    "status",
+    "reason",
 }
 QUALITY_METRICS = {"p@5", "p@10", "r@5", "r@10", "mrr@10", "ndcg@10", "evidence_coverage@10"}
 
@@ -103,9 +110,7 @@ def test_missing_labels_are_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="missing labels"):
         bench.load_fixture(directory)
 
-    directory = _write_fixture(
-        tmp_path / "no-grade", [_doc("d1")], [_query("q1")], {"q1": {"d1": {"label_source": "human"}}}
-    )
+    directory = _write_fixture(tmp_path / "no-grade", [_doc("d1")], [_query("q1")], {"q1": {"d1": {"label_source": "human"}}})
     with pytest.raises(ValueError, match="missing labels"):
         bench.load_fixture(directory)
 
@@ -153,9 +158,16 @@ def test_agent_proposed_labels_are_stored_separately(tmp_path: Path) -> None:
 
 
 def test_empty_query_set_does_not_divide_by_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(bench, "load_fixture", lambda directory: {
-        "corpus": [_doc("d1")], "queries": [], "qrels": {}, "agent_proposed": {},
-    })
+    monkeypatch.setattr(
+        bench,
+        "load_fixture",
+        lambda directory: {
+            "corpus": [_doc("d1")],
+            "queries": [],
+            "qrels": {},
+            "agent_proposed": {},
+        },
+    )
     result = bench.evaluate(FIXTURE, measure_latency=True)
     assert result["queries"] == 0
     assert all(value == 0.0 for metrics in result["metrics"].values() for value in metrics.values())
@@ -170,9 +182,7 @@ def test_metric_functions_on_hand_computed_cases() -> None:
     assert bench.reciprocal_rank(["x", "b", "c"], {"b"}, 10) == 0.5
     assert bench.reciprocal_rank(["b"], {"b"}, 1) == 1.0
     assert bench.ndcg_at_k(["a", "b"], {"a": 3, "b": 1}, 2) == pytest.approx(1.0)
-    assert bench.ndcg_at_k(["b", "a"], {"a": 3, "b": 1}, 2) == pytest.approx(
-        (1.0 + 7.0 / math.log2(3)) / (7.0 + 1.0 / math.log2(3))
-    )
+    assert bench.ndcg_at_k(["b", "a"], {"a": 3, "b": 1}, 2) == pytest.approx((1.0 + 7.0 / math.log2(3)) / (7.0 + 1.0 / math.log2(3)))
     assert bench.percentile([1.0, 2.0, 3.0, 4.0], 0.5) == 2.5
     assert bench.percentile([0.0, 10.0, 20.0, 30.0, 40.0], 0.95) == pytest.approx(38.0)
     with pytest.raises(ValueError):
@@ -225,9 +235,7 @@ def test_checksums_match_versioned_files() -> None:
         assert digest == actual
     ids = json.loads((FIXTURE / "ids.json").read_text(encoding="utf-8"))
     assert ids["queries"] == [row["qid"] for row in json.loads((FIXTURE / "queries.json").read_text(encoding="utf-8"))]
-    assert set(ids["qrel_doc_ids"]) <= {
-        row["doc_id"] for row in json.loads((FIXTURE / "corpus.json").read_text(encoding="utf-8"))
-    }
+    assert set(ids["qrel_doc_ids"]) <= {row["doc_id"] for row in json.loads((FIXTURE / "corpus.json").read_text(encoding="utf-8"))}
 
 
 def test_evaluate_scores_all_modes_or_reports_skip() -> None:

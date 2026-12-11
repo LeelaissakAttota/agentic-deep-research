@@ -29,9 +29,17 @@ from deep_research.tools.document_tool import DOCUMENT_SUFFIXES
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 _KIND_BY_SUFFIX = {".pdf": "pdf", ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image", ".gif": "image"}
-_MEDIA_SUFFIXES = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg",
-                   ".flac": "audio/flac", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
-                   ".mkv": "video/x-matroska"}
+_MEDIA_SUFFIXES = {
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".flac": "audio/flac",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mov": "video/quicktime",
+    ".mkv": "video/x-matroska",
+}
 _MEDIA_LINK = re.compile(r"^https?://([a-z0-9-]+\.)*(youtube\.com|youtu\.be|vimeo\.com)(/|$)", re.IGNORECASE)
 
 
@@ -45,8 +53,11 @@ def attachment_for(spec: str) -> ResearchAttachment:
     if not path.is_file():
         raise SystemExit(f"--file not found: {spec}")
     suffix = path.suffix.lower()
-    kind = _KIND_BY_SUFFIX.get(suffix) or ("document" if suffix in DOCUMENT_SUFFIXES else None) or (
-        "media" if suffix in _MEDIA_SUFFIXES else None)
+    kind = (
+        _KIND_BY_SUFFIX.get(suffix)
+        or ("document" if suffix in DOCUMENT_SUFFIXES else None)
+        or ("media" if suffix in _MEDIA_SUFFIXES else None)
+    )
     if kind is None:
         raise SystemExit(f"unsupported --file type {path.suffix or '(none)'}; supported: {', '.join(supported_suffixes())}")
     raw = path.read_bytes()
@@ -67,8 +78,7 @@ def supported_suffixes() -> list[str]:
     return [*_KIND_BY_SUFFIX, *DOCUMENT_SUFFIXES, *_MEDIA_SUFFIXES]
 
 
-async def run_once(question: str, files: Sequence[str], *, mode: str | None, settings: Settings | None = None
-                   ) -> dict[str, Any]:
+async def run_once(question: str, files: Sequence[str], *, mode: str | None, settings: Settings | None = None) -> dict[str, Any]:
     base = settings or Settings()
     if mode:
         base = base.model_copy(update={"research_mode": mode})
@@ -85,16 +95,25 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="research one question and print the report")
     run.add_argument("question", help="the research question")
-    run.add_argument("--file", action="append", default=[], metavar="PATH_OR_URL",
-                     help="attach a PDF, image, DOCX, PPTX, TXT/MD file or a web page URL (repeatable, max 5)")
+    run.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        metavar="PATH_OR_URL",
+        help="attach a PDF, image, DOCX, PPTX, TXT/MD file or a web page URL (repeatable, max 5)",
+    )
     run.add_argument("--mode", choices=("offline", "live"), help="offline (no network) or live (web + free models)")
-    run.add_argument("--export", action="append", default=[], choices=("pdf", "docx", "pptx", "json", "md", "html"),
-                     help="also write the report in this format (repeatable)")
+    run.add_argument(
+        "--export",
+        action="append",
+        default=[],
+        choices=("pdf", "docx", "pptx", "json", "md", "html"),
+        help="also write the report in this format (repeatable)",
+    )
     run.add_argument("--out", default=".", help="directory for exported files (default: current directory)")
     run.add_argument("--json", action="store_true", help="print the full JSON response instead of the report text")
     bf = sub.add_parser("rag-backfill", help="chunk, embed and index saved reports for RAG follow-up chat")
-    bf.add_argument("--runs-dir", default=None,
-                    help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
+    bf.add_argument("--runs-dir", default=None, help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
     bf.add_argument("--force", action="store_true", help="re-index reports that are already up to date")
     setup = sub.add_parser("setup-rag", help="one-command RAG setup: check install, index saved runs, show status")
     setup.add_argument("--runs-dir", default=None, help="saved dashboard runs (default: ./dashboard_runs)")
@@ -102,8 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--runs-dir", default=None, help="saved dashboard runs (default: ./dashboard_runs)")
     ev.add_argument("--sample", type=int, default=5, help="number of held-out runs to query (1-20)")
     gs = sub.add_parser("graph-sync", help="MERGE every saved report's knowledge graph into Neo4j (ADR_NEO4J_URI)")
-    gs.add_argument("--runs-dir", default=None,
-                    help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
+    gs.add_argument("--runs-dir", default=None, help="saved dashboard runs (default: $DEEP_RESEARCH_DASHBOARD_DIR or ./dashboard_runs)")
     return parser
 
 
@@ -123,8 +141,10 @@ def graph_sync(runs_dir: str | None) -> int:
     except Exception as exc:  # noqa: BLE001 - type only: never the URI or credentials
         print(f"[graph-sync failed: {type(exc).__name__}]", file=sys.stderr)
         return 1
-    print(f"[graph-sync: {res['runs']} report(s) from {len(runs)} run(s) in {folder} | "
-          f"{res['nodes']} nodes, {res['edges']} links merged]", file=sys.stderr)
+    print(
+        f"[graph-sync: {res['runs']} report(s) from {len(runs)} run(s) in {folder} | {res['nodes']} nodes, {res['edges']} links merged]",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -143,8 +163,11 @@ def rag_backfill(runs_dir: str | None, *, force: bool = False) -> int:
     folder = Path(runs_dir or os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs").expanduser()
     runs = saved_runs(folder)
     res = backfill(service, runs, force=force)
-    print(f"[rag-backfill: {len(runs)} run(s) in {folder} | indexed {res.indexed} ({res.chunks} chunks) | "
-          f"up to date {res.up_to_date} | no report {res.no_report} | failed {res.failed} | {service.label}]", file=sys.stderr)
+    print(
+        f"[rag-backfill: {len(runs)} run(s) in {folder} | indexed {res.indexed} ({res.chunks} chunks) | "
+        f"up to date {res.up_to_date} | no report {res.no_report} | failed {res.failed} | {service.label}]",
+        file=sys.stderr,
+    )
     if service.reason and service.index.name != "pgvector":
         print(f"[index: local store ({service.reason})]", file=sys.stderr)
     for err in res.errors:
@@ -171,8 +194,9 @@ def setup_rag(runs_dir: str | None) -> int:
         return 2
     folder = Path(runs_dir or os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs").expanduser()
     result = rag_backfill(str(folder))
-    print(f"[setup-rag: {service.label} | enabled={settings.enabled} | index={service.index.name} "
-          f"| backfill_exit={result}]", file=sys.stderr)
+    print(
+        f"[setup-rag: {service.label} | enabled={settings.enabled} | index={service.index.name} | backfill_exit={result}]", file=sys.stderr
+    )
     if not settings.enabled:
         print("[setup-rag: set ADR_RAG_ENABLED=true to use retrieval in chat/Knowledge Base]", file=sys.stderr)
     return 0 if ready else 2
@@ -204,8 +228,7 @@ def rag_eval(runs_dir: str | None, sample: int) -> int:
         if any(hit.chunk.run_id == rid for hit in matches):
             hits += 1
     rate = hits / len(runs)
-    print(f"[rag-eval: {hits}/{len(runs)} held-out runs retrieved ({rate:.0%}) — advisory, not a product claim]",
-          file=sys.stderr)
+    print(f"[rag-eval: {hits}/{len(runs)} held-out runs retrieved ({rate:.0%}) — advisory, not a product claim]", file=sys.stderr)
     return 0
 
 

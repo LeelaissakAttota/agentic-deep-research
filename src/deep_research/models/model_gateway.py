@@ -1,6 +1,7 @@
 """
 Model Gateway abstraction.
 """
+
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -15,6 +16,7 @@ class ModelRequest(BaseModel):
     """
     Represents a request to a language model.
     """
+
     prompt: str
     audio_data: str | None = Field(
         default=None,
@@ -31,6 +33,7 @@ class ModelResponse(BaseModel):
     """
     Represents a response from a language model.
     """
+
     text: str
     usage: dict[str, Any] = Field(default_factory=dict)
     model_id: str

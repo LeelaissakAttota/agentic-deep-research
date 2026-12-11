@@ -11,14 +11,12 @@ from deep_research.verification.live import live_verify
 
 
 class _Fetcher:
-    def __init__(self, *, text: str | None = "Solar storage reliability improved in the field study.",
-                 error: str | None = None) -> None:
+    def __init__(self, *, text: str | None = "Solar storage reliability improved in the field study.", error: str | None = None) -> None:
         self.text, self.error, self.calls = text, error, []
 
     async def execute(self, request: object) -> ToolResult:  # type: ignore[override]
         self.calls.append(request)
-        return ToolResult(success=self.text is not None, output=self.text,
-                          error=self.error or "", tool_name="web_fetch")
+        return ToolResult(success=self.text is not None, output=self.text, error=self.error or "", tool_name="web_fetch")
 
 
 def _report() -> dict[str, object]:

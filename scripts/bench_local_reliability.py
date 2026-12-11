@@ -166,9 +166,7 @@ def _child_env(test_url: str) -> dict[str, str]:
             "DEEP_RESEARCH_API_RATE_LIMIT_PER_CLIENT": "0",
             "DEEP_RESEARCH_MAX_RESEARCH_TIME_SECONDS": "60",
             "DEEP_RESEARCH_CONTROL_TOKEN": LOCAL_TOKEN,
-            "DEEP_RESEARCH_API_TOKENS": json.dumps(
-                {LOCAL_TOKEN: ["research:read", "research:submit", "control:admin"]}
-            ),
+            "DEEP_RESEARCH_API_TOKENS": json.dumps({LOCAL_TOKEN: ["research:read", "research:submit", "control:admin"]}),
             "DEEP_RESEARCH_HITL_STORE": "file",
             "PYTHONUNBUFFERED": "1",
         }
@@ -522,9 +520,7 @@ def _db_state_rows(url: str) -> int:
 def _db_interrupt_rows(url: str) -> list[dict[str, Any]]:
     """Terminate only this script's adr-fv14-tagged backend, then verify recovery."""
     victim = sa.create_engine(url, pool_pre_ping=True, connect_args={"application_name": APP_NAME, "connect_timeout": 5})
-    controller = sa.create_engine(
-        url, pool_pre_ping=True, connect_args={"application_name": f"{APP_NAME}-ctl", "connect_timeout": 5}
-    )
+    controller = sa.create_engine(url, pool_pre_ping=True, connect_args={"application_name": f"{APP_NAME}-ctl", "connect_timeout": 5})
     fixture = "pg_terminate_backend filtered by application_name='adr-fv14', datname='adr_test', own pid only"
     try:
         with victim.connect() as connection:
@@ -532,10 +528,7 @@ def _db_interrupt_rows(url: str) -> list[dict[str, Any]]:
             started = time.perf_counter()
             with controller.begin() as control:
                 terminated = int(
-                    control.execute(
-                        sa.text(TERMINATE_SQL), {"pid": pid, "app": APP_NAME, "db": BENCH_DB_NAME}
-                    ).scalar_one()
-                    or 0
+                    control.execute(sa.text(TERMINATE_SQL), {"pid": pid, "app": APP_NAME, "db": BENCH_DB_NAME}).scalar_one() or 0
                 )
             time.sleep(0.2)
             try:
@@ -561,9 +554,7 @@ def _db_interrupt_rows(url: str) -> list[dict[str, Any]]:
 def git_sha() -> str:
     """Short-lived, read-only git query."""
     try:
-        completed = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
-        )
+        completed = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
         return completed.stdout.strip() or "unknown"
     except Exception:
         return "unknown"

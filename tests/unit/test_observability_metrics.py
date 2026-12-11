@@ -38,7 +38,7 @@ def test_render_prometheus_format_and_histogram() -> None:
     assert 'adr_operations_total{kind="model"} 2' in text
     assert "# TYPE adr_operation_duration_seconds histogram" in text
     assert 'adr_operation_duration_seconds_bucket{kind="tool",le="+Inf"} 1' in text
-    assert "adr_operation_duration_seconds_count{kind=\"tool\"} 1" in text
+    assert 'adr_operation_duration_seconds_count{kind="tool"} 1' in text
     assert "secret" not in text.lower()
 
 
@@ -95,8 +95,10 @@ def test_catalog_cache_hit_and_miss_events() -> None:
         catalog._models = []  # noqa: SLF001 - deterministic forced miss
         catalog._loaded_at = 0  # noqa: SLF001
         catalog._disk_checked = True  # noqa: SLF001 - no disk cache in this test
+
         async def fetch() -> list[Any]:
             return []
+
         catalog._fetch = fetch  # type: ignore[method-assign]
         await catalog.list_models()
         catalog._loaded_at = __import__("time").time() + 1_000  # noqa: SLF001 - future timestamp = fresh
@@ -122,16 +124,12 @@ def test_histogram_buckets_monotonic_and_match_count() -> None:
     for value in (0.05, 0.2, 2.0):
         registry.observe("adr_operation_duration_seconds", value, kind="model")
     text = registry.render()
-    finite = [
-        int(line.rsplit(" ", 1)[1])
-        for line in text.splitlines()
-        if "_bucket{" in line and 'le="+Inf"' not in line
-    ]
+    finite = [int(line.rsplit(" ", 1)[1]) for line in text.splitlines() if "_bucket{" in line and 'le="+Inf"' not in line]
     assert finite == sorted(finite)
     assert finite[-1] == 3  # largest observed value (2.0) is inside the final finite bucket
     assert 'adr_operation_duration_seconds_bucket{kind="model",le="+Inf"} 3' in text
     assert 'adr_operation_duration_seconds_count{kind="model"} 3' in text
-    assert "adr_operation_duration_seconds_sum{kind=\"model\"} 2.25" in text
+    assert 'adr_operation_duration_seconds_sum{kind="model"} 2.25' in text
 
 
 def test_concurrent_increment_observe_and_snapshot_safe() -> None:

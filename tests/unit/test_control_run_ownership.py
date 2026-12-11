@@ -38,8 +38,10 @@ IDENTITIES = {
     T1_NONE: {"tenant_id": "t1", "user_id": "u-none"},
 }
 ROLES = {
-    "u-researcher": Role.RESEARCHER, "u-viewer": Role.VIEWER,
-    "u-admin": Role.ADMIN, "u-t2-researcher": Role.RESEARCHER,
+    "u-researcher": Role.RESEARCHER,
+    "u-viewer": Role.VIEWER,
+    "u-admin": Role.ADMIN,
+    "u-t2-researcher": Role.RESEARCHER,
 }
 DENIED = {"detail": "permission denied"}
 
@@ -133,13 +135,14 @@ def test_same_tenant_admin_can_resume_other_users_run(control: tuple[TestClient,
     assert manager.runs["other-user"].status == "resumed"
 
 
-@pytest.mark.parametrize("token,run_id", [
-    (T1_RES, "other-user"),   # different user, same tenant
-    (T2_RES, "own"),          # different tenant
-])
-def test_foreign_run_mutation_is_404_without_disclosure(
-    control: tuple[TestClient, _Manager], token: str, run_id: str
-) -> None:
+@pytest.mark.parametrize(
+    "token,run_id",
+    [
+        (T1_RES, "other-user"),  # different user, same tenant
+        (T2_RES, "own"),  # different tenant
+    ],
+)
+def test_foreign_run_mutation_is_404_without_disclosure(control: tuple[TestClient, _Manager], token: str, run_id: str) -> None:
     client, _ = control
     for action in ("resume", "pause", "stop", "cancel"):
         resp = client.post(f"/control/runs/{run_id}/{action}", headers=_auth(token))
@@ -268,10 +271,14 @@ def _artifact_client(monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any
     )
     manager = _Manager()
     log = list(events or [])
-    manager.audit = type("A", (), {  # type: ignore[assignment]
-        "record": lambda self, event: None,
-        "tail": lambda self, limit=200, run_id=None: [e for e in log if not run_id or e.get("run_id") == run_id][:limit],
-    })()
+    manager.audit = type(
+        "A",
+        (),
+        {  # type: ignore[assignment]
+            "record": lambda self, event: None,
+            "tail": lambda self, limit=200, run_id=None: [e for e in log if not run_id or e.get("run_id") == run_id][:limit],
+        },
+    )()
     app = build_control_app(manager, type("Secrets", (), {"masked": lambda self: {}})(), admin_token=LEGACY, title="t")
     return TestClient(app, raise_server_exceptions=False), saved
 

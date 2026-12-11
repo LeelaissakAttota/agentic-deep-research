@@ -15,9 +15,32 @@ STOPWORDS = frozenset(
     "will with would you your also about after against all any because before between both each few many other "
     "only own same very via per across among within without upon however".split()
 )
-NEGATIONS = frozenset({"not", "no", "never", "none", "cannot", "can't", "won't", "isn't", "aren't", "doesn't",
-                       "don't", "didn't", "wasn't", "weren't", "neither", "nor", "without", "lack", "lacks",
-                       "fails", "failed", "unlikely"})
+NEGATIONS = frozenset(
+    {
+        "not",
+        "no",
+        "never",
+        "none",
+        "cannot",
+        "can't",
+        "won't",
+        "isn't",
+        "aren't",
+        "doesn't",
+        "don't",
+        "didn't",
+        "wasn't",
+        "weren't",
+        "neither",
+        "nor",
+        "without",
+        "lack",
+        "lacks",
+        "fails",
+        "failed",
+        "unlikely",
+    }
+)
 
 
 def tokens(text: str) -> list[str]:

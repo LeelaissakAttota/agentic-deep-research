@@ -33,15 +33,10 @@ def _benchmarks(payload: Any) -> dict[str, dict[str, Any]]:
     entries = payload.get("benchmarks", [])
     if not isinstance(entries, list):
         return {}
-    return {
-        str(item.get("name", "")): item
-        for item in entries
-        if isinstance(item, dict) and item.get("name")
-    }
+    return {str(item.get("name", "")): item for item in entries if isinstance(item, dict) and item.get("name")}
 
 
-def compare_benchmarks(current: Any, baseline: Any,
-                       *, tolerance: float = DEFAULT_TOLERANCE) -> dict[str, Any]:
+def compare_benchmarks(current: Any, baseline: Any, *, tolerance: float = DEFAULT_TOLERANCE) -> dict[str, Any]:
     """Return a structured, environment-tagged comparison.
 
     Missing or insufficient baseline evidence produces an explicit ``inconclusive``
@@ -62,15 +57,17 @@ def compare_benchmarks(current: Any, baseline: Any,
             if old_value <= 0:
                 continue
             delta = (new_value - old_value) / old_value
-            findings.append({
-                "benchmark": name,
-                "metric": metric,
-                "baseline_ms": old_value,
-                "current_ms": new_value,
-                "relative_delta": round(delta, 4),
-                "slower": delta > tolerance,
-                "faster": delta < -tolerance,
-            })
+            findings.append(
+                {
+                    "benchmark": name,
+                    "metric": metric,
+                    "baseline_ms": old_value,
+                    "current_ms": new_value,
+                    "relative_delta": round(delta, 4),
+                    "slower": delta > tolerance,
+                    "faster": delta < -tolerance,
+                }
+            )
     added = sorted(current_map.keys() - baseline_map.keys())
     removed = sorted(baseline_map.keys() - current_map.keys())
     current_env = current.get("environment", {}) if isinstance(current, dict) else {}
@@ -81,8 +78,7 @@ def compare_benchmarks(current: Any, baseline: Any,
         "task": "P4-01",
         "tolerance": tolerance,
         "status": "comparable" if comparable else "inconclusive",
-        "reason": ("" if comparable else
-                   "No comparable median/p95 evidence in both artifacts; no regression claim made."),
+        "reason": ("" if comparable else "No comparable median/p95 evidence in both artifacts; no regression claim made."),
         "environment": {"current": current_env, "baseline": baseline_env},
         "findings": findings,
         "added_benchmarks": added,

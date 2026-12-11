@@ -42,8 +42,7 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
             tenant_id VARCHAR(36)
         )
         """,
-        "CREATE INDEX IF NOT EXISTS ix_research_sessions_saved_at "
-        "ON research_sessions (saved_at DESC, session_id ASC)",
+        "CREATE INDEX IF NOT EXISTS ix_research_sessions_saved_at ON research_sessions (saved_at DESC, session_id ASC)",
     ),
 }
 
@@ -115,8 +114,7 @@ def ensure_schema_at_head(engine: sa.Engine) -> str:
             version = _read_version(conn)
             if version > CURRENT_SCHEMA_VERSION or (version > 0 and version not in MIGRATIONS):
                 raise PersistenceSchemaError(
-                    f"Unsupported research schema version: {version} "
-                    f"(application supports {CURRENT_SCHEMA_VERSION})"
+                    f"Unsupported research schema version: {version} (application supports {CURRENT_SCHEMA_VERSION})"
                 )
     return REQUIRED_ALEMBIC_HEAD
 
@@ -154,9 +152,7 @@ def ensure_restricted_role(engine: sa.Engine) -> str:
     if is_super or bypass or _owns_database_objects:
         attribute = "SUPERUSER" if is_super else "BYPASSRLS" if bypass else "DATABASE_OR_TABLE_OWNER"
         detail = (
-            "which bypasses row-level security (F-01)"
-            if is_super or bypass
-            else "which owns the database or application tables (F-01)"
+            "which bypasses row-level security (F-01)" if is_super or bypass else "which owns the database or application tables (F-01)"
         )
         raise PersistenceSchemaError(
             f"database role has {attribute}, {detail}; connect as the "
@@ -181,13 +177,13 @@ def migrate(engine: sa.Engine) -> int:
     import warnings
 
     warnings.warn(
-        "deep_research.persistence.migrations.migrate is deprecated and performs no DDL; "
-        "run 'alembic upgrade head' as adr_migrator (D6)",
+        "deep_research.persistence.migrations.migrate is deprecated and performs no DDL; run 'alembic upgrade head' as adr_migrator (D6)",
         DeprecationWarning,
         stacklevel=2,
     )
     ensure_schema_at_head(engine)
     return schema_version(engine)
+
 
 # Tenant-owned tables that may contain NULL-tenant (unassigned) rows. Such rows
 # are QUARANTINED (D3): invisible to tenants under strict RLS, never auto-

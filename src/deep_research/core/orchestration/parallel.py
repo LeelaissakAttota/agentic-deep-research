@@ -33,9 +33,7 @@ class BoundedTaskExecutor:
 
     def __init__(self, limit: int = DEFAULT_MAX_PARALLEL_TASKS) -> None:
         if limit < 1 or limit > MAX_PARALLEL_TASKS_LIMIT:
-            raise InvalidTaskConcurrency(
-                f"task concurrency limit must be between 1 and {MAX_PARALLEL_TASKS_LIMIT}"
-            )
+            raise InvalidTaskConcurrency(f"task concurrency limit must be between 1 and {MAX_PARALLEL_TASKS_LIMIT}")
         self.limit = limit
 
     async def run(

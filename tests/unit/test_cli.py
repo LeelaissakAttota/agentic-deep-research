@@ -28,8 +28,9 @@ def test_attachment_for_local_files(tmp_path: Path) -> None:
 
 
 def test_cli_offline_run_prints_report_and_exports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["run", "Assess reliability of grid batteries", "--mode", "offline", "--export", "md", "--export", "json",
-                 "--out", str(tmp_path)])
+    code = main(
+        ["run", "Assess reliability of grid batteries", "--mode", "offline", "--export", "md", "--export", "json", "--out", str(tmp_path)]
+    )
     out, err = capsys.readouterr()
     assert code == 0 and "[status: completed | mode: offline]" in err
     assert out.strip()

@@ -77,8 +77,9 @@ def _clean(text: str) -> str:
     return redact_text(redact_url_credentials(text))[:_MAX_VALUE]
 
 
-def configure_tracing(*, exporter: Any | None = None, service_name: str | None = None, force: bool = False,
-                      store: Any | None = None) -> bool:
+def configure_tracing(
+    *, exporter: Any | None = None, service_name: str | None = None, force: bool = False, store: Any | None = None
+) -> bool:
     """Set up tracing once from ``ADR_OTEL_*`` / ``ADR_TRACE_*`` (or explicit exporter/store, for tests)."""
     with _lock:
         if _state["configured"] and not force:
@@ -91,8 +92,13 @@ def configure_tracing(*, exporter: Any | None = None, service_name: str | None =
         if store is None and scale.trace_store != "off":
             from deep_research.scale.spanstore import SpanStore
 
-            store = SpanStore(scale.trace_dir, scale.trace_store, max_age_days=scale.trace_max_age_days,
-                              max_runs=scale.trace_max_runs, prune_interval=scale.trace_prune_interval_seconds)
+            store = SpanStore(
+                scale.trace_dir,
+                scale.trace_store,
+                max_age_days=scale.trace_max_age_days,
+                max_runs=scale.trace_max_runs,
+                prune_interval=scale.trace_prune_interval_seconds,
+            )
             store.maybe_prune(force=True)  # retention at startup
         if (mode == "off" and store is None) or not has_module("opentelemetry.sdk"):
             return False
@@ -147,8 +153,9 @@ def span(name: str, **attrs: Any) -> Iterator[_Span]:
     from opentelemetry.trace import Status, StatusCode
 
     tracer = _state["tracer"]
-    with tracer.start_as_current_span(name, attributes=safe_attributes(attrs), record_exception=False,
-                                      set_status_on_exception=False) as current:
+    with tracer.start_as_current_span(
+        name, attributes=safe_attributes(attrs), record_exception=False, set_status_on_exception=False
+    ) as current:
         try:
             yield _Span(current)
         except BaseException as exc:
@@ -166,8 +173,9 @@ async def aspan(name: str, **attrs: Any) -> AsyncIterator[_Span]:
 async def traced_tool(tool: Tool, request: ToolRequest) -> ToolResult:
     """``await tool.execute(request)`` inside an ``adr.tool`` span (tool id + parameter names only)."""
     params = getattr(request, "parameters", None) or {}
-    async with aspan("adr.tool", **{"adr.tool": getattr(request, "tool_name", type(tool).__name__),
-                                     "adr.tool.params": sorted(str(k) for k in params)}) as s:
+    async with aspan(
+        "adr.tool", **{"adr.tool": getattr(request, "tool_name", type(tool).__name__), "adr.tool.params": sorted(str(k) for k in params)}
+    ) as s:
         result = await tool.execute(request)
         s.set("adr.tool.success", bool(getattr(result, "success", True)))
         return result

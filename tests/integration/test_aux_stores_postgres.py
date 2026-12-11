@@ -65,8 +65,18 @@ def store_id(pg_test_url: str):
 
 
 def _span(rid: str, sid: str, end_ns: int) -> dict[str, object]:
-    return {"run_id": rid, "trace_id": "t", "span_id": sid, "parent_id": "", "name": "adr.agent",
-            "start_ns": end_ns - 1, "end_ns": end_ns, "status": "UNSET", "error": "", "attrs": {"k": "v"}}
+    return {
+        "run_id": rid,
+        "trace_id": "t",
+        "span_id": sid,
+        "parent_id": "",
+        "name": "adr.agent",
+        "start_ns": end_ns - 1,
+        "end_ns": end_ns,
+        "status": "UNSET",
+        "error": "",
+        "attrs": {"k": "v"},
+    }
 
 
 # --- Assistant store ---------------------------------------------------------------------------

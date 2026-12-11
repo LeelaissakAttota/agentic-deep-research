@@ -42,6 +42,7 @@ from tests.unit.test_research_intelligence import make_snapshot
 # A-08 — opt-in human gate + explicit researcher allowlist
 # ---------------------------------------------------------------------------
 
+
 def test_safety_defaults_are_disabled() -> None:
     settings = Settings(_env_file=None)
     assert settings.agent_human_approval_enabled is False
@@ -147,9 +148,7 @@ def test_researcher_allowlist_matches_registry_policy() -> None:
 
 
 def test_opted_in_supervisor_uses_narrow_permissions() -> None:
-    app = ResearchApplication(
-        Settings(_env_file=None, agent_supervisor_enabled=True, ephemeral_session_repository=True)
-    )
+    app = ResearchApplication(Settings(_env_file=None, agent_supervisor_enabled=True, ephemeral_session_repository=True))
     supervisor = app._build_orchestrator().supervisor
     assert isinstance(supervisor, SafetySupervisor)
     supervisor.check_tool_permission(AgentRole.RESEARCHER, "web_search")
@@ -160,6 +159,7 @@ def test_opted_in_supervisor_uses_narrow_permissions() -> None:
 # ---------------------------------------------------------------------------
 # A-11 — live source tools built through ToolRegistry, stable IDs
 # ---------------------------------------------------------------------------
+
 
 def test_source_tools_are_built_through_registry_with_stable_ids() -> None:
     ids = ["youtube_transcript", "academic_search"]
@@ -198,9 +198,7 @@ def test_live_application_routes_source_tools_through_registry(
         return real(enabled, registry=registry)  # type: ignore[return-value]
 
     monkeypatch.setattr("deep_research.tools.registry.build_source_tools_from_registry", spy)
-    app = ResearchApplication(
-        Settings(_env_file=None, research_mode="live", live_source_tools="reddit_search")
-    )
+    app = ResearchApplication(Settings(_env_file=None, research_mode="live", live_source_tools="reddit_search"))
     agent = app._build_research_agent()
     assert list(agent.source_tools) == ["reddit_search"]  # type: ignore[attr-defined]
     assert seen == [["reddit_search"]]
@@ -209,6 +207,7 @@ def test_live_application_routes_source_tools_through_registry(
 # ---------------------------------------------------------------------------
 # A-12 — explicitly opt-in ephemeral repository, PostgreSQL mandatory by default
 # ---------------------------------------------------------------------------
+
 
 def test_default_repository_still_selects_postgresql(monkeypatch: pytest.MonkeyPatch) -> None:
     from deep_research.persistence import factory
@@ -233,9 +232,7 @@ def test_ephemeral_repository_is_explicit_opt_in() -> None:
 
 
 def test_ephemeral_repository_rejected_for_live_mode() -> None:
-    app = ResearchApplication(
-        Settings(_env_file=None, ephemeral_session_repository=True, research_mode="live")
-    )
+    app = ResearchApplication(Settings(_env_file=None, ephemeral_session_repository=True, research_mode="live"))
     with pytest.raises(DatabaseConfigurationError):
         _ = app.session_repository
 
@@ -274,10 +271,7 @@ def test_ephemeral_repository_preserves_immutable_history() -> None:
 
 def test_ephemeral_repository_is_bounded_and_deletable() -> None:
     repo = EphemeralSessionRepository(max_sessions=2)
-    snapshots = [
-        make_snapshot(session_id=UUID(int=2001 + i), request_id=UUID(int=3001 + i))
-        for i in range(3)
-    ]
+    snapshots = [make_snapshot(session_id=UUID(int=2001 + i), request_id=UUID(int=3001 + i)) for i in range(3)]
     for snapshot in snapshots:
         repo.save_session(snapshot)
     kept = {item.state.id for item in repo.list_sessions()}

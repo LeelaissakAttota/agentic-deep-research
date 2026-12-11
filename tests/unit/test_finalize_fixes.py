@@ -96,8 +96,7 @@ def test_readme_test_count_matches_suite() -> None:
     m = re.search(r"(\d+) tests", readme)
     assert m, "README should state the test count"
     count = sum(
-        len(re.findall(r"^\s*(?:async )?def test_", p.read_text(encoding="utf-8"), re.M))
-        for p in (ROOT / "tests").rglob("test_*.py")
+        len(re.findall(r"^\s*(?:async )?def test_", p.read_text(encoding="utf-8"), re.M)) for p in (ROOT / "tests").rglob("test_*.py")
     )
     assert int(m.group(1)) >= count
 

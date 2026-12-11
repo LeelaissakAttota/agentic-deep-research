@@ -28,8 +28,7 @@ MODELS = {
         {"id": "small/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 8_000},
         {"id": "big/text:free", "architecture": {"input_modalities": ["text"]}, "context_length": 200_000},
         {"id": "vis/a:free", "architecture": {"input_modalities": ["text", "image"]}, "context_length": 100_000},
-        {"id": "safety/content-safety:free", "architecture": {"input_modalities": ["text", "image"]},
-         "context_length": 500_000},
+        {"id": "safety/content-safety:free", "architecture": {"input_modalities": ["text", "image"]}, "context_length": 500_000},
         "garbage",
     ]
 }
@@ -67,6 +66,7 @@ class Recorder:
 
 # -- catalog -----------------------------------------------------------------
 
+
 def test_catalog_filters_free_and_ranks_text_and_vision_separately() -> None:
     rec = Recorder({})
     cat = OpenRouterFreeModelCatalog(api_key=SecretStr("k"), http_client=client(rec))
@@ -94,15 +94,14 @@ def test_catalog_errors_are_model_errors() -> None:
     cat = OpenRouterFreeModelCatalog(api_key=SecretStr("k"), http_client=client(lambda r: httpx.Response(500)))
     with pytest.raises(ModelError):
         run(cat.list_models())
-    empty = OpenRouterFreeModelCatalog(
-        api_key=SecretStr("k"), http_client=client(lambda r: httpx.Response(200, json={"data": []}))
-    )
+    empty = OpenRouterFreeModelCatalog(api_key=SecretStr("k"), http_client=client(lambda r: httpx.Response(200, json={"data": []})))
     with pytest.raises(ModelError) as info:
         run(empty.list_models())
     assert info.value.error_code == "no_free_models"
 
 
 # -- gateway fallback ----------------------------------------------------------
+
 
 def test_gateway_falls_back_on_404_and_429() -> None:
     rec = Recorder({"big/text:free": 404, "small/text:free": 429})
@@ -115,8 +114,7 @@ def test_gateway_falls_back_on_404_and_429() -> None:
 
 def test_gateway_pinned_model_then_fallback() -> None:
     rec = Recorder({"meta-llama/llama-3.3-70b-instruct:free": 404})
-    gw = OpenRouterModelGateway(api_key=SecretStr("k"), model="meta-llama/llama-3.3-70b-instruct:free",
-                                http_client=client(rec))
+    gw = OpenRouterModelGateway(api_key=SecretStr("k"), model="meta-llama/llama-3.3-70b-instruct:free", http_client=client(rec))
     resp = run(gw.generate(ModelRequest(prompt="hi", parameters={})))
     assert rec.chat_models[0] == "meta-llama/llama-3.3-70b-instruct:free"
     assert resp.model_id.startswith(("vis/", "big/", "small/"))
@@ -159,8 +157,7 @@ def test_wiring_defaults_to_auto_and_guard_still_blocks_paid() -> None:
     assert s.openrouter_model == "auto" and s.search_provider == "auto"
     g = build_provider_gateway(s, capability=ModelCapability.TEXT_GENERATION)
     assert isinstance(g, GuardedModelGateway) and g.model_id == "auto:free"
-    paid = build_provider_gateway(Settings(_env_file=None, openrouter_api_key=SecretStr("k"),
-                                           openrouter_model="openai/gpt-4o"))
+    paid = build_provider_gateway(Settings(_env_file=None, openrouter_api_key=SecretStr("k"), openrouter_model="openai/gpt-4o"))
     assert paid is not None
     with pytest.raises(ModelError) as info:
         run(paid.generate(ModelRequest(prompt="x", parameters={})))
@@ -176,10 +173,14 @@ DDG_LITE = """<html><body><table>
 <tr><td><a rel="nofollow" href="https://en.wikipedia.org/wiki/Small_modular_reactor">Small modular reactor</a></td></tr>
 </table></body></html>"""
 CHALLENGE = "<html><body><div class='anomaly-modal'>Unfortunately, bots use DuckDuckGo too.</div></body></html>"
-WIKI = {"query": {"search": [
-    {"title": "Small modular reactor", "snippet": "A class of <span class=\"searchmatch\">fission</span> reactor"},
-    {"title": "", "snippet": "skip"},
-]}}
+WIKI = {
+    "query": {
+        "search": [
+            {"title": "Small modular reactor", "snippet": 'A class of <span class="searchmatch">fission</span> reactor'},
+            {"title": "", "snippet": "skip"},
+        ]
+    }
+}
 
 
 def search(handler: Any, **kwargs: Any) -> Any:
@@ -219,10 +220,15 @@ def test_challenge_200_page_also_skipped_then_wikipedia() -> None:
 def test_instant_answer_last_resort_and_tavily_first_when_keyed() -> None:
     def handler(r: httpx.Request) -> httpx.Response:
         if r.url.host == "api.duckduckgo.com":
-            return httpx.Response(200, json={"Heading": "SMR", "AbstractURL": "https://en.wikipedia.org/wiki/SMR",
-                                             "Abstract": "Abstract text", "RelatedTopics": [
-                                                 {"Topics": [{"FirstURL": "https://duckduckgo.com/c/x", "Text": "X"}]}
-                                             ]})
+            return httpx.Response(
+                200,
+                json={
+                    "Heading": "SMR",
+                    "AbstractURL": "https://en.wikipedia.org/wiki/SMR",
+                    "Abstract": "Abstract text",
+                    "RelatedTopics": [{"Topics": [{"FirstURL": "https://duckduckgo.com/c/x", "Text": "X"}]}],
+                },
+            )
         if r.url.host == "en.wikipedia.org":
             return httpx.Response(200, json={"query": {"search": []}})
         if r.url.host == "api.tavily.com":
@@ -269,12 +275,24 @@ def test_report_renders_live_findings_with_global_citations() -> None:
 
     state = ResearchState(request_id=__import__("uuid").uuid4())
     state.metadata["live_findings"] = [
-        {"objective": "Benefits", "summary": "Cheap [1] and safe [2].", "model_id": "m/a:free",
-         "sources": [{"source_id": "s1", "url": "https://a.example/1", "title": "A"},
-                     {"source_id": "s2", "url": "https://b.example/2", "title": "B"}]},
-        {"objective": "Risks", "summary": "Waste [1], cost [2, 9].", "model_id": "m/a:free",
-         "sources": [{"source_id": "s3", "url": "https://c.example/3", "title": "C"},
-                     {"source_id": "s1", "url": "https://a.example/1", "title": "A"}]},
+        {
+            "objective": "Benefits",
+            "summary": "Cheap [1] and safe [2].",
+            "model_id": "m/a:free",
+            "sources": [
+                {"source_id": "s1", "url": "https://a.example/1", "title": "A"},
+                {"source_id": "s2", "url": "https://b.example/2", "title": "B"},
+            ],
+        },
+        {
+            "objective": "Risks",
+            "summary": "Waste [1], cost [2, 9].",
+            "model_id": "m/a:free",
+            "sources": [
+                {"source_id": "s3", "url": "https://c.example/3", "title": "C"},
+                {"source_id": "s1", "url": "https://a.example/1", "title": "A"},
+            ],
+        },
     ]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
     assert [c["url"] for c in report["citations"]] == ["https://a.example/1", "https://b.example/2", "https://c.example/3"]

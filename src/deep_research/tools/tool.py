@@ -1,6 +1,7 @@
 """
 Tool abstraction.
 """
+
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 from pydantic import BaseModel
@@ -12,6 +13,7 @@ class ToolRequest(BaseModel):
     """
     Represents a request to a tool.
     """
+
     tool_name: str
     parameters: Dict[str, Any] = {}
 
@@ -20,6 +22,7 @@ class ToolResult(BaseModel):
     """
     Represents the result of a tool execution.
     """
+
     success: bool
     output: Any = None
     error: Optional[str] = None
@@ -32,6 +35,7 @@ class ToolError(Exception):
     """
     Exception raised when a tool fails.
     """
+
     def __init__(self, tool_name: str, message: str, details: Optional[Dict[str, Any]] = None):
         self.tool_name = tool_name
         self.message = message

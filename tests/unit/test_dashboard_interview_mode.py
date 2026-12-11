@@ -30,6 +30,7 @@ APP = str(Path(core.__file__).resolve().parent / "app.py")
 
 # ----- preferences / state ------------------------------------------------------------------------
 
+
 def test_prefs_demo_mode_defaults_off_and_roundtrips(tmp_path: Path) -> None:
     path = tmp_path / "prefs.json"
     prefs = Prefs(path)
@@ -66,19 +67,24 @@ def test_demo_mode_enabled_survives_legacy_prefs_file(tmp_path: Path) -> None:
 
 # ----- masking ------------------------------------------------------------------------------------
 
+
 def test_sanitize_text_is_identity_when_demo_off() -> None:
-    raw = (r"failed at C:\Users\leela\Desktop\x.json  "
-           r"http://admin:secret@example.org/share/abc?token=abc123  "
-           r"Authorization: Bearer abcdef1234567890  key sk-or-v1-abcdefghijk")
+    raw = (
+        r"failed at C:\Users\leela\Desktop\x.json  "
+        r"http://admin:secret@example.org/share/abc?token=abc123  "
+        r"Authorization: Bearer abcdef1234567890  key sk-or-v1-abcdefghijk"
+    )
     assert sanitize_text(raw) == raw
     assert sanitize_text(raw, demo_mode=False) == raw
 
 
 def test_sanitize_text_masks_paths_tokens_and_credentials() -> None:
-    raw = (r"failed at C:\Users\leela\Desktop\x.json  "
-           r"http://admin:secret@example.org/share/abc?token=S3cr3tToken123  "
-           r"Authorization: Bearer abcdef1234567890  key sk-or-v1-abcdefghijk  "
-           r"home /home/alice/data/x.json")
+    raw = (
+        r"failed at C:\Users\leela\Desktop\x.json  "
+        r"http://admin:secret@example.org/share/abc?token=S3cr3tToken123  "
+        r"Authorization: Bearer abcdef1234567890  key sk-or-v1-abcdefghijk  "
+        r"home /home/alice/data/x.json"
+    )
     masked = sanitize_text(raw, demo_mode=True)
     for needle in ("leela", "admin:secret", "S3cr3tToken123", "abcdef1234567890", "sk-or-v1-abcdefghijk", "alice"):
         assert needle not in masked, needle
@@ -91,6 +97,7 @@ def test_sanitize_text_masks_paths_tokens_and_credentials() -> None:
 
 
 # ----- honest status ------------------------------------------------------------------------------
+
 
 def test_model_policy_line_is_derived_with_doc_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     line = model_policy_line()
@@ -111,6 +118,7 @@ def test_honest_status_line() -> None:
 
 # ----- Verification / Evidence panel data ---------------------------------------------------------
 
+
 def test_verification_stats_is_defensive_on_empty_data() -> None:
     v = verification_stats({})
     for key in ("claims", "evidence_ids", "sources", "verdicts", "support", "contradictions", "external_api_calls"):
@@ -124,11 +132,13 @@ def test_verification_stats_reads_real_report_data() -> None:
         "claims": [{"text": "x", "evidence_ids": ["e1", "e2"]}],
         "evidence_gathered": ["e1", "e2", "e3"],
         "citations": [{"number": 1, "title": "A", "url": "https://a.org"}],
-        "verification": {"support_score": 0.75, "methods": ["heuristic"],
-                         "claims": [{"claim": "x", "verdict": "supported", "citations": [1]}]},
+        "verification": {
+            "support_score": 0.75,
+            "methods": ["heuristic"],
+            "claims": [{"claim": "x", "verdict": "supported", "citations": [1]}],
+        },
     }
-    run = {"params": {"mode": "offline"},
-           "result": {"report": report, "runtime": {"usage": {"external_api_calls": 2, "tool_calls": 1}}}}
+    run = {"params": {"mode": "offline"}, "result": {"report": report, "runtime": {"usage": {"external_api_calls": 2, "tool_calls": 1}}}}
     v = verification_stats(run)
     assert (v["claims"], v["evidence_ids"], v["sources"]) == ("1", "3", "1")
     assert (v["verdicts"], v["support"], v["contradictions"]) == ("1", "75%", "0")
@@ -153,6 +163,7 @@ def test_verification_stats_never_raises_on_junk() -> None:
 
 # ----- app wiring (static) ------------------------------------------------------------------------
 
+
 def test_app_wires_demo_mode_and_verification() -> None:
     src = Path(APP).read_text(encoding="utf-8")
     assert "Interview Tour" not in src and "page_interview_tour" not in src
@@ -164,6 +175,7 @@ def test_app_wires_demo_mode_and_verification() -> None:
 
 
 # ----- AppTest smoke (offline) --------------------------------------------------------------------
+
 
 def test_demo_mode_badge_and_settings_toggle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     testing = pytest.importorskip("streamlit.testing.v1")

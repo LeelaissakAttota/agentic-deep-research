@@ -42,9 +42,11 @@ def run_research_job(payload: dict[str, Any]) -> dict[str, Any]:
         ctx = TenantContext(tenant_id=str(tenant_id), user_id=payload.get("owner_user_id"))
         binding = bind_tenant_context(ctx)
     try:
-        response = asyncio.run(application.submit(
-            ResearchSubmission(objective=objective, attachments=_attachments(payload.get("attachments"))),
-            run_id=run_id or None))
+        response = asyncio.run(
+            application.submit(
+                ResearchSubmission(objective=objective, attachments=_attachments(payload.get("attachments"))), run_id=run_id or None
+            )
+        )
     finally:
         if binding is not None:
             reset_tenant_context(binding)

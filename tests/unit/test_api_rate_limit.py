@@ -176,12 +176,7 @@ def test_invalid_window_value_rejected(monkeypatch: pytest.MonkeyPatch, raw: str
 
 
 def test_peer_client_key_ignores_forwarded_header_and_is_bounded() -> None:
-    assert (
-        api_main._peer_client_key(
-            {"client": ("10.0.0.9", 123), "headers": [(b"x-forwarded-for", b"9.9.9.9")]}
-        )
-        == "host:10.0.0.9"
-    )
+    assert api_main._peer_client_key({"client": ("10.0.0.9", 123), "headers": [(b"x-forwarded-for", b"9.9.9.9")]}) == "host:10.0.0.9"
     assert api_main._peer_client_key({"client": None}) == "host:unknown-peer"
     assert api_main._peer_client_key({"client": ("x" * 500, 1)}) == "host:unknown-peer"
 
@@ -262,9 +257,7 @@ def test_window_expiry_restores_budget_with_controlled_clock(
 ) -> None:
     monkeypatch.setattr(api_main.settings, "api_rate_limit_per_client", 1)
     clock = FakeClock()
-    monkeypatch.setattr(
-        api_main, "_client_limiter", api_main.ClientRateLimiter(clock=clock.monotonic, max_clients=8)
-    )
+    monkeypatch.setattr(api_main, "_client_limiter", api_main.ClientRateLimiter(clock=clock.monotonic, max_clients=8))
 
     assert _post(host="10.2.0.1", json=BODY, headers=AUTH).status_code == 200
     assert _post(host="10.2.0.1", json=BODY, headers=AUTH).status_code == 429

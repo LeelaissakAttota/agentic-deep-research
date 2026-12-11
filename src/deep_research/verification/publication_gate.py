@@ -69,18 +69,20 @@ MAX_CITATIONS = 500
 MAX_ISSUES = 200
 MAX_RENDER_ISSUES = 8
 
-_SOURCE_LEVEL_CODES = frozenset({
-    "evidence_not_in_run",
-    "evidence_record_missing",
-    "source_not_in_run",
-    "source_record_missing",
-    "source_unavailable",
-    "source_mismatch",
-    "missing_page",
-    "invalid_page",
-    "invalid_section",
-    "invalid_timestamp",
-})
+_SOURCE_LEVEL_CODES = frozenset(
+    {
+        "evidence_not_in_run",
+        "evidence_record_missing",
+        "source_not_in_run",
+        "source_record_missing",
+        "source_unavailable",
+        "source_mismatch",
+        "missing_page",
+        "invalid_page",
+        "invalid_section",
+        "invalid_timestamp",
+    }
+)
 
 _DOCUMENT_KINDS = frozenset({"attachment", "document", "pdf", "file", "report", "paper", "packet"})
 
@@ -129,11 +131,7 @@ def _uuid_list(value: Any) -> list[str]:
 def _invalid_id_strings(value: Any) -> list[str]:
     if not isinstance(value, (list, tuple)):
         return []
-    return [
-        str(item).strip()
-        for item in value
-        if isinstance(item, str) and item.strip() and _as_uuid(item) is None
-    ]
+    return [str(item).strip() for item in value if isinstance(item, str) and item.strip() and _as_uuid(item) is None]
 
 
 def _numbers(value: Any) -> list[int]:
@@ -236,9 +234,7 @@ def _document_like(row: Mapping[str, Any]) -> bool:
     return False
 
 
-def _row_provenance(
-    row: Mapping[str, Any], default_section: str | None
-) -> tuple[Any, str | None, str | None, str, str, str | None]:
+def _row_provenance(row: Mapping[str, Any], default_section: str | None) -> tuple[Any, str | None, str | None, str, str, str | None]:
     metadata = row.get("metadata")
     meta = metadata if isinstance(metadata, Mapping) else {}
     page = row.get("page", row.get("page_number"))
@@ -258,9 +254,7 @@ def _row_provenance(
     return page, section, timestamp, method_text, document, url_text
 
 
-def _locator_issues(
-    record: _SourceRecord | _EvidenceRecord, *, require_page: bool
-) -> list[tuple[str, str]]:
+def _locator_issues(record: _SourceRecord | _EvidenceRecord, *, require_page: bool) -> list[tuple[str, str]]:
     issues: list[tuple[str, str]] = []
     page_ok, _ = _page_value(record.page)
     if not page_ok:
@@ -340,9 +334,7 @@ def _build_index(state: ResearchState, report: Mapping[str, Any]) -> _Index:  # 
             doc_like = _document_like(row)
             existing = sources.get(sid)
             if existing is None:
-                sources[sid] = _SourceRecord(
-                    sid, document, url, page, section, timestamp, method, available, tuple(eids), doc_like
-                )
+                sources[sid] = _SourceRecord(sid, document, url, page, section, timestamp, method, available, tuple(eids), doc_like)
             else:
                 sources[sid] = _SourceRecord(
                     sid,
@@ -357,9 +349,7 @@ def _build_index(state: ResearchState, report: Mapping[str, Any]) -> _Index:  # 
                     existing.document_like or doc_like,
                 )
             for eid in eids:
-                evidence[eid] = _EvidenceRecord(
-                    eid, sid, document, url, page, section, timestamp, method, excerpt, available, doc_like
-                )
+                evidence[eid] = _EvidenceRecord(eid, sid, document, url, page, section, timestamp, method, excerpt, available, doc_like)
 
     # A citation row may fill in provenance for evidence ids the run already
     # knows about. It never creates a new run membership: an unknown id stays invalid.
@@ -379,14 +369,10 @@ def _build_index(state: ResearchState, report: Mapping[str, Any]) -> _Index:  # 
         doc_like = _document_like(row)
         for eid in known:
             if eid not in evidence:
-                evidence[eid] = _EvidenceRecord(
-                    eid, sid, document, url, page, section, timestamp, method, excerpt, available, doc_like
-                )
+                evidence[eid] = _EvidenceRecord(eid, sid, document, url, page, section, timestamp, method, excerpt, available, doc_like)
         existing = sources.get(sid)
         if existing is None:
-            sources[sid] = _SourceRecord(
-                sid, document, url, page, section, timestamp, method, available, tuple(known), doc_like
-            )
+            sources[sid] = _SourceRecord(sid, document, url, page, section, timestamp, method, available, tuple(known), doc_like)
         else:
             sources[sid] = _SourceRecord(
                 sid,
@@ -427,9 +413,7 @@ def _match_verification(  # noqa: C901 - exact and similarity fallback are both 
     if exact:
         return exact[0]
 
-    claim_sources = {
-        index.evidence[eid].source_id for eid in evidence_ids if eid in index.evidence
-    }
+    claim_sources = {index.evidence[eid].source_id for eid in evidence_ids if eid in index.evidence}
     if not claim_sources:
         return None
     target_words = set(re.findall(r"[a-z0-9]+", target))
@@ -437,11 +421,7 @@ def _match_verification(  # noqa: C901 - exact and similarity fallback are both 
         return None
     scored: list[tuple[float, str, Mapping[str, Any]]] = []
     for row in rows:
-        cited = {
-            index.citation_sources[number]
-            for number in _numbers(row.get("citations"))
-            if number in index.citation_sources
-        }
+        cited = {index.citation_sources[number] for number in _numbers(row.get("citations")) if number in index.citation_sources}
         cited.discard(None)
         if not cited or not cited <= claim_sources:
             continue
@@ -480,16 +460,12 @@ def _new_issue(code: str, message: str, **extra: Any) -> dict[str, Any]:
     return issue
 
 
-def _validate_evidence_edge(
-    text: str, eid: str, index: _Index, run_id: str | None
-) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
+def _validate_evidence_edge(text: str, eid: str, index: _Index, run_id: str | None) -> tuple[dict[str, Any], list[dict[str, Any]], bool]:
     record = index.evidence.get(eid)
     edge_errors: list[dict[str, Any]] = []
     hard = False
     if eid not in index.run_evidence:
-        edge_errors.append(
-            _new_issue("evidence_not_in_run", "evidence id is not part of this research run", evidence_id=eid)
-        )
+        edge_errors.append(_new_issue("evidence_not_in_run", "evidence id is not part of this research run", evidence_id=eid))
         hard = True
     elif record is None:
         edge_errors.append(
@@ -522,9 +498,7 @@ def _validate_evidence_edge(
             )
             hard = True
         for code, message in _locator_issues(record, require_page=record.document_like):
-            edge_errors.append(
-                _new_issue(code, message, evidence_id=eid, source_id=record.source_id)
-            )
+            edge_errors.append(_new_issue(code, message, evidence_id=eid, source_id=record.source_id))
             if code in {"missing_page", "invalid_page", "invalid_section", "invalid_timestamp"}:
                 hard = True
 
@@ -565,9 +539,7 @@ def _check_verification_link(
     if verification is None:
         return citation_numbers, errors, hard
     if not citation_numbers:
-        errors.append(
-            _new_issue("claim_without_citation", "verification row has no citation numbers", claim_id=claim_id_value)
-        )
+        errors.append(_new_issue("claim_without_citation", "verification row has no citation numbers", claim_id=claim_id_value))
         hard = True
     for number in citation_numbers:
         citation = index.citations.get(number)
@@ -608,11 +580,7 @@ def _check_verification_link(
                 )
                 hard = True
     claim_sources = {index.evidence[eid].source_id for eid in evidence_ids if eid in index.evidence}
-    cited_sources = {
-        index.citation_sources[number]
-        for number in citation_numbers
-        if number in index.citation_sources
-    }
+    cited_sources = {index.citation_sources[number] for number in citation_numbers if number in index.citation_sources}
     if claim_sources and citation_numbers and not claim_sources <= cited_sources:
         missing = sorted(claim_sources - cited_sources)
         errors.append(
@@ -651,9 +619,7 @@ def _validate_claim(  # noqa: C901 - one branch per validation failure mode
     evidence_ids = _uuid_list(row.get("evidence_ids"))
     raw_evidence = row.get("evidence_ids")
     for value in _invalid_id_strings(raw_evidence):
-        errors.append(
-            _new_issue("invalid_evidence_id", f"evidence id {value} is not a UUID", evidence_id=value)
-        )
+        errors.append(_new_issue("invalid_evidence_id", f"evidence id {value} is not a UUID", evidence_id=value))
         hard = True
     if not evidence_ids and (not isinstance(raw_evidence, list) or not raw_evidence):
         errors.append(_new_issue("claim_without_evidence", "claim has no evidence id"))
@@ -673,9 +639,7 @@ def _validate_claim(  # noqa: C901 - one branch per validation failure mode
             insufficient = True
 
     verification = _match_verification(index, verification_rows, text, evidence_ids)
-    citation_numbers, link_errors, link_hard = _check_verification_link(
-        verification, evidence_ids, index, claim_id_value
-    )
+    citation_numbers, link_errors, link_hard = _check_verification_link(verification, evidence_ids, index, claim_id_value)
     errors.extend(link_errors)
     hard = hard or link_hard
     if verification is None:
@@ -852,9 +816,7 @@ def _validate_citations(  # noqa: C901 - citation-level and claim-level checks a
                 )
         issues, source_record, primary = _citation_issues(resolved_source, resolved, index)
         for value in _invalid_id_strings(row.get("evidence_ids")) + _invalid_id_strings(row.get("evidence_id")):
-            issues.append(
-                _new_issue("invalid_evidence_id", f"evidence id {value} is not a UUID", evidence_id=value)
-            )
+            issues.append(_new_issue("invalid_evidence_id", f"evidence id {value} is not a UUID", evidence_id=value))
 
         # De-duplicate identical codes while preserving the first message.
         unique: dict[tuple[str, str | None, str | None], dict[str, Any]] = {}
@@ -863,11 +825,7 @@ def _validate_citations(  # noqa: C901 - citation-level and claim-level checks a
             unique.setdefault(key, issue)
         unique_issues = list(unique.values())
         status = "valid" if not unique_issues else "invalid"
-        document = (
-            primary.document
-            if primary is not None
-            else (source_record.document if source_record is not None else "unavailable")
-        )
+        document = primary.document if primary is not None else (source_record.document if source_record is not None else "unavailable")
         outputs.append(
             {
                 "number": number,
@@ -1009,9 +967,7 @@ def _demo_publication_gate(mode: str) -> dict[str, Any]:
     }
 
 
-def build_publication_gate(
-    report: Mapping[str, Any], state: ResearchState, *, mode: str = MODE_VERIFIED
-) -> dict[str, Any]:
+def build_publication_gate(report: Mapping[str, Any], state: ResearchState, *, mode: str = MODE_VERIFIED) -> dict[str, Any]:
     """Validate every claim and citation and return the additive publication object."""
     if mode not in (MODE_VERIFIED, MODE_DRAFT):
         mode = MODE_VERIFIED
@@ -1036,13 +992,26 @@ def build_publication_gate(
                 "on_failure": "block",
                 "draft_never_verified": True,
             },
-            "counts": {"claims_total": 0, "claims_supported": 0, "claims_partially_supported": 0,
-                       "claims_unsupported": 0, "claims_conflicting": 0, "claims_needs_review": 0,
-                       "citations_total": 0, "citations_valid": 0, "citations_invalid": 0,
-                       "contradictions": 0, "errors": 1, "warnings": 0},
-            "claims": [], "citations": [], "contradiction_count": 0,
+            "counts": {
+                "claims_total": 0,
+                "claims_supported": 0,
+                "claims_partially_supported": 0,
+                "claims_unsupported": 0,
+                "claims_conflicting": 0,
+                "claims_needs_review": 0,
+                "citations_total": 0,
+                "citations_valid": 0,
+                "citations_invalid": 0,
+                "contradictions": 0,
+                "errors": 1,
+                "warnings": 0,
+            },
+            "claims": [],
+            "citations": [],
+            "contradiction_count": 0,
             "errors": [_new_issue("partial_report", f"partial report cannot be published: {reason}")],
-            "warnings": [], "truncated": False,
+            "warnings": [],
+            "truncated": False,
         }
     if _is_demo_report(report) and not _rows(report.get("claims")):
         return _demo_publication_gate(mode)
@@ -1093,9 +1062,7 @@ def build_publication_gate(
     citation_outputs, citations_truncated = _cap(citation_outputs, MAX_CITATIONS)
     truncated = errors_truncated or warnings_truncated or claims_truncated or citations_truncated
 
-    counts = {
-        status: sum(1 for claim in claim_outputs if claim["status"] == status) for status in STATUS_VALUES
-    }
+    counts = {status: sum(1 for claim in claim_outputs if claim["status"] == status) for status in STATUS_VALUES}
     citation_valid = sum(1 for item in citation_outputs if item["status"] == "valid")
     contradiction_count = _contradiction_count(report)
     invalid_citations = len(citation_outputs) - citation_valid
@@ -1199,7 +1166,7 @@ def _publication_notice(gate: Mapping[str, Any]) -> str:
         lines.extend(
             [
                 "",
-                "This report must not be presented as verified. Full details: `report[\"publication\"]`.",
+                'This report must not be presented as verified. Full details: `report["publication"]`.',
             ]
         )
     return "\n".join(lines)
@@ -1215,9 +1182,7 @@ def _insert_section(report: dict[str, Any], section: str) -> None:
         report["content"] = f"{content}\n\n{section}" if content else section
 
 
-def apply_publication_gate(
-    report: dict[str, Any], state: ResearchState, *, mode: str = MODE_VERIFIED
-) -> dict[str, Any]:
+def apply_publication_gate(report: dict[str, Any], state: ResearchState, *, mode: str = MODE_VERIFIED) -> dict[str, Any]:
     """Attach the gate to a report and return the publication object.
 
     The report mapping is mutated in place (the existing report-building pattern).

@@ -63,12 +63,7 @@ def format_markdown_report(report: dict[str, Any] | None) -> str:
     synthetic = report.get("synthetic")
     honesty = "synthetic" if synthetic is True else "live" if synthetic is False else "unknown"
     mode = str(report.get("research_mode") or "unknown")
-    return (
-        f"{content}\n\n"
-        f"Citations: {citation_count}\n"
-        f"Verdicts: {verdicts}\n"
-        f"Mode: {honesty}/{mode}"
-    )
+    return f"{content}\n\nCitations: {citation_count}\nVerdicts: {verdicts}\nMode: {honesty}/{mode}"
 
 
 def main() -> None:

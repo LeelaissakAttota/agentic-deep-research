@@ -45,10 +45,13 @@ def test_settings_and_decisions_survive_restart(pg_schema, pg_test_url: str) -> 
     settings, audit = PgControlSettings(engine), PgAuditLog(engine)
     assert settings.load()["auto_approve_low_risk"] is False
     assert settings.update(approval_mode=True, auto_approve_low_risk=True, bogus=True) == {
-        "approval_mode": True, "auto_approve_low_risk": True}
+        "approval_mode": True,
+        "auto_approve_low_risk": True,
+    }
     # A real human approval through ControlRun writes its decision to PostgreSQL.
-    run = ControlRun("run-abc", {"objective": "x"}, settings={"approval_mode": True, "auto_approve_low_risk": False},
-                     audit=audit, approval_mode=True)
+    run = ControlRun(
+        "run-abc", {"objective": "x"}, settings={"approval_mode": True, "auto_approve_low_risk": False}, audit=audit, approval_mode=True
+    )
     result: list[object] = []
     worker = threading.Thread(target=lambda: result.append(run.gate("fetch", "Fetch page", {"url": "u"})))
     worker.start()
@@ -78,9 +81,9 @@ def test_audit_is_append_only_for_the_app_role(pg_schema, pg_test_url: str) -> N
     engine, schema = pg_schema
     _migrated_url(pg_test_url, schema)
     with engine.connect() as conn:
+
         def priv(table: str, p: str) -> bool:
-            return bool(conn.execute(sa.text("SELECT has_table_privilege('adr_app', :t, :p)"),
-                                     {"t": table, "p": p}).scalar())
+            return bool(conn.execute(sa.text("SELECT has_table_privilege('adr_app', :t, :p)"), {"t": table, "p": p}).scalar())
 
         assert priv("adr_hitl_audit", "INSERT") and priv("adr_hitl_audit", "SELECT")
         assert not priv("adr_hitl_audit", "UPDATE") and not priv("adr_hitl_audit", "DELETE")

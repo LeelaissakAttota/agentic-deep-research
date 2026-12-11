@@ -34,13 +34,25 @@ class FakeLLM(ModelGateway):
 
 def live_state() -> ResearchState:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{"sources": [
-        {"source_id": S1, "title": "Alpha", "excerpt": "Short. Alpha particles are helium nuclei emitted in decay.",
-         "evidence_ids": [E1]},
-        {"source_id": S2, "title": "Beta", "excerpt": "Beta radiation consists of fast electrons or positrons here.",
-         "evidence_ids": [E2]},
-        {"source_id": S1, "title": "Alpha dup", "excerpt": "ignored duplicate", "evidence_ids": [E1]},
-    ]}]
+    state.metadata["live_findings"] = [
+        {
+            "sources": [
+                {
+                    "source_id": S1,
+                    "title": "Alpha",
+                    "excerpt": "Short. Alpha particles are helium nuclei emitted in decay.",
+                    "evidence_ids": [E1],
+                },
+                {
+                    "source_id": S2,
+                    "title": "Beta",
+                    "excerpt": "Beta radiation consists of fast electrons or positrons here.",
+                    "evidence_ids": [E2],
+                },
+                {"source_id": S1, "title": "Alpha dup", "excerpt": "ignored duplicate", "evidence_ids": [E1]},
+            ]
+        }
+    ]
     return state
 
 
@@ -53,11 +65,17 @@ def run(agent: LiveAnalysisAgent, state: ResearchState) -> dict:
 
 
 def test_llm_claims_are_linked_to_cited_sources() -> None:
-    reply = json.dumps({"claims": [
-        {"text": "Alpha particles are helium nuclei.", "sources": [1], "confidence": 0.9},
-        {"text": "Beta is electrons.", "sources": [2, 9]},
-        {"text": "Uncited claim.", "sources": [7]},
-    ], "summary": "Radiation types.", "gaps": ["gamma"]})
+    reply = json.dumps(
+        {
+            "claims": [
+                {"text": "Alpha particles are helium nuclei.", "sources": [1], "confidence": 0.9},
+                {"text": "Beta is electrons.", "sources": [2, 9]},
+                {"text": "Uncited claim.", "sources": [7]},
+            ],
+            "summary": "Radiation types.",
+            "gaps": ["gamma"],
+        }
+    )
     llm = FakeLLM(reply)
     state = live_state()
     result = run(LiveAnalysisAgent(llm), state)

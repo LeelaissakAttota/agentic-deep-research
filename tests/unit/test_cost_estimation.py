@@ -71,7 +71,10 @@ def test_estimate_does_not_change_budget_snapshot() -> None:
     after = harness.budget.snapshot()
     # elapsed_seconds advances with the wall clock; compare accounting fields only.
     assert (after.tokens, after.model_calls, after.tool_calls, after.iterations_started) == (
-        before.tokens, before.model_calls, before.tool_calls, before.iterations_started,
+        before.tokens,
+        before.model_calls,
+        before.tool_calls,
+        before.iterations_started,
     )
     report = harness.report()
     assert report.usage.tokens == before.tokens
@@ -129,14 +132,26 @@ def test_cost_cap_ignored_for_deterministic_runs() -> None:
 @pytest.mark.asyncio
 async def test_submit_rejects_when_worst_case_cost_exceeds_cap(tmp_path: Path) -> None:
     catalog = tmp_path / "prices.json"
-    catalog.write_text(json.dumps({
-        "schema_version": 1, "version": "1", "as_of": "2026-11-22",
-        "prices_per_million_tokens": {"m": 1000.0},
-    }), encoding="utf-8")
+    catalog.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "version": "1",
+                "as_of": "2026-11-22",
+                "prices_per_million_tokens": {"m": 1000.0},
+            }
+        ),
+        encoding="utf-8",
+    )
     settings = Settings(
-        _env_file=None, cost_hard_cap_usd=1.0, cost_catalog_path=str(catalog),
-        openrouter_model="m", max_tokens_total=50_000,
-        research_mode="live", agent_mode="llm", openrouter_api_key=SecretStr("test-key"),
+        _env_file=None,
+        cost_hard_cap_usd=1.0,
+        cost_catalog_path=str(catalog),
+        openrouter_model="m",
+        max_tokens_total=50_000,
+        research_mode="live",
+        agent_mode="llm",
+        openrouter_api_key=SecretStr("test-key"),
     )
     app = ResearchApplication(settings)
     response = await app.submit(ResearchSubmission(objective="costly research"))
@@ -147,14 +162,26 @@ async def test_submit_rejects_when_worst_case_cost_exceeds_cap(tmp_path: Path) -
 @pytest.mark.asyncio
 async def test_submit_proceeds_when_worst_case_cost_fits_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     catalog = tmp_path / "prices.json"
-    catalog.write_text(json.dumps({
-        "schema_version": 1, "version": "1", "as_of": "2026-11-22",
-        "prices_per_million_tokens": {"m": 1.0},
-    }), encoding="utf-8")
+    catalog.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "version": "1",
+                "as_of": "2026-11-22",
+                "prices_per_million_tokens": {"m": 1.0},
+            }
+        ),
+        encoding="utf-8",
+    )
     settings = Settings(
-        _env_file=None, cost_hard_cap_usd=1_000.0, cost_catalog_path=str(catalog),
-        openrouter_model="m", max_tokens_total=50_000,
-        research_mode="live", agent_mode="llm", openrouter_api_key=SecretStr("test-key"),
+        _env_file=None,
+        cost_hard_cap_usd=1_000.0,
+        cost_catalog_path=str(catalog),
+        openrouter_model="m",
+        max_tokens_total=50_000,
+        research_mode="live",
+        agent_mode="llm",
+        openrouter_api_key=SecretStr("test-key"),
     )
     app = ResearchApplication(settings)
     assert app._cost_cap_rejection() is None

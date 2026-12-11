@@ -27,8 +27,16 @@ def test_compose_services_are_local_only() -> None:
 
 def test_docs_cover_every_backend() -> None:
     doc = (ROOT / "docs/SCALE.md").read_text(encoding="utf-8")
-    for var in ("ADR_REDIS_URL", "ADR_DATABASE_URL", "ADR_S3_BUCKET", "ADR_OTEL_EXPORTER", "ADR_AB_CONFIG",
-                "ADR_NEO4J_URI", "SimpleWorker", "extensions/agentic-deep-research-chrome"):
+    for var in (
+        "ADR_REDIS_URL",
+        "ADR_DATABASE_URL",
+        "ADR_S3_BUCKET",
+        "ADR_OTEL_EXPORTER",
+        "ADR_AB_CONFIG",
+        "ADR_NEO4J_URI",
+        "SimpleWorker",
+        "extensions/agentic-deep-research-chrome",
+    ):
         assert var in doc
     assert "docs/SCALE.md" in (ROOT / "README.md").read_text(encoding="utf-8")
 
@@ -73,9 +81,15 @@ def test_dashboard_shows_queue_fallback(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_compose_host_ports_configurable_with_safe_defaults() -> None:
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    expected = {"ADR_PG_PORT": ("5433", "5432"), "ADR_REDIS_PORT": ("6379", "6379"), "ADR_MINIO_PORT": ("9000", "9000"),
-                "ADR_MINIO_CONSOLE_PORT": ("9001", "9001"), "ADR_OTEL_PORT": ("4318", "4318"),
-                "ADR_NEO4J_HTTP_PORT": ("7474", "7474"), "ADR_NEO4J_BOLT_PORT": ("7687", "7687")}
+    expected = {
+        "ADR_PG_PORT": ("5433", "5432"),
+        "ADR_REDIS_PORT": ("6379", "6379"),
+        "ADR_MINIO_PORT": ("9000", "9000"),
+        "ADR_MINIO_CONSOLE_PORT": ("9001", "9001"),
+        "ADR_OTEL_PORT": ("4318", "4318"),
+        "ADR_NEO4J_HTTP_PORT": ("7474", "7474"),
+        "ADR_NEO4J_BOLT_PORT": ("7687", "7687"),
+    }
     for var, (default, container) in expected.items():
         assert f'"127.0.0.1:${{{var}:-{default}}}:{container}"' in text
     doc = (ROOT / "docs/SCALE.md").read_text(encoding="utf-8")
@@ -88,8 +102,10 @@ def test_compose_images_are_pinned_and_not_removed_upstream() -> None:
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     images = dict(re.findall(r"\n  ([a-z0-9-]+):\n(?:    #.*\n)*    image: (\S+)", text))
     assert {"redis", "postgres", "minio", "minio-init", "otel-collector", "neo4j"} <= set(images)
-    assert not any(img.split("@")[0].split(":")[0].removeprefix("docker.io/") in ("minio/minio", "minio/mc")
-                   or "quay.io/minio" in img for img in images.values())
+    assert not any(
+        img.split("@")[0].split(":")[0].removeprefix("docker.io/") in ("minio/minio", "minio/mc") or "quay.io/minio" in img
+        for img in images.values()
+    )
     for name in ("minio", "minio-init"):
         assert re.fullmatch(r"docker\.io/pgsty/(silo|mc):RELEASE\.[0-9TZ-]+@sha256:[0-9a-f]{64}", images[name]), images[name]
 
@@ -107,6 +123,7 @@ def test_every_compose_image_pinned_to_exact_version_and_digest() -> None:
         # exact version (x.y.z, x.y-variant or RELEASE.<date>), never a floating major like "7-alpine"/"5-community"
         assert re.fullmatch(r"(\d+\.\d+(\.\d+)?(-[a-z0-9]+)*|RELEASE\.[0-9TZ-]+)", tag), (name, tag)
     # pgvector build of PostgreSQL 16.15 (same major as the PG16 postgres-data volume), checked live on Docker Hub
-    assert images["postgres"] == ("docker.io/pgvector/pgvector:0.8.7-pg16-bookworm"
-                                  "@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a")
+    assert images["postgres"] == (
+        "docker.io/pgvector/pgvector:0.8.7-pg16-bookworm@sha256:7b822b0aac60967beb1ea5e576b8602c94c300a157d187f385ae3e0da199b90a"
+    )
     assert "-pg16" in images["postgres"].split("@")[0]

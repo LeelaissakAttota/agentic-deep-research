@@ -63,9 +63,7 @@ def test_token_tenant_identity_parsing_and_authorization():
         scoped={"scoped-token-123456": frozenset({api_tokens.SCOPE_SUBMIT})},
         tenants=api_tokens.parse_tenant_identities(raw),
     )
-    result = api_tokens.authorize(
-        "Bearer scoped-token-123456", api_tokens.SCOPE_SUBMIT, registry=reg
-    )
+    result = api_tokens.authorize("Bearer scoped-token-123456", api_tokens.SCOPE_SUBMIT, registry=reg)
     assert isinstance(result, api_tokens.Authorized)
     assert result.tenant is not None
     assert result.tenant.tenant_id == "t1"

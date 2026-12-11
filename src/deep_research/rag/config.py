@@ -18,14 +18,16 @@ DEFAULT_API_MODEL = "nvidia/nemotron-3-embed-1b:free"
 
 class RagSettings(BaseSettings):
     enabled: bool = Field(default=False, description="turn hybrid RAG on for follow-up chat and the Knowledge Base")
-    embeddings: Literal["local", "api", "hashing"] = Field(default="local", description="local sentence-transformers or an "
-                                                "OpenAI-compatible /embeddings endpoint (free models only)")
+    embeddings: Literal["local", "api", "hashing"] = Field(
+        default="local", description="local sentence-transformers or an OpenAI-compatible /embeddings endpoint (free models only)"
+    )
     model: str = Field(default=DEFAULT_LOCAL_MODEL, min_length=1, max_length=200)
     api_base: str = Field(default=DEFAULT_API_BASE, max_length=300)
     api_model: str = Field(default=DEFAULT_API_MODEL, min_length=1, max_length=200)
     api_key: SecretStr | None = Field(default=None, description="defaults to DEEP_RESEARCH_OPENROUTER_API_KEY")
-    index: Literal["auto", "local", "pgvector"] = Field(default="auto", description="auto = pgvector when "
-                                                         "ADR_DATABASE_URL is set and the extension exists, else local")
+    index: Literal["auto", "local", "pgvector"] = Field(
+        default="auto", description="auto = pgvector when ADR_DATABASE_URL is set and the extension exists, else local"
+    )
     index_dir: str = Field(default=str(Path("data") / "rag"))
     chunk_words: int = Field(default=120, ge=20, le=1000)
     overlap_words: int = Field(default=30, ge=0, le=500)

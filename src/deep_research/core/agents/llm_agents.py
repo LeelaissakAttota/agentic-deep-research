@@ -103,9 +103,7 @@ class LlmPlanningAgent(PlanningAgent):
         self.budget_hook = budget_hook
         self.gateway = gateway
         self.source_tools = [t for t in (source_tools or []) if t in SOURCE_ROUTES]
-        self.fallback = fallback or DeterministicPlanningAgent(
-            self.source_tools, preferred or (), saved_topics or (), max_tasks=max_tasks
-        )
+        self.fallback = fallback or DeterministicPlanningAgent(self.source_tools, preferred or (), saved_topics or (), max_tasks=max_tasks)
         self.max_tasks = max_tasks
         self.max_iterations = max_iterations
         self.timeout_seconds = timeout_seconds
@@ -133,10 +131,16 @@ class LlmPlanningAgent(PlanningAgent):
             web_tasks, rationale = self._validate(reply, request, state)
         except AgentDecisionError as exc:
             plan = await self.fallback.create_plan(request, state, context)
-            record_decision(state, {
-                "agent": "planner", "source": "deterministic", "fallback_reason": exc.reason,
-                "detail": exc.detail[:200], "tasks": [_task_brief(t) for t in plan.tasks],
-            })
+            record_decision(
+                state,
+                {
+                    "agent": "planner",
+                    "source": "deterministic",
+                    "fallback_reason": exc.reason,
+                    "detail": exc.detail[:200],
+                    "tasks": [_task_brief(t) for t in plan.tasks],
+                },
+            )
             return plan
         # The cap applies to web tasks only: attached files are never silently dropped.
         tasks = [*(_attachment_tasks(request) if not gaps else []), *web_tasks[: self.max_tasks]]
@@ -144,10 +148,17 @@ class LlmPlanningAgent(PlanningAgent):
         for task in plan.tasks:
             task.plan_id = plan.id
             task.metadata["planned_by"] = "llm"
-        record_decision(state, {
-            "agent": "planner", "source": "llm", "model_id": model_id, "rationale": rationale,
-            "replan": bool(gaps), "tasks": [_task_brief(t) for t in plan.tasks],
-        })
+        record_decision(
+            state,
+            {
+                "agent": "planner",
+                "source": "llm",
+                "model_id": model_id,
+                "rationale": rationale,
+                "replan": bool(gaps),
+                "tasks": [_task_brief(t) for t in plan.tasks],
+            },
+        )
         return plan
 
     def _prompt(self, request: ResearchRequest, state: ResearchState, gaps: List[str]) -> str:
@@ -158,29 +169,33 @@ class LlmPlanningAgent(PlanningAgent):
         queries = _previous_queries(state)
         history = "Already-run queries:\n" + "\n".join(f"- {q}" for q in queries) + "\n" if queries else ""
         gap_text = (
-            "The evaluator found these gaps; plan tasks that close them:\n"
-            + "\n".join(f"- {g}" for g in gaps) + "\n"
-        ) if gaps else ""
-        return self.preamble + _PLAN_PROMPT.format(
-            max_tasks=self.max_tasks, question=request.objective,
-            iteration=state.iteration_number + 1, max_iterations=self.max_iterations,
-            attachments=wrap_untrusted(attachments), history=wrap_untrusted(history),
-            gaps=wrap_untrusted(gap_text), guard=UNTRUSTED_PREAMBLE,
-            tool_field=', "tool": "web_search|' + "|".join(self.source_tools) + '"' if self.source_tools else "",
-            tools=self._tools_text(),
-        ) + PLAN_STYLES[self.style]
+            ("The evaluator found these gaps; plan tasks that close them:\n" + "\n".join(f"- {g}" for g in gaps) + "\n") if gaps else ""
+        )
+        return (
+            self.preamble
+            + _PLAN_PROMPT.format(
+                max_tasks=self.max_tasks,
+                question=request.objective,
+                iteration=state.iteration_number + 1,
+                max_iterations=self.max_iterations,
+                attachments=wrap_untrusted(attachments),
+                history=wrap_untrusted(history),
+                gaps=wrap_untrusted(gap_text),
+                guard=UNTRUSTED_PREAMBLE,
+                tool_field=', "tool": "web_search|' + "|".join(self.source_tools) + '"' if self.source_tools else "",
+                tools=self._tools_text(),
+            )
+            + PLAN_STYLES[self.style]
+        )
 
     def _tools_text(self) -> str:
         if not self.source_tools:
             return ""
-        lines = ["Tools (pick the best one per task; default web_search):",
-                 "- web_search: general web pages"]
+        lines = ["Tools (pick the best one per task; default web_search):", "- web_search: general web pages"]
         lines += [f"- {t}: {SOURCE_TOOLS[t][1]}" for t in self.source_tools]
         return "\n".join(lines) + "\n"
 
-    def _validate(
-        self, reply: Dict[str, Any], request: ResearchRequest, state: ResearchState
-    ) -> tuple[List[ResearchTask], str]:
+    def _validate(self, reply: Dict[str, Any], request: ResearchRequest, state: ResearchState) -> tuple[List[ResearchTask], str]:
         raw = reply.get("tasks")
         if not isinstance(raw, list) or not raw:
             raise AgentDecisionError("invalid_plan", "tasks must be a non-empty list")
@@ -205,14 +220,16 @@ class LlmPlanningAgent(PlanningAgent):
             metadata: Dict[str, Any] = {"section": section, "question": request.objective, "focus": focus}
             if tool != "web_search":
                 metadata["source_tool"] = tool
-            tasks.append(ResearchTask(
-                plan_id=UUID(int=0),
-                description=f"Research {section.lower()} for: {request.objective}",
-                objective=f"{section}: {focus or query}",
-                assigned_tool=tool,
-                tool_input={"query": query, "limit": 2 if tool == "youtube_transcript" else 5},
-                metadata=metadata,
-            ))
+            tasks.append(
+                ResearchTask(
+                    plan_id=UUID(int=0),
+                    description=f"Research {section.lower()} for: {request.objective}",
+                    objective=f"{section}: {focus or query}",
+                    assigned_tool=tool,
+                    tool_input={"query": query, "limit": 2 if tool == "youtube_transcript" else 5},
+                    metadata=metadata,
+                )
+            )
         if not tasks:
             raise AgentDecisionError("invalid_plan", "every proposed query was a duplicate")
         return tasks, clean_text(reply.get("rationale"), max_len=400)
@@ -247,23 +264,42 @@ class LlmEvaluationAgent(EvaluationAgent):
             if self.budget_hook is not None:
                 self.budget_hook("evaluation")
             reply, model_id = await ask_json(
-                self.gateway, self._prompt(state, plan),
-                max_tokens=self.max_tokens, timeout_seconds=self.timeout_seconds, operation="evaluation",
+                self.gateway,
+                self._prompt(state, plan),
+                max_tokens=self.max_tokens,
+                timeout_seconds=self.timeout_seconds,
+                operation="evaluation",
             )
             result, guard = self._validate(reply, state)
         except AgentDecisionError as exc:
             result = await self.fallback.evaluate(state, plan, analysis_result, context)
-            record_decision(state, {
-                "agent": "evaluator", "source": "deterministic", "fallback_reason": exc.reason,
-                "detail": exc.detail[:200], "decision": result.decision, "gaps": result.gaps,
-                "reasoning": result.reasoning,
-            })
+            record_decision(
+                state,
+                {
+                    "agent": "evaluator",
+                    "source": "deterministic",
+                    "fallback_reason": exc.reason,
+                    "detail": exc.detail[:200],
+                    "decision": result.decision,
+                    "gaps": result.gaps,
+                    "reasoning": result.reasoning,
+                },
+            )
             return result
-        record_decision(state, {
-            "agent": "evaluator", "source": "llm", "model_id": model_id, "decision": result.decision,
-            "confidence": result.confidence, "reasoning": result.reasoning, "gaps": result.gaps,
-            "scores": result.metadata.get("scores"), **({"guard": guard} if guard else {}),
-        })
+        record_decision(
+            state,
+            {
+                "agent": "evaluator",
+                "source": "llm",
+                "model_id": model_id,
+                "decision": result.decision,
+                "confidence": result.confidence,
+                "reasoning": result.reasoning,
+                "gaps": result.gaps,
+                "scores": result.metadata.get("scores"),
+                **({"guard": guard} if guard else {}),
+            },
+        )
         return result
 
     def _prompt(self, state: ResearchState, plan: ResearchPlan) -> str:
@@ -283,10 +319,13 @@ class LlmEvaluationAgent(EvaluationAgent):
                 lines.append(f"- [{task.metadata.get('section') or 'task'}] {(task.result or '')[:700]}")
         iteration = state.iteration_number + 1
         return _EVAL_PROMPT.format(
-            question=json.dumps(plan.objective)[1:-1], iteration=iteration,
-            max_iterations=self.max_iterations, remaining=max(self.max_iterations - iteration, 0),
+            question=json.dumps(plan.objective)[1:-1],
+            iteration=iteration,
+            max_iterations=self.max_iterations,
+            remaining=max(self.max_iterations - iteration, 0),
             sources=len(state.consulted_sources),
-            findings=wrap_untrusted("\n".join(lines) or "- (none)"), guard=UNTRUSTED_PREAMBLE,
+            findings=wrap_untrusted("\n".join(lines) or "- (none)"),
+            guard=UNTRUSTED_PREAMBLE,
         )
 
     def _validate(self, reply: Dict[str, Any], state: ResearchState) -> tuple[EvaluationResult, str | None]:
@@ -315,7 +354,8 @@ class LlmEvaluationAgent(EvaluationAgent):
         if decision == "COMPLETE":
             gaps = [] if guard is None else gaps
         return EvaluationResult(
-            decision=decision, confidence=confidence,
+            decision=decision,
+            confidence=confidence,
             reasoning=clean_text(reply.get("reasoning"), max_len=600) or None,
             gaps=gaps if decision == "CONTINUE" else [],
             metadata={"scores": scores, "source": "llm", "open_gaps": gaps},

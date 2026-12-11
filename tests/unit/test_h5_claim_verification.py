@@ -40,12 +40,17 @@ class FakeGateway(ModelGateway):
 
 def _report(gateway: FakeGateway, *, enabled: bool | None = True) -> dict[str, Any]:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "kind": "web", "section": "Fundamentals", "summary": CONTENT,
-        "sources": [{"source_id": "s1", "url": "https://example.org/smr", "title": "SMR", "excerpt": EVIDENCE}],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Fundamentals",
+            "summary": CONTENT,
+            "sources": [{"source_id": "s1", "url": "https://example.org/smr", "title": "SMR", "excerpt": EVIDENCE}],
+        }
+    ]
     agent = DeterministicReportAgent(
-        verifier=ClaimVerifier(gateway), claim_verification_enabled=enabled,
+        verifier=ClaimVerifier(gateway),
+        claim_verification_enabled=enabled,
     )
     return asyncio.run(agent.generate_report(state, {"claims": []}))
 
@@ -57,15 +62,14 @@ def _row(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_batch_verifier_judges_five_claims_in_one_call() -> None:
-    reply = json.dumps({"results": [
-        {"verdict": "supported", "confidence": 0.9, "rationale": "ok"} for _ in range(5)
-    ]})
+    reply = json.dumps({"results": [{"verdict": "supported", "confidence": 0.9, "rationale": "ok"} for _ in range(5)]})
     gateway = FakeGateway(reply)
-    claims = extract_claims("Alpha result is confirmed here [1].\nBeta result is confirmed here [1].\n"
-                            "Gamma result is confirmed here [1].\nDelta result is confirmed here [1].\n"
-                            "Epsilon result is confirmed here [1].")
-    result = asyncio.run(ClaimVerifier(gateway, batch_size=5, max_llm_claims=60).verify(
-        claims, {1: EVIDENCE}))
+    claims = extract_claims(
+        "Alpha result is confirmed here [1].\nBeta result is confirmed here [1].\n"
+        "Gamma result is confirmed here [1].\nDelta result is confirmed here [1].\n"
+        "Epsilon result is confirmed here [1]."
+    )
+    result = asyncio.run(ClaimVerifier(gateway, batch_size=5, max_llm_claims=60).verify(claims, {1: EVIDENCE}))
     assert len(gateway.prompts) == 1
     assert len(result["claims"]) == 5
     assert all(row["method"].startswith("llm:") for row in result["claims"])
@@ -139,7 +143,8 @@ def test_no_evidence_keeps_its_verdict_and_stays_out_of_support_score() -> None:
 
     result: dict[str, Any] = {
         "claims": [{"claim": "Uncheckable", "verdict": "no_evidence", "fallback_reason": "no_evidence"}],
-        "counts": {}, "total": 1,
+        "counts": {},
+        "total": 1,
     }
     apply_claim_verification_policy(result, enabled=True)
     row = result["claims"][0]
@@ -173,14 +178,24 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
     from deep_research.verification.grounding_guard import build_grounding, grounding_markdown
 
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "objective": "Solar storage reliability",
-        "summary": "Solar storage reliability improved in the field study [1].",
-        "provider": "tavily",
-        "search_providers": ["tavily", "duckduckgo"],
-        "sources": [{"source_id": "s1", "url": "https://study.example.org/a", "title": "Study",
-                     "provider": "tavily", "tool": "live_web_search", "excerpt": EVIDENCE}],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "objective": "Solar storage reliability",
+            "summary": "Solar storage reliability improved in the field study [1].",
+            "provider": "tavily",
+            "search_providers": ["tavily", "duckduckgo"],
+            "sources": [
+                {
+                    "source_id": "s1",
+                    "url": "https://study.example.org/a",
+                    "title": "Study",
+                    "provider": "tavily",
+                    "tool": "live_web_search",
+                    "excerpt": EVIDENCE,
+                }
+            ],
+        }
+    ]
     agent = DeterministicReportAgent(verifier=ClaimVerifier(FakeGateway(RuntimeError("judge down"))))
     report = asyncio.run(agent.generate_report(state, {"claims": [], "summary": "x"}))
 
@@ -194,16 +209,22 @@ def test_h5_with_pr22_live_search_citations_is_labelled_everywhere() -> None:
     assert row["advisory_only"] is True
     assert "heuristic" in verification_markdown(report["verification"]).lower()
     charts = build_charts(report)
-    assert any(d["value"] == 1
-               for c in charts if c["id"] == "verification" for d in c["data"])
+    assert any(d["value"] == 1 for c in charts if c["id"] == "verification" for d in c["data"])
     assert _unverified_claims(report)[0]["verdict"] == row["verdict"]
     assert verdict_label(report["verification"]["counts"])
 
     report["claim_evidence_map"] = {
-        "claims": [{"claim_id": "c1", "claim_text": row["claim"], "section": "Findings",
-                    "overall_status": "SUPPORTED",
-                    "evidence": [{"evidence_id": "e1", "relation": "supporting"}]}],
-        "unmapped_claims": [], "summary": {"total_claims": 1},
+        "claims": [
+            {
+                "claim_id": "c1",
+                "claim_text": row["claim"],
+                "section": "Findings",
+                "overall_status": "SUPPORTED",
+                "evidence": [{"evidence_id": "e1", "relation": "supporting"}],
+            }
+        ],
+        "unmapped_claims": [],
+        "summary": {"total_claims": 1},
     }
     critic = build_critic(report)
     assert critic["weakest_claims"]
@@ -251,7 +272,9 @@ def test_m5_conflict_does_not_leak_driver_text() -> None:
     @app.get("/boom")
     async def boom() -> None:
         raise PersistenceError(
-            f"duplicate {marker}", error_code="persistence_write_failed", details={"sqlstate": "23505"},
+            f"duplicate {marker}",
+            error_code="persistence_write_failed",
+            details={"sqlstate": "23505"},
         )
 
     with TestClient(app) as client:

@@ -81,6 +81,7 @@ class RoutedModelGateway(ModelGateway):
         self.last_outcome = RequestRecoveryOutcome(partial=False, successful_provider=None)
 
         for index, route in enumerate(self._routes):
+
             async def provider_call() -> ModelResponse:
                 return await route.gateway.generate(request)
 
@@ -101,10 +102,7 @@ class RoutedModelGateway(ModelGateway):
                     )
                 )
                 can_fallback = self.fallback_policy.allows(exc.failure_kind)
-                within_cap = (
-                    self.fallback_policy.max_fallbacks is None
-                    or len(fallbacks) < self.fallback_policy.max_fallbacks
-                )
+                within_cap = self.fallback_policy.max_fallbacks is None or len(fallbacks) < self.fallback_policy.max_fallbacks
                 if can_fallback and within_cap and index + 1 < len(self._routes):
                     next_route = self._routes[index + 1]
                     fallbacks.append(
@@ -173,12 +171,11 @@ class RoutedModelGateway(ModelGateway):
         """Ready when at least one route reports healthy."""
         for route in self.routes:
             try:
+
                 async def provider_health_check() -> bool:
                     return await route.gateway.health_check()
 
-                if await self.harness.execute_model(
-                    f"model_health:{route.name}", provider_health_check
-                ):
+                if await self.harness.execute_model(f"model_health:{route.name}", provider_health_check):
                     return True
             except RuntimeControlError:
                 continue

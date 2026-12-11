@@ -62,10 +62,7 @@ def _validate_base_url(base_url: str) -> str:
     if host is None:
         raise UsageError("--base-url must include a host")
     if host not in LOCAL_HOSTS:
-        raise UsageError(
-            "refusing non-loopback host "
-            f"{host!r}: this smoke test is limited to 127.0.0.1, localhost and ::1"
-        )
+        raise UsageError(f"refusing non-loopback host {host!r}: this smoke test is limited to 127.0.0.1, localhost and ::1")
     # Drop any userinfo (credentials) rather than silently forwarding it.
     netloc = parts.netloc.rsplit("@", 1)[-1]
     safe = urlunsplit((parts.scheme, netloc, parts.path, parts.query, ""))
@@ -136,9 +133,7 @@ def run_load(
             return response.status_code, None, (time.perf_counter() - began) * 1000
 
         # A per-request failure is recorded, never raised, so the run always reports totals.
-        for status, exception_name, latency in ThreadPoolExecutor(
-            max_workers=concurrency
-        ).map(one, range(requests)):
+        for status, exception_name, latency in ThreadPoolExecutor(max_workers=concurrency).map(one, range(requests)):
             latencies_ms.append(latency)
             if status is None:
                 _bump(exception_counts, exception_name or "UnknownError")
@@ -176,9 +171,7 @@ def format_text(result: LoadResult) -> str:
             f"Total: {result.total}  Success: {result.success}  Errors: {result.errors}",
             f"Status counts: {statuses or 'none'}",
             f"Exception counts: {exceptions or 'none'}",
-            "Latency ms: "
-            f"p50={result.p50_ms:.2f} p95={result.p95_ms:.2f} "
-            f"p99={result.p99_ms:.2f} max={result.max_latency_ms:.2f}",
+            f"Latency ms: p50={result.p50_ms:.2f} p95={result.p95_ms:.2f} p99={result.p99_ms:.2f} max={result.max_latency_ms:.2f}",
             f"Elapsed: {result.elapsed_s:.3f}s  Throughput: {result.requests_per_sec:.1f} req/s",
         ]
     )
@@ -186,15 +179,10 @@ def format_text(result: LoadResult) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description=(
-            "Smoke-test a loopback API with bounded read-only GET requests. "
-            "Not a load test and not capacity planning."
-        )
+        description=("Smoke-test a loopback API with bounded read-only GET requests. Not a load test and not capacity planning.")
     )
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="loopback API base URL")
-    parser.add_argument(
-        "--requests", type=int, default=DEFAULT_REQUESTS, help=f"GET requests (1-{MAX_REQUESTS})"
-    )
+    parser.add_argument("--requests", type=int, default=DEFAULT_REQUESTS, help=f"GET requests (1-{MAX_REQUESTS})")
     parser.add_argument(
         "--concurrency",
         type=int,
@@ -219,9 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Validate before touching the network; run_load re-validates as a backstop.
         _validate_base_url(args.base_url)
         _validate_endpoint(args.endpoint)
-        result = run_load(
-            args.base_url, args.endpoint, args.requests, args.concurrency, args.timeout
-        )
+        result = run_load(args.base_url, args.endpoint, args.requests, args.concurrency, args.timeout)
     except UsageError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

@@ -43,8 +43,10 @@ def _metrics(ranked: Sequence[str], relevant: set[str], k: int) -> dict[str, flo
 def run_benchmark(directory: Path, *, k: int = 3, dim: int = 256) -> dict[str, Any]:
     corpus, queries = load_dataset(directory)
     embedder = HashingEmbedder(dim)
-    chunks = [Chunk(chunk_id=d["doc_id"], run_id=RUN_ID, kind="source", ord=i, text=d["text"], title=d["title"],
-                    citations=[i + 1]) for i, d in enumerate(corpus)]
+    chunks = [
+        Chunk(chunk_id=d["doc_id"], run_id=RUN_ID, kind="source", ord=i, text=d["text"], title=d["title"], citations=[i + 1])
+        for i, d in enumerate(corpus)
+    ]
     with tempfile.TemporaryDirectory(prefix="adr-graphrag-bench-") as tmp:
         index = LocalIndex(Path(tmp), embedder.name)
         index.replace_run(RUN_ID, chunks, embedder.embed([f"{c.title}. {c.text}" for c in chunks]), doc_hash="bench")
@@ -63,21 +65,33 @@ def run_benchmark(directory: Path, *, k: int = 3, dim: int = 256) -> dict[str, A
                 **{m: [h.chunk.chunk_id for h in svc.search(q["query"])] for m, svc in services.items()},
             }
             relevant = set(q["relevant"])
-            per_query.append({"qid": q["qid"], "type": q["type"],
-                              **{m: _metrics(rankings[m], relevant, k) for m in MODES}})
+            per_query.append({"qid": q["qid"], "type": q["type"], **{m: _metrics(rankings[m], relevant, k) for m in MODES}})
     summary: dict[str, Any] = {}
     for group in ("all", "direct", "multi_hop"):
         rows = [r for r in per_query if group == "all" or r["type"] == group]
-        summary[group] = {m: {metric: round(sum(r[m][metric] for r in rows) / len(rows), 3)
-                              for metric in ("recall", "mrr", "ndcg")} for m in MODES} if rows else {}
-    return {"k": k, "embedder": embedder.name, "documents": len(corpus), "queries": len(queries),
-            "summary": summary, "per_query": per_query}
+        summary[group] = (
+            {m: {metric: round(sum(r[m][metric] for r in rows) / len(rows), 3) for metric in ("recall", "mrr", "ndcg")} for m in MODES}
+            if rows
+            else {}
+        )
+    return {
+        "k": k,
+        "embedder": embedder.name,
+        "documents": len(corpus),
+        "queries": len(queries),
+        "summary": summary,
+        "per_query": per_query,
+    }
 
 
 def to_markdown(result: dict[str, Any]) -> str:
     k = result["k"]
-    lines = [f"Documents: {result['documents']} · queries: {result['queries']} · embedder: {result['embedder']} · k={k}",
-             "", f"| Query type | Mode | recall@{k} | MRR@10 | nDCG@{k} |", "|---|---|---|---|---|"]
+    lines = [
+        f"Documents: {result['documents']} · queries: {result['queries']} · embedder: {result['embedder']} · k={k}",
+        "",
+        f"| Query type | Mode | recall@{k} | MRR@10 | nDCG@{k} |",
+        "|---|---|---|---|---|",
+    ]
     for group, modes in result["summary"].items():
         for mode, m in modes.items():
             lines.append(f"| {group} | {mode} | {m['recall']:.3f} | {m['mrr']:.3f} | {m['ndcg']:.3f} |")

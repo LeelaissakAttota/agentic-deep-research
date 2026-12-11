@@ -142,8 +142,13 @@ def test_generate_not_supported_and_health() -> None:
 
 def test_guarded_gateway_enforces_capability() -> None:
     inner = FreeSTTProviderRouter([hf(ok("g"))])
-    g = GuardedModelGateway(inner, model_id="free_stt_router", provider="free_stt_router",
-                            capability=ModelCapability.AUDIO_TRANSCRIPTION, guard=FreeModelGuard())
+    g = GuardedModelGateway(
+        inner,
+        model_id="free_stt_router",
+        provider="free_stt_router",
+        capability=ModelCapability.AUDIO_TRANSCRIPTION,
+        guard=FreeModelGuard(),
+    )
     assert run(g.transcribe(req())).text == "g"
     with pytest.raises(ModelError):
         run(g.generate(ModelRequest(prompt="x")))

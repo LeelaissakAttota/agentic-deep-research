@@ -62,18 +62,23 @@ class FixedPlanner:
         self.calls = 0
 
     async def create_plan(
-        self, request: ResearchRequest, state: ResearchState, context: object = None,
+        self,
+        request: ResearchRequest,
+        state: ResearchState,
+        context: object = None,
     ) -> ResearchPlan:
         self.calls += 1
         plan = ResearchPlan(request_id=request.id, objective=request.objective, tasks=[])
         for description in self.descriptions:
-            plan.tasks.append(ResearchTask(
-                plan_id=plan.id,
-                description=description,
-                objective=description,
-                assigned_tool="web_search",
-                tool_input={"query": description},
-            ))
+            plan.tasks.append(
+                ResearchTask(
+                    plan_id=plan.id,
+                    description=description,
+                    objective=description,
+                    assigned_tool="web_search",
+                    tool_input={"query": description},
+                )
+            )
         return plan
 
 
@@ -126,8 +131,7 @@ def test_run_b_timeout_keeps_sibling_evidence_and_writes_a_partial_report() -> N
     assert str(report["content"]).startswith("Partial report:")
     assert len(state.gathered_evidence) >= 2
 
-    risks = [task for plan in orchestrator._plans for task in plan.tasks
-             if task.description.lower().startswith("research risks")]
+    risks = [task for plan in orchestrator._plans for task in plan.tasks if task.description.lower().startswith("research risks")]
     assert len(risks) == 1
     assert risks[0].status == "failed"
     assert risks[0].error

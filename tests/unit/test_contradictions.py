@@ -16,9 +16,11 @@ def claims_of(text: str) -> list:
 
 
 def test_cross_source_negation_antonym_and_figures() -> None:
-    cl = claims_of("Small modular reactors are safe for urban grids [1]. Small modular reactors are unsafe for urban grids [2]. "
-                   "Global SMR capacity will reach 40 GW by 2040 [1]. Global SMR capacity will reach 21 GW by 2040 [3]. "
-                   "Wind turbines do not need water cooling [2]. Wind turbines need water cooling [4].")
+    cl = claims_of(
+        "Small modular reactors are safe for urban grids [1]. Small modular reactors are unsafe for urban grids [2]. "
+        "Global SMR capacity will reach 40 GW by 2040 [1]. Global SMR capacity will reach 21 GW by 2040 [3]. "
+        "Wind turbines do not need water cooling [2]. Wind turbines need water cooling [4]."
+    )
     reasons = [c["reason"] for c in find_contradictions(cl)]
     assert any("opposite direction" in r for r in reasons)
     assert any("conflicting figures" in r and "gw" in r for r in reasons)
@@ -42,10 +44,18 @@ def test_verifier_contradictions_included_and_markdown() -> None:
 def test_report_has_contradiction_section() -> None:
     state = ResearchState(request_id=uuid4())
     state.metadata["live_findings"] = [
-        {"kind": "web", "section": "A", "summary": "Electric vehicle sales increase in Europe this year [1].",
-         "sources": [{"source_id": "a", "url": "https://a.org", "title": "A"}]},
-        {"kind": "web", "section": "B", "summary": "Electric vehicle sales decrease in Europe this year [1].",
-         "sources": [{"source_id": "b", "url": "https://b.org", "title": "B"}]},
+        {
+            "kind": "web",
+            "section": "A",
+            "summary": "Electric vehicle sales increase in Europe this year [1].",
+            "sources": [{"source_id": "a", "url": "https://a.org", "title": "A"}],
+        },
+        {
+            "kind": "web",
+            "section": "B",
+            "summary": "Electric vehicle sales decrease in Europe this year [1].",
+            "sources": [{"source_id": "b", "url": "https://b.org", "title": "B"}],
+        },
     ]
     report = asyncio.run(DeterministicReportAgent().generate_report(state, {}))
     assert "## Contradictions and disagreements" in report["content"]

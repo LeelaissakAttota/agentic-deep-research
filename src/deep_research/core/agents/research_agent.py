@@ -1,6 +1,7 @@
 """
 Research Agent abstraction for executing research tasks.
 """
+
 from abc import ABC, abstractmethod
 
 from deep_research.context.context_builder import AgentContext
@@ -15,9 +16,7 @@ class ResearchAgent(ABC):
     """
 
     @abstractmethod
-    async def execute_task(
-        self, task: ResearchTask, context: AgentContext | None = None
-    ) -> ToolResult:
+    async def execute_task(self, task: ResearchTask, context: AgentContext | None = None) -> ToolResult:
         """
         Execute a research task using an appropriate tool selected based on the task.
 

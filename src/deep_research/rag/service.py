@@ -72,8 +72,9 @@ def _terms(text: str) -> set[str]:
 
 
 class RagService:
-    def __init__(self, settings: RagSettings, embedder: Embedder, index: ChunkIndex, reason: str = "",
-                 reranker: Reranker | None = None) -> None:
+    def __init__(
+        self, settings: RagSettings, embedder: Embedder, index: ChunkIndex, reason: str = "", reranker: Reranker | None = None
+    ) -> None:
         self.settings = settings
         self.embedder = embedder
         self.index = index
@@ -93,8 +94,7 @@ class RagService:
         doc = report_hash(report)
         if not force and self.index.doc_hash(run_id) == doc:
             return 0
-        chunks = chunk_report(run_id, report, title=title, chunk_words=self.settings.chunk_words,
-                              overlap_words=self.settings.overlap_words)
+        chunks = chunk_report(run_id, report, title=title, chunk_words=self.settings.chunk_words, overlap_words=self.settings.overlap_words)
         vectors = self.embedder.embed([c.text for c in chunks]) if chunks else []
         self.index.replace_run(run_id, chunks, vectors, doc_hash=doc)  # hash stored even for 0 chunks
         self.last_reindexed = True
@@ -125,9 +125,17 @@ class RagService:
             rankings.append(rank_by(ids, g_scores))
         fused = rrf(rankings)
         ranked = sorted(fused.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
-        hits = [Hit(by_id[cid], score, bm_of.get(cid, 0.0), cos_of.get(cid),
-                    len(q & _terms(by_id[cid].text)) / len(q) if q else 0.0, graph_of.get(cid, 0.0))
-                for cid, score in ranked]
+        hits = [
+            Hit(
+                by_id[cid],
+                score,
+                bm_of.get(cid, 0.0),
+                cos_of.get(cid),
+                len(q & _terms(by_id[cid].text)) / len(q) if q else 0.0,
+                graph_of.get(cid, 0.0),
+            )
+            for cid, score in ranked
+        ]
         if self.reranker is None:
             return hits
         return _rerank_hits(self.reranker, query, hits)[:k]
@@ -156,9 +164,14 @@ def build_service(settings: RagSettings | None = None, *, require_enabled: bool 
     return RagService(settings, embedder, index, reason)
 
 
-def build_grounded_service(settings: RagSettings | None = None, *, session_id: str = "",
-                           engine: Any | None = None, require_enabled: bool = True,
-                           tenant_id: str | None = None) -> RagService | None:
+def build_grounded_service(
+    settings: RagSettings | None = None,
+    *,
+    session_id: str = "",
+    engine: Any | None = None,
+    require_enabled: bool = True,
+    tenant_id: str | None = None,
+) -> RagService | None:
     """RAG service resolved by the same policy as :func:`build_service`.
 
     Disabled config and unavailable embeddings return ``None`` without touching
@@ -174,9 +187,7 @@ def build_grounded_service(settings: RagSettings | None = None, *, session_id: s
         return None
     from deep_research.rag.pg_store import open_grounded_index
 
-    index, reason = open_grounded_index(
-        settings, embedder.name, session_id=session_id, engine=engine, tenant_id=tenant_id
-    )
+    index, reason = open_grounded_index(settings, embedder.name, session_id=session_id, engine=engine, tenant_id=tenant_id)
     return RagService(settings, embedder, index, reason)
 
 
@@ -184,6 +195,11 @@ def status(settings: RagSettings | None = None) -> dict[str, Any]:
     """What RAG would use here, without loading a model or touching the network."""
     settings = settings or RagSettings()
     ok, detail = embeddings_ready(settings)
-    return {"enabled": settings.enabled, "embeddings_ready": ok, "embeddings": detail, "index": settings.index,
-            "rerank": settings.rerank,
-            "retrieval": ("hybrid BM25 + vector (RRF)" if settings.enabled and ok else "word overlap (fallback)")}
+    return {
+        "enabled": settings.enabled,
+        "embeddings_ready": ok,
+        "embeddings": detail,
+        "index": settings.index,
+        "rerank": settings.rerank,
+        "retrieval": ("hybrid BM25 + vector (RRF)" if settings.enabled and ok else "word overlap (fallback)"),
+    }

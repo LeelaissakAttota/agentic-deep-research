@@ -88,6 +88,7 @@ def task(objective: str = "What is alpha?") -> ResearchTask:
 
 # -- search ------------------------------------------------------------------
 
+
 def test_ddg_search_parses_and_unwraps() -> None:
     tool = WebSearchTool(http_client=mock_client(web_handler))
     res = run(tool.execute(ToolRequest(tool_name="s", parameters={"query": "alpha"})))
@@ -117,6 +118,7 @@ def test_tavily_backend() -> None:
 
 # -- fetch -------------------------------------------------------------------
 
+
 def test_fetch_extracts_text_and_skips_scripts() -> None:
     tool = WebFetchTool(http_client=mock_client(web_handler), url_validator=always_public)
     res = run(tool.execute(ToolRequest(tool_name="f", parameters={"url": "https://example.org/a"})))
@@ -124,8 +126,18 @@ def test_fetch_extracts_text_and_skips_scripts() -> None:
     assert "Alpha body facts." in res.output.text and "evil" not in res.output.text
 
 
-@pytest.mark.parametrize("url", ["http://127.0.0.1/", "http://10.0.0.1/x", "http://[::1]/", "file:///etc/passwd",
-                                 "ftp://example.org", "http://user:pw@8.8.8.8/", "http://169.254.169.254/latest"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/",
+        "http://10.0.0.1/x",
+        "http://[::1]/",
+        "file:///etc/passwd",
+        "ftp://example.org",
+        "http://user:pw@8.8.8.8/",
+        "http://169.254.169.254/latest",
+    ],
+)
 def test_ssrf_guard_blocks(url: str) -> None:
     assert not is_public_http_url(url)
     res = run(WebFetchTool(http_client=mock_client(web_handler)).execute(ToolRequest(tool_name="f", parameters={"url": url})))
@@ -142,23 +154,33 @@ def test_fetch_blocks_private_redirect() -> None:
         return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
 
     validator = lambda u: "127.0.0.1" not in u  # noqa: E731
-    res = run(WebFetchTool(http_client=mock_client(handler), url_validator=validator).execute(
-        ToolRequest(tool_name="f", parameters={"url": "https://example.org/"})))
+    res = run(
+        WebFetchTool(http_client=mock_client(handler), url_validator=validator).execute(
+            ToolRequest(tool_name="f", parameters={"url": "https://example.org/"})
+        )
+    )
     assert res.metadata["failure_kind"] == "blocked_url"
 
 
 def test_fetch_size_type_and_redirect_limits() -> None:
     big = mock_client(lambda r: httpx.Response(200, text="x" * 500, headers={"content-type": "text/plain"}))
-    res = run(WebFetchTool(http_client=big, max_bytes=100, url_validator=always_public).execute(
-        ToolRequest(tool_name="f", parameters={"url": "https://a.io"})))
+    res = run(
+        WebFetchTool(http_client=big, max_bytes=100, url_validator=always_public).execute(
+            ToolRequest(tool_name="f", parameters={"url": "https://a.io"})
+        )
+    )
     assert res.metadata["failure_kind"] == "too_large"
     pdf = mock_client(lambda r: httpx.Response(200, content=b"%PDF", headers={"content-type": "application/pdf"}))
-    res = run(WebFetchTool(http_client=pdf, url_validator=always_public).execute(
-        ToolRequest(tool_name="f", parameters={"url": "https://a.io"})))
+    res = run(
+        WebFetchTool(http_client=pdf, url_validator=always_public).execute(ToolRequest(tool_name="f", parameters={"url": "https://a.io"}))
+    )
     assert res.metadata["failure_kind"] == "unsupported_type"
     loop = mock_client(lambda r: httpx.Response(302, headers={"location": "https://a.io/again"}))
-    res = run(WebFetchTool(http_client=loop, max_redirects=2, url_validator=always_public).execute(
-        ToolRequest(tool_name="f", parameters={"url": "https://a.io"})))
+    res = run(
+        WebFetchTool(http_client=loop, max_redirects=2, url_validator=always_public).execute(
+            ToolRequest(tool_name="f", parameters={"url": "https://a.io"})
+        )
+    )
     assert res.metadata["failure_kind"] == "too_many_redirects"
 
 
@@ -167,6 +189,7 @@ def test_html_to_text() -> None:
 
 
 # -- agent -------------------------------------------------------------------
+
 
 def test_agent_llm_synthesis_with_citations() -> None:
     llm = FakeLLM()
@@ -216,6 +239,7 @@ def test_agent_uses_tool_input_query() -> None:
 
 
 # -- mode selection ----------------------------------------------------------
+
 
 def test_default_mode_is_offline_deterministic() -> None:
     s = Settings(_env_file=None)

@@ -10,9 +10,22 @@ from deep_research.core.config import Settings
 from deep_research.security.domains import normalize_domain
 
 
-@pytest.mark.parametrize("raw", ["spam.net", "SPAM.NET", "spam.net.", "spam.net:8080", "https://spam.net/x",
-                                 "http://www.spam.net:443/a?b#c", "//spam.net", "user@spam.net", " ftp://Spam.Net.. ",
-                                 "*.spam.net", "spam.net?x=1"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "spam.net",
+        "SPAM.NET",
+        "spam.net.",
+        "spam.net:8080",
+        "https://spam.net/x",
+        "http://www.spam.net:443/a?b#c",
+        "//spam.net",
+        "user@spam.net",
+        " ftp://Spam.Net.. ",
+        "*.spam.net",
+        "spam.net?x=1",
+    ],
+)
 def test_variants_normalize_to_bare_host(raw: str) -> None:
     assert normalize_domain(raw) == "spam.net"
 

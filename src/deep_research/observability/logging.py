@@ -1,6 +1,7 @@
 """
 Observability module: logging configuration.
 """
+
 import logging
 import sys
 
@@ -36,9 +37,7 @@ def _renderer(log_format: str | None) -> Any:
     chosen = (log_format or settings.log_format or "json").strip().lower()
     if chosen == "text":
         # One readable line per event: timestamp level event key=value ...
-        return structlog.processors.KeyValueRenderer(
-            key_order=["timestamp", "level", "event"], drop_missing=True
-        )
+        return structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event"], drop_missing=True)
     return structlog.processors.JSONRenderer()
 
 
@@ -71,9 +70,7 @@ def configure_logging(log_format: str | None = None) -> None:
             redact_event,
             _renderer(log_format),
         ],
-        wrapper_class=structlog.make_filtering_bound_logger(
-            logging.getLevelName(settings.log_level.upper())
-        ),
+        wrapper_class=structlog.make_filtering_bound_logger(logging.getLevelName(settings.log_level.upper())),
         context_class=dict,
         logger_factory=structlog.PrintLoggerFactory(),
         cache_logger_on_first_use=False,

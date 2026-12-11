@@ -224,11 +224,7 @@ class ExecutionHarness:
         )
 
     def report(self) -> RuntimeReport:
-        events = (
-            self.observer.events
-            if isinstance(self.observer, InMemoryRuntimeObserver)
-            else []
-        )
+        events = self.observer.events if isinstance(self.observer, InMemoryRuntimeObserver) else []
         usage = self.budget.snapshot()
         cost_estimate = None
         if self._cost_catalog is not None:
@@ -306,10 +302,7 @@ class ExecutionHarness:
                 result_failure = self._retryable_result_failure(kind, result)
                 if result_failure is None:
                     self._note_model_id(_model_id_of(result))
-                    if (
-                        kind is OperationKind.TOOL
-                        and getattr(result, "success", None) is False
-                    ):
+                    if kind is OperationKind.TOOL and getattr(result, "success", None) is False:
                         self.emit(
                             "operation_completed_with_failure",
                             operation=operation,
@@ -353,16 +346,14 @@ class ExecutionHarness:
                 continue
 
             error = RuntimeControlError(
-                f"{kind.value.capitalize()} operation '{operation}' failed after "
-                f"{attempt} attempt(s)",
+                f"{kind.value.capitalize()} operation '{operation}' failed after {attempt} attempt(s)",
                 failure_kind=failure_kind,
                 operation=operation,
                 operation_kind=kind,
                 attempts=attempt,
                 details={
                     **_exception_details(cause),
-                    **({"stage": kind.value, "limit_seconds": timeout}
-                       if failure_kind is FailureKind.TIMEOUT else {}),
+                    **({"stage": kind.value, "limit_seconds": timeout} if failure_kind is FailureKind.TIMEOUT else {}),
                 },
             )
             self._record_terminal_failure(error)
@@ -392,9 +383,7 @@ class ExecutionHarness:
             _active_external_scope.reset(token)
 
     @staticmethod
-    async def _execute_once(
-        call: Callable[[], Awaitable[T]], timeout: float
-    ) -> T:
+    async def _execute_once(call: Callable[[], Awaitable[T]], timeout: float) -> T:
         try:
             return await asyncio.wait_for(call(), timeout=timeout)
         except asyncio.TimeoutError as exc:
@@ -413,13 +402,8 @@ class ExecutionHarness:
             raise _AttemptFailure(FailureKind.PERMANENT, False, exc) from exc
 
     @staticmethod
-    def _retryable_result_failure(
-        kind: OperationKind, result: object
-    ) -> _AttemptFailure | None:
-        if (
-            kind is not OperationKind.TOOL
-            or getattr(result, "success", None) is not False
-        ):
+    def _retryable_result_failure(kind: OperationKind, result: object) -> _AttemptFailure | None:
+        if kind is not OperationKind.TOOL or getattr(result, "success", None) is not False:
             return None
         metadata = getattr(result, "metadata", None)
         if not isinstance(metadata, dict):
@@ -431,11 +415,7 @@ class ExecutionHarness:
         }
         if not retryable:
             return None
-        failure_kind = (
-            FailureKind.TIMEOUT
-            if raw_kind == FailureKind.TIMEOUT.value
-            else FailureKind.TRANSIENT
-        )
+        failure_kind = FailureKind.TIMEOUT if raw_kind == FailureKind.TIMEOUT.value else FailureKind.TRANSIENT
         return _AttemptFailure(
             failure_kind,
             True,
@@ -453,9 +433,7 @@ class ExecutionHarness:
             "message": error.message,
             "failure_kind": error.failure_kind.value,
             "operation": error.operation,
-            "operation_kind": (
-                error.operation_kind.value if error.operation_kind else None
-            ),
+            "operation_kind": (error.operation_kind.value if error.operation_kind else None),
             "attempts": error.attempts,
             "details": error.details,
         }

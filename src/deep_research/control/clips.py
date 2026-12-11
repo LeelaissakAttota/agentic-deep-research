@@ -51,10 +51,15 @@ class ClipStore:
         from deep_research.tenancy.context import get_tenant_context
 
         ctx = get_tenant_context()
-        item = {"id": uuid.uuid4().hex[:12], "url": clean_page_url(url), "title": " ".join(title.split())[:300],
-                "selection": selection.strip()[:5000], "by": by[:64],
-                "tenant_id": ctx.tenant_id if ctx is not None else None,
-                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        item = {
+            "id": uuid.uuid4().hex[:12],
+            "url": clean_page_url(url),
+            "title": " ".join(title.split())[:300],
+            "selection": selection.strip()[:5000],
+            "by": by[:64],
+            "tenant_id": ctx.tenant_id if ctx is not None else None,
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
         with self._lock:
             items = [*self._read(), item][-MAX_CLIPS:]
             self.path.parent.mkdir(parents=True, exist_ok=True)

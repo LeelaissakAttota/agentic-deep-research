@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/LeelaissakAttota/agentic-deep-research/quality.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/LeelaissakAttota/agentic-deep-research/actions/workflows/quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB?style=for-the-badge&logo=python&logoColor=white)
 [![Release](https://img.shields.io/badge/Release-v1.3.0-8A2BE2?style=for-the-badge&logo=github)](https://github.com/LeelaissakAttota/agentic-deep-research/releases/tag/v1.3.0)
-![Tests](https://img.shields.io/badge/Tests-2660%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-2730%20passing-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)
 ![P5–P8](https://img.shields.io/badge/P5--P8-28%2F28%20tasks-1F883D?style=for-the-badge&logo=checkmarx&logoColor=white)
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
@@ -502,7 +502,7 @@ ruff check .
 mypy src
 ```
 
-Test counts are not hardcoded here. **Snapshot:** 2660 tests passed (actual passed count from this PR's full suite run — 2660 passed, 64 skipped, 0 failed; static `def test_` count 2117 per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
+Test counts are not hardcoded here. **Snapshot:** 2730 tests passed (actual passed count from this PR's full suite run — 2730 passed, 65 skipped, 0 failed; static `def test_` count 2117 per `tests/unit/test_finalize_fixes.py::test_readme_test_count_matches_suite`; see CI for the collected count). Historical runs: `internal-docs/PROJECT_STATUS.md`, `CHANGELOG.md`.
 
 ## 🗺️ Repository map
 

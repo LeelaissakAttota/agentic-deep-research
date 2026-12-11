@@ -34,10 +34,7 @@ _CREATE_TEMPLATE = (
     "embedding {vector_type} NOT NULL, "
     "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (model, chunk_id))"
 )
-_INDEX = (
-    f"CREATE INDEX IF NOT EXISTS ix_{_TABLE}_session_created "
-    f"ON {_TABLE} (session_id, created_at DESC)"
-)
+_INDEX = f"CREATE INDEX IF NOT EXISTS ix_{_TABLE}_session_created ON {_TABLE} (session_id, created_at DESC)"
 
 
 def _vector_available(conn: object) -> bool:
@@ -71,10 +68,12 @@ def upgrade() -> None:
     conn = op.get_bind()
     if not _vector_available(conn):
         return
-    row = conn.execute(sa.text(
-        "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
-        "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
-    )).first()
+    row = conn.execute(
+        sa.text(
+            "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+        )
+    ).first()
     if row is None:  # pragma: no cover - _vector_available already checked it
         return
     op.execute(_CREATE_TEMPLATE.format(vector_type=row[0]))

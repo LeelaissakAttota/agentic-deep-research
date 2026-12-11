@@ -28,10 +28,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _offline_report(objective: str = "Assess reliability of grid-scale storage") -> dict[str, Any]:
-    app = ResearchApplication(Settings(
-        _env_file=None, research_mode="offline", ephemeral_session_repository=True,
-        long_term_memory="off", self_improvement=False,
-    ))
+    app = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="offline",
+            ephemeral_session_repository=True,
+            long_term_memory="off",
+            self_improvement=False,
+        )
+    )
     response = asyncio.run(app.submit(ResearchSubmission(objective=objective)))
     assert response.status == "completed", response.error
     assert response.synthetic is True
@@ -50,8 +55,7 @@ def test_fixture_directory_and_sources_are_synthetic_and_labelled() -> None:
     for entry in sources:
         assert entry["synthetic"] is True
         assert "DEMO" in str(entry["notice"]).upper()
-        assert all(isinstance(entry[key], str) and entry[key].strip()
-                   for key in ("title", "url", "snippet", "claim"))
+        assert all(isinstance(entry[key], str) and entry[key].strip() for key in ("title", "url", "snippet", "claim"))
         assert entry["url"].startswith("https://example.com/")
         assert "SYNTHETIC DEMO DATA" in entry["snippet"]
     assert any(entry.get("excerpt_available") is False for entry in sources)
@@ -101,13 +105,21 @@ def test_offline_report_has_citations_with_urls_and_mixed_h5_verdicts() -> None:
 
 def test_demo_scenarios_each_carry_citations() -> None:
     settings = Settings(
-        _env_file=None, research_mode="offline", ephemeral_session_repository=True,
-        long_term_memory="off", self_improvement=False,
+        _env_file=None,
+        research_mode="offline",
+        ephemeral_session_repository=True,
+        long_term_memory="off",
+        self_improvement=False,
     )
-    responses = asyncio.run(run_demo_scenarios([
-        "Reliability of grid-scale battery storage",
-        "Evidence needs for responsible multimodal research",
-    ], settings=settings))
+    responses = asyncio.run(
+        run_demo_scenarios(
+            [
+                "Reliability of grid-scale battery storage",
+                "Evidence needs for responsible multimodal research",
+            ],
+            settings=settings,
+        )
+    )
     assert len(responses) == 2
     for response in responses:
         assert response.status == "completed", response.error
@@ -121,16 +133,20 @@ def test_demo_scenarios_each_carry_citations() -> None:
 def test_h5_no_evidence_claim_fails_closed() -> None:
     """A cited claim whose source has no excerpt stays insufficient, never supported."""
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "kind": "web",
-        "section": "Synthetic Demo Findings",
-        "summary": "Independent auditors confirmed zero safety incidents at every monitored site [1].",
-        "sources": [{
-            "source_id": "demo-source-without-excerpt",
-            "url": "https://example.com/records/safety-audit-register-2025",
-            "title": "Safety audit register (synthetic, excerpt withheld)",
-        }],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Synthetic Demo Findings",
+            "summary": "Independent auditors confirmed zero safety incidents at every monitored site [1].",
+            "sources": [
+                {
+                    "source_id": "demo-source-without-excerpt",
+                    "url": "https://example.com/records/safety-audit-register-2025",
+                    "title": "Safety audit register (synthetic, excerpt withheld)",
+                }
+            ],
+        }
+    ]
     report = asyncio.run(DeterministicReportAgent().generate_report(state, {"claims": []}))
     row = report["verification"]["claims"][0]
     assert row["verdict"] == "no_evidence"
@@ -152,5 +168,5 @@ def test_start_dashboard_health_probe_uses_control_health() -> None:
     assert "function Wait-ControlHealth" in script
     assert '"http://127.0.0.1:$Port/control/health"' in script
     assert "if (-not (Wait-ControlHealth $ApiPort))" in script
-    assert "Invoke-RestMethod -Uri \"http://127.0.0.1:$Port/health\"" not in script
+    assert 'Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health"' not in script
     assert "Write-Host $env:DEEP_RESEARCH_CONTROL_TOKEN" not in script

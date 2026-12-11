@@ -61,19 +61,32 @@ def word_error_rate(hypothesis: str, reference: str) -> float:
     return levenshtein_tokens(got, want) / len(want)
 
 
-def compute_wer(hypothesis: str, reference: str | None, *, reference_source: str = "real_human_transcript",
-                synthetic_ground_truth: bool = False) -> WerResult:
+def compute_wer(
+    hypothesis: str, reference: str | None, *, reference_source: str = "real_human_transcript", synthetic_ground_truth: bool = False
+) -> WerResult:
     """WER only if a reference transcript is provided; otherwise skipped. Never invent reference."""
 
     hyp_words = len(normalize_ws(hypothesis).split())
     if reference is None or not normalize_ws(reference).strip():
-        return WerResult(status=WER_SKIPPED, wer=None, reference_words=0, hypothesis_words=hyp_words,
-                         reference_source="none", synthetic_ground_truth=synthetic_ground_truth,
-                         reason="no reference transcript; WER cannot be computed")
+        return WerResult(
+            status=WER_SKIPPED,
+            wer=None,
+            reference_words=0,
+            hypothesis_words=hyp_words,
+            reference_source="none",
+            synthetic_ground_truth=synthetic_ground_truth,
+            reason="no reference transcript; WER cannot be computed",
+        )
     ref_words = len(normalize_ws(reference).split())
-    return WerResult(status=WER_MEASURED, wer=round(word_error_rate(hypothesis, reference), 4),
-                     reference_words=ref_words, hypothesis_words=hyp_words, reference_source=reference_source,
-                     synthetic_ground_truth=synthetic_ground_truth, reason=None)
+    return WerResult(
+        status=WER_MEASURED,
+        wer=round(word_error_rate(hypothesis, reference), 4),
+        reference_words=ref_words,
+        hypothesis_words=hyp_words,
+        reference_source=reference_source,
+        synthetic_ground_truth=synthetic_ground_truth,
+        reason=None,
+    )
 
 
 def synthetic_ground_truth_wer(hypothesis: str, reference: str) -> WerResult:
@@ -97,12 +110,10 @@ def timestamp_alignment_error(predicted: list[tuple[float, float]], reference: l
     errors: list[float] = []
     for (ps, pe), (rs, re) in zip(predicted[:n], reference[:n], strict=False):
         errors.append(abs(ps - rs) + abs(pe - re))
-    return {"status": "measured", "value": round(sum(errors) / (2 * n), 4), "pairs": n,
-            "reason": None}
+    return {"status": "measured", "value": round(sum(errors) / (2 * n), 4), "pairs": n, "reason": None}
 
 
-def frame_coverage(sampled_times: list[float], duration: float | None, total_source_frames: int | None = None
-                   ) -> dict[str, Any]:
+def frame_coverage(sampled_times: list[float], duration: float | None, total_source_frames: int | None = None) -> dict[str, Any]:
     """Fraction of recording duration covered by sampled frames; not a semantic accuracy score."""
 
     if duration is None or duration <= 0:
@@ -112,8 +123,13 @@ def frame_coverage(sampled_times: list[float], duration: float | None, total_sou
     inside = [t for t in sampled_times if 0 <= t <= duration]
     span = (max(inside) - min(inside)) if len(inside) >= 2 else 0.0
     coverage = min(1.0, span / duration) if duration > 0 else 0.0
-    return {"status": "measured", "value": round(coverage, 4), "frames_sampled": len(sampled_times),
-            "total_source_frames": total_source_frames, "reason": None}
+    return {
+        "status": "measured",
+        "value": round(coverage, 4),
+        "frames_sampled": len(sampled_times),
+        "total_source_frames": total_source_frames,
+        "reason": None,
+    }
 
 
 def traceability(chunks: tuple[TimelineChunk, ...] | list[TimelineChunk]) -> dict[str, Any]:
@@ -130,13 +146,11 @@ def traceability(chunks: tuple[TimelineChunk, ...] | list[TimelineChunk]) -> dic
         has_citation = bool(c.citation)
         if has_id and has_ts and has_src and has_engine and has_citation:
             ok += 1
-    return {"status": "measured", "value": round(ok / len(chunks), 4), "chunks": len(chunks), "ok": ok,
-            "reason": None}
+    return {"status": "measured", "value": round(ok / len(chunks), 4), "chunks": len(chunks), "ok": ok, "reason": None}
 
 
 def timeline_traceability(entries: tuple[TimelineEntry, ...]) -> dict[str, Any]:
     if not entries:
         return {"status": WER_SKIPPED, "value": None, "reason": "no timeline entries"}
     ok = sum(1 for e in entries if e.recording_id and e.source_file and e.end >= e.start and (e.engine or e.provenance))
-    return {"status": "measured", "value": round(ok / len(entries), 4), "entries": len(entries), "ok": ok,
-            "reason": None}
+    return {"status": "measured", "value": round(ok / len(entries), 4), "entries": len(entries), "ok": ok, "reason": None}

@@ -39,12 +39,24 @@ REPORT: dict[str, Any] = {
         "## Sources\n1. NEEP cold climate list\n"
     ),
     "citations": [
-        {"number": 1, "title": "NEEP cold climate air source heat pump list", "url": "https://neep.org/ccashp",
-         "excerpt": "Listed units report COP at 5 F and -15 C. Most models exceed COP 1.75 at the lowest test point."},
-        {"number": 2, "title": "Maine heat pump field study", "url": "https://example.org/maine",
-         "excerpt": "Households replacing oil saw annual savings of several hundred dollars."},
-        {"number": 3, "title": "Energy Star tax credit guide", "url": "https://energystar.gov/credits",
-         "excerpt": "The credit is 30 percent of project cost up to 2,000 dollars per year."},
+        {
+            "number": 1,
+            "title": "NEEP cold climate air source heat pump list",
+            "url": "https://neep.org/ccashp",
+            "excerpt": "Listed units report COP at 5 F and -15 C. Most models exceed COP 1.75 at the lowest test point.",
+        },
+        {
+            "number": 2,
+            "title": "Maine heat pump field study",
+            "url": "https://example.org/maine",
+            "excerpt": "Households replacing oil saw annual savings of several hundred dollars.",
+        },
+        {
+            "number": 3,
+            "title": "Energy Star tax credit guide",
+            "url": "https://energystar.gov/credits",
+            "excerpt": "The credit is 30 percent of project cost up to 2,000 dollars per year.",
+        },
     ],
     "claim_scores": [{"text": "Cold-climate heat pumps stay efficient at -15 C", "citations": [1], "confidence": 0.8}],
 }
@@ -131,8 +143,9 @@ def test_local_index_skips_torn_lines_and_other_dimensions(tmp_path: Path) -> No
 def test_hybrid_search_is_scoped_to_the_run_and_ranks_relevant_chunks(tmp_path: Path) -> None:
     rag = service(tmp_path)
     rag.index_report("r1", REPORT)
-    rag.index_report("r2", {"content": "## X\nTax credits for electric cars are separate [1].",
-                            "citations": [{"number": 1, "title": "IRS EV credit"}]})
+    rag.index_report(
+        "r2", {"content": "## X\nTax credits for electric cars are separate [1].", "citations": [{"number": 1, "title": "IRS EV credit"}]}
+    )
     hits = rag.search("How much do tax credits cover?", run_id="r1")
     assert hits and all(h.chunk.run_id == "r1" for h in hits)
     assert 3 in hits[0].chunk.citations and hits[0].bm25 > 0 and hits[0].cosine is not None
@@ -184,8 +197,13 @@ def test_llm_answer_citations_must_come_from_hybrid_passages(tmp_path: Path) -> 
         orig = fu.ask_json
         fu.ask_json = fake_ask  # type: ignore[assignment]
         try:
-            return await answer_question("What do tax credits cover?", REPORT, Gateway(reply),  # type: ignore[arg-type]
-                                         rag=service(tmp_path), run_id="r1")
+            return await answer_question(
+                "What do tax credits cover?",
+                REPORT,
+                Gateway(reply),  # type: ignore[arg-type]
+                rag=service(tmp_path),
+                run_id="r1",
+            )
         finally:
             fu.ask_json = orig
 
@@ -243,8 +261,9 @@ def test_api_embedder_posts_openai_format_and_is_free_only() -> None:
     assert free_api_model("http://localhost:11434/v1", "nomic-embed-text")
 
 
-@pytest.mark.parametrize("response", [httpx.Response(429, json={}), httpx.Response(200, json={"data": [{"x": 1}]}),
-                                      httpx.Response(200, json={"data": []})])
+@pytest.mark.parametrize(
+    "response", [httpx.Response(429, json={}), httpx.Response(200, json={"data": [{"x": 1}]}), httpx.Response(200, json={"data": []})]
+)
 def test_api_embedder_errors_are_reported_without_body(response: httpx.Response) -> None:
     client = httpx.Client(transport=httpx.MockTransport(lambda _r: response))
     with pytest.raises(EmbeddingUnavailable):
@@ -270,10 +289,13 @@ def test_disabled_by_default(tmp_path: Path) -> None:
 
 def test_api_provider_needs_key_unless_local(tmp_path: Path) -> None:
     assert embeddings_ready(settings(tmp_path, embeddings="api"))[0] is False  # no key in tests
-    assert embeddings_ready(settings(tmp_path, embeddings="api", api_base="http://127.0.0.1:11434/v1",
-                                     api_model="nomic-embed-text"))[0] is True
-    assert embeddings_ready(settings(tmp_path, embeddings="api", api_model="openai/text-embedding-3-small",
-                                     api_key="k"))[1].endswith("not a free model")
+    assert (
+        embeddings_ready(settings(tmp_path, embeddings="api", api_base="http://127.0.0.1:11434/v1", api_model="nomic-embed-text"))[0]
+        is True
+    )
+    assert embeddings_ready(settings(tmp_path, embeddings="api", api_model="openai/text-embedding-3-small", api_key="k"))[1].endswith(
+        "not a free model"
+    )
 
 
 # ----- index selection ---------------------------------------------------------------------------
@@ -293,9 +315,7 @@ def test_open_index_falls_back_to_local(tmp_path: Path) -> None:
 
 def test_unreachable_postgres_is_not_pgvector() -> None:
     sa = pg_importorskip("sqlalchemy")
-    engine = sa.create_engine(
-        "postgresql+psycopg://u:pw@127.0.0.1:1/db", connect_args={"connect_timeout": 1}
-    )
+    engine = sa.create_engine("postgresql+psycopg://u:pw@127.0.0.1:1/db", connect_args={"connect_timeout": 1})
     assert PgVectorIndex.available(engine) is False
 
 
@@ -333,8 +353,9 @@ def test_pgvector_round_trip() -> None:
 # ----- backfill CLI ------------------------------------------------------------------------------
 def _write_runs(folder: Path) -> None:
     folder.mkdir()
-    (folder / "a.json").write_text(json.dumps({"run_id": "a", "params": {"objective": "Heat pumps"},
-                                               "result": {"report": REPORT}}), encoding="utf-8")
+    (folder / "a.json").write_text(
+        json.dumps({"run_id": "a", "params": {"objective": "Heat pumps"}, "result": {"report": REPORT}}), encoding="utf-8"
+    )
     (folder / "b.json").write_text(json.dumps({"run_id": "b", "status": "failed"}), encoding="utf-8")
     (folder / "bad.json").write_text("{", encoding="utf-8")
 
@@ -396,8 +417,7 @@ def test_boundaryless_text_is_cut_into_capped_overlapping_windows(text: str) -> 
 
 def test_overlap_never_pushes_a_window_over_the_cap() -> None:
     long = " ".join(f"w{i}" for i in range(110)) + "."
-    rep = {"content": "## A\n" + " ".join(f"Short sentence {i} here." for i in range(10)) + " " + long.capitalize(),
-           "citations": []}
+    rep = {"content": "## A\n" + " ".join(f"Short sentence {i} here." for i in range(10)) + " " + long.capitalize(), "citations": []}
     body = [c for c in chunk_report("r", rep, chunk_words=120, overlap_words=30) if c.kind == "report"]
     assert max(len(c.text.split()) for c in body) <= 120
 

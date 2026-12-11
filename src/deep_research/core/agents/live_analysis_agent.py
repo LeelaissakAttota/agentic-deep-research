@@ -26,7 +26,12 @@ from uuid import UUID
 from deep_research.context.context_builder import AgentContext
 from deep_research.core.agents.analysis_agent import AnalysisAgent
 from deep_research.core.agents.llm_support import (
-    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, record_decision, wrap_untrusted,
+    AgentDecisionError,
+    UNTRUSTED_PREAMBLE,
+    ask_json,
+    clean_text,
+    record_decision,
+    wrap_untrusted,
 )
 from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import ResearchState
@@ -66,15 +71,17 @@ def _sources(state: ResearchState) -> List[Dict[str, Any]]:
             if not sid or sid in seen or not isinstance(excerpt, str) or not excerpt.strip():
                 continue
             seen.add(sid)
-            out.append({
-                "source_id": sid,
-                "title": str(row.get("title") or ""),
-                "excerpt": excerpt.strip(),
-                # P5-04: keep real evidence ids and provenance alongside the source id.
-                "evidence_ids": [str(item) for item in (row.get("evidence_ids") or []) if isinstance(item, (str, UUID))],
-                "retrieved_at": row.get("retrieved_at"),
-                "section": row.get("section"),
-            })
+            out.append(
+                {
+                    "source_id": sid,
+                    "title": str(row.get("title") or ""),
+                    "excerpt": excerpt.strip(),
+                    # P5-04: keep real evidence ids and provenance alongside the source id.
+                    "evidence_ids": [str(item) for item in (row.get("evidence_ids") or []) if isinstance(item, (str, UUID))],
+                    "retrieved_at": row.get("retrieved_at"),
+                    "section": row.get("section"),
+                }
+            )
     return out[:MAX_SOURCES]
 
 
@@ -149,31 +156,36 @@ class LiveAnalysisAgent(AnalysisAgent):
                 result, model_id = await self._llm(state, plan, sources)
             except AgentDecisionError as exc:
                 result = self._extractive(state, sources)
-                record_decision(state, {"agent": "analysis", "source": "deterministic",
-                                        "fallback_reason": exc.reason, "detail": exc.detail[:200],
-                                        "claims": len(result["claims"])})
+                record_decision(
+                    state,
+                    {
+                        "agent": "analysis",
+                        "source": "deterministic",
+                        "fallback_reason": exc.reason,
+                        "detail": exc.detail[:200],
+                        "claims": len(result["claims"]),
+                    },
+                )
                 return result
-            record_decision(state, {"agent": "analysis", "source": "llm", "model_id": model_id,
-                                    "claims": len(result["claims"])})
+            record_decision(state, {"agent": "analysis", "source": "llm", "model_id": model_id, "claims": len(result["claims"])})
             return result
         result = self._extractive(state, sources)
-        record_decision(state, {"agent": "analysis", "source": "deterministic", "fallback_reason": "no_model",
-                                "claims": len(result["claims"])})
+        record_decision(
+            state, {"agent": "analysis", "source": "deterministic", "fallback_reason": "no_model", "claims": len(result["claims"])}
+        )
         return result
 
-    async def _llm(self, state: ResearchState, plan: ResearchPlan,
-                   sources: List[Dict[str, Any]]) -> tuple[Dict[str, Any], str]:
-        excerpts = "\n\n".join(
-            f"[{i}] {s['title']}\n{s['excerpt'][:EXCERPT_CHARS]}" for i, s in enumerate(sources, start=1)
-        )
+    async def _llm(self, state: ResearchState, plan: ResearchPlan, sources: List[Dict[str, Any]]) -> tuple[Dict[str, Any], str]:
+        excerpts = "\n\n".join(f"[{i}] {s['title']}\n{s['excerpt'][:EXCERPT_CHARS]}" for i, s in enumerate(sources, start=1))
         prompt = self.preamble + PROMPT.format(
-            objective=plan.objective, excerpts=wrap_untrusted(excerpts),
-            max_claims=self.max_claims, guard=UNTRUSTED_PREAMBLE,
+            objective=plan.objective,
+            excerpts=wrap_untrusted(excerpts),
+            max_claims=self.max_claims,
+            guard=UNTRUSTED_PREAMBLE,
         )
         self._charge_model_call()
         assert self.gateway is not None  # _llm is only called when a model gateway is configured
-        reply, model_id = await ask_json(self.gateway, prompt, max_tokens=900,
-                                         timeout_seconds=self.timeout_seconds, operation="analysis")
+        reply, model_id = await ask_json(self.gateway, prompt, max_tokens=900, timeout_seconds=self.timeout_seconds, operation="analysis")
         return self._validate(reply, state, sources), model_id
 
     def _charge_model_call(self) -> None:
@@ -187,8 +199,7 @@ class LiveAnalysisAgent(AnalysisAgent):
                 raise
             raise AgentDecisionError("model_budget_exhausted", str(exc)[:200]) from exc
 
-    def _validate(self, reply: Dict[str, Any], state: ResearchState,
-                  sources: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def _validate(self, reply: Dict[str, Any], state: ResearchState, sources: List[Dict[str, Any]]) -> Dict[str, Any]:
         raw = reply.get("claims")
         if not isinstance(raw, list):
             raise AgentDecisionError("schema", "claims is not a list")
@@ -206,16 +217,21 @@ class LiveAnalysisAgent(AnalysisAgent):
             conf = item.get("confidence")
             confidence = float(conf) if isinstance(conf, (int, float)) and 0 <= conf <= 1 else 0.7
             section = _source_section(sources, source_numbers[0] if source_numbers else None)
-            claims.append(Claim(id=claim_id(state.id, text, section), text=text, supported_by=support,
-                                confidence=confidence,
-                                metadata={"analysis": "llm", "sources": source_numbers, "section": section}))
+            claims.append(
+                Claim(
+                    id=claim_id(state.id, text, section),
+                    text=text,
+                    supported_by=support,
+                    confidence=confidence,
+                    metadata={"analysis": "llm", "sources": source_numbers, "section": section},
+                )
+            )
         if not claims:
             raise AgentDecisionError("no_valid_claims", "no claim cited a known excerpt")
         summary = clean_text(reply.get("summary"), max_len=800) or self._summary(claims, sources)
         gaps_raw = reply.get("gaps")
         gaps = [g for g in (clean_text(x, max_len=200) for x in gaps_raw) if g][:5] if isinstance(gaps_raw, list) else []
-        return {"claims": claims, "evidence_gathered": state.gathered_evidence, "summary": summary, "gaps": gaps,
-                "analysis_mode": "llm"}
+        return {"claims": claims, "evidence_gathered": state.gathered_evidence, "summary": summary, "gaps": gaps, "analysis_mode": "llm"}
 
     def _extractive(self, state: ResearchState, sources: List[Dict[str, Any]]) -> Dict[str, Any]:
         claims: List[Claim] = []
@@ -227,14 +243,25 @@ class LiveAnalysisAgent(AnalysisAgent):
                 continue
             seen.add(sentence.lower())
             section = _source_section(sources, i)
-            claims.append(Claim(id=claim_id(state.id, sentence, section), text=sentence, supported_by=support,
-                                confidence=0.5,
-                                metadata={"analysis": "extractive", "sources": [i], "section": section}))
+            claims.append(
+                Claim(
+                    id=claim_id(state.id, sentence, section),
+                    text=sentence,
+                    supported_by=support,
+                    confidence=0.5,
+                    metadata={"analysis": "extractive", "sources": [i], "section": section},
+                )
+            )
             if len(claims) >= self.max_claims:
                 break
         gaps = ["More evidence needed for comprehensive analysis"] if len(sources) < 2 else []
-        return {"claims": claims, "evidence_gathered": state.gathered_evidence,
-                "summary": self._summary(claims, sources), "gaps": gaps, "analysis_mode": "extractive"}
+        return {
+            "claims": claims,
+            "evidence_gathered": state.gathered_evidence,
+            "summary": self._summary(claims, sources),
+            "gaps": gaps,
+            "analysis_mode": "extractive",
+        }
 
     @staticmethod
     def _summary(claims: List[Claim], sources: List[Dict[str, Any]]) -> str:

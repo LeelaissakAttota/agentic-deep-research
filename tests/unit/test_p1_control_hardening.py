@@ -87,9 +87,10 @@ def seed_stored_run(
 def _build_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, DeepResearchControl, Any]:
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_TOKEN", LEGACY)
     monkeypatch.setenv(api_tokens.SCOPED_TOKENS_ENV, json.dumps({token: ALL_SCOPES for token in IDENTITIES}))
-    monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, json.dumps(
-        {token: {"tenant_id": tenant, "user_id": user} for token, (tenant, user, _) in IDENTITIES.items()}
-    ))
+    monkeypatch.setenv(
+        api_tokens.TENANT_IDENTITIES_ENV,
+        json.dumps({token: {"tenant_id": tenant, "user_id": user} for token, (tenant, user, _) in IDENTITIES.items()}),
+    )
     # SEC-03: tenant/scoped tokens are configured, so the legacy token is
     # refused by default (fail closed). Explicitly opt in so these tests keep
     # exercising the legacy full-access path.
@@ -97,9 +98,7 @@ def _build_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestCli
     monkeypatch.setattr("deep_research.tenancy.db.tenancy_engine", lambda: object())
 
     def fake_membership(_engine: Any, *, tenant_id: str, user_id: str) -> Role | None:
-        expected = next(
-            ((tenant, role) for tenant, user, role in IDENTITIES.values() if user == user_id), None
-        )
+        expected = next(((tenant, role) for tenant, user, role in IDENTITIES.values() if user == user_id), None)
         return expected[1] if expected and expected[0] == tenant_id else None
 
     monkeypatch.setattr("deep_research.tenancy.api.resolve_membership", fake_membership)
@@ -206,9 +205,7 @@ def test_high_risk_step_is_blocked_without_approval(tmp_path: Path, monkeypatch:
             thread.join(3)
 
 
-def test_unknown_high_risk_step_is_blocked_under_global_floor(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_unknown_high_risk_step_is_blocked_under_global_floor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ADR_HITL_REQUIRED", "true")
     run = ControlRun(
         "r",

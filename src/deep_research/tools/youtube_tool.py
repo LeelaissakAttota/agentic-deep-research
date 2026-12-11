@@ -73,9 +73,15 @@ class YouTubeTranscriptInput(SourceSearchInput):
 
 
 class YouTubeTranscriptTool(Tool):
-    def __init__(self, *, http_client: httpx.AsyncClient | None = None, timeout: float = 15.0,
-                 max_chars: int = 6_000, preferred_language: str = "en",
-                 use_transcript_api: bool | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        max_chars: int = 6_000,
+        preferred_language: str = "en",
+        use_transcript_api: bool | None = None,
+    ) -> None:
         self._client = http_client
         # youtube-transcript-api uses YouTube's current player API (the old timedtext baseUrl now needs a
         # PO token and returns empty). Default on for real use; injected test clients keep the httpx path.
@@ -90,11 +96,17 @@ class YouTubeTranscriptTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=YOUTUBE_TOOL_ID, name="YouTube Transcript",
+            identifier=YOUTUBE_TOOL_ID,
+            name="YouTube Transcript",
             description="Find YouTube videos and read their public caption transcripts (keyless).",
-            modality=Modality.VIDEO, capabilities=[ToolCapability.TRANSCRIBE, ToolCapability.SEARCH],
-            input_schema=YouTubeTranscriptInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="LOW",
+            modality=Modality.VIDEO,
+            capabilities=[ToolCapability.TRANSCRIBE, ToolCapability.SEARCH],
+            input_schema=YouTubeTranscriptInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="LOW",
             metadata={"source_type": "video"},
         )
 
@@ -129,12 +141,16 @@ class YouTubeTranscriptTool(Tool):
                 await client.aclose()
         if not rows:
             logger.warning("YouTube: no transcript for %d video(s) %s; falling back to web search", len(errors), errors)
-            return fail(YOUTUBE_TOOL_ID, start, "No captions available for the requested video(s); falling back to web search.",
-                        "no_transcript", provider_errors=errors)
+            return fail(
+                YOUTUBE_TOOL_ID,
+                start,
+                "No captions available for the requested video(s); falling back to web search.",
+                "no_transcript",
+                provider_errors=errors,
+            )
         return ok(YOUTUBE_TOOL_ID, start, rows, "youtube_captions", errors)
 
-    async def _transcripts(self, client: httpx.AsyncClient, ids: list[str],
-                           errors: dict[str, str]) -> list[dict[str, str]]:
+    async def _transcripts(self, client: httpx.AsyncClient, ids: list[str], errors: dict[str, str]) -> list[dict[str, str]]:
         """Fetch each video's transcript; failures are logged and recorded in ``errors``."""
         rows: list[dict[str, str]] = []
         for vid in ids:
@@ -150,8 +166,12 @@ class YouTubeTranscriptTool(Tool):
                 errors[vid] = "no_captions"
                 continue
             except httpx.HTTPStatusError as exc:
-                logger.warning("YouTube %s: HTTP %s fetching %s", vid, exc.response.status_code,
-                               "caption track" if "timedtext" in str(exc.request.url) else "watch page")
+                logger.warning(
+                    "YouTube %s: HTTP %s fetching %s",
+                    vid,
+                    exc.response.status_code,
+                    "caption track" if "timedtext" in str(exc.request.url) else "watch page",
+                )
                 errors[vid] = error_kind(exc)
                 continue
             except (httpx.HTTPError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
@@ -161,8 +181,7 @@ class YouTubeTranscriptTool(Tool):
             rows.append(row)
         return rows
 
-    async def _api_transcript(self, client: httpx.AsyncClient, vid: str,
-                              errors: dict[str, str]) -> dict[str, str] | None:
+    async def _api_transcript(self, client: httpx.AsyncClient, vid: str, errors: dict[str, str]) -> dict[str, str] | None:
         """Transcript via youtube-transcript-api (None when unavailable, so the legacy path runs)."""
         try:
             from youtube_transcript_api import YouTubeTranscriptApi
@@ -193,21 +212,30 @@ class YouTubeTranscriptTool(Tool):
             return None
         title = f"YouTube video {vid}"
         try:
-            page = await client.get(WATCH_URL, params={"v": vid}, timeout=self._timeout,
-                                    headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en"})
+            page = await client.get(
+                WATCH_URL, params={"v": vid}, timeout=self._timeout, headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en"}
+            )
             m = _TITLE.search(page.text)
             if m and m.group(1).strip():
                 title = clean(html.unescape(m.group(1)))
         except httpx.HTTPError:
             pass
-        return hit(title=title, url=f"https://www.youtube.com/watch?v={vid}", snippet=text[:300],
-                   content=text[: self._max_chars], source_type="video", provider="youtube",
-                   video_id=vid, language=lang, caption_kind="auto" if generated else "manual")
+        return hit(
+            title=title,
+            url=f"https://www.youtube.com/watch?v={vid}",
+            snippet=text[:300],
+            content=text[: self._max_chars],
+            source_type="video",
+            provider="youtube",
+            video_id=vid,
+            language=lang,
+            caption_kind="auto" if generated else "manual",
+        )
 
     async def _search(self, client: httpx.AsyncClient, query: str, limit: int) -> list[str | None]:
-        response = await client.get(RESULTS_URL, params={"search_query": query},
-                                    headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en"},
-                                    timeout=self._timeout)
+        response = await client.get(
+            RESULTS_URL, params={"search_query": query}, headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en"}, timeout=self._timeout
+        )
         response.raise_for_status()
         found: list[str | None] = []
         for vid in _ID_IN_RESULTS.findall(response.text):
@@ -218,8 +246,9 @@ class YouTubeTranscriptTool(Tool):
         return found
 
     async def _transcript(self, client: httpx.AsyncClient, vid: str) -> dict[str, str]:
-        page = await client.get(WATCH_URL, params={"v": vid}, timeout=self._timeout,
-                                headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en"})
+        page = await client.get(
+            WATCH_URL, params={"v": vid}, timeout=self._timeout, headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en"}
+        )
         page.raise_for_status()
         match = _TRACKS.search(page.text)
         if not match:
@@ -231,8 +260,9 @@ class YouTubeTranscriptTool(Tool):
         track = _pick_track(tracks, self._lang)
         if track is None:
             raise _NoCaptions("no usable caption track")
-        caption = await client.get(str(track["baseUrl"]).replace("\\u0026", "&"), timeout=self._timeout,
-                                   headers={"User-Agent": _BROWSER_UA})
+        caption = await client.get(
+            str(track["baseUrl"]).replace("\\u0026", "&"), timeout=self._timeout, headers={"User-Agent": _BROWSER_UA}
+        )
         caption.raise_for_status()
         if not caption.text.strip():
             raise _NoCaptions("caption download was empty")
@@ -244,10 +274,17 @@ class YouTubeTranscriptTool(Tool):
             raise _NoCaptions("caption track has no text")
         title_match = _TITLE.search(page.text)
         title = clean(title_match.group(1)) if title_match else f"YouTube video {vid}"
-        return hit(title=title, url=f"https://www.youtube.com/watch?v={vid}", snippet=text[:300],
-                   content=text[: self._max_chars], source_type="video", provider="youtube",
-                   video_id=vid, language=str(track.get("languageCode") or ""),
-                   caption_kind="auto" if track.get("kind") == "asr" else "manual")
+        return hit(
+            title=title,
+            url=f"https://www.youtube.com/watch?v={vid}",
+            snippet=text[:300],
+            content=text[: self._max_chars],
+            source_type="video",
+            provider="youtube",
+            video_id=vid,
+            language=str(track.get("languageCode") or ""),
+            caption_kind="auto" if track.get("kind") == "asr" else "manual",
+        )
 
 
 class _NoCaptions(Exception):

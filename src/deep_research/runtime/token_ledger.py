@@ -122,9 +122,17 @@ class TokenLedger:
         """One row per (agent, model): calls, token counts, cost (None = unknown)."""
         grouped: dict[tuple[str, str], dict[str, Any]] = {}
         for entry in self.entries():
-            row = grouped.setdefault((entry.agent, entry.model_id), {
-                "agent": entry.agent, "model_id": entry.model_id, "calls": 0,
-                "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})
+            row = grouped.setdefault(
+                (entry.agent, entry.model_id),
+                {
+                    "agent": entry.agent,
+                    "model_id": entry.model_id,
+                    "calls": 0,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                },
+            )
             row["calls"] += 1
             row["prompt_tokens"] += entry.prompt_tokens
             row["completion_tokens"] += entry.completion_tokens

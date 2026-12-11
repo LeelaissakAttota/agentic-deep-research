@@ -28,6 +28,7 @@ def _run(tool_id: str, handler: Handler, query: str = "retrieval augmented gener
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             tool = TOOLS[tool_id](http_client=client)
             return await tool.execute(ToolRequest(tool_name=tool_id, parameters={"query": query, "limit": 3}))
+
     return asyncio.run(go())
 
 
@@ -35,14 +36,17 @@ def _json(body: Any, status: int = 200) -> Handler:
     return lambda _r: httpx.Response(status, json=body)
 
 
-EMPTY = {HACKERNEWS_TOOL_ID: {"hits": []}, BLUESKY_TOOL_ID: {"posts": []},
-         STACKEXCHANGE_TOOL_ID: {"items": [], "quota_remaining": 100}}
-NULLS = {HACKERNEWS_TOOL_ID: {"hits": None}, BLUESKY_TOOL_ID: {"posts": None},
-         STACKEXCHANGE_TOOL_ID: {"items": None, "quota_remaining": 100}}
-MISSING = {HACKERNEWS_TOOL_ID: {"hits": [{}, {"objectID": None, "title": None}]},
-           BLUESKY_TOOL_ID: {"posts": [{}, {"uri": None, "author": None, "record": None}]},
-           STACKEXCHANGE_TOOL_ID: {"items": [{}, {"title": None, "link": None, "owner": None, "tags": None}],
-                                   "quota_remaining": 100}}
+EMPTY = {HACKERNEWS_TOOL_ID: {"hits": []}, BLUESKY_TOOL_ID: {"posts": []}, STACKEXCHANGE_TOOL_ID: {"items": [], "quota_remaining": 100}}
+NULLS = {
+    HACKERNEWS_TOOL_ID: {"hits": None},
+    BLUESKY_TOOL_ID: {"posts": None},
+    STACKEXCHANGE_TOOL_ID: {"items": None, "quota_remaining": 100},
+}
+MISSING = {
+    HACKERNEWS_TOOL_ID: {"hits": [{}, {"objectID": None, "title": None}]},
+    BLUESKY_TOOL_ID: {"posts": [{}, {"uri": None, "author": None, "record": None}]},
+    STACKEXCHANGE_TOOL_ID: {"items": [{}, {"title": None, "link": None, "owner": None, "tags": None}], "quota_remaining": 100},
+}
 ids = list(TOOLS)
 
 
@@ -68,11 +72,10 @@ def test_missing_fields_no_crash(tool_id: str) -> None:
     assert isinstance(r, ToolResult)
 
 
-@pytest.mark.parametrize("body", ["[]", "null", "\"str\"", "42", "{not json", ""])
+@pytest.mark.parametrize("body", ["[]", "null", '"str"', "42", "{not json", ""])
 @pytest.mark.parametrize("tool_id", ids)
 def test_malformed_json_fails_cleanly(tool_id: str, body: str) -> None:
-    r = _run(tool_id, lambda _r: httpx.Response(200, content=body.encode(),
-                                                 headers={"content-type": "application/json"}))
+    r = _run(tool_id, lambda _r: httpx.Response(200, content=body.encode(), headers={"content-type": "application/json"}))
     assert isinstance(r, ToolResult)
     assert r.success is False or r.output.results == []
 
@@ -91,6 +94,7 @@ def test_http_errors_fail_cleanly(tool_id: str, status: int) -> None:
 def test_transport_errors_fail_cleanly(tool_id: str, exc: type[httpx.HTTPError]) -> None:
     def boom(request: httpx.Request) -> httpx.Response:
         raise exc("boom", request=request)
+
     r = _run(tool_id, boom)
     assert r.success is False
     assert r.error
@@ -103,14 +107,25 @@ def test_unicode_query_is_encoded(tool_id: str) -> None:
     def h(req: httpx.Request) -> httpx.Response:
         seen.append(req)
         return httpx.Response(200, json=EMPTY[tool_id])
+
     r = _run(tool_id, h, query="పగడపు దిబ్బలు 🌊 café")
     assert isinstance(r, ToolResult)
     assert seen and any("🌊" in v for v in seen[0].url.params.values())
 
 
 def test_unicode_content_survives_hackernews() -> None:
-    body = {"hits": [{"objectID": "1", "title": "Retrieval augmented generation — 日本語 🚀", "url": "https://x.test",
-                      "points": 5, "num_comments": 1, "created_at": "2026-01-01T00:00:00Z"}]}
+    body = {
+        "hits": [
+            {
+                "objectID": "1",
+                "title": "Retrieval augmented generation — 日本語 🚀",
+                "url": "https://x.test",
+                "points": 5,
+                "num_comments": 1,
+                "created_at": "2026-01-01T00:00:00Z",
+            }
+        ]
+    }
     r = _run(HACKERNEWS_TOOL_ID, _json(body))
     assert r.success
     assert "🚀" in json.dumps(r.output.results, ensure_ascii=False)

@@ -19,8 +19,7 @@ import sqlalchemy as sa
 from deep_research.tenancy.db import tenant_transaction
 
 TABLE = "adr_run_token_usage"
-_COLUMNS = ("agent", "model_id", "calls", "prompt_tokens", "completion_tokens", "total_tokens",
-            "cost_usd", "price_source")
+_COLUMNS = ("agent", "model_id", "calls", "prompt_tokens", "completion_tokens", "total_tokens", "cost_usd", "price_source")
 
 
 def table_exists(engine: Any) -> bool:
@@ -32,23 +31,26 @@ def save_run_usage(engine: Any, tenant_id: str, run_id: str, rows: list[dict[str
     """Insert one row per (agent, model) for ``run_id``; returns the number written."""
     if not rows:
         return 0
-    payload = [{"tenant_id": tenant_id, "run_id": run_id[:64], **{c: row.get(c) for c in _COLUMNS}}
-               for row in rows]
+    payload = [{"tenant_id": tenant_id, "run_id": run_id[:64], **{c: row.get(c) for c in _COLUMNS}} for row in rows]
     with tenant_transaction(engine, tenant_id) as conn:
-        conn.execute(sa.text(
-            f"INSERT INTO {TABLE} (tenant_id, run_id, agent, model_id, calls, prompt_tokens, "
-            "completion_tokens, total_tokens, cost_usd, price_source) VALUES (:tenant_id, :run_id, "
-            ":agent, :model_id, :calls, :prompt_tokens, :completion_tokens, :total_tokens, :cost_usd, "
-            ":price_source)"), payload)
+        conn.execute(
+            sa.text(
+                f"INSERT INTO {TABLE} (tenant_id, run_id, agent, model_id, calls, prompt_tokens, "
+                "completion_tokens, total_tokens, cost_usd, price_source) VALUES (:tenant_id, :run_id, "
+                ":agent, :model_id, :calls, :prompt_tokens, :completion_tokens, :total_tokens, :cost_usd, "
+                ":price_source)"
+            ),
+            payload,
+        )
     return len(payload)
 
 
 def load_run_usage(engine: Any, tenant_id: str, run_id: str) -> list[dict[str, Any]]:
     """Rows for one run, visible only to its tenant (RLS)."""
     with tenant_transaction(engine, tenant_id) as conn:
-        result = conn.execute(sa.text(
-            f"SELECT {', '.join(_COLUMNS)} FROM {TABLE} WHERE run_id = :run_id ORDER BY agent, model_id"),
-            {"run_id": run_id})
+        result = conn.execute(
+            sa.text(f"SELECT {', '.join(_COLUMNS)} FROM {TABLE} WHERE run_id = :run_id ORDER BY agent, model_id"), {"run_id": run_id}
+        )
         return [dict(row._mapping) for row in result]
 
 

@@ -26,9 +26,8 @@ H = {"Authorization": f"Bearer {TOKEN}"}
 REPORT: dict[str, Any] = {
     "title": "Tea <script>alert(1)</script>",
     "content": "# Tea\n\n## Findings\nGreen tea has catechins [1].\n- bullet <b>x</b> [2]\n\n"
-               "| a | b |\n|---|---|\n| 1 | 2 |\n\n## Sources\n1. A - https://a.example\n",
-    "citations": [{"number": 1, "title": "A", "url": "https://a.example/x"},
-                  {"number": 2, "title": "B", "url": "javascript:alert(1)"}],
+    "| a | b |\n|---|---|\n| 1 | 2 |\n\n## Sources\n1. A - https://a.example\n",
+    "citations": [{"number": 1, "title": "A", "url": "https://a.example/x"}, {"number": 2, "title": "B", "url": "javascript:alert(1)"}],
     "claim_scores": [{"text": "Green tea has catechins.", "citations": [1], "confidence": 0.8, "label": "high"}],
 }
 
@@ -70,10 +69,12 @@ def test_share_service_token_and_revoke(tmp_path: Path) -> None:
 
 @pytest.fixture()
 def api(tmp_path: Path) -> tuple[TestClient, DeepResearchControl]:
-    control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg",
-                                  assistant_db=tmp_path / "data" / "assistant.db")
-    app = build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="deep-research",
-                            assistant=AssistantStore(control.assistant_db))
+    control = DeepResearchControl(
+        Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "data" / "assistant.db"
+    )
+    app = build_control_app(
+        control.manager, control.secrets, admin_token=TOKEN, title="deep-research", assistant=AssistantStore(control.assistant_db)
+    )
     return TestClient(app), control
 
 

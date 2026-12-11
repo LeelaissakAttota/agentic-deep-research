@@ -32,25 +32,19 @@ def _report(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _confusion(fixture: dict[str, Any]) -> tuple[int, int, int]:
-    expected = {
-        frozenset(pair)
-        for group in fixture["groups"].values()
-        for pair in combinations(group["members"], 2)
-    }
+    expected = {frozenset(pair) for group in fixture["groups"].values() for pair in combinations(group["members"], 2)}
     detected = build_source_dedup(_report(list(fixture["sources"])))
-    predicted = {
-        frozenset(pair)
-        for group in detected["groups"]
-        for pair in combinations(group["source_ids"], 2)
-    }
+    predicted = {frozenset(pair) for group in detected["groups"] for pair in combinations(group["source_ids"], 2)}
     return len(expected & predicted), len(predicted - expected), len(expected - predicted)
 
 
 def test_near_duplicate_positive_merges_with_near_basis() -> None:
-    report = _report([
-        {"number": 1, "source_id": "near-a", "url": "https://wire.example.test/a", "excerpt": LONG_A},
-        {"number": 2, "source_id": "near-b", "url": "https://digest.example.test/b", "excerpt": LONG_B},
-    ])
+    report = _report(
+        [
+            {"number": 1, "source_id": "near-a", "url": "https://wire.example.test/a", "excerpt": LONG_A},
+            {"number": 2, "source_id": "near-b", "url": "https://digest.example.test/b", "excerpt": LONG_B},
+        ]
+    )
     result = build_source_dedup(report)
     group = result["groups"][0]
     assert group["member_numbers"] == [1, 2]
@@ -80,34 +74,41 @@ def test_short_text_guard_blocks_same_topic_rewordings() -> None:
 
 
 def test_contradiction_guard_blocks_near_merge() -> None:
-    report = _report([
-        {"number": 1, "source_id": "near-a", "url": "https://wire.example.test/a", "excerpt": LONG_A},
-        {"number": 2, "source_id": "near-b", "url": "https://digest.example.test/b", "excerpt": LONG_B},
-    ])
-    report["claim_evidence_map"] = {"claims": [{
-        "claim_id": "claim-1",
-        "evidence": [{"source_id": "near-b", "relation": "opposing"}],
-    }]}
+    report = _report(
+        [
+            {"number": 1, "source_id": "near-a", "url": "https://wire.example.test/a", "excerpt": LONG_A},
+            {"number": 2, "source_id": "near-b", "url": "https://digest.example.test/b", "excerpt": LONG_B},
+        ]
+    )
+    report["claim_evidence_map"] = {
+        "claims": [
+            {
+                "claim_id": "claim-1",
+                "evidence": [{"source_id": "near-b", "relation": "opposing"}],
+            }
+        ]
+    }
     result = build_source_dedup(report)
     assert [group["member_numbers"] for group in result["groups"]] == [[1], [2]]
     assert all(group["basis"] != "near" for group in result["groups"])
     assert all(group["merged"] is False for group in result["groups"])
 
 
-@pytest.mark.parametrize(("raw", "expected"), [
-    ("0.75", 0.75),
-    ("1", 1.0),
-    (" 0.9 ", 0.9),
-    ("abc", 0.85),
-    ("0", 0.85),
-    ("1.5", 0.85),
-    ("-0.2", 0.85),
-    ("nan", 0.85),
-    ("inf", 0.85),
-])
-def test_threshold_parsing_valid_invalid_and_out_of_range(
-    monkeypatch: pytest.MonkeyPatch, raw: str, expected: float
-) -> None:
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("0.75", 0.75),
+        ("1", 1.0),
+        (" 0.9 ", 0.9),
+        ("abc", 0.85),
+        ("0", 0.85),
+        ("1.5", 0.85),
+        ("-0.2", 0.85),
+        ("nan", 0.85),
+        ("inf", 0.85),
+    ],
+)
+def test_threshold_parsing_valid_invalid_and_out_of_range(monkeypatch: pytest.MonkeyPatch, raw: str, expected: float) -> None:
     monkeypatch.setenv(module.NEAR_THRESHOLD_ENV, raw)
     assert module._near_threshold() == expected
 
@@ -120,10 +121,12 @@ def test_threshold_defaults_when_key_is_absent(monkeypatch: pytest.MonkeyPatch) 
 @pytest.mark.parametrize(("raw", "merged"), [("0.75", True), ("0.99", False)])
 def test_threshold_changes_merge_behaviour(monkeypatch: pytest.MonkeyPatch, raw: str, merged: bool) -> None:
     monkeypatch.setenv(module.NEAR_THRESHOLD_ENV, raw)
-    report = _report([
-        {"number": 1, "source_id": "near-a", "url": "https://wire.example.test/a", "excerpt": LONG_A},
-        {"number": 2, "source_id": "near-b", "url": "https://digest.example.test/b", "excerpt": LONG_B},
-    ])
+    report = _report(
+        [
+            {"number": 1, "source_id": "near-a", "url": "https://wire.example.test/a", "excerpt": LONG_A},
+            {"number": 2, "source_id": "near-b", "url": "https://digest.example.test/b", "excerpt": LONG_B},
+        ]
+    )
     result = build_source_dedup(report)
     assert result["summary"]["duplicate_citations"] == (1 if merged else 0)
 

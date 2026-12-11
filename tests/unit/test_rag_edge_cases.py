@@ -51,8 +51,10 @@ def test_duplicate_sentences_get_distinct_chunk_ids() -> None:
 
 
 def test_unicode_report_indexes_and_searches(tmp_path: Path) -> None:
-    rep = {"content": "# శీర్షిక\nహీట్ పంపులు చలిలో పనిచేస్తాయి [1]. Café naïve 中文 [1].",
-           "citations": [{"number": 1, "title": "మూలం", "excerpt": "వివరణ"}]}
+    rep = {
+        "content": "# శీర్షిక\nహీట్ పంపులు చలిలో పనిచేస్తాయి [1]. Café naïve 中文 [1].",
+        "citations": [{"number": 1, "title": "మూలం", "excerpt": "వివరణ"}],
+    }
     rag = service(tmp_path)
     assert rag.index_report("u", rep) > 0
     hits = rag.search("Café 中文", run_id="u")
@@ -76,8 +78,9 @@ def test_corrupt_jsonl_lines_are_skipped(tmp_path: Path) -> None:
     rag.index_report("a", REPORT)
     path = rag.index.path  # type: ignore[attr-defined]
     good = path.read_text(encoding="utf-8")
-    path.write_text("garbage\n[1,2]\n42\n{\"chunk\": [], \"vector\": [1]}\n{\"chunk\": {}, \"vector\": [1]}\n"
-                    + good + "\x00\x00", encoding="utf-8")
+    path.write_text(
+        'garbage\n[1,2]\n42\n{"chunk": [], "vector": [1]}\n{"chunk": {}, "vector": [1]}\n' + good + "\x00\x00", encoding="utf-8"
+    )
     fresh = LocalIndex(path.parent.parent, rag.embedder.name)
     assert fresh.count() == good.count("\n")
     assert fresh.chunks("a")

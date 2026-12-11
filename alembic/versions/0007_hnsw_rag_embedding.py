@@ -46,20 +46,18 @@ _INDEX = "ix_adr_rag_doc_chunks_embedding_hnsw"
 _DIM = 256
 # vector_cosine_ops is the opclass for the <=> operator used by both retrieval
 # paths. The partial WHERE clause keeps non-256-dimension rows out of the index.
-_CREATE_BASE = (
-    f"CREATE INDEX IF NOT EXISTS {_INDEX} ON {_TABLE} "
-    f"USING hnsw ((embedding::%s({_DIM})) %s) "
-    f"WHERE %s(embedding) = {_DIM}"
-)
+_CREATE_BASE = f"CREATE INDEX IF NOT EXISTS {_INDEX} ON {_TABLE} USING hnsw ((embedding::%s({_DIM})) %s) WHERE %s(embedding) = {_DIM}"
 
 
 def _available(conn: object) -> bool:
     """True only when the vector extension AND the target table both exist."""
     try:
-        row = conn.execute(sa.text(  # type: ignore[attr-defined]
-            "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') "
-            "AND to_regclass(:t) IS NOT NULL"
-        ), {"t": _TABLE}).first()
+        row = conn.execute(
+            sa.text(  # type: ignore[attr-defined]
+                "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') AND to_regclass(:t) IS NOT NULL"
+            ),
+            {"t": _TABLE},
+        ).first()
         return bool(row and row[0])
     except Exception:  # noqa: BLE001 - missing extension/table disables the ANN optimization, never the app
         return False
@@ -67,19 +65,23 @@ def _available(conn: object) -> bool:
 
 def _qualified_vector(conn: object) -> str | None:
     """Schema-qualified pgvector type (the extension may live outside public)."""
-    row = conn.execute(sa.text(  # type: ignore[attr-defined]
-        "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
-        "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
-    )).first()
+    row = conn.execute(
+        sa.text(  # type: ignore[attr-defined]
+            "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+        )
+    ).first()
     return str(row[0]) if row else None
 
 
 def _qualified_extension_object(conn: object, name: str, fallback: str) -> str:
     """Schema-qualified pgvector function/opclass (extension may live outside public)."""
-    row = conn.execute(sa.text(  # type: ignore[attr-defined]
-        f"SELECT quote_ident(n.nspname) || '.{name}' FROM pg_extension e "
-        "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
-    )).first()
+    row = conn.execute(
+        sa.text(  # type: ignore[attr-defined]
+            f"SELECT quote_ident(n.nspname) || '.{name}' FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+        )
+    ).first()
     return str(row[0]) if row else fallback
 
 

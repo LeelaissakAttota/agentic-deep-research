@@ -34,8 +34,14 @@ _IMAGE_MIME = ("image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+
 
 
 class CommonsImageSearchTool(Tool):
-    def __init__(self, *, http_client: httpx.AsyncClient | None = None, timeout: float = 15.0,
-                 thumb_width: int = 640, retry_delay: float | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        thumb_width: int = 640,
+        retry_delay: float | None = None,
+    ) -> None:
         self._client = http_client
         self._retry_delay = (0.0 if http_client is not None else 1.0) if retry_delay is None else retry_delay
         self._timeout = timeout
@@ -47,11 +53,17 @@ class CommonsImageSearchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=COMMONS_TOOL_ID, name="Image Search (Wikimedia Commons)",
+            identifier=COMMONS_TOOL_ID,
+            name="Image Search (Wikimedia Commons)",
             description="Find freely licensed images with captions and licence info (keyless).",
-            modality=Modality.IMAGE, capabilities=[ToolCapability.SEARCH],
-            input_schema=SourceSearchInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="HIGH",
+            modality=Modality.IMAGE,
+            capabilities=[ToolCapability.SEARCH],
+            input_schema=SourceSearchInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="HIGH",
             metadata={"source_type": "image"},
         )
 
@@ -65,14 +77,22 @@ class CommonsImageSearchTool(Tool):
         except ValueError as exc:
             return fail(COMMONS_TOOL_ID, start, str(exc), "invalid_input")
         params: dict[str, Any] = {
-            "action": "query", "format": "json", "formatversion": 2, "generator": "search",
-            "gsrnamespace": 6, "gsrsearch": f"{query} filetype:bitmap|drawing", "gsrlimit": limit,
-            "prop": "imageinfo", "iiprop": "url|mime|extmetadata", "iiurlwidth": self._width,
+            "action": "query",
+            "format": "json",
+            "formatversion": 2,
+            "generator": "search",
+            "gsrnamespace": 6,
+            "gsrsearch": f"{query} filetype:bitmap|drawing",
+            "gsrlimit": limit,
+            "prop": "imageinfo",
+            "iiprop": "url|mime|extmetadata",
+            "iiurlwidth": self._width,
         }
         client = self._client or httpx.AsyncClient(follow_redirects=True)
         try:
-            response = await get_with_backoff(client, COMMONS_API, params=params, headers={"User-Agent": USER_AGENT},
-                                              timeout=self._timeout, base_delay=self._retry_delay)
+            response = await get_with_backoff(
+                client, COMMONS_API, params=params, headers={"User-Agent": USER_AGENT}, timeout=self._timeout, base_delay=self._retry_delay
+            )
             pages = (response.json().get("query") or {}).get("pages") or []
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
             return fail(COMMONS_TOOL_ID, start, "Wikimedia Commons search failed.", error_kind(exc))
@@ -100,8 +120,17 @@ def _row(page: dict[str, Any]) -> dict[str, str] | None:
     licence = _meta(ext, "LicenseShortName")
     artist = _meta(ext, "Artist")
     content = f"Image: {caption}." + (f" Author: {artist}." if artist else "") + (f" Licence: {licence}." if licence else "")
-    return hit(title=title, url=str(info["descriptionurl"]), snippet=caption, content=content,
-               source_type="image", provider="wikimedia_commons",
-               image_url=str(info.get("thumburl") or info.get("url") or ""),
-               original_url=str(info.get("url") or ""), license=licence, artist=artist,
-               width=str(info.get("width") or ""), height=str(info.get("height") or ""))
+    return hit(
+        title=title,
+        url=str(info["descriptionurl"]),
+        snippet=caption,
+        content=content,
+        source_type="image",
+        provider="wikimedia_commons",
+        image_url=str(info.get("thumburl") or info.get("url") or ""),
+        original_url=str(info.get("url") or ""),
+        license=licence,
+        artist=artist,
+        width=str(info.get("width") or ""),
+        height=str(info.get("height") or ""),
+    )

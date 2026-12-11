@@ -93,8 +93,7 @@ def quiet_hf_defaults() -> None:
     """
     import os
 
-    for name, value in (("TOKENIZERS_PARALLELISM", "false"), ("HF_HUB_DISABLE_TELEMETRY", "1"),
-                        ("HF_HUB_DISABLE_PROGRESS_BARS", "1")):
+    for name, value in (("TOKENIZERS_PARALLELISM", "false"), ("HF_HUB_DISABLE_TELEMETRY", "1"), ("HF_HUB_DISABLE_PROGRESS_BARS", "1")):
         os.environ.setdefault(name, value)
 
 

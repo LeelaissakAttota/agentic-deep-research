@@ -24,25 +24,25 @@ ADMIN_ONLY = ("adr_tenants", "adr_users")
 def _role_problems(conn: Any) -> list[str]:
     import sqlalchemy as sa
 
-    row = conn.execute(sa.text(
-        "SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = :r"
-    ), {"r": APP_ROLE}).first()
+    row = conn.execute(
+        sa.text("SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = :r"), {"r": APP_ROLE}
+    ).first()
     if row is None:
         return [f"{APP_ROLE} role does not exist (run alembic upgrade head)"]
-    problems = [f"{APP_ROLE} has {label}"
-                for flag, label in zip(row, ("SUPERUSER", "BYPASSRLS", "CREATEROLE", "CREATEDB"), strict=True)
-                if flag]
-    owned = conn.execute(sa.text(
-        "SELECT count(*) FROM pg_tables WHERE schemaname = current_schema() AND tableowner = :r"
-    ), {"r": APP_ROLE}).scalar()
+    problems = [
+        f"{APP_ROLE} has {label}" for flag, label in zip(row, ("SUPERUSER", "BYPASSRLS", "CREATEROLE", "CREATEDB"), strict=True) if flag
+    ]
+    owned = conn.execute(
+        sa.text("SELECT count(*) FROM pg_tables WHERE schemaname = current_schema() AND tableowner = :r"), {"r": APP_ROLE}
+    ).scalar()
     if owned:
         problems.append(f"{APP_ROLE} owns {owned} table(s)")
     for table in ADMIN_ONLY:
         if not conn.execute(sa.text("SELECT to_regclass(:t)"), {"t": table}).scalar():
             continue
-        granted = conn.execute(sa.text(
-            "SELECT has_table_privilege(:r, :t, 'SELECT,INSERT,UPDATE,DELETE')"
-        ), {"r": APP_ROLE, "t": table}).scalar()
+        granted = conn.execute(
+            sa.text("SELECT has_table_privilege(:r, :t, 'SELECT,INSERT,UPDATE,DELETE')"), {"r": APP_ROLE, "t": table}
+        ).scalar()
         if granted:
             problems.append(f"{APP_ROLE} has a privilege on admin-only {table}")
     return problems
@@ -51,13 +51,19 @@ def _role_problems(conn: Any) -> list[str]:
 def _rls_problems(conn: Any) -> list[str]:
     import sqlalchemy as sa
 
-    unforced = conn.execute(sa.text(
-        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-        "JOIN information_schema.columns col ON col.table_schema = n.nspname "
-        "AND col.table_name = c.relname AND col.column_name = 'tenant_id' "
-        "WHERE n.nspname = current_schema() AND c.relkind = 'r' "
-        "AND NOT (c.relrowsecurity AND c.relforcerowsecurity) ORDER BY 1"
-    )).scalars().all()
+    unforced = (
+        conn.execute(
+            sa.text(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "JOIN information_schema.columns col ON col.table_schema = n.nspname "
+                "AND col.table_name = c.relname AND col.column_name = 'tenant_id' "
+                "WHERE n.nspname = current_schema() AND c.relkind = 'r' "
+                "AND NOT (c.relrowsecurity AND c.relforcerowsecurity) ORDER BY 1"
+            )
+        )
+        .scalars()
+        .all()
+    )
     return [f"tenant table {name} lacks ENABLE+FORCE ROW LEVEL SECURITY" for name in unforced]
 
 

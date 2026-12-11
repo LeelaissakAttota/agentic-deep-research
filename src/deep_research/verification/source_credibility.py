@@ -33,8 +33,7 @@ def _clean(value: Any, limit: int = MAX_TEXT) -> str:
 
 
 def _signal(field: str, value: Any, source: str, *, sufficient: bool) -> dict[str, Any]:
-    return {"field": field, "value": _clean(value) if isinstance(value, str) else value,
-            "source": source, "sufficient_alone": sufficient}
+    return {"field": field, "value": _clean(value) if isinstance(value, str) else value, "source": source, "sufficient_alone": sufficient}
 
 
 def _assess(index: int, row: Mapping[str, Any]) -> dict[str, Any]:  # noqa: C901 - flat signal table
@@ -44,8 +43,7 @@ def _assess(index: int, row: Mapping[str, Any]) -> dict[str, Any]:  # noqa: C901
         signals.append(_signal("primary_source", True, source, sufficient=True))
     authors = row.get("authors")
     if isinstance(authors, (list, tuple)) and any(_text(a).strip() for a in authors):
-        signals.append(_signal("authors", ", ".join(_text(a) for a in authors if _text(a).strip()),
-                               source, sufficient=True))
+        signals.append(_signal("authors", ", ".join(_text(a) for a in authors if _text(a).strip()), source, sufficient=True))
     elif _text(authors).strip():
         signals.append(_signal("authors", authors, source, sufficient=True))
     for key in ("venue", "publication_name", "year"):
@@ -58,8 +56,7 @@ def _assess(index: int, row: Mapping[str, Any]) -> dict[str, Any]:  # noqa: C901
     url = _text(row.get("url"))
     if url:
         signals.append(_signal("url", url.split("://", 1)[-1][:MAX_TEXT], source, sufficient=False))
-        signals.append(_signal("scheme", "https" if url.lower().startswith("https://") else "http",
-                               source, sufficient=False))
+        signals.append(_signal("scheme", "https" if url.lower().startswith("https://") else "http", source, sufficient=False))
     retrieved = row.get("retrieved_at")
     if retrieved not in (None, ""):
         signals.append(_signal("retrieved_at", retrieved, source, sufficient=False))
@@ -86,8 +83,7 @@ def build_source_credibility(report: Mapping[str, Any]) -> dict[str, Any]:
     rows = report.get("citations")
     rows = rows if isinstance(rows, list) else []
     sources = [_assess(i + 1, row) for i, row in enumerate(rows) if isinstance(row, Mapping)][:MAX_SOURCES]
-    counts = {status: sum(1 for s in sources if s["status"] == status)
-              for status in ("well_supported", "limited", "insufficient_metadata")}
+    counts = {status: sum(1 for s in sources if s["status"] == status) for status in ("well_supported", "limited", "insufficient_metadata")}
     return {
         "schema_version": SCHEMA_VERSION,
         "task": TASK_ID,
@@ -107,18 +103,19 @@ def source_credibility_markdown(result: Mapping[str, Any]) -> str:
     lines = [
         "## Source Credibility (Advisory)",
         "",
-        (f"**{summary.get('sources_reviewed', 0)} source(s):** "
-         f"{summary.get('well_supported', 0)} well supported, "
-         f"{summary.get('limited', 0)} limited, "
-         f"{summary.get('insufficient_metadata', 0)} with insufficient metadata. "
-         "Domain tier alone is never treated as proof."),
+        (
+            f"**{summary.get('sources_reviewed', 0)} source(s):** "
+            f"{summary.get('well_supported', 0)} well supported, "
+            f"{summary.get('limited', 0)} limited, "
+            f"{summary.get('insufficient_metadata', 0)} with insufficient metadata. "
+            "Domain tier alone is never treated as proof."
+        ),
         "",
     ]
     rows = result.get("sources")
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, Mapping):
             continue
-        fields = ", ".join(_text(s.get("field")) for s in row.get("signals", [])
-                           if isinstance(s, Mapping) and s.get("sufficient_alone"))
+        fields = ", ".join(_text(s.get("field")) for s in row.get("signals", []) if isinstance(s, Mapping) and s.get("sufficient_alone"))
         lines.append(f"- [{row.get('status')}] {_clean(row.get('title'))} — traceable fields: {fields or 'none'}")
     return "\n".join(lines)

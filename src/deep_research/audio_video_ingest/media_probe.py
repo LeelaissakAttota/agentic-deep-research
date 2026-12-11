@@ -41,9 +41,7 @@ def _ffmpeg_version() -> str | None:
     if not exe:
         return None
     try:
-        out = subprocess.run([exe, "-version"], capture_output=True, timeout=15, check=False).stdout.decode(
-            "utf-8", errors="replace"
-        )
+        out = subprocess.run([exe, "-version"], capture_output=True, timeout=15, check=False).stdout.decode("utf-8", errors="replace")
     except (subprocess.SubprocessError, OSError):
         return None
     first = (out.splitlines() or [""])[0].strip()
@@ -127,17 +125,27 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
     try:
         size_bytes = source.stat().st_size
     except OSError:
-        return MediaMetadata(source_file=source_file, media_type=UNKNOWN, status=CORRUPT_MEDIA,
-                             warnings=("file not found or not readable",))
+        return MediaMetadata(
+            source_file=source_file, media_type=UNKNOWN, status=CORRUPT_MEDIA, warnings=("file not found or not readable",)
+        )
     if max_bytes is not None and size_bytes > max_bytes:
-        return MediaMetadata(source_file=source_file, media_type=kind_by_suffix, size_bytes=size_bytes,
-                             status=MEDIA_TOO_LARGE, warnings=(f"size {size_bytes} > max_bytes {max_bytes}",))
+        return MediaMetadata(
+            source_file=source_file,
+            media_type=kind_by_suffix,
+            size_bytes=size_bytes,
+            status=MEDIA_TOO_LARGE,
+            warnings=(f"size {size_bytes} > max_bytes {max_bytes}",),
+        )
     if not source.is_file():
-        return MediaMetadata(source_file=source_file, media_type=UNKNOWN, status=CORRUPT_MEDIA,
-                             warnings=("not a file",))
+        return MediaMetadata(source_file=source_file, media_type=UNKNOWN, status=CORRUPT_MEDIA, warnings=("not a file",))
     if kind_by_suffix == UNKNOWN:
-        return MediaMetadata(source_file=source_file, media_type=UNKNOWN, size_bytes=size_bytes,
-                             status=UNSUPPORTED_MEDIA, warnings=("unsupported media extension",))
+        return MediaMetadata(
+            source_file=source_file,
+            media_type=UNKNOWN,
+            size_bytes=size_bytes,
+            status=UNSUPPORTED_MEDIA,
+            warnings=("unsupported media extension",),
+        )
     if not ffprobe_path():
         # Fallback PyAV
         try:
@@ -150,17 +158,30 @@ def probe_media(path: str | Path, *, max_bytes: int | None = None) -> MediaMetad
                 av_media_type = VIDEO if av_has_video else (AUDIO if av_has_audio else kind_by_suffix)
                 av_audio_streams = len(container.streams.audio)
                 av_video_streams = len(container.streams.video)
-                return MediaMetadata(source_file=source_file, media_type=av_media_type, size_bytes=size_bytes,
-                                     duration_seconds=av_duration, audio_streams=av_audio_streams,
-                                     video_streams=av_video_streams, has_audio=av_has_audio, has_video=av_has_video)
+                return MediaMetadata(
+                    source_file=source_file,
+                    media_type=av_media_type,
+                    size_bytes=size_bytes,
+                    duration_seconds=av_duration,
+                    audio_streams=av_audio_streams,
+                    video_streams=av_video_streams,
+                    has_audio=av_has_audio,
+                    has_video=av_has_video,
+                )
         except Exception:
-            return MediaMetadata(source_file=source_file, media_type=kind_by_suffix, size_bytes=size_bytes,
-                                 status=CORRUPT_MEDIA, warnings=("no ffprobe; PyAV could not read file",))
+            return MediaMetadata(
+                source_file=source_file,
+                media_type=kind_by_suffix,
+                size_bytes=size_bytes,
+                status=CORRUPT_MEDIA,
+                warnings=("no ffprobe; PyAV could not read file",),
+            )
     try:
         info = _ffprobe_json(source)
     except (MediaError, MediaUnavailable) as exc:
-        return MediaMetadata(source_file=source_file, media_type=kind_by_suffix, size_bytes=size_bytes,
-                             status=CORRUPT_MEDIA, warnings=(str(exc),))
+        return MediaMetadata(
+            source_file=source_file, media_type=kind_by_suffix, size_bytes=size_bytes, status=CORRUPT_MEDIA, warnings=(str(exc),)
+        )
     streams = info.get("streams") or []
     if not isinstance(streams, list):
         streams = []

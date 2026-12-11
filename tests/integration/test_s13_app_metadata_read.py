@@ -62,10 +62,12 @@ def _as_app_role(pg_test_url: str, schema: str) -> sa.Engine:
 
 def _privileges(engine: sa.Engine, table: str) -> tuple[bool, bool]:
     with engine.connect() as conn:
-        row = conn.execute(sa.text(
-            "SELECT has_table_privilege('adr_app', :t, 'SELECT'), "
-            "has_table_privilege('adr_app', :t, 'INSERT,UPDATE,DELETE,TRUNCATE')"
-        ), {"t": table}).one()
+        row = conn.execute(
+            sa.text(
+                "SELECT has_table_privilege('adr_app', :t, 'SELECT'), has_table_privilege('adr_app', :t, 'INSERT,UPDATE,DELETE,TRUNCATE')"
+            ),
+            {"t": table},
+        ).one()
     return bool(row[0]), bool(row[1])
 
 
@@ -103,7 +105,6 @@ def test_downgrade_revokes_only_the_s13_grants(pg_schema, pg_test_url: str) -> N
     for table in ("alembic_version", "schema_metadata"):
         assert _privileges(engine, table) == (False, False), table
     with engine.connect() as conn:
-        assert conn.execute(sa.text(
-            "SELECT has_table_privilege('adr_app', 'research_sessions', 'SELECT')")).scalar() is True
+        assert conn.execute(sa.text("SELECT has_table_privilege('adr_app', 'research_sessions', 'SELECT')")).scalar() is True
     _alembic(url, "upgrade", "head")  # re-apply is clean
     assert _privileges(engine, "alembic_version") == (True, False)

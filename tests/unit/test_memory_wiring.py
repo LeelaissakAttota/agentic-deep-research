@@ -59,12 +59,19 @@ def test_materialize_is_idempotent_and_handles_bad_urls(tmp_path: Path) -> None:
     from tests.unit.test_research_intelligence import make_snapshot
 
     snap = make_snapshot()
-    snap = snap.model_copy(update={"report_metadata": {
-        "title": "T", "content": "Para one.\n\nPara two.",
-        "claims": [{"text": "Claim A"}, "junk"], "citations": [{"title": "Bad", "url": "not a url"}, {"title": "Ok",
-                                                                 "url": "https://ok.org"}, 5]}})
+    snap = snap.model_copy(
+        update={
+            "report_metadata": {
+                "title": "T",
+                "content": "Para one.\n\nPara two.",
+                "claims": [{"text": "Claim A"}, "junk"],
+                "citations": [{"title": "Bad", "url": "not a url"}, {"title": "Ok", "url": "https://ok.org"}, 5],
+            }
+        }
+    )
     once = factory.materialize_report_evidence(snap)
     twice = factory.materialize_report_evidence(once)
     assert len(once.evidence) == len(twice.evidence) == 2 + 1 + 2 + 2
-    assert factory.materialize_report_evidence(make_snapshot().model_copy(update={"report_metadata": {}})).evidence == \
-        make_snapshot().evidence
+    assert (
+        factory.materialize_report_evidence(make_snapshot().model_copy(update={"report_metadata": {}})).evidence == make_snapshot().evidence
+    )

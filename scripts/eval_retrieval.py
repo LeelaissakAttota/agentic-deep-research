@@ -187,9 +187,7 @@ def evaluate(directory: Path, *, dim: int = 256, measure_latency: bool = False) 
             }
             if graph is not None:
                 try:
-                    rankings["graphrag"] = timed(
-                        "graphrag", lambda: [h.chunk.chunk_id for h in graph.search(query, k=len(ids))]
-                    )
+                    rankings["graphrag"] = timed("graphrag", lambda: [h.chunk.chunk_id for h in graph.search(query, k=len(ids))])
                 except Exception as exc:  # noqa: BLE001 - keep the other modes measurable
                     skipped["graphrag"] = f"{type(exc).__name__}: {exc}"
                     graph = None
@@ -215,9 +213,7 @@ def evaluate(directory: Path, *, dim: int = 256, measure_latency: bool = False) 
         "k_values": list(K_VALUES),
         "modes": available,
         "metrics": summary,
-        "latency_ms_per_query": (
-            {mode: _avg(latency_ms[mode]) for mode in available} if measure_latency else {}
-        ),
+        "latency_ms_per_query": ({mode: _avg(latency_ms[mode]) for mode in available} if measure_latency else {}),
         "skipped": skipped,
         "per_query": per_query,
     }

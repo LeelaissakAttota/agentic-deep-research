@@ -21,7 +21,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from deep_research.core.agents.llm_support import (
-    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, wrap_untrusted,
+    AgentDecisionError,
+    UNTRUSTED_PREAMBLE,
+    ask_json,
+    clean_text,
+    wrap_untrusted,
 )
 from deep_research.models.model_gateway import ModelGateway
 
@@ -60,8 +64,13 @@ class Answer:
     retrieval: str = "overlap"  # "overlap" | "hybrid" | "hybrid+graph"
 
     def as_meta(self) -> dict[str, Any]:
-        return {"citations": self.citations, "supported": self.supported, "mode": self.mode, "reason": self.reason,
-                "retrieval": self.retrieval}
+        return {
+            "citations": self.citations,
+            "supported": self.supported,
+            "mode": self.mode,
+            "reason": self.reason,
+            "retrieval": self.retrieval,
+        }
 
 
 def terms(text: str) -> set[str]:
@@ -128,8 +137,9 @@ def retrieve(question: str, passages: list[Passage], k: int = 4) -> list[tuple[f
     return scored[:k]
 
 
-def hybrid_passages(question: str, report: dict[str, Any], rag: RagService, run_id: str,
-                    graph_note: list[str] | None = None) -> tuple[list[Passage], list[Passage]]:
+def hybrid_passages(
+    question: str, report: dict[str, Any], rag: RagService, run_id: str, graph_note: list[str] | None = None
+) -> tuple[list[Passage], list[Passage]]:
     """``(supported, all_ranked)`` passages from hybrid RAG over this report only (indexed on demand).
 
     With ``ADR_GRAPH_RAG=true`` the hits are expanded through knowledge-graph neighbours
@@ -150,8 +160,9 @@ def hybrid_passages(question: str, report: dict[str, Any], rag: RagService, run_
     return good, ranked
 
 
-def graph_expand(report: dict[str, Any], run_id: str, scored: list[tuple[float, Passage, bool]],
-                 backend: Any = None) -> tuple[list[tuple[float, Passage, bool]], str]:
+def graph_expand(
+    report: dict[str, Any], run_id: str, scored: list[tuple[float, Passage, bool]], backend: Any = None
+) -> tuple[list[tuple[float, Passage, bool]], str]:
     """Graph neighbours of the hybrid hits as extra ``(score, passage, supported)``; off unless ``ADR_GRAPH_RAG``.
 
     A neighbour counts as supported only when its seed hit passed the evidence gate. Any graph error
@@ -189,8 +200,7 @@ def graph_expand(report: dict[str, Any], run_id: str, scored: list[tuple[float, 
         return [], f"graph fallback: {type(exc).__name__}"
 
 
-def extractive_answer(question: str, report: dict[str, Any], rag: RagService | None = None,
-                      run_id: str | None = None) -> Answer:
+def extractive_answer(question: str, report: dict[str, Any], rag: RagService | None = None, run_id: str | None = None) -> Answer:
     """Offline answer: the best-supported cited passages from the report, or a refusal."""
     retrieval, note = "overlap", ""
     good: list[Passage] = []
@@ -209,16 +219,14 @@ def extractive_answer(question: str, report: dict[str, Any], rag: RagService | N
         good = [p for s, p in ranked if s >= MIN_SCORE and p.citations]
         seen = [p for _, p in ranked]
     if not good:
-        return Answer(REFUSAL, [], False, "refused", seen, reason=note or "no supporting evidence in report",
-                      retrieval=retrieval)
+        return Answer(REFUSAL, [], False, "refused", seen, reason=note or "no supporting evidence in report", retrieval=retrieval)
     picked = good[:2]
     lines = []
     for p in picked:
         text = _CITE.sub("", p.text).strip()
         lines.append(f"{text} {''.join(f'[{n}]' for n in p.citations)}")
     cites = sorted({n for p in picked for n in p.citations})
-    return Answer("According to the report: " + " ".join(lines), cites, True, "extractive", picked, reason=note,
-                  retrieval=retrieval)
+    return Answer("According to the report: " + " ".join(lines), cites, True, "extractive", picked, reason=note, retrieval=retrieval)
 
 
 def _prompt(question: str, passages: list[Passage]) -> str:
@@ -233,17 +241,24 @@ def _prompt(question: str, passages: list[Passage]) -> str:
     )
 
 
-async def answer_question(question: str, report: dict[str, Any], gateway: ModelGateway | None = None, *,
-                          timeout_seconds: float = 30.0, rag: RagService | None = None,
-                          run_id: str | None = None) -> Answer:
+async def answer_question(
+    question: str,
+    report: dict[str, Any],
+    gateway: ModelGateway | None = None,
+    *,
+    timeout_seconds: float = 30.0,
+    rag: RagService | None = None,
+    run_id: str | None = None,
+) -> Answer:
     """Grounded answer; the model is optional and its citations must come from the retrieved passages."""
     base = extractive_answer(question, report, rag, run_id)
     if gateway is None or not base.supported:
         return base
     allowed = {n for p in base.passages for n in p.citations}
     try:
-        reply, _ = await ask_json(gateway, _prompt(question, base.passages), max_tokens=400, timeout_seconds=timeout_seconds,
-                                  operation="followup")
+        reply, _ = await ask_json(
+            gateway, _prompt(question, base.passages), max_tokens=400, timeout_seconds=timeout_seconds, operation="followup"
+        )
     except AgentDecisionError as exc:
         base.reason = f"model fallback: {exc.reason}"
         return base
@@ -251,8 +266,7 @@ async def answer_question(question: str, report: dict[str, Any], gateway: ModelG
     cites = sorted({int(n) for n in reply.get("citations") or [] if isinstance(n, int) or str(n).isdigit()})
     cites = sorted(set(cites) | {n for m in _CITE.findall(text) for n in _numbers(m)})
     if reply.get("supported") is False:
-        return Answer(REFUSAL, [], False, "refused", base.passages, reason="model found no support",
-                      retrieval=base.retrieval)
+        return Answer(REFUSAL, [], False, "refused", base.passages, reason="model found no support", retrieval=base.retrieval)
     if not text or not cites or not set(cites) <= allowed:
         base.reason = "model fallback: uncited or out-of-report citations"
         return base
@@ -270,8 +284,9 @@ def build_chat_gateway(settings: Any) -> ModelGateway | None:
     return build_provider_gateway(settings, capability=ModelCapability.TEXT_GENERATION)
 
 
-async def ask_report(store: Any, run_id: str, question: str, report: dict[str, Any],
-                     gateway: ModelGateway | None = None, rag: RagService | None = None) -> Answer:
+async def ask_report(
+    store: Any, run_id: str, question: str, report: dict[str, Any], gateway: ModelGateway | None = None, rag: RagService | None = None
+) -> Answer:
     """Answer and record both turns in the report's chat history (``AssistantStore``)."""
     question = " ".join(question.split())[:1000]
     if not question:

@@ -70,9 +70,7 @@ def import_sessions(dst: ResearchSessionRepository, src_file: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Copy/export/import Agentic Deep Research research sessions (PostgreSQL only)"
-    )
+    parser = argparse.ArgumentParser(description="Copy/export/import Agentic Deep Research research sessions (PostgreSQL only)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("copy")
     c.add_argument("--from", dest="src", required=True, help="PostgreSQL URL or 'env'")

@@ -46,8 +46,15 @@ def test_kg_search_never_returns_another_tenants_chunk(pg_schema, pg_test_url: s
     if not PgVectorStore.available(engine) or not PgVectorStore.table_exists(engine):
         pytest.skip("pgvector not available in this test database")
     emb = HashingEmbedder(64)
-    settings = RagSettings(_env_file=None, enabled=True, embeddings="hashing", hashing_dim=64,  # type: ignore[call-arg]
-                           index="pgvector", kg=True, top_k=10)
+    settings = RagSettings(
+        _env_file=None,
+        enabled=True,
+        embeddings="hashing",
+        hashing_dim=64,  # type: ignore[call-arg]
+        index="pgvector",
+        kg=True,
+        top_k=10,
+    )
     store_a = PgVectorStore(engine, emb.name, "s", tenant_id="tenant-a")
     store_b = PgVectorStore(engine, emb.name, "s", tenant_id="tenant-b")
     a_chunks = [_chunk("a1", "Helios Labs develops the Aurora Cell."), _chunk("a2", "Aurora Cell is built in Norvik.")]

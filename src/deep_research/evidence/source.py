@@ -1,6 +1,7 @@
 """
 Source domain model.
 """
+
 from datetime import UTC, datetime
 from typing import Any, Optional
 from uuid import UUID, uuid4
@@ -12,6 +13,7 @@ class Source(BaseModel):
     """
     Represents the origin of information.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the source")
     url: Optional[HttpUrl] = Field(default=None, description="URL if the source is a web resource")
     title: Optional[str] = Field(default=None, description="Title or name of the source")

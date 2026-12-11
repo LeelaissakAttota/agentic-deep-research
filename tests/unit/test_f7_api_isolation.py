@@ -19,17 +19,13 @@ def test_authorization_carries_server_side_tenant_binding(monkeypatch):
     monkeypatch.setenv(api_tokens.SCOPED_TOKENS_ENV, f'{{"{token}": ["research:submit"]}}')
     monkeypatch.setenv(api_tokens.TENANT_IDENTITIES_ENV, f'{{"{token}": {{"tenant_id": "t1", "user_id": "u1"}}}}')
     registry = api_tokens.TokenRegistry.from_env()
-    result = api_tokens.authorize(
-        f"Bearer {token}", api_tokens.SCOPE_SUBMIT, registry=registry
-    )
+    result = api_tokens.authorize(f"Bearer {token}", api_tokens.SCOPE_SUBMIT, registry=registry)
     assert isinstance(result, api_tokens.Authorized)
     assert result.tenant is not None and result.tenant.tenant_id == "t1"
 
 
 def test_establish_tenant_context_rejects_switch_and_missing_membership(monkeypatch):
-    result = api_tokens.Authorized(
-        frozenset({api_tokens.SCOPE_SUBMIT}), tenant=api_tokens.TenantIdentity("t1", "u1")
-    )
+    result = api_tokens.Authorized(frozenset({api_tokens.SCOPE_SUBMIT}), tenant=api_tokens.TenantIdentity("t1", "u1"))
 
     def _build(engine, **kwargs):
         if kwargs.get("requested_tenant") == "t2":
@@ -47,9 +43,7 @@ def test_establish_tenant_context_rejects_switch_and_missing_membership(monkeypa
 
 
 def test_missing_user_binding_fails_closed():
-    result = api_tokens.Authorized(
-        frozenset({api_tokens.SCOPE_SUBMIT}), tenant=api_tokens.TenantIdentity("t1")
-    )
+    result = api_tokens.Authorized(frozenset({api_tokens.SCOPE_SUBMIT}), tenant=api_tokens.TenantIdentity("t1"))
     with pytest.raises(PermissionError):
         _establish_tenant_context({}, result)
 

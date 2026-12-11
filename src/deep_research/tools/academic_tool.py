@@ -42,7 +42,6 @@ _ATOM = {"a": "http://www.w3.org/2005/Atom"}
 Backend = Callable[[httpx.AsyncClient, str, int], Awaitable[list[dict[str, str]]]]
 
 
-
 logger = logging.getLogger(__name__)
 _LABELS = {"arxiv": "arXiv", "semantic_scholar": "Semantic Scholar", "openalex": "OpenAlex"}
 
@@ -67,8 +66,7 @@ def _items(response: httpx.Response, key: str, provider: str) -> list[dict[str, 
         raise ValueError(f"{provider}: '{key}' is not a list")
     good = [i for i in items if isinstance(i, dict)]
     if len(good) < len(items):
-        logger.warning("%s: skipped %d malformed result item(s)", _LABELS.get(provider, provider),
-                       len(items) - len(good))
+        logger.warning("%s: skipped %d malformed result item(s)", _LABELS.get(provider, provider), len(items) - len(good))
         if not good:
             raise ValueError(f"{provider}: no well-formed result items")
     return good
@@ -77,8 +75,15 @@ def _items(response: httpx.Response, key: str, provider: str) -> list[dict[str, 
 class AcademicSearchTool(Tool):
     """Search scholarly literature through free, keyless APIs."""
 
-    def __init__(self, *, provider: str = "auto", http_client: httpx.AsyncClient | None = None,
-                 timeout: float = 15.0, retry_delay: float | None = None, min_relevance: float = 0.34) -> None:
+    def __init__(
+        self,
+        *,
+        provider: str = "auto",
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        retry_delay: float | None = None,
+        min_relevance: float = 0.34,
+    ) -> None:
         if provider != "auto" and provider not in PROVIDERS:
             raise ValueError(f"Unsupported academic provider: {provider}")
         self.provider = provider
@@ -94,11 +99,17 @@ class AcademicSearchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=ACADEMIC_TOOL_ID, name="Academic Search",
+            identifier=ACADEMIC_TOOL_ID,
+            name="Academic Search",
             description="Search papers on arXiv, Semantic Scholar and OpenAlex (keyless).",
-            modality=Modality.ACADEMIC, capabilities=[ToolCapability.SEARCH],
-            input_schema=SourceSearchInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="HIGH",
+            modality=Modality.ACADEMIC,
+            capabilities=[ToolCapability.SEARCH],
+            input_schema=SourceSearchInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="HIGH",
             metadata={"providers": list(PROVIDERS), "source_type": "academic"},
         )
 
@@ -112,8 +123,7 @@ class AcademicSearchTool(Tool):
         except ValueError as exc:
             return fail(ACADEMIC_TOOL_ID, start, str(exc), "invalid_input")
         names = list(PROVIDERS) if self.provider == "auto" else [self.provider]
-        backends: dict[str, Backend] = {"arxiv": self._arxiv, "semantic_scholar": self._semantic_scholar,
-                                        "openalex": self._openalex}
+        backends: dict[str, Backend] = {"arxiv": self._arxiv, "semantic_scholar": self._semantic_scholar, "openalex": self._openalex}
         client = self._client or httpx.AsyncClient(follow_redirects=True)
         errors: dict[str, str] = {}
         merged: list[dict[str, str]] = []
@@ -128,19 +138,18 @@ class AcademicSearchTool(Tool):
             if self._client is None:
                 await client.aclose()
         if len(errors) == len(names):
-            return fail(ACADEMIC_TOOL_ID, start, "All academic providers failed.", "all_providers_failed",
-                        provider_errors=errors)
+            return fail(ACADEMIC_TOOL_ID, start, "All academic providers failed.", "all_providers_failed", provider_errors=errors)
         results = _dedupe(filter_relevant(query, merged, self._min_relevance), limit)
         used = ",".join(n for n in names if n not in errors)
         return ok(ACADEMIC_TOOL_ID, start, results, used, errors)
 
     async def _get(self, client: httpx.AsyncClient, url: str, params: dict[str, Any]) -> httpx.Response:
-        return await get_with_backoff(client, url, params=params, headers={"User-Agent": USER_AGENT},
-                                      timeout=self._timeout, base_delay=self._retry_delay)
+        return await get_with_backoff(
+            client, url, params=params, headers={"User-Agent": USER_AGENT}, timeout=self._timeout, base_delay=self._retry_delay
+        )
 
     async def _arxiv(self, client: httpx.AsyncClient, query: str, limit: int) -> list[dict[str, str]]:
-        response = await self._get(client, ARXIV_URL, {"search_query": f"all:{query}", "start": 0,
-                                                       "max_results": limit})
+        response = await self._get(client, ARXIV_URL, {"search_query": f"all:{query}", "start": 0, "max_results": limit})
         root = ET.fromstring(response.text)  # noqa: S314 - see import note
         rows = []
         for entry in root.findall("a:entry", _ATOM):
@@ -149,17 +158,27 @@ class AcademicSearchTool(Tool):
                 continue
             abstract = entry.findtext("a:summary", "", _ATOM)
             authors = [a.findtext("a:name", "", _ATOM) for a in entry.findall("a:author", _ATOM)]
-            rows.append(hit(title=entry.findtext("a:title", "", _ATOM), url=url, snippet=abstract,
-                            content=abstract, source_type="academic", provider="arxiv",
-                            authors=", ".join(a for a in authors[:6] if a),
-                            year=(entry.findtext("a:published", "", _ATOM) or "")[:4],
-                            arxiv_id=url.rsplit("/abs/", 1)[-1] if "/abs/" in url else ""))
+            rows.append(
+                hit(
+                    title=entry.findtext("a:title", "", _ATOM),
+                    url=url,
+                    snippet=abstract,
+                    content=abstract,
+                    source_type="academic",
+                    provider="arxiv",
+                    authors=", ".join(a for a in authors[:6] if a),
+                    year=(entry.findtext("a:published", "", _ATOM) or "")[:4],
+                    arxiv_id=url.rsplit("/abs/", 1)[-1] if "/abs/" in url else "",
+                )
+            )
         return rows
 
     async def _semantic_scholar(self, client: httpx.AsyncClient, query: str, limit: int) -> list[dict[str, str]]:
-        response = await self._get(client, SEMANTIC_SCHOLAR_URL, {
-            "query": query, "limit": limit,
-            "fields": "title,url,abstract,year,authors,venue,externalIds,citationCount"})
+        response = await self._get(
+            client,
+            SEMANTIC_SCHOLAR_URL,
+            {"query": query, "limit": limit, "fields": "title,url,abstract,year,authors,venue,externalIds,citationCount"},
+        )
         rows = []
         for paper in _items(response, "data", "semantic_scholar"):
             ext = paper.get("externalIds") or {}
@@ -167,12 +186,22 @@ class AcademicSearchTool(Tool):
             if not url:
                 continue
             abstract = paper.get("abstract") or ""
-            rows.append(hit(title=paper.get("title") or "", url=url, snippet=abstract, content=abstract,
-                            source_type="academic", provider="semantic_scholar",
-                            authors=", ".join(str(a.get("name")) for a in (paper.get("authors") or [])[:6]),
-                            year=str(paper.get("year") or ""), venue=paper.get("venue") or "",
-                            doi=ext.get("DOI") or "", arxiv_id=ext.get("ArXiv") or "",
-                            citation_count=str(paper.get("citationCount") or "")))
+            rows.append(
+                hit(
+                    title=paper.get("title") or "",
+                    url=url,
+                    snippet=abstract,
+                    content=abstract,
+                    source_type="academic",
+                    provider="semantic_scholar",
+                    authors=", ".join(str(a.get("name")) for a in (paper.get("authors") or [])[:6]),
+                    year=str(paper.get("year") or ""),
+                    venue=paper.get("venue") or "",
+                    doi=ext.get("DOI") or "",
+                    arxiv_id=ext.get("ArXiv") or "",
+                    citation_count=str(paper.get("citationCount") or ""),
+                )
+            )
         return rows
 
     async def _openalex(self, client: httpx.AsyncClient, query: str, limit: int) -> list[dict[str, str]]:
@@ -186,15 +215,22 @@ class AcademicSearchTool(Tool):
             if not url.startswith("http"):
                 continue
             abstract = _inverted_abstract(work.get("abstract_inverted_index"))
-            authors = [str((a.get("author") or {}).get("display_name") or "")
-                       for a in (work.get("authorships") or [])[:6]]
-            rows.append(hit(title=work.get("display_name") or work.get("title") or "", url=url, snippet=abstract,
-                            content=abstract, source_type="academic", provider="openalex",
-                            authors=", ".join(a for a in authors if a),
-                            year=str(work.get("publication_year") or ""),
-                            venue=str(((location.get("source") or {}).get("display_name")) or ""),
-                            doi=doi.replace("https://doi.org/", ""),
-                            citation_count=str(work.get("cited_by_count") or "")))
+            authors = [str((a.get("author") or {}).get("display_name") or "") for a in (work.get("authorships") or [])[:6]]
+            rows.append(
+                hit(
+                    title=work.get("display_name") or work.get("title") or "",
+                    url=url,
+                    snippet=abstract,
+                    content=abstract,
+                    source_type="academic",
+                    provider="openalex",
+                    authors=", ".join(a for a in authors if a),
+                    year=str(work.get("publication_year") or ""),
+                    venue=str(((location.get("source") or {}).get("display_name")) or ""),
+                    doi=doi.replace("https://doi.org/", ""),
+                    citation_count=str(work.get("cited_by_count") or ""),
+                )
+            )
         return rows
 
 

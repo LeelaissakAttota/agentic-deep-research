@@ -79,6 +79,7 @@ The OCR interface is optional and pluggable:
 class OcrAdapter(Protocol):
     name: str
     version: str | None
+
     def available(self) -> bool: ...
     def ocr_image(self, data: bytes, page: int) -> OcrPageResult | None: ...
 ```

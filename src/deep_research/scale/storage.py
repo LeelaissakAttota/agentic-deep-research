@@ -87,8 +87,14 @@ class LocalArtifactStore:
                 key = path.relative_to(self.root).as_posix()
                 if key.startswith(prefix):
                     stat = path.stat()
-                    out.append({"key": key, "size": stat.st_size, "store": self.name,
-                                "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()})
+                    out.append(
+                        {
+                            "key": key,
+                            "size": stat.st_size,
+                            "store": self.name,
+                            "modified": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                        }
+                    )
         return out
 
 
@@ -97,8 +103,9 @@ class S3ArtifactStore:
 
     name = "s3"
 
-    def __init__(self, bucket: str, *, prefix: str = "", client: Any = None, create_bucket: bool = True,
-                 fallback: LocalArtifactStore | None = None) -> None:
+    def __init__(
+        self, bucket: str, *, prefix: str = "", client: Any = None, create_bucket: bool = True, fallback: LocalArtifactStore | None = None
+    ) -> None:
         self.bucket = bucket
         self.fallback = fallback
         self.prefix = safe_key(prefix.strip("/")) + "/" if prefix.strip("/") else ""
@@ -117,18 +124,17 @@ class S3ArtifactStore:
             region_name=scale.s3_region,
             aws_access_key_id=scale.secret("s3_access_key") or None,
             aws_secret_access_key=scale.secret("s3_secret_key") or None,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"},
-                          connect_timeout=3, read_timeout=30, retries={"max_attempts": 2}),
+            config=Config(
+                signature_version="s3v4", s3={"addressing_style": "path"}, connect_timeout=3, read_timeout=30, retries={"max_attempts": 2}
+            ),
         )
-        return cls(scale.s3_bucket, prefix=scale.s3_prefix, client=client,
-                   fallback=LocalArtifactStore(Path(scale.artifacts_dir)))
+        return cls(scale.s3_bucket, prefix=scale.s3_prefix, client=client, fallback=LocalArtifactStore(Path(scale.artifacts_dir)))
 
     def _degrade(self, op: str, exc: Exception) -> LocalArtifactStore:
         """Log (exception type only - messages can embed endpoint credentials) and return the local fallback."""
         if self.fallback is None:
             raise exc
-        logger.warning("S3 artifact %s failed (%s); falling back to local store at %s",
-                       op, type(exc).__name__, self.fallback.root)
+        logger.warning("S3 artifact %s failed (%s); falling back to local store at %s", op, type(exc).__name__, self.fallback.root)
         return self.fallback
 
     def _ensure_bucket(self) -> None:
@@ -176,8 +182,14 @@ class S3ArtifactStore:
             page = self.client.list_objects_v2(**kw)
             for item in page.get("Contents", []):
                 modified = item.get("LastModified")
-                out.append({"key": str(item["Key"])[len(self.prefix):], "size": int(item.get("Size", 0)), "store": self.name,
-                            "modified": modified.isoformat() if hasattr(modified, "isoformat") else str(modified or "")})
+                out.append(
+                    {
+                        "key": str(item["Key"])[len(self.prefix) :],
+                        "size": int(item.get("Size", 0)),
+                        "store": self.name,
+                        "modified": modified.isoformat() if hasattr(modified, "isoformat") else str(modified or ""),
+                    }
+                )
             if not page.get("IsTruncated"):
                 break
             token = page.get("NextContinuationToken")
@@ -205,8 +217,10 @@ def build_artifact_store(scale: ScaleSettings | None = None, tenant_id: str | No
         try:
             return S3ArtifactStore.from_settings(s)
         except ImportError:
-            logger.warning("ADR_S3_BUCKET is set but boto3 is not installed (pip install '.[scale]'); "
-                           "using local artifact store at %s", s.artifacts_dir)
+            logger.warning(
+                "ADR_S3_BUCKET is set but boto3 is not installed (pip install '.[scale]'); using local artifact store at %s",
+                s.artifacts_dir,
+            )
     base = Path(s.artifacts_dir)
     if tenant_id:
         base = base / "tenant" / tenant_id

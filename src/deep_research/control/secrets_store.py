@@ -22,9 +22,7 @@ _MAX_VALUE = 4096
 
 
 def default_config_dir(app: str) -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or (
-        os.environ.get("APPDATA") if os.name == "nt" else None
-    )
+    base = os.environ.get("XDG_CONFIG_HOME") or (os.environ.get("APPDATA") if os.name == "nt" else None)
     root = Path(base) if base else Path.home() / ".config"
     return root / app
 
@@ -76,10 +74,7 @@ class SecretStore:
     def masked(self) -> dict[str, dict[str, object]]:
         with self._lock:
             data = self._load()
-        return {
-            name: {"configured": bool(data.get(name)), "masked": mask(data.get(name, ""))}
-            for name in sorted(self._allowed)
-        }
+        return {name: {"configured": bool(data.get(name)), "masked": mask(data.get(name, ""))} for name in sorted(self._allowed)}
 
     def set(self, name: str, value: str) -> None:
         if name not in self._allowed or not _NAME_RE.match(name):

@@ -13,8 +13,7 @@ DEFAULT_MAX_CONNECTIONS = 20
 DEFAULT_MAX_KEEPALIVE = 10
 
 
-def client_limits(max_connections: int = DEFAULT_MAX_CONNECTIONS,
-                  max_keepalive: int = DEFAULT_MAX_KEEPALIVE) -> httpx.Limits:
+def client_limits(max_connections: int = DEFAULT_MAX_CONNECTIONS, max_keepalive: int = DEFAULT_MAX_KEEPALIVE) -> httpx.Limits:
     """Return bounded connection-pool limits; invalid values fall back to defaults."""
     return httpx.Limits(
         max_connections=max_connections if max_connections > 0 else DEFAULT_MAX_CONNECTIONS,
@@ -25,9 +24,14 @@ def client_limits(max_connections: int = DEFAULT_MAX_CONNECTIONS,
 class ManagedAsyncClient:
     """Lazily creates or wraps one async client and owns only clients it creates."""
 
-    def __init__(self, *, client: httpx.AsyncClient | None = None, timeout: float = 60.0,
-                 max_connections: int = DEFAULT_MAX_CONNECTIONS,
-                 max_keepalive: int = DEFAULT_MAX_KEEPALIVE) -> None:
+    def __init__(
+        self,
+        *,
+        client: httpx.AsyncClient | None = None,
+        timeout: float = 60.0,
+        max_connections: int = DEFAULT_MAX_CONNECTIONS,
+        max_keepalive: int = DEFAULT_MAX_KEEPALIVE,
+    ) -> None:
         self._external = client
         self._owned: httpx.AsyncClient | None = None
         self._timeout = timeout

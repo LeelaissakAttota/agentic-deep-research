@@ -8,9 +8,11 @@ from deep_research.export import FORMATS, chart_png, export_filename, export_rep
 REPORT = {
     "title": "Research Report: Do coral reefs recover?",
     "content": "## Findings\n\nReefs **can** recover in 10-15 years [1].\n\n- Bleaching 2024 [2]\n\n"
-               "| Area | Effect |\n|---|---|\n| GBR | severe [1] |\n\n## Sources\n\n1. x\n",
-    "citations": [{"number": 1, "url": "https://www.noaa.gov/a", "title": "NOAA"},
-                  {"number": 2, "url": "https://example.org/b", "title": "Blog"}],
+    "| Area | Effect |\n|---|---|\n| GBR | severe [1] |\n\n## Sources\n\n1. x\n",
+    "citations": [
+        {"number": 1, "url": "https://www.noaa.gov/a", "title": "NOAA"},
+        {"number": 2, "url": "https://example.org/b", "title": "Blog"},
+    ],
     "claim_scores": [{"text": "Reefs can recover in 10-15 years [1].", "confidence": 0.82}],
     "models_used": ["free/model:free"],
 }
@@ -50,12 +52,23 @@ def test_docx_and_pptx_contain_report_text() -> None:
 def test_saved_charts_become_coloured_images_in_exports() -> None:
     pytest.importorskip("fpdf")
     pytest.importorskip("docx")
-    report = {**REPORT, "charts": [
-        {"id": "verification", "title": "Claim verification verdicts", "unit": "claims",
-         "data": [{"label": "Supported", "value": 7}, {"label": "Unverified", "value": 52}]},
-        {"id": "domains", "title": "Sources by domain", "unit": "sources",
-         "data": [{"label": "doi.org", "value": 13}, {"label": "arxiv.org", "value": 1}]},
-    ]}
+    report = {
+        **REPORT,
+        "charts": [
+            {
+                "id": "verification",
+                "title": "Claim verification verdicts",
+                "unit": "claims",
+                "data": [{"label": "Supported", "value": 7}, {"label": "Unverified", "value": 52}],
+            },
+            {
+                "id": "domains",
+                "title": "Sources by domain",
+                "unit": "sources",
+                "data": [{"label": "doi.org", "value": 13}, {"label": "arxiv.org", "value": 1}],
+            },
+        ],
+    }
     doc = parse(report)
     assert len(doc.charts) == 2
     png = chart_png(doc.charts[0])
@@ -70,12 +83,17 @@ def test_advisory_pie_donut_charts_and_bad_values() -> None:
     report = {
         **REPORT,
         "verification": {"counts": {"supported": 7, "unverified": 52}},
-        "source_credibility": {"summary": {"sources_reviewed": 20, "well_supported": 15,
-                                           "limited": 0, "insufficient_metadata": 5}},
+        "source_credibility": {"summary": {"sources_reviewed": 20, "well_supported": 15, "limited": 0, "insufficient_metadata": 5}},
         "freshness": {"summary": {"fresh": 5, "stale": 10, "undated": 5}},
         "grounding": {"summary": {"supported": 6, "contradicted": 4, "unverified": 25}},
-        "charts": [{"id": "section_citations", "title": "Citations per section", "unit": "citations",
-                    "data": [{"label": "A", "value": 3}, {"label": "B", "value": 7}]}],
+        "charts": [
+            {
+                "id": "section_citations",
+                "title": "Citations per section",
+                "unit": "citations",
+                "data": [{"label": "A", "value": 3}, {"label": "B", "value": 7}],
+            }
+        ],
     }
     doc = parse(report)
     kinds = {c.get("kind") for c in doc.charts}
@@ -98,10 +116,13 @@ def test_image_is_embedded_and_video_keeps_only_its_link() -> None:
     buf = io.BytesIO()
     Image.new("RGB", (40, 40), (200, 30, 30)).save(buf, format="PNG")
     data_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-    report = {**REPORT, "attachments": [
-        {"kind": "image", "name": "evidence.png", "data": data_url},
-        {"kind": "video", "name": "walkthrough.mp4", "url": "https://example.org/walkthrough.mp4"},
-    ]}
+    report = {
+        **REPORT,
+        "attachments": [
+            {"kind": "image", "name": "evidence.png", "data": data_url},
+            {"kind": "video", "name": "walkthrough.mp4", "url": "https://example.org/walkthrough.mp4"},
+        ],
+    }
     doc = parse(report)
     assert len(doc.images) == 1 and doc.images[0][0] == "evidence.png"
     assert doc.media_notes and "https://example.org/walkthrough.mp4" in doc.media_notes[0]
@@ -121,8 +142,10 @@ def test_json_markdown_and_names() -> None:
 def test_pdf_safe_text_maps_emoji_to_labels():
     from deep_research.export import pdf_safe_text
 
-    assert pdf_safe_text("✅ supported, 🟡 partial, ❌ contradicted, ⚪ unsupported") == \
-        "[OK] supported, [~] partial, [X] contradicted, [?] unsupported"
+    assert (
+        pdf_safe_text("✅ supported, 🟡 partial, ❌ contradicted, ⚪ unsupported")
+        == "[OK] supported, [~] partial, [X] contradicted, [?] unsupported"
+    )
     assert pdf_safe_text("Café 🦄 naïve — ok") == "Café naïve — ok"
 
 

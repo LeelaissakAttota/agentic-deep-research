@@ -108,13 +108,16 @@ def test_supported_formats_include_wav_mp3_m4a() -> None:
     assert formats["status_if_unsupported"] == UNSUPPORTED_MEDIA
 
 
-@pytest.mark.parametrize("name, kind", [
-    ("speech.wav", "audio"),
-    ("speech.mp3", "audio"),
-    ("speech.m4a", "audio"),
-    ("video_with_audio.mp4", "video"),
-    ("silent_video.mp4", "video"),
-])
+@pytest.mark.parametrize(
+    "name, kind",
+    [
+        ("speech.wav", "audio"),
+        ("speech.mp3", "audio"),
+        ("speech.m4a", "audio"),
+        ("video_with_audio.mp4", "video"),
+        ("silent_video.mp4", "video"),
+    ],
+)
 def test_suffix_and_is_supported(name: str, kind: str) -> None:
     path = _fixture(name)
     assert suffix_kind(path) == kind
@@ -130,13 +133,16 @@ def test_unsupported_extension_is_rejected() -> None:
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffprobe not installed")
-@pytest.mark.parametrize("name, expected", [
-    ("speech.wav", 3.0),
-    ("speech.mp3", 3.0),
-    ("speech.m4a", 3.0),
-    ("video_with_audio.mp4", 3.0),
-    ("long.wav", 24.0),
-])
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("speech.wav", 3.0),
+        ("speech.mp3", 3.0),
+        ("speech.m4a", 3.0),
+        ("video_with_audio.mp4", 3.0),
+        ("long.wav", 24.0),
+    ],
+)
 def test_metadata_and_duration_measured(name: str, expected: float) -> None:
     meta = probe_media(_fixture(name))
     assert meta.status == "ok"
@@ -208,8 +214,9 @@ def test_speech_with_scripted_transcript_is_timestamped() -> None:
 def test_unsupported_language_status_is_honest() -> None:
     from deep_research.audio_video_ingest.models import ASR_UNSUPPORTED_LANGUAGE
 
-    result = AsrResult(status=ASR_UNSUPPORTED_LANGUAGE, unsupported_language=True,
-                       reason="engine: language not supported", engine="scripted")
+    result = AsrResult(
+        status=ASR_UNSUPPORTED_LANGUAGE, unsupported_language=True, reason="engine: language not supported", engine="scripted"
+    )
     assert result.unsupported_language
     assert not result.has_text
 
@@ -230,10 +237,8 @@ def test_diarization_not_requested() -> None:
 
 
 def test_apply_diarization_assigns_speaker_by_overlap() -> None:
-    turns = (SpeakerTurn(start=0.0, end=1.0, speaker="spk_1"),
-             SpeakerTurn(start=1.0, end=2.0, speaker="spk_2"))
-    segments = (TranscriptSegment(start=0.1, end=0.9, text="first"),
-                TranscriptSegment(start=1.1, end=1.9, text="second"))
+    turns = (SpeakerTurn(start=0.0, end=1.0, speaker="spk_1"), SpeakerTurn(start=1.0, end=2.0, speaker="spk_2"))
+    segments = (TranscriptSegment(start=0.1, end=0.9, text="first"), TranscriptSegment(start=1.1, end=1.9, text="second"))
     diar = diarize(_fixture("speech.wav"), ScriptedDiarizationAdapter(turns))
     assert diar.status == DIARIZATION_OK
     applied = apply_diarization(segments, diar)
@@ -242,8 +247,7 @@ def test_apply_diarization_assigns_speaker_by_overlap() -> None:
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
 def test_multi_speaker_scripted_diarization_reaches_timeline() -> None:
-    turns = (SpeakerTurn(start=0.0, end=2.0, speaker="spk_1"),
-             SpeakerTurn(start=2.0, end=4.0, speaker="spk_2"))
+    turns = (SpeakerTurn(start=0.0, end=2.0, speaker="spk_1"), SpeakerTurn(start=2.0, end=4.0, speaker="spk_2"))
     result = ingest_audio(
         _fixture("multi_speaker.wav"),
         asr_adapter=ScriptedAsrAdapter(_scripted_result()),
@@ -366,9 +370,14 @@ def test_slide_text_uses_fv08_ocr_adapter() -> None:
             return True
 
         def ocr_image(self, data: bytes, page: int) -> OcrPageResult:
-            return OcrPageResult(page=page, lines=(OcrLine(text="SLIDE ALPHA", bbox=None, confidence=0.9),),
-                                 engine_name="scripted-ocr", engine_version="1.0",
-                                 mean_confidence=0.9, coords_available=False)
+            return OcrPageResult(
+                page=page,
+                lines=(OcrLine(text="SLIDE ALPHA", bbox=None, confidence=0.9),),
+                engine_name="scripted-ocr",
+                engine_version="1.0",
+                mean_confidence=0.9,
+                coords_available=False,
+            )
 
     slide = slide_text_for_frame("rec-1", frame, ScriptedOcr(), source_file="video.mp4")
     assert slide.text == "SLIDE ALPHA"
@@ -400,8 +409,7 @@ def test_visual_description_uses_provided_adapter() -> None:
         def describe(self, data: bytes, page: int, bbox: object) -> str:
             return "a synthetic chart"
 
-    visual = visual_description_for_frame("rec-1", FrameSample(timestamp=2.0, image_bytes=b"x"),
-                                          ScriptedUnderstander())  # type: ignore[arg-type]
+    visual = visual_description_for_frame("rec-1", FrameSample(timestamp=2.0, image_bytes=b"x"), ScriptedUnderstander())  # type: ignore[arg-type]
     assert visual.description == "a synthetic chart"
     assert visual.status == "described"
 
@@ -427,8 +435,7 @@ def test_citation_includes_exact_timestamp() -> None:
 
 
 def test_timeline_and_chunks_keep_exact_timestamps_and_provenance() -> None:
-    entries = transcript_entries("rec-1", "video.mp4", _scripted_result().segments,
-                                 engine="scripted", engine_version="1.0")
+    entries = transcript_entries("rec-1", "video.mp4", _scripted_result().segments, engine="scripted", engine_version="1.0")
     timeline = build_timeline("rec-1", "video.mp4", transcript_entries_=entries)
     assert timeline.recording_id == "rec-1"
     assert [e.start for e in timeline.entries] == [0.0, 1.2]
@@ -451,11 +458,26 @@ def test_timeline_and_chunks_keep_exact_timestamps_and_provenance() -> None:
 def test_unified_timeline_entry_has_all_provenance_fields() -> None:
     from deep_research.audio_video_ingest.models import SlideText, VisualDescription
 
-    slide = SlideText(recording_id="rec-1", frame_ts=2.5, source_file="video.mp4", text="SLIDE",
-                      ocr_status="used", engine="ocr", engine_version="1.0", segment=0)
-    visual = VisualDescription(recording_id="rec-1", frame_ts=2.5, source_file="video.mp4",
-                               description="a chart", status="described", adapter="vision",
-                               engine_version="1.0", segment=0)
+    slide = SlideText(
+        recording_id="rec-1",
+        frame_ts=2.5,
+        source_file="video.mp4",
+        text="SLIDE",
+        ocr_status="used",
+        engine="ocr",
+        engine_version="1.0",
+        segment=0,
+    )
+    visual = VisualDescription(
+        recording_id="rec-1",
+        frame_ts=2.5,
+        source_file="video.mp4",
+        description="a chart",
+        status="described",
+        adapter="vision",
+        engine_version="1.0",
+        segment=0,
+    )
     timeline = build_timeline("rec-1", "video.mp4", slides=(slide,), visuals=(visual,))
     frame_entries = [e for e in timeline.entries if e.kind in ("slide_text", "visual_description")]
     assert len(frame_entries) == 2
@@ -472,10 +494,8 @@ def test_unified_timeline_entry_has_all_provenance_fields() -> None:
 
 
 def test_chunks_are_retrievable_fv08_blocks() -> None:
-    entries = transcript_entries("rec-1", "video.mp4", _scripted_result().segments,
-                                 engine="scripted", engine_version="1.0")
-    result = ingest_video(_fixture("speech.wav"), asr_adapter=ScriptedAsrAdapter(_scripted_result())) \
-        if HAS_FFMPEG else None
+    entries = transcript_entries("rec-1", "video.mp4", _scripted_result().segments, engine="scripted", engine_version="1.0")
+    result = ingest_video(_fixture("speech.wav"), asr_adapter=ScriptedAsrAdapter(_scripted_result())) if HAS_FFMPEG else None
     if result is not None:
         assert result.blocks
         assert all(block.doc_id == result.recording_id for block in result.blocks)

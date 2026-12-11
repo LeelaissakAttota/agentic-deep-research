@@ -84,8 +84,10 @@ class ApiTranscriber:
 
     def __init__(self, settings: MediaSettings, client: httpx.Client | None = None) -> None:
         if not is_free_endpoint(settings.api_base, settings.api_model):
-            raise MediaError("ADR_MEDIA_API_BASE must be a local server or ADR_MEDIA_API_MODEL a ':free' model "
-                             "(paid transcription APIs are not used).", "paid_endpoint_refused")
+            raise MediaError(
+                "ADR_MEDIA_API_BASE must be a local server or ADR_MEDIA_API_MODEL a ':free' model (paid transcription APIs are not used).",
+                "paid_endpoint_refused",
+            )
         self.settings = settings
         self.client = client
         self.name = f"api:{settings.api_model}"

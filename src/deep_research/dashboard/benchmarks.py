@@ -23,9 +23,7 @@ SUITE_LABELS: dict[str, str] = {
 }
 SUITE_ORDER: dict[str, int] = {name: index for index, name in enumerate(SUITE_LABELS)}
 TOP_LEVEL_KEYS = frozenset({"suite", "generated_at", "git_sha", "env", "results"})
-ROW_KEYS = frozenset(
-    {"capability", "metric", "value", "unit", "higher_is_better", "fixture", "status", "reason"}
-)
+ROW_KEYS = frozenset({"capability", "metric", "value", "unit", "higher_is_better", "fixture", "status", "reason"})
 VALID_STATUSES = frozenset({"measured", "skipped"})
 DEFAULT_RESULTS_DIR = Path(__file__).resolve().parents[3] / "docs" / "benchmarks" / "results"
 

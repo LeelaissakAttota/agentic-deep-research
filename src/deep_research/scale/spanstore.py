@@ -35,8 +35,9 @@ def safe_run_id(run_id: str) -> str:
 
 
 class SpanStore:
-    def __init__(self, directory: str | Path, fmt: str = "postgres", *, max_age_days: float = 0.0, max_runs: int = 0,
-                 prune_interval: float = 3600.0) -> None:
+    def __init__(
+        self, directory: str | Path, fmt: str = "postgres", *, max_age_days: float = 0.0, max_runs: int = 0, prune_interval: float = 3600.0
+    ) -> None:
         if fmt not in ("postgres", "jsonl"):
             raise ValueError("trace store format must be postgres or jsonl")
         self.dir = Path(directory)  # legacy logical store key, not a database file
@@ -65,7 +66,7 @@ class SpanStore:
         with self._lock:
             ages = self._run_ages()
             newest = sorted(ages, key=lambda r: (-ages[r], r))
-            drop = set(newest[self.max_runs:]) if self.max_runs else set()
+            drop = set(newest[self.max_runs :]) if self.max_runs else set()
             if self.max_age_days:
                 drop |= {r for r, t in ages.items() if now - t > self.max_age_days * 86400}
             if not drop:
@@ -110,8 +111,19 @@ class SpanStore:
                         "start_ns=excluded.start_ns, end_ns=excluded.end_ns, status=excluded.status, "
                         "error=excluded.error, attrs=excluded.attrs",
                         [
-                            (r["run_id"], r["trace_id"], r["span_id"], r["parent_id"], r["name"], r["start_ns"],
-                             r["end_ns"], r["status"], r["error"], json.dumps(r["attrs"], sort_keys=True)) for r in rows
+                            (
+                                r["run_id"],
+                                r["trace_id"],
+                                r["span_id"],
+                                r["parent_id"],
+                                r["name"],
+                                r["start_ns"],
+                                r["end_ns"],
+                                r["status"],
+                                r["error"],
+                                json.dumps(r["attrs"], sort_keys=True),
+                            )
+                            for r in rows
                         ],
                     )
             else:
@@ -128,7 +140,8 @@ class SpanStore:
             with self._connect() as db:
                 recs = db.execute(
                     "SELECT run_id, trace_id, span_id, parent_id, name, start_ns, end_ns, status, error, "
-                    "attrs FROM spans WHERE run_id = ? ORDER BY start_ns", (str(run_id),)
+                    "attrs FROM spans WHERE run_id = ? ORDER BY start_ns",
+                    (str(run_id),),
                 ).fetchall()
             for rec in recs:
                 keys = ("run_id", "trace_id", "span_id", "parent_id", "name", "start_ns", "end_ns", "status", "error")
@@ -163,10 +176,18 @@ def span_row(span: Any) -> dict[str, Any] | None:
     status = getattr(span, "status", None)
     code = getattr(getattr(status, "status_code", None), "name", "UNSET")
     error = _clean(str(attrs.get("error.type") or (getattr(status, "description", None) or ""))) if code == "ERROR" else ""
-    return {"run_id": str(run_id), "trace_id": f"{ctx.trace_id:032x}", "span_id": f"{ctx.span_id:016x}",
-            "parent_id": f"{parent.span_id:016x}" if parent is not None else "", "name": _clean(str(span.name)),
-            "start_ns": int(span.start_time or 0), "end_ns": int(span.end_time or span.start_time or 0),
-            "status": code, "error": error[:200], "attrs": attrs}
+    return {
+        "run_id": str(run_id),
+        "trace_id": f"{ctx.trace_id:032x}",
+        "span_id": f"{ctx.span_id:016x}",
+        "parent_id": f"{parent.span_id:016x}" if parent is not None else "",
+        "name": _clean(str(span.name)),
+        "start_ns": int(span.start_time or 0),
+        "end_ns": int(span.end_time or span.start_time or 0),
+        "status": code,
+        "error": error[:200],
+        "attrs": attrs,
+    }
 
 
 def make_processor(store: SpanStore) -> Any:
@@ -240,8 +261,18 @@ def waterfall(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
         start, end = int(s["start_ns"]), max(int(s["end_ns"]), int(s["start_ns"]))
         attrs = {k: v for k, v in (s.get("attrs") or {}).items() if k != RUN_ATTR}
         label = str(attrs.get("adr.agent") or attrs.get("adr.tool") or "")
-        rows.append({"name": s["name"], "label": label, "depth": depth(s), "start_ms": (start - t0) / 1e6,
-                     "duration_ms": (end - start) / 1e6, "offset_pct": 100 * (start - t0) / total,
-                     "width_pct": max(100 * (end - start) / total, 0.4), "error": s.get("error") or "",
-                     "status": s.get("status") or "UNSET", "attrs": attrs})
+        rows.append(
+            {
+                "name": s["name"],
+                "label": label,
+                "depth": depth(s),
+                "start_ms": (start - t0) / 1e6,
+                "duration_ms": (end - start) / 1e6,
+                "offset_pct": 100 * (start - t0) / total,
+                "width_pct": max(100 * (end - start) / total, 0.4),
+                "error": s.get("error") or "",
+                "status": s.get("status") or "UNSET",
+                "attrs": attrs,
+            }
+        )
     return rows

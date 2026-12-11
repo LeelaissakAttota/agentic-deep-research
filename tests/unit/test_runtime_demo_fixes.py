@@ -78,7 +78,11 @@ async def test_step_approval_wait_is_excluded_from_wall_clock() -> None:
     harness = ExecutionHarness(_limits(max_research_time_seconds=10.0), monotonic=clock)
     harness.start_session()
     orch = MasterResearchOrchestrator(
-        MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock(),  # type: ignore[arg-type]
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),  # type: ignore[arg-type]
         execution_harness=harness,
         step_gate=_WaitGate(clock, wait=8.0),
     )

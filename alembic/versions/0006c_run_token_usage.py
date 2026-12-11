@@ -65,16 +65,14 @@ def upgrade() -> None:
         sa.Column("cost_usd", sa.Numeric(14, 6), nullable=True),
         sa.Column("price_source", sa.String(16), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
-        sa.CheckConstraint("calls >= 0 AND prompt_tokens >= 0 AND completion_tokens >= 0 AND total_tokens >= 0",
-                           name="ck_adr_run_token_usage_non_negative"),
+        sa.CheckConstraint(
+            "calls >= 0 AND prompt_tokens >= 0 AND completion_tokens >= 0 AND total_tokens >= 0", name="ck_adr_run_token_usage_non_negative"
+        ),
     )
     op.create_index("ix_adr_run_token_usage_tenant_run", TABLE, ["tenant_id", "run_id"])
     op.execute(f"ALTER TABLE {TABLE} ENABLE ROW LEVEL SECURITY")
     op.execute(f"ALTER TABLE {TABLE} FORCE ROW LEVEL SECURITY")
-    op.execute(
-        f"CREATE POLICY tenant_isolation ON {TABLE} "
-        f"USING ({_TENANT_MATCH}) WITH CHECK ({_TENANT_MATCH})"
-    )
+    op.execute(f"CREATE POLICY tenant_isolation ON {TABLE} USING ({_TENANT_MATCH}) WITH CHECK ({_TENANT_MATCH})")
     _if_role(APP_ROLE, f"GRANT SELECT, INSERT ON {TABLE} TO adr_app")
     _if_role(APP_ROLE, f"GRANT USAGE, SELECT ON SEQUENCE {TABLE}_id_seq TO adr_app")
     _if_role(MIGRATOR_ROLE, f"ALTER TABLE {TABLE} OWNER TO adr_migrator")

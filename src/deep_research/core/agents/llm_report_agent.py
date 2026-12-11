@@ -32,16 +32,29 @@ SECTION_TITLE = "## Executive summary (LLM-written, citation-checked, advisory)"
 
 
 class LlmReportAgent(DeterministicReportAgent):
-    def __init__(self, gateway: ModelGateway, *, timeout_seconds: float = 40.0, max_tokens: int = 700,
-                 budget_hook: Callable[[str], None] | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        gateway: ModelGateway,
+        *,
+        timeout_seconds: float = 40.0,
+        max_tokens: int = 700,
+        budget_hook: Callable[[str], None] | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self.gateway = gateway
         self.timeout_seconds = timeout_seconds
         self.max_tokens = max_tokens
         self.budget_hook = budget_hook
 
-    async def generate_report(self, state: ResearchState, analysis_result: Dict[str, Any], context: Any = None,
-                              plan: Any = None, plans: Sequence[Any] | None = None) -> Dict[str, Any]:
+    async def generate_report(
+        self,
+        state: ResearchState,
+        analysis_result: Dict[str, Any],
+        context: Any = None,
+        plan: Any = None,
+        plans: Sequence[Any] | None = None,
+    ) -> Dict[str, Any]:
         report = await super().generate_report(state, analysis_result, context, plan, plans)
         citations = [c for c in report.get("citations") or [] if isinstance(c, dict) and c.get("number")]
         if not citations:
@@ -50,9 +63,13 @@ class LlmReportAgent(DeterministicReportAgent):
         try:
             if self.budget_hook is not None:
                 self.budget_hook("report_summary")
-            reply, model_id = await ask_json(self.gateway, self._prompt(report, citations),
-                                             max_tokens=self.max_tokens, timeout_seconds=self.timeout_seconds,
-                                             operation="report_summary")
+            reply, model_id = await ask_json(
+                self.gateway,
+                self._prompt(report, citations),
+                max_tokens=self.max_tokens,
+                timeout_seconds=self.timeout_seconds,
+                operation="report_summary",
+            )
         except AgentDecisionError as exc:
             report["llm_summary"] = {"status": "failed", "reason": exc.reason}
             return report
@@ -69,8 +86,11 @@ class LlmReportAgent(DeterministicReportAgent):
     @staticmethod
     def _prompt(report: Dict[str, Any], citations: list[dict[str, Any]]) -> str:
         sources = [
-            {"number": c.get("number"), "title": clean_text(c.get("title"), max_len=160),
-             "excerpt": clean_text(c.get("excerpt"), max_len=500)}
+            {
+                "number": c.get("number"),
+                "title": clean_text(c.get("title"), max_len=160),
+                "excerpt": clean_text(c.get("excerpt"), max_len=500),
+            }
             for c in citations[:MAX_PROMPT_CITATIONS]
         ]
         claims = [clean_text(c.get("text"), max_len=240) for c in report.get("claims") or [] if isinstance(c, dict)]

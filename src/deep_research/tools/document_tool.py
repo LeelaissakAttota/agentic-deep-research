@@ -33,10 +33,10 @@ MAX_TOTAL_XML_BYTES = 100 * 1024 * 1024  # and across every entry in one package
 MAX_ZIP_ENTRIES = 500  # a tiny-slide PPTX can otherwise contain hundreds of thousands of entries
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-DOCUMENT_MIMES = frozenset({DOCX_MIME, PPTX_MIME, "text/plain", "text/markdown", "text/x-markdown",
-                            "application/octet-stream", "application/zip"})
-DOCUMENT_SUFFIXES = {".docx": DOCX_MIME, ".pptx": PPTX_MIME, ".txt": "text/plain", ".md": "text/markdown",
-                     ".markdown": "text/markdown"}
+DOCUMENT_MIMES = frozenset(
+    {DOCX_MIME, PPTX_MIME, "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream", "application/zip"}
+)
+DOCUMENT_SUFFIXES = {".docx": DOCX_MIME, ".pptx": PPTX_MIME, ".txt": "text/plain", ".md": "text/markdown", ".markdown": "text/markdown"}
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _PARA_CHARS = 1_500
@@ -58,9 +58,13 @@ class DocumentError(ValueError):
 
 
 def _fail(start: float, message: str, kind: str) -> ToolResult:
-    return ToolResult(success=False, error=message, tool_name=DOCUMENT_TOOL_ID,
-                      execution_time_ms=(time.monotonic() - start) * 1000,
-                      metadata={"failure_kind": kind, "tool_identifier": DOCUMENT_TOOL_ID})
+    return ToolResult(
+        success=False,
+        error=message,
+        tool_name=DOCUMENT_TOOL_ID,
+        execution_time_ms=(time.monotonic() - start) * 1000,
+        metadata={"failure_kind": kind, "tool_identifier": DOCUMENT_TOOL_ID},
+    )
 
 
 def _check_package(zf: zipfile.ZipFile) -> None:
@@ -184,10 +188,17 @@ class DocumentReaderTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=DOCUMENT_TOOL_ID, name="Document Reader", description="Read DOCX, PPTX, TXT and Markdown files.",
-            modality=Modality.DOCUMENT, capabilities=[ToolCapability.READ, ToolCapability.EXTRACT],
-            input_schema=DocumentInput, output_schema=DocumentOutput, cost_class="FREE",
-            network_required=False, auth_required=False, reliability="HIGH",
+            identifier=DOCUMENT_TOOL_ID,
+            name="Document Reader",
+            description="Read DOCX, PPTX, TXT and Markdown files.",
+            modality=Modality.DOCUMENT,
+            capabilities=[ToolCapability.READ, ToolCapability.EXTRACT],
+            input_schema=DocumentInput,
+            output_schema=DocumentOutput,
+            cost_class="FREE",
+            network_required=False,
+            auth_required=False,
+            reliability="HIGH",
         )
 
     async def health_check(self) -> bool:
@@ -197,8 +208,7 @@ class DocumentReaderTool(Tool):
         start = time.monotonic()
         params = request.parameters
         try:
-            raw, mime = decode_data_url(params.get("document_data", ""), allowed_mimes=DOCUMENT_MIMES,
-                                        max_bytes=self.max_bytes)
+            raw, mime = decode_data_url(params.get("document_data", ""), allowed_mimes=DOCUMENT_MIMES, max_bytes=self.max_bytes)
             fmt = sniff_format(raw, mime)
             pages = {"docx": docx_pages, "pptx": pptx_pages}.get(fmt, text_pages)(raw)
         except MediaDecodeError as exc:
@@ -216,16 +226,32 @@ class DocumentReaderTool(Tool):
             return _fail(start, "Document contains no readable text.", "empty_document")
         title = params.get("source_title") or f"{fmt.upper()} document"
         unit = "slides" if fmt == "pptx" else "sections"
-        source = Source(title=title, description=f"Attached {fmt.upper()} document",
-                        metadata={"tool_identifier": DOCUMENT_TOOL_ID, "format": fmt, "attachment": True})
-        evidence = Evidence(source_id=source.id, content=text, content_type=f"{fmt}_text",
-                            metadata={"tool_identifier": DOCUMENT_TOOL_ID, "format": fmt})
+        source = Source(
+            title=title,
+            description=f"Attached {fmt.upper()} document",
+            metadata={"tool_identifier": DOCUMENT_TOOL_ID, "format": fmt, "attachment": True},
+        )
+        evidence = Evidence(
+            source_id=source.id, content=text, content_type=f"{fmt}_text", metadata={"tool_identifier": DOCUMENT_TOOL_ID, "format": fmt}
+        )
         return ToolResult(
             success=True,
-            output={"text": text, "pages": kept, "page_count": len(pages), "pages_read": len(kept),
-                    "truncated": len(kept) < len(pages) or total >= self.max_chars, "format": fmt, "unit": unit,
-                    "summary": text[:1_000], "has_text": True, "evidence_ids": [evidence.id],
-                    "source_ids": [source.id], "evidence_objects": [evidence], "source_objects": [source]},
-            tool_name=DOCUMENT_TOOL_ID, execution_time_ms=(time.monotonic() - start) * 1000,
+            output={
+                "text": text,
+                "pages": kept,
+                "page_count": len(pages),
+                "pages_read": len(kept),
+                "truncated": len(kept) < len(pages) or total >= self.max_chars,
+                "format": fmt,
+                "unit": unit,
+                "summary": text[:1_000],
+                "has_text": True,
+                "evidence_ids": [evidence.id],
+                "source_ids": [source.id],
+                "evidence_objects": [evidence],
+                "source_objects": [source],
+            },
+            tool_name=DOCUMENT_TOOL_ID,
+            execution_time_ms=(time.monotonic() - start) * 1000,
             metadata={"tool_identifier": DOCUMENT_TOOL_ID, "format": fmt, "page_count": len(pages)},
         )

@@ -161,9 +161,7 @@ def _instrument(engine: Any, stats: dict[str, int]) -> None:
         stats["checkouts"] += 1
 
 
-def run_wave(
-    engine: Any, requests: int, concurrency: int, stats: dict[str, int], hold_ms: float = 0.0
-) -> dict[str, float | int]:
+def run_wave(engine: Any, requests: int, concurrency: int, stats: dict[str, int], hold_ms: float = 0.0) -> dict[str, float | int]:
     """Run read-only SELECT 1 queries concurrently and summarize checkout+query latency."""
     if requests < concurrency or concurrency < 1:
         raise ValueError("requests must be at least concurrency")
@@ -217,8 +215,7 @@ def run_wave(
 class StubSessionRepository:
     """In-process backend with fixed synthetic delays: no network, no writes."""
 
-    def __init__(self, token_delay_ms: float = CACHE_TOKEN_DELAY_MS,
-                 load_delay_ms: float = CACHE_LOAD_DELAY_MS) -> None:
+    def __init__(self, token_delay_ms: float = CACHE_TOKEN_DELAY_MS, load_delay_ms: float = CACHE_LOAD_DELAY_MS) -> None:
         self.snapshots: dict[UUID, Any] = {}
         self.loads = 0
         self.token_delay_ms = token_delay_ms
@@ -320,10 +317,16 @@ def benchmark_pool(requests: int) -> tuple[list[dict[str, Any]], list[str]]:
         unit, higher = _pool_unit(metric), _pool_higher(metric)
         for concurrency in CONCURRENCY_LEVELS:
             value = float(outcomes[concurrency][metric])
-            results.append(result(
-                "pool", f"{metric}_c{concurrency}", value, unit, higher,
-                f"{fixture}; concurrency={concurrency}",
-            ))
+            results.append(
+                result(
+                    "pool",
+                    f"{metric}_c{concurrency}",
+                    value,
+                    unit,
+                    higher,
+                    f"{fixture}; concurrency={concurrency}",
+                )
+            )
 
     try:
         from deep_research.persistence.sqlalchemy_repository import SQLAlchemyResearchRepository
@@ -333,25 +336,35 @@ def benchmark_pool(requests: int) -> tuple[list[dict[str, Any]], list[str]]:
         contention_stats = {"opened": 0, "checkouts": 0, "timeouts": 0, "errors": 0}
         _instrument(contender_engine, contention_stats)
         try:
-            contention = run_wave(
-                contender_engine, requests=20, concurrency=10, stats=contention_stats, hold_ms=50.0
-            )
+            contention = run_wave(contender_engine, requests=20, concurrency=10, stats=contention_stats, hold_ms=50.0)
         finally:
             contender_engine.dispose()
         lines.append(
             f"pool contention(2 connections, 0 overflow, 0.25s timeout, c=10, 50ms hold) "
             f"timeouts={contention['timeouts']} errors={contention['errors']}"
         )
-        results.append(result(
-            "pool", "contention_timeouts", float(contention["timeouts"]), "count", False,
-            "2 connections, no overflow, 0.25 s checkout timeout, 10 concurrent SELECT 1 with 50 ms hold",
-        ))
+        results.append(
+            result(
+                "pool",
+                "contention_timeouts",
+                float(contention["timeouts"]),
+                "count",
+                False,
+                "2 connections, no overflow, 0.25 s checkout timeout, 10 concurrent SELECT 1 with 50 ms hold",
+            )
+        )
     except Exception as exc:
-        results.append(result(
-            "pool", "contention_timeouts", None, "count", False,
-            "2 connections, no overflow, 0.25 s checkout timeout, 10 concurrent SELECT 1 with 50 ms hold",
-            f"contention experiment unavailable ({type(exc).__name__})",
-        ))
+        results.append(
+            result(
+                "pool",
+                "contention_timeouts",
+                None,
+                "count",
+                False,
+                "2 connections, no overflow, 0.25 s checkout timeout, 10 concurrent SELECT 1 with 50 ms hold",
+                f"contention experiment unavailable ({type(exc).__name__})",
+            )
+        )
     return results, lines
 
 
@@ -403,14 +416,17 @@ def benchmark_cache() -> tuple[list[dict[str, Any]], list[str]]:
 
     cold_p50 = round(percentile(sorted(cold_samples), 0.5), 3)
     warm_p50 = round(percentile(sorted(warm_samples), 0.5), 3)
-    fixture = (f"in-process _states cache + stub backend ({CACHE_TOKEN_DELAY_MS} ms token / "
-               f"{CACHE_LOAD_DELAY_MS} ms load), {CACHE_SESSIONS} sessions, {CACHE_LOOKUPS} lookups")
+    fixture = (
+        f"in-process _states cache + stub backend ({CACHE_TOKEN_DELAY_MS} ms token / "
+        f"{CACHE_LOAD_DELAY_MS} ms load), {CACHE_SESSIONS} sessions, {CACHE_LOOKUPS} lookups"
+    )
     results = [
         result("cache", "cold_p50_ms", cold_p50, "ms", False, fixture),
         result("cache", "warm_p50_ms", warm_p50, "ms", False, fixture),
         result("cache", "hit_ratio", ratio, "ratio", True, fixture),
-        result("cache", "ttl_expiry_reload", expired, "boolean", True,
-               "0.05 s TTL override, same authoritative token, one sleep past expiry"),
+        result(
+            "cache", "ttl_expiry_reload", expired, "boolean", True, "0.05 s TTL override, same authoritative token, one sleep past expiry"
+        ),
     ]
     lines = [
         f"cache cold_p50_ms={cold_p50} warm_p50_ms={warm_p50} hit_ratio={ratio} "
@@ -436,10 +452,7 @@ def dedup_confusion(fixture: dict[str, Any]) -> tuple[int, int, int]:
     for group in groups.values():
         expected.update(frozenset(pair) for pair in combinations(group["members"], 2))
 
-    report = {"citations": [
-        {key: row[key] for key in ("number", "source_id", "url", "title", "excerpt") if key in row}
-        for row in rows
-    ]}
+    report = {"citations": [{key: row[key] for key in ("number", "source_id", "url", "title", "excerpt") if key in row} for row in rows]}
     detected = build_source_dedup(report)
     predicted: set[frozenset[str]] = set()
     for group in detected["groups"]:
@@ -455,10 +468,11 @@ def benchmark_dedup() -> tuple[list[dict[str, Any]], list[str]]:
 
     from deep_research.verification.source_dedup import build_source_dedup
 
-    report = {"citations": [
-        {key: row[key] for key in ("number", "source_id", "url", "title", "excerpt") if key in row}
-        for row in fixture["sources"]
-    ]}
+    report = {
+        "citations": [
+            {key: row[key] for key in ("number", "source_id", "url", "title", "excerpt") if key in row} for row in fixture["sources"]
+        ]
+    }
     started = time.perf_counter()
     for _ in range(DEDUP_REPEATS):
         build_source_dedup(report)
@@ -471,19 +485,14 @@ def benchmark_dedup() -> tuple[list[dict[str, Any]], list[str]]:
         result("dedup", "f1", f1, "ratio", True, fixture_label),
         result("dedup", "ms_per_source", ms_per_source, "ms", False, fixture_label),
     ]
-    lines = [
-        f"dedup precision={precision} recall={recall} f1={f1} tp={tp} fp={fp} fn={fn} "
-        f"ms_per_source={ms_per_source}"
-    ]
+    lines = [f"dedup precision={precision} recall={recall} f1={f1} tp={tp} fp={fp} fn={fn} ms_per_source={ms_per_source}"]
     return results, lines
 
 
 def git_sha() -> str:
     """Short-lived git query; no repository mutation."""
     try:
-        completed = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
-        )
+        completed = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
         return completed.stdout.strip() or "unknown"
     except Exception:
         return "unknown"

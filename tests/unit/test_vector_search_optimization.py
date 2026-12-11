@@ -25,8 +25,7 @@ def _reference(ids: list[str], vectors: list[list[float]], texts: list[str], que
 
 def _store(items: list[tuple[str, list[float], str]]) -> LocalVectorStore:
     store = LocalVectorStore()
-    store.upsert([i for i, _, _ in items], [v for _, v, _ in items], [t for _, _, t in items],
-                 [{"index": n} for n in range(len(items))])
+    store.upsert([i for i, _, _ in items], [v for _, v, _ in items], [t for _, _, t in items], [{"index": n} for n in range(len(items))])
     return store
 
 
@@ -104,12 +103,12 @@ def test_rag_local_index_top_k_parity(tmp_path: Path) -> None:
     vectors = [[rng.random() for _ in range(8)] for _ in range(50)]
     chunks = []
     for i, vector in enumerate(vectors):
-        chunks.append(Chunk(chunk_id=f"c{i}", run_id="r", ord=i, text=f"text {i}", citations=[],
-                            doc_hash="h", section="", title="", kind="report"))
+        chunks.append(
+            Chunk(chunk_id=f"c{i}", run_id="r", ord=i, text=f"text {i}", citations=[], doc_hash="h", section="", title="", kind="report")
+        )
     index.replace_run("r", chunks, vectors)
     query = [0.5] * 8
-    expected = sorted(((sum(a * b for a, b in zip(v, query)), i) for i, v in enumerate(vectors)),
-                      reverse=True)[:10]
+    expected = sorted(((sum(a * b for a, b in zip(v, query)), i) for i, v in enumerate(vectors)), reverse=True)[:10]
     actual = index.vector_search(query, 10, "r")
     assert [(round(score, 10), chunk.chunk_id) for (score, _), (chunk, _) in zip(expected, actual)] == [
         (round(score, 10), f"c{i}") for score, i in expected
@@ -119,8 +118,7 @@ def test_rag_local_index_top_k_parity(tmp_path: Path) -> None:
 def test_rag_local_index_run_filter_and_empty(tmp_path: Path) -> None:
     index = LocalIndex(tmp_path, "filter-model")
     assert index.vector_search([1.0], 5) == []
-    chunks = [Chunk(chunk_id="a", run_id="r1", ord=0, text="t", citations=[], doc_hash="h",
-                    section="", title="", kind="report")]
+    chunks = [Chunk(chunk_id="a", run_id="r1", ord=0, text="t", citations=[], doc_hash="h", section="", title="", kind="report")]
     index.replace_run("r1", chunks, [[1.0]])
     assert [c.chunk_id for c, _ in index.vector_search([1.0], 5, "r1")] == ["a"]
     assert index.vector_search([1.0], 5, "missing") == []

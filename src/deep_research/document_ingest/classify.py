@@ -53,8 +53,7 @@ def inspect_pdf(raw: bytes) -> Inspection:
         reader = PdfReader(io.BytesIO(raw), strict=False)
         encrypted = bool(reader.is_encrypted)
         if encrypted:
-            return Inspection(ENCRYPTED_UNSUPPORTED, None, (), {}, 0, True,
-                              "encrypted PDFs are not supported")
+            return Inspection(ENCRYPTED_UNSUPPORTED, None, (), {}, 0, True, "encrypted PDFs are not supported")
         count = len(reader.pages)
     except (PdfReadError, ValueError, TypeError, OSError, KeyError) as exc:
         return Inspection(CORRUPT, None, (), {}, 0, False, f"unreadable PDF ({type(exc).__name__})")
