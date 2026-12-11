@@ -13,6 +13,7 @@ the wrapped deterministic agent instead, and the decision log says so.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any, Dict, List
 from uuid import UUID
@@ -44,12 +45,108 @@ from deep_research.domain.research.research_task import ResearchTask
 from deep_research.domain.research_request import ResearchRequest
 from deep_research.models.model_gateway import ModelGateway
 
+_QUERY_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "if",
+        "whether",
+        "is",
+        "are",
+        "was",
+        "were",
+        "do",
+        "does",
+        "did",
+        "can",
+        "could",
+        "should",
+        "would",
+        "will",
+        "what",
+        "which",
+        "who",
+        "whom",
+        "when",
+        "where",
+        "why",
+        "how",
+        "in",
+        "on",
+        "at",
+        "for",
+        "to",
+        "of",
+        "from",
+        "with",
+        "vs",
+    }
+)
+_YEAR_PATTERN = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+def _refine_search_query(query: str, objective: str) -> str:
+    """Turn a plan query into a short keyword phrase for the free search chain.
+
+    Wikipedia's full-text search ranks long, year-laden or full-question queries
+    poorly (it returns unrelated pages), while 3-6 content words work well. The
+    question still drives the plan; this only shapes the query. Years and
+    question/filler words are dropped, and the query is capped at six tokens.
+    """
+    raw = clean_text(query, max_len=300)
+    if not raw:
+        return raw
+    words: list[str] = []
+    for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-\.]*", raw):
+        token = _YEAR_PATTERN.sub("", token).strip("-.")
+        if token and token.lower() not in _QUERY_STOPWORDS:
+            words.append(token)
+    if not words:
+        return raw
+    objective_words = [
+        token
+        for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9\-\.]*", clean_text(objective, max_len=300))
+        if token.lower() not in _QUERY_STOPWORDS and _YEAR_PATTERN.sub("", token)
+    ]
+    subject = objective_words[0] if objective_words else ""
+    if subject and subject.lower() not in {w.lower() for w in words}:
+        words.insert(0, subject)
+    question_like = "?" in raw or raw.lower() == clean_text(objective, max_len=300).lower()
+    selected = words[-6:] if question_like else words[:6]
+    return " ".join(selected)
+
+
+def _broaden_query(query: str, objective: str) -> str:
+    """Keep free-search queries broad enough for the Wikipedia backend.
+
+    Wikipedia has no 2027 price targets, so forecast-only queries return
+    unrelated pages. Map them to the subject plus a broad topic (market,
+    central banks, investment) that the free chain can actually source.
+    """
+    refined = _refine_search_query(query, objective)
+    subject = _refine_search_query(objective, objective).split()[0] if _refine_search_query(objective, objective) else ""
+    if not subject:
+        return refined
+    lowered = refined.lower()
+    if "central bank" in lowered or "imf" in lowered:
+        return f"{subject} central bank"
+    if any(k in lowered for k in ("rates", "inflation", "macro", "geopolitics", "interest")):
+        return f"{subject} investment"
+    if any(k in lowered for k in ("forecast", "outlook", "price target", "projection", "2027", "2026")):
+        return f"{subject} market"
+    return refined
+
+
 _PLAN_PROMPT = """You are the planning agent of a web research system.
 Decide which web research tasks to run next. Each task is one web search followed by reading the best pages.
 Return ONLY a JSON object, no prose:
 {{"rationale": "<one sentence>", "tasks": [
-  {{"section": "<short report heading>", "query": "<search query>", "focus": "<what to extract>"{tool_field}}}]}}
+  {{"section": "<short report heading>", "query": "<search query>", "focus": "<what to extract>"{tool_field}]}}
 Rules: 1 to {max_tasks} tasks; queries must be specific and different from already-run queries; no duplicate queries.
+Use short keyword queries (3-6 content words): never the full question, no 4-digit years, no filler words.
 {guard}
 {tools}
 Research question: {question}
@@ -195,6 +292,19 @@ class LlmPlanningAgent(PlanningAgent):
         lines += [f"- {t}: {SOURCE_TOOLS[t][1]}" for t in self.source_tools]
         return "\n".join(lines) + "\n"
 
+    def _normalize_task_query(self, item: Dict[str, Any], request: ResearchRequest) -> str:
+        query = clean_text(item.get("query"), max_len=300)
+        if len(query) < 3:
+            raise AgentDecisionError("invalid_plan", "task query missing or too short")
+        # The free search chain handles short keyword phrases much better
+        # than full questions/year-laden strings; keep the plan question-driven
+        # but make the actual query actionable.
+        query = _refine_search_query(query, request.objective)
+        query = _broaden_query(query, request.objective)
+        if len(query) < 3:
+            raise AgentDecisionError("invalid_plan", "task query missing or too short")
+        return query
+
     def _validate(self, reply: Dict[str, Any], request: ResearchRequest, state: ResearchState) -> tuple[List[ResearchTask], str]:
         raw = reply.get("tasks")
         if not isinstance(raw, list) or not raw:
@@ -206,9 +316,7 @@ class LlmPlanningAgent(PlanningAgent):
         for item in raw:
             if not isinstance(item, dict):
                 raise AgentDecisionError("invalid_plan", "task is not an object")
-            query = clean_text(item.get("query"), max_len=300)
-            if len(query) < 3:
-                raise AgentDecisionError("invalid_plan", "task query missing or too short")
+            query = self._normalize_task_query(item, request)
             if query.lower() in seen:
                 continue
             seen.add(query.lower())

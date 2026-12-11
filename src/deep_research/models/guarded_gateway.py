@@ -44,6 +44,22 @@ class GuardedModelGateway(ModelGateway):
             requested_capability=str(requested) if requested is not None else None,
         )
 
+    async def _check_async(self, request: ModelRequest, expected: tuple[ModelCapability, ...]) -> None:
+        """Same gate, but with the live OpenRouter price check before any call."""
+        if self.capability not in expected:
+            raise ModelError(
+                f"Gateway capability '{self.capability.value}' cannot serve this operation",
+                error_code="capability_mismatch",
+                details={"provider": self.provider, "model": self.model_id},
+            )
+        requested = request.parameters.get("required_capability")
+        await self._guard.assert_call_allowed(
+            provider=self.provider,
+            model_id=self.model_id,
+            capability=self.capability,
+            requested_capability=str(requested) if requested is not None else None,
+        )
+
     def _count_provider_attempt(self) -> None:
         """Count one real provider invocation, never a rejected/blocked call.
 
@@ -59,12 +75,12 @@ class GuardedModelGateway(ModelGateway):
             return
 
     async def generate(self, request: ModelRequest) -> ModelResponse:
-        self._check(request, (ModelCapability.TEXT_GENERATION, ModelCapability.VISION))
+        await self._check_async(request, (ModelCapability.TEXT_GENERATION, ModelCapability.VISION))
         self._count_provider_attempt()
         return await self._inner.generate(request)
 
     async def transcribe(self, request: ModelRequest) -> ModelResponse:
-        self._check(request, (ModelCapability.AUDIO_TRANSCRIPTION,))
+        await self._check_async(request, (ModelCapability.AUDIO_TRANSCRIPTION,))
         self._count_provider_attempt()
         return await self._inner.transcribe(request)
 

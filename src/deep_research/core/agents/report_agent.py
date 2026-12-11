@@ -593,6 +593,7 @@ class _CitationBuilder:
                     "source_id": source.get("source_id"),
                     "url": str(url) if url else None,
                     "title": source.get("title") or url,
+                    "retrieved_at": source.get("retrieved_at"),
                 }
                 if source.get("kind") == "attachment":
                     entry["kind"] = "attachment"
@@ -614,6 +615,8 @@ class _CitationBuilder:
                 number = self._index[key]
                 self.excerpts[number] = (self.excerpts.get(number, "") + "\n" + excerpt).strip()[:4000]
                 self.citations[number - 1]["excerpt"] = self.excerpts[number][:1200]
+                self.citations[number - 1]["quote"] = self.excerpts[number][:1200]
+                self.citations[number - 1]["snippet"] = self.excerpts[number][:1200]
             mapping[local] = self._index[key]
         return mapping
 
@@ -645,6 +648,14 @@ def _citation_line(citation: Dict[str, Any]) -> str:
         details.append(str(citation["venue"]))
     if citation.get("license"):
         details.append(str(citation["license"]))
+    if citation.get("retrieved_at"):
+        try:
+            from datetime import datetime
+
+            retrieved = datetime.fromisoformat(str(citation["retrieved_at"]).replace("Z", "+00:00"))
+            details.append(f"accessed {retrieved:%Y-%m-%d}")
+        except ValueError:
+            pass
     suffix = f" ({', '.join(details)})" if details else ""
     via = f" [via {citation['provider']}]" if citation.get("provider") else ""
     return f"[{citation['number']}] {citation['title']}{suffix}{via} - {citation['url']}"

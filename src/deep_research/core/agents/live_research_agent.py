@@ -29,6 +29,7 @@ from deep_research.errors.base import ModelError
 from deep_research.evidence.evidence import Evidence
 from deep_research.evidence.source import Source
 from deep_research.models.model_gateway import ModelGateway, ModelRequest
+from deep_research.runtime.contracts import RuntimeControlError
 from deep_research.security.domains import normalize_domain
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
 from deep_research.tools.web_tools import WEB_FETCH_TOOL_ID, WEB_SEARCH_TOOL_ID
@@ -486,7 +487,13 @@ class LiveResearchAgent(ResearchAgent):
         )
         try:
             response = await self.gateway.generate(request)
+        except RuntimeControlError:
+            # Budget/rate-limit/control failures stop the run; never replace
+            # them with a snippet-only answer.
+            raise
         except ModelError as exc:
+            if exc.details.get("rate_limited"):
+                raise
             return fallback, None, exc.error_code or "model_error"
         except Exception as exc:  # never let synthesis kill gathered evidence
             return fallback, None, type(exc).__name__

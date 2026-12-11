@@ -17,6 +17,7 @@ from deep_research.core.config import Settings
 from deep_research.domain.research.research_task import ResearchTask
 from deep_research.errors.base import ModelError
 from deep_research.models.model_gateway import ModelGateway, ModelRequest, ModelResponse
+from deep_research.persistence.factory import build_ephemeral_session_repository
 from deep_research.tools.tool import ToolRequest
 from deep_research.tools.web_tools import (
     WebFetchTool,
@@ -256,13 +257,19 @@ def test_live_mode_builds_live_agent() -> None:
 
 
 def test_offline_end_to_end_still_works() -> None:
-    app = ResearchApplication(Settings(_env_file=None))
+    app = ResearchApplication(
+        Settings(_env_file=None),
+        session_repository=build_ephemeral_session_repository(),
+    )
     resp = run(app.submit(ResearchSubmission(objective="Explain photosynthesis")))
     assert resp.status in {"completed", "COMPLETED"} or resp.report is not None
 
 
 def test_live_end_to_end_with_mocked_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    app = ResearchApplication(Settings(_env_file=None, research_mode="live"))
+    app = ResearchApplication(
+        Settings(_env_file=None, research_mode="live"),
+        session_repository=build_ephemeral_session_repository(),
+    )
     monkeypatch.setattr(app, "_build_research_agent", lambda: agent(FakeLLM()))
     resp = run(app.submit(ResearchSubmission(objective="What is alpha?")))
     assert resp.error is None, resp.error
