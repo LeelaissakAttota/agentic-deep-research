@@ -196,6 +196,7 @@ def build_control_app(  # noqa: C901 - flat route table
     share_ttl_days: float = 7.0,
     artifacts: Any | None = None,
     clips: Any | None = None,
+    schedules: Any | None = None,
 ) -> FastAPI:
     if len(admin_token) < api_tokens.MIN_TOKEN_CHARS:
         raise ValueError("control admin token must be at least 16 characters")
@@ -464,6 +465,7 @@ def build_control_app(  # noqa: C901 - flat route table
     if assistant is not None:
         _share_routes(app, manager, assistant, auth, admin_guard, share_ttl_days)
     _artifact_routes(app, manager, auth, artifacts, admin_guard)
+    _schedule_routes(app, manager, auth, schedules, run_read, admin_guard)
     if clips is not None:
         _clip_routes(app, manager, auth, clips, admin_guard)
 
@@ -722,3 +724,157 @@ def _share_routes(  # noqa: C901 - flat route table
         if html is None:
             return Response("Share link not found or revoked.", status_code=404, media_type="text/plain", headers=SHARE_HEADERS)
         return HTMLResponse(html, headers=SHARE_HEADERS)
+
+
+class ScheduleBody(BaseModel):
+    """``POST /control/schedules``: wall-clock cadence in ``timezone`` (Mon=0 for ``weekday``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(max_length=200)
+    query: str = Field(max_length=8000)
+    frequency: str = Field(max_length=16)
+    minute: int
+    hour: int | None = None
+    weekday: int | None = None
+    timezone: str = Field(default="Asia/Kolkata", max_length=64)
+    enabled: bool = True
+
+
+class SchedulePatchBody(BaseModel):
+    """``PATCH /control/schedules/{id}``: only the fields that are sent change."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, max_length=200)
+    query: str | None = Field(default=None, max_length=8000)
+    frequency: str | None = Field(default=None, max_length=16)
+    minute: int | None = None
+    hour: int | None = None
+    weekday: int | None = None
+    timezone: str | None = Field(default=None, max_length=64)
+    enabled: bool | None = None
+
+
+def _schedule_tenant() -> tuple[str, Any]:
+    """Tenant for schedule rows: the verified context, else the legacy sentinel (never a client field)."""
+    from deep_research.persistence.pg_store import LEGACY_TENANT_ID
+    from deep_research.tenancy.context import tenant_binding_required
+
+    ctx = get_tenant_context()
+    if ctx is not None:
+        return ctx.tenant_id, ctx
+    if tenant_binding_required():
+        raise HTTPException(status_code=403, detail=PERMISSION_DENIED_DETAIL)
+    return LEGACY_TENANT_ID, None
+
+
+class _ScheduleHandlers:
+    """Handlers behind ``/control/schedules`` (kept out of the route table for readability)."""
+
+    def __init__(self, manager: RunManager, schedules: Any | None) -> None:
+        self.manager = manager
+        self._store = schedules
+
+    def store(self) -> Any:
+        from deep_research.control.schedules_store import ScheduleStore, ScheduleStoreUnavailable
+
+        if self._store is None:
+            try:
+                self._store = ScheduleStore.from_env()
+            except ScheduleStoreUnavailable as exc:
+                raise HTTPException(status_code=503, detail=str(exc)[:200]) from None
+        return self._store
+
+    def audit(self, event: str, schedule_id: str, ctx: Any, operator: str, **extra: Any) -> None:
+        entry: dict[str, Any] = {"event": event, "schedule_id": schedule_id, "by": operator, **extra}
+        if ctx is not None:
+            entry["tenant_id"] = ctx.tenant_id
+        self.manager.audit.record(entry)
+
+    @staticmethod
+    def found(item: Any) -> Any:
+        if item is None:
+            # 404 for a missing id and for another tenant's id alike: never confirm it exists.
+            raise HTTPException(status_code=404, detail="schedule not found")
+        return item
+
+    def write(self, action: Any) -> Any:
+        """Run a store write; map duplicate names to 409 and validation errors to 422."""
+        from deep_research.control.schedules_store import DuplicateScheduleName
+
+        try:
+            return action()
+        except DuplicateScheduleName as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    def create(self, body: ScheduleBody, operator: str) -> dict[str, Any]:
+        from deep_research.control.schedules_store import ScheduleSpec
+
+        tenant, ctx = _schedule_tenant()
+        item = self.write(lambda: self.store().create(tenant, ScheduleSpec(**body.model_dump())))
+        self.audit("schedule_created", item.id, ctx, operator, frequency=item.frequency, enabled=item.enabled)
+        return dict(item.to_dict())
+
+    def update(self, schedule_id: str, body: SchedulePatchBody, operator: str) -> dict[str, Any]:
+        tenant, ctx = _schedule_tenant()
+        changes = body.model_dump(exclude_unset=True)
+        nulls = [k for k in ("name", "query", "frequency", "minute", "timezone", "enabled") if k in changes and changes[k] is None]
+        if nulls:
+            raise HTTPException(status_code=422, detail=f"{nulls[0]} must not be null")
+        item = self.found(self.write(lambda: self.store().update(tenant, schedule_id, **changes)))
+        self.audit("schedule_updated", item.id, ctx, operator, fields=sorted(changes))
+        return dict(item.to_dict())
+
+    def delete(self, schedule_id: str, operator: str) -> dict[str, Any]:
+        tenant, ctx = _schedule_tenant()
+        if not self.store().delete(tenant, schedule_id):
+            raise HTTPException(status_code=404, detail="schedule not found")
+        self.audit("schedule_deleted", schedule_id, ctx, operator)
+        return {"schedule_id": schedule_id, "deleted": True}
+
+    def run_now(self, schedule_id: str, operator: str) -> dict[str, Any]:
+        from datetime import datetime, timezone
+
+        from deep_research.control.scheduler import run_params
+
+        tenant, ctx = _schedule_tenant()
+        item = self.found(self.store().get(tenant, schedule_id))
+        tenant_kwargs: dict[str, Any] = {}
+        if ctx is not None:
+            tenant_kwargs = {"tenant_id": ctx.tenant_id, "owner_user_id": ctx.user_id}
+        run = self.manager.create(run_params(item), **tenant_kwargs)
+        self.store().record_result(tenant, item.id, run.run_id, "started", datetime.now(timezone.utc))
+        self.audit("schedule_run_now", item.id, ctx, operator, run_id=run.run_id)
+        return {"schedule_id": item.id, "run_id": run.run_id}
+
+
+def _schedule_routes(app: FastAPI, manager: RunManager, auth: list[Any], schedules: Any | None, read_guard: Any, write_guard: Any) -> None:
+    """Scheduled research (table 0009). Reads: research.read; writes and run-now: ADMIN (provider.configure)."""
+    h = _ScheduleHandlers(manager, schedules)
+
+    @app.get("/control/schedules", dependencies=[*auth, read_guard])
+    def list_schedules() -> list[dict[str, Any]]:
+        tenant, _ctx = _schedule_tenant()
+        return [s.to_dict() for s in h.store().list(tenant)]
+
+    @app.post("/control/schedules", dependencies=[*auth, write_guard], status_code=201)
+    def create_schedule(body: ScheduleBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
+        return h.create(body, _operator(x_operator))
+
+    @app.get("/control/schedules/{schedule_id}", dependencies=[*auth, read_guard])
+    def get_schedule(schedule_id: str) -> dict[str, Any]:
+        tenant, _ctx = _schedule_tenant()
+        return dict(h.found(h.store().get(tenant, schedule_id)).to_dict())
+
+    @app.patch("/control/schedules/{schedule_id}", dependencies=[*auth, write_guard])
+    def update_schedule(schedule_id: str, body: SchedulePatchBody, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
+        return h.update(schedule_id, body, _operator(x_operator))
+
+    @app.delete("/control/schedules/{schedule_id}", dependencies=[*auth, write_guard])
+    def delete_schedule(schedule_id: str, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
+        return h.delete(schedule_id, _operator(x_operator))
+
+    @app.post("/control/schedules/{schedule_id}/run-now", dependencies=[*auth, write_guard], status_code=201)
+    def run_schedule_now(schedule_id: str, x_operator: str | None = Header(default=None)) -> dict[str, Any]:
+        return h.run_now(schedule_id, _operator(x_operator))

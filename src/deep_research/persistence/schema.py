@@ -130,6 +130,8 @@ def include_core_schema(
         return False
     if table == "adr_run_token_usage":  # 0006c token ledger (raw SQL store, tenant RLS)
         return False
+    if table == "research_schedules":  # 0009 scheduled research (raw SQL store, tenant RLS)
+        return False
     # 0008 assistant / learning / span tables and their compatibility views.
     # Raw SQL plus RLS; not part of the core autogenerate metadata.
     if table in {
