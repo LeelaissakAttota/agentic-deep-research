@@ -17,6 +17,7 @@ import re
 import tempfile
 import time
 from urllib.parse import quote, urlparse
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,15 @@ LOCKED_WEBSITE_HELP = "Available in Live mode only"
 LOCKED_DOCUMENT_HELP = "Requires .[media] extras — pip install agentic-deep-research[media]"
 LOCKED_IMAGE_HELP = "Requires .[media] extras"
 IMAGE_EXTRAS_MESSAGE = "Install media extras to enable image analysis"
+
+#: Message shown when the control API has no ``/control/schedules`` routes (backend not deployed yet).
+SCHEDULES_UNAVAILABLE = "Scheduling API not available on this server"
+SCHEDULE_FREQUENCIES = ("hourly", "daily", "weekly")
+SCHEDULE_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+SCHEDULE_NAME_MAX = 120
+SCHEDULE_QUERY_MAX = 4000
+DEFAULT_SCHEDULE_TZ = "Asia/Kolkata"
+_SCHEDULE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 
 #: Engine step kind -> (stage label, agent name, one-line explanation).
 STAGES: dict[str, tuple[str, str, str]] = {
@@ -204,6 +214,48 @@ class ControlClient:
         """Pages sent from the browser extension as sources (newest first)."""
         return list(self._call("GET", "/control/clips", params={"limit": limit}))
 
+    # ----- scheduled research (/control/schedules) -----
+
+    def _schedule_send(self, method: str, path: str, **kw: Any) -> httpx.Response:
+        """Like ``_send`` but maps a missing route (plain 404 'Not Found') to :data:`SCHEDULES_UNAVAILABLE`."""
+        try:
+            return self._send(method, path, **kw)
+        except ControlError as exc:
+            message = str(exc)
+            if message.startswith("404:") and message[4:].strip().lower() in ("not found", "404 page not found"):
+                raise ControlError(SCHEDULES_UNAVAILABLE) from None
+            raise
+
+    def list_schedules(self) -> list[dict[str, Any]]:
+        """All schedules of this tenant; accepts a bare array or an ``{"items": [...]}`` envelope."""
+        data = self._schedule_send("GET", "/control/schedules").json()
+        if isinstance(data, dict):
+            data = data.get("items") if data.get("items") is not None else data.get("schedules")
+        return [dict(item) for item in (data or []) if isinstance(item, dict)]
+
+    def create_schedule(self, name: str, query: str, frequency: str, minute: int, hour: int | None = None,
+                        weekday: int | None = None, timezone: str = DEFAULT_SCHEDULE_TZ,
+                        enabled: bool = True) -> dict[str, Any]:
+        body = build_schedule_payload(name=name, query=query, frequency=frequency, minute=minute, hour=hour,
+                                      weekday=weekday, timezone=timezone, enabled=enabled)
+        return dict(self._schedule_send("POST", "/control/schedules", json=body).json())
+
+    def update_schedule(self, schedule_id: str, **fields: Any) -> dict[str, Any]:
+        """``PATCH`` any subset of the schedule fields, e.g. ``enabled=False``."""
+        path = f"/control/schedules/{safe_schedule_id(schedule_id)}"
+        return dict(self._schedule_send("PATCH", path, json=build_schedule_patch(fields)).json())
+
+    def delete_schedule(self, schedule_id: str) -> dict[str, Any]:
+        resp = self._schedule_send("DELETE", f"/control/schedules/{safe_schedule_id(schedule_id)}")
+        try:
+            data = resp.json()
+        except ValueError:
+            return {}
+        return dict(data) if isinstance(data, dict) else {}
+
+    def run_schedule_now(self, schedule_id: str) -> dict[str, Any]:
+        """Start the schedule's research immediately; returns ``{"schedule_id", "run_id"}``."""
+        return dict(self._schedule_send("POST", f"/control/schedules/{safe_schedule_id(schedule_id)}/run-now").json())
 
 # ----- attachments ---------------------------------------------------------------
 
@@ -1907,3 +1959,176 @@ def health_table(report: dict[str, Any]) -> list[dict[str, str]]:
              "HTTP": str(r["code"] if r["code"] is not None else "—"),
              "Latency": f"{r['ms']} ms" if r["ms"] is not None else "—", "Detail": r["detail"] or "—"}
             for r in report["rows"]]
+
+
+# ----- Schedules (scheduled research) -----------------------------------------------------------------
+
+def safe_schedule_id(schedule_id: Any) -> str:
+    """Schedule ids go into URL paths: allow only simple id characters."""
+
+    text = str(schedule_id or "").strip()
+    if not _SCHEDULE_ID.fullmatch(text):
+        raise ValueError("invalid schedule id")
+    return text
+
+
+def _schedule_int(value: Any, label: str, low: int, high: int) -> int:
+    problem = f"{label} must be a whole number from {low} to {high}"
+    if isinstance(value, bool) or value is None or (isinstance(value, str) and not value.strip()):
+        raise ValueError(problem)
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(problem) from None
+    if isinstance(value, float) and value != number:
+        raise ValueError(problem)
+    if not low <= number <= high:
+        raise ValueError(f"{label} must be between {low} and {high}")
+    return number
+
+
+def _schedule_timezone(value: Any) -> str:
+    zone = str(value or "").strip() or DEFAULT_SCHEDULE_TZ
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise ValueError(f"unknown timezone: {shorten(zone, 40)}") from None
+    return zone
+
+
+def _schedule_name(value: Any) -> str:
+    name = " ".join(str(value or "").split())
+    if not name:
+        raise ValueError("name is required")
+    if len(name) > SCHEDULE_NAME_MAX:
+        raise ValueError(f"name is too long (max {SCHEDULE_NAME_MAX} characters)")
+    return name
+
+
+def _schedule_query(value: Any) -> str:
+    query = str(value or "").strip()
+    if not query:
+        raise ValueError("research question is required")
+    if len(query) > SCHEDULE_QUERY_MAX:
+        raise ValueError(f"research question is too long (max {SCHEDULE_QUERY_MAX} characters)")
+    return query
+
+
+def _schedule_frequency(value: Any) -> str:
+    frequency = str(value or "").strip().lower()
+    if frequency not in SCHEDULE_FREQUENCIES:
+        raise ValueError("frequency must be hourly, daily or weekly")
+    return frequency
+
+
+def build_schedule_payload(*, name: Any, query: Any, frequency: Any, minute: Any, hour: Any = None, weekday: Any = None,
+                           timezone: Any = DEFAULT_SCHEDULE_TZ, enabled: Any = True) -> dict[str, Any]:
+    """Validated ``POST /control/schedules`` body; raises ``ValueError`` (safe message) for bad input.
+
+    ``hour`` is required (and only sent) for daily/weekly, ``weekday`` (Mon=0) only for weekly.
+    """
+
+    freq = _schedule_frequency(frequency)
+    return {
+        "name": _schedule_name(name),
+        "query": _schedule_query(query),
+        "frequency": freq,
+        "minute": _schedule_int(minute, "minute", 0, 59),
+        "hour": _schedule_int(hour, "hour", 0, 23) if freq in ("daily", "weekly") else None,
+        "weekday": _schedule_int(weekday, "weekday", 0, 6) if freq == "weekly" else None,
+        "timezone": _schedule_timezone(timezone),
+        "enabled": bool(enabled),
+    }
+
+
+def _optional_int(label: str, low: int, high: int) -> Callable[[Any], int | None]:
+    return lambda value: None if value is None else _schedule_int(value, label, low, high)
+
+
+_SCHEDULE_PATCH_CHECKS: dict[str, Callable[[Any], Any]] = {
+    "name": _schedule_name,
+    "query": _schedule_query,
+    "frequency": _schedule_frequency,
+    "minute": lambda value: _schedule_int(value, "minute", 0, 59),
+    "hour": _optional_int("hour", 0, 23),
+    "weekday": _optional_int("weekday", 0, 6),
+    "timezone": _schedule_timezone,
+    "enabled": bool,
+}
+
+
+def build_schedule_patch(fields: dict[str, Any]) -> dict[str, Any]:
+    """Validated ``PATCH /control/schedules/{id}`` body (any non-empty subset of the create fields)."""
+
+    unknown = sorted(set(fields) - set(_SCHEDULE_PATCH_CHECKS))
+    if unknown:
+        raise ValueError(f"unknown schedule field: {unknown[0]}")
+    if not fields:
+        raise ValueError("nothing to update")
+    return {key: _SCHEDULE_PATCH_CHECKS[key](value) for key, value in fields.items()}
+
+
+def schedules_unavailable(exc: BaseException) -> bool:
+    """True when ``exc`` means the server has no schedules routes."""
+
+    return str(exc) == SCHEDULES_UNAVAILABLE
+
+
+def _zone_label(zone: Any) -> str:
+    name = str(zone or DEFAULT_SCHEDULE_TZ)
+    return "IST" if name in ("Asia/Kolkata", "Asia/Calcutta") else name
+
+
+def _small_int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def frequency_text(item: dict[str, Any]) -> str:
+    """Human-readable cadence, e.g. 'Daily at 08:00 IST', 'Weekly Mon 09:30 IST', 'Hourly at :15'."""
+
+    freq = str(item.get("frequency") or "").lower()
+    minute = _small_int(item.get("minute"))
+    zone = _zone_label(item.get("timezone"))
+    if freq == "hourly":
+        return f"Hourly at :{minute:02d}"
+    hour = _small_int(item.get("hour"))
+    if freq == "daily":
+        return f"Daily at {hour:02d}:{minute:02d} {zone}"
+    if freq == "weekly":
+        weekday = item.get("weekday")
+        day = SCHEDULE_WEEKDAYS[weekday] if isinstance(weekday, int) and 0 <= weekday < 7 else "?"
+        return f"Weekly {day} {hour:02d}:{minute:02d} {zone}"
+    return freq or "\u2014"
+
+
+def schedule_time(value: Any) -> str:
+    """Next/last run in the display zone (IST by default); an em dash when never set."""
+
+    return local_time(value) if value else "\u2014"
+
+
+def schedule_rows(items: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Display rows for the Schedules table. ``Id`` and ``RunId`` serve the page's actions; hide them in the table."""
+
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        run_id = str(item.get("last_run_id") or "")
+        enabled = bool(item.get("enabled"))
+        rows.append({
+            "Id": str(item.get("id") or ""),
+            "Name": shorten(str(item.get("name") or "\u2014"), 60),
+            "Question": shorten(str(item.get("query") or ""), 80) or "\u2014",
+            "When": frequency_text(item),
+            "Enabled": "\U0001F7E2 on" if enabled else "\u26AA off",
+            "Next run": schedule_time(item.get("next_run_at")) if enabled else "\u2014",
+            "Last run": schedule_time(item.get("last_run_at")),
+            "Last status": str(item.get("last_status") or "\u2014"),
+            "Run": run_id[:12] or "\u2014",
+            "RunId": run_id,
+        })
+    return rows
