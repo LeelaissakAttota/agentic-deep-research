@@ -41,14 +41,14 @@ only; never commit it. Key variables:
 The compose default is `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`. A **legacy unbound**
 `DEEP_RESEARCH_CONTROL_TOKEN` has no tenant id: forced RLS on `research_sessions`
 rejects session writes by the restricted `adr_app` role (503 `store_unavailable` /
-`status=failed`). A restricted-role deployment therefore needs a **tenant-bound** token
+`status=failed`). A restricted-role deployment needs a **tenant-bound** token
 (`DEEP_RESEARCH_API_TOKENS` plus `DEEP_RESEARCH_API_TOKEN_TENANTS` and membership rows;
 `.env.example` lists only `DEEP_RESEARCH_API_TOKEN_TENANTS`, so add
-`DEEP_RESEARCH_API_TOKENS` to `.env.selfhost` yourself)
-and `CREATE` on the database for per-store schemas created by `ensure_schema`.
-The local FV-16 validation used the owner role with
-`ADR_DB_REQUIRE_RESTRICTED_ROLE=0` and generated local credentials — that path is
-verified. Restricted-role + tenant-bound-token is **unverified** in this run.
+`DEEP_RESEARCH_API_TOKENS` to `.env.selfhost` yourself). Verification on 2026-12-11
+confirmed the restricted `adr_app` runtime with tenant-bound tokens works; the extra
+database `CREATE` grant is **not required**. The earlier FV-16 validation used the
+owner role with `ADR_DB_REQUIRE_RESTRICTED_ROLE=0`; that remains the historical result
+for that validation run.
 
 When `DEEP_RESEARCH_API_TOKEN_TENANTS` contains tenant bindings, startup requires
 `ADR_DB_REQUIRE_RESTRICTED_ROLE=1`. For local development only, explicitly set

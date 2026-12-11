@@ -70,6 +70,12 @@ from scope under U-5.
 
 See `CAPABILITY_MATRIX.md`, `NINE_FEATURE_CAPABILITY_MATRIX.md`, `IMPLEMENTATION_GAP_PLAN.md`, `KNOWN_LIMITATIONS.md`, `FINAL_VALIDATION_REPORT.md`, and the three A-11/A-07 review and remediation reports.
 
+## FV18 portfolio acceptance — ACCEPTED (2026-12-11)
+
+End-to-end demo on a clean Linux host at commit 61a43bd: PostgreSQL 16 + pgvector, roles provisioned as in CI (adr_migrator owner, restricted adr_app runtime), migrations to 0008, offline mock provider only. All 6 steps passed: precheck, API health/ready, dashboard, research run as tenant B, tenant isolation (tenant A cannot see tenant B data), clean stop. Demo report text was synthetic (offline). Recording kept privately, not in the repo.
+
+Scheduled research merged 2026-12-11 (PR #92 backend + migration 0009; PR #91 dashboard). Migration 0009 on the self-hosted DB: pending.
+
 ## Next step
 
-Demo + portfolio acceptance. FV18 acceptance remains **PENDING**; no production/SaaS release is claimed.
+None required. Optional items (live provider, real OCR/media tests, enterprise profile, release workflow) remain DEFERRED by owner decision; no production/SaaS release is claimed.
