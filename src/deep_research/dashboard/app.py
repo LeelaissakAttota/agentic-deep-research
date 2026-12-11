@@ -113,6 +113,15 @@ from deep_research.dashboard.core import (
     filter_audit,
     paginate,
     ARTIFACT_MIME,
+    DEFAULT_SCHEDULE_TZ,
+    SCHEDULE_FREQUENCIES,
+    SCHEDULE_NAME_MAX,
+    SCHEDULE_QUERY_MAX,
+    SCHEDULE_WEEKDAYS,
+    SCHEDULES_UNAVAILABLE,
+    build_schedule_payload,
+    schedule_rows,
+    schedules_unavailable,
     ARTIFACT_TEXT_TYPES,
     artifact_downloadable,
     artifact_ext,
@@ -176,6 +185,7 @@ NAV = [
     ("trust", "Trust", "✓"),
     ("audit", "Audit", "⧗"),
     ("artifacts", "Artifacts", "▣"),
+    ("schedules", "Schedules", "⏲"),
     ("health", "Health", "♥"),
     ("settings", "Settings", "⚒"),
 ]
@@ -2373,6 +2383,155 @@ def page_artifacts() -> None:
         _artifact_save_form()
 
 
+def _sched_flash(text: str, run_id: str = "") -> None:
+    st.session_state["sched_flash"] = (text, run_id)
+
+
+def _sched_do(fn: Any, ok_text: Any) -> bool:
+    """Run one Schedules API call; remember a success note (shown after the rerun) or show the error."""
+    try:
+        result = fn()
+    except (ControlError, ValueError, KeyError) as exc:
+        if schedules_unavailable(exc):
+            st.session_state["sched_flash"] = (SCHEDULES_UNAVAILABLE, "")
+        else:
+            safe_error(exc)
+        return False
+    run_id = str(result.get("run_id") or "") if isinstance(result, dict) else ""
+    _sched_flash(ok_text(result) if callable(ok_text) else str(ok_text), run_id)
+    return True
+
+
+def _sched_toggle(schedule_id: str, name: str, key: str) -> None:
+    """Enable/Disable switch callback: PATCH {enabled} and roll the switch back when the API refuses."""
+    want = bool(st.session_state.get(key))
+    try:
+        client().update_schedule(schedule_id, enabled=want)
+    except (ControlError, ValueError) as exc:
+        st.session_state[key] = not want
+        _sched_flash(f"Could not change '{shorten(name, 40)}': {sanitize_text(shorten(str(exc), 160), demo_mode=DEMO)}")
+        return
+    _sched_flash(f"'{shorten(name, 40)}' {'enabled' if want else 'disabled'}.")
+
+
+def _sched_ask_delete(schedule_id: str) -> None:
+    st.session_state["sched_del"] = schedule_id
+
+
+def _sched_cancel_delete() -> None:
+    st.session_state.pop("sched_del", None)
+
+
+def _sched_confirm_delete(schedule_id: str, name: str) -> None:
+    st.session_state.pop("sched_del", None)
+    try:
+        client().delete_schedule(schedule_id)
+    except (ControlError, ValueError) as exc:
+        _sched_flash(f"Could not delete '{shorten(name, 40)}': {sanitize_text(shorten(str(exc), 160), demo_mode=DEMO)}")
+        return
+    _sched_flash(f"Deleted '{shorten(name, 40)}'.")
+
+
+def _schedule_form() -> None:
+    st.markdown("<div class='ph'>New schedule</div>", unsafe_allow_html=True)
+    a, b = st.columns([1, 2])
+    name = a.text_input("Name", key="sched_name", max_chars=SCHEDULE_NAME_MAX, placeholder="Morning gold market news", disabled=DEMO)
+    query = b.text_area("Research question", key="sched_query", max_chars=SCHEDULE_QUERY_MAX, height=90, disabled=DEMO,
+                        placeholder="What changed in the gold market in the last 24 hours?")
+    c1, c2, c3, c4, c5 = st.columns([1.2, 1, 1, 1, 1.6])
+    freq = c1.selectbox("Frequency", SCHEDULE_FREQUENCIES, index=1, key="sched_freq", format_func=str.capitalize, disabled=DEMO)
+    weekday = c2.selectbox("Weekday", range(7), key="sched_wd", format_func=lambda i: SCHEDULE_WEEKDAYS[i], disabled=DEMO) if freq == "weekly" else None
+    hour = c3.number_input("Hour (0-23)", 0, 23, 8, key="sched_hour", disabled=DEMO) if freq != "hourly" else None
+    minute = c4.number_input("Minute (0-59)", 0, 59, 0, key="sched_min", disabled=DEMO)
+    zone = c5.text_input("Time zone", DEFAULT_SCHEDULE_TZ, key="sched_tz", disabled=DEMO, help="IANA name, default Asia/Kolkata (IST).")
+    enabled = st.toggle("Enabled", True, key="sched_enabled", disabled=DEMO)
+    if freq == "hourly":
+        st.caption(f"Runs every hour at :{int(minute):02d}.")
+    if st.button("Create schedule", type="primary", key="sched_create", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+        try:
+            payload = build_schedule_payload(name=name, query=query, frequency=freq, minute=minute, hour=hour,
+                                             weekday=weekday, timezone=zone, enabled=enabled)
+        except ValueError as exc:
+            safe_error(exc)
+            return
+        if _sched_do(lambda: client().create_schedule(**payload), f"Created schedule '{shorten(payload['name'], 40)}'."):
+            st.rerun()
+
+
+def _schedule_manage(rows: list[dict[str, str]], shown: list[dict[str, Any]]) -> None:
+    """One compact row per schedule: switch, Run now, Delete (with confirm)."""
+    st.markdown("<div class='ph'>Manage</div>", unsafe_allow_html=True)
+    for row, item in zip(rows, shown):
+        sid, name = row["Id"], str(item.get("name") or "schedule")
+        with st.container(border=True):
+            c1, c2, c3, c4 = st.columns([5, 1.4, 1.2, 1.2], vertical_alignment="center")
+            last = (
+                f" \u00b7 <a target='_self' href='{link('researches', run=row['RunId'], view='live')}'>last run \u2192</a>"
+                if row["RunId"] and not DEMO else ""
+            )
+            c1.markdown(
+                f"<b>{e(sanitize_text(row['Name'], demo_mode=DEMO))}</b> \u00b7 {e(row['When'])}<br>"
+                f"<span class='muted'>next {e(row['Next run'])} \u00b7 last {e(row['Last run'])} ({e(row['Last status'])})</span>{last}",
+                unsafe_allow_html=True,
+            )
+            # The server state is part of the key, so the switch always reflects what the API reports.
+            tkey = f"sched_on_{sid}_{int(bool(item.get('enabled')))}"
+            c2.toggle("Enabled", value=bool(item.get("enabled")), key=tkey, disabled=DEMO,
+                      help=DEMO_LOCK_HELP if DEMO else "Switch this schedule on or off.",
+                      on_change=_sched_toggle, args=(sid, name, tkey))
+            if c3.button("\u25b6 Run now", key=f"sched_run_{sid}", disabled=DEMO, use_container_width=True,
+                         help=DEMO_LOCK_HELP if DEMO else "Start this research immediately."):
+                if _sched_do(lambda: client().run_schedule_now(sid), lambda r: f"Started run {str(r.get('run_id') or '')[:12]} for '{shorten(name, 40)}'."):
+                    st.rerun()
+            c4.button("\U0001F5D1 Delete", key=f"sched_del_{sid}", disabled=DEMO, use_container_width=True,
+                      help=DEMO_LOCK_HELP if DEMO else "Delete this schedule (asks to confirm).",
+                      on_click=_sched_ask_delete, args=(sid,))
+            if st.session_state.get("sched_del") == sid and not DEMO:
+                st.warning(f"Delete '{shorten(name, 60)}'? Its past runs and reports are kept, but it will not run again.")
+                y, n, _ = st.columns([1, 1, 4])
+                y.button("Confirm delete", key=f"sched_yes_{sid}", type="primary", on_click=_sched_confirm_delete, args=(sid, name))
+                n.button("Cancel", key=f"sched_no_{sid}", on_click=_sched_cancel_delete)
+
+
+def page_schedules() -> None:
+    head("Schedules", "Research that runs by itself at a set time. Times are shown in your display time zone (IST by default).")
+    flash = st.session_state.pop("sched_flash", None)
+    if flash:
+        text, run_id = flash
+        (st.info if text == SCHEDULES_UNAVAILABLE or text.startswith("Could not") else st.success)(sanitize_text(text, demo_mode=DEMO))
+        if run_id and not DEMO:
+            st.markdown(f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open run \u2192</a>", unsafe_allow_html=True)
+    if not ok:
+        st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
+        return
+    try:
+        items = client().list_schedules()
+    except ControlError as exc:
+        if schedules_unavailable(exc):
+            st.info(SCHEDULES_UNAVAILABLE)
+            st.caption("This control API has no /control/schedules routes yet. Update the server, then reload this page.")
+        else:
+            safe_error(exc)
+            st.caption("Listing schedules needs a valid control token for your tenant.")
+        return
+    rows = schedule_rows(items)
+    shown = [i for i in items if isinstance(i, dict)]
+    if DEMO:
+        rows = [{k: sanitize_text(v, demo_mode=True) for k, v in r.items()} for r in rows]
+    on = sum(1 for i in shown if i.get("enabled"))
+    st.caption(f"{len(rows)} schedules \u00b7 {on} enabled \u00b7 each run appears under My Researches and in Artifacts when finished")
+    with st.container(border=True):
+        st.markdown("<div class='ph'>Scheduled research</div>", unsafe_allow_html=True)
+        if not rows:
+            st.markdown("<div class='muted'>No schedules yet. Create one below.</div>", unsafe_allow_html=True)
+        else:
+            st.dataframe([{k: v for k, v in r.items() if k not in ("Id", "RunId")} for r in rows],
+                         use_container_width=True, hide_index=True)
+    if rows:
+        _schedule_manage(rows, shown)
+    with st.container(border=True):
+        _schedule_form()
+
 def page_health() -> None:
     head("Health", "Live status of the research API and the control API (read-only checks).")
     c1, c2 = st.columns([1, 5], vertical_alignment="center")
@@ -2614,6 +2773,7 @@ try:
             "trust": page_trust,
             "audit": page_audit,
             "artifacts": page_artifacts,
+            "schedules": page_schedules,
             "health": page_health,
             "settings": page_settings,
         }[page]()

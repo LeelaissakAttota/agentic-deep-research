@@ -18,6 +18,7 @@ PAGES = [
     "trust",
     "audit",
     "artifacts",
+    "schedules",
     "health",
     "settings",
 ]
