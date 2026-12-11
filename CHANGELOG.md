@@ -27,6 +27,9 @@ Final closeout release. All 28 P5–P8 task IDs are implemented and tested; repo
 
 ## [Unreleased]
 
+### Documentation reconciliation (2026-12-11)
+- Reconciled project status, migration notes, and FV-18 provenance with `origin/main` at `6babe18`; clarified completed RBAC/audit and HNSW work, deferred enterprise-table removal, pending operator application of migration 0008, and retained portfolio acceptance as pending. Documentation only.
+
 ### Phase 5 finalize — P1–P4 hardening merges (2026-12-10)
 
 - PR #76 (docs cleanup): archived the unused distroless Dockerfile as unsupported, updated the supported release to v1.3.x and the container-scan wording, corrected MCP write-tool documentation (`rag_backfill` only), and refreshed the README test-count snapshot. No dependency changes.

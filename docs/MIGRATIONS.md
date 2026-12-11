@@ -65,6 +65,10 @@ document does not treat that note as cleared.
 
 ### 0008 — assistant, learning and span stores
 
+**Self-hosted deployment status (2026-12-11): PENDING.** The operator must apply
+this migration as `adr_migrator` before deploying a build that connects as
+`adr_app`; the application does not apply it automatically.
+
 Operators must run `alembic upgrade head` as the **migrator role** (`adr_migrator`)
 before deploying an application build that connects as `adr_app`. The runtime no
 longer creates these tables. A database that is not at head fails closed when an
@@ -114,9 +118,10 @@ Revisions through `0007` still need a superuser the first time (they create the
 
 A proposed migration that drops the unused enterprise tables (organizations,
 invitations, and the tenant job store remnants) is **not** in `alembic/versions/`.
-It is not revision `0007_hnsw_rag_embedding` or `0008_aux_tenant_scope`. It is
-deferred and REQUIRES a backup and owner approval. Do not hand-write it against
-production without a tested restore path.
+It is not revision `0007_hnsw_rag_embedding` or `0008_aux_tenant_scope`. By owner
+decision (2026-12-11), this drop is deferred indefinitely and is **not planned**;
+the unused tables are not needed for the demo. Do not create or apply a destructive
+drop migration.
 
 ## Offline SQL
 

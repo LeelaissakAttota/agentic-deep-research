@@ -1,11 +1,9 @@
 # Project Status
 
-Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. Kept for P0: tenant context and isolation, PostgreSQL RLS with a restricted application role, migrations 0003–0006 (unchanged; a separate drop migration needs approval), existing RBAC roles (P0-4), security-event audit logging (P0-5), tenant-bound tokens (U-4, self-hosted), resume ownership (F-04), and their tests. Also removed (owner decisions 2026-12-04): the tenant job store (`tenancy/jobs.py`, table `adr_jobs`), the RBAC permissions `member.manage`, `tenant.admin`, `tenant.owner` and `audit.read`, and the organizations/invitations tables. The matching database drop is a separate
-migration (0007) that needs its own approval and is not applied. PostgreSQL remains
-the only supported database.
+Scope revision — U-5 APPROVED 2026-12-04. Features 13 (F9 Public SaaS deployment + SaaS profile), 14 (F7 OIDC SSO and RBAC expansion), 17 (F7 Audit & Compliance expansion) and 18 (org-admin console) are removed from scope, documentation and code. OIDC, public SaaS, and the extra permissions `member.manage`, `tenant.admin`, `tenant.owner`, and `audit.read` are out of scope. Retained self-hosted controls include tenant context and isolation, PostgreSQL RLS with a restricted application role, supported RBAC roles, security-event audit logging, tenant-bound tokens, run ownership, and their tests. The old organizations, invitations, and tenant job tables remain in historical migrations; dropping those unused tables is deferred indefinitely by owner decision (2026-12-11), is not planned, and is not needed for the demo. PostgreSQL remains the only supported database.
 
-Base: `6107502b6a4d7ccceb14663c90e7517bceb4a66c` (main, PR #38, merged 2026-12-04).
-Updated: 2026-12-05.
+Base: `6babe18` (`origin/main`, verified 2026-12-11; includes PR #83).
+Updated: 2026-12-11.
 
 ## Summary
 
@@ -13,11 +11,8 @@ Updated: 2026-12-05.
 - PR #38 (`adr-interview-demo`, merged 2026-12-04) delivered the U-5 scope removal, security hardening (F-01/F-02/F-04/F-09), the core engine, RAG+KG, cost tracking, the demo stack, migrations 0003–0006c, and CI security evidence.
 - Native OpenAI/Anthropic/Gemini adapters (F1–F3) are implemented with mocked tests; live provider calls remain opt-in and unverified.
 - F4 consumer subscriptions remain documented as unsupported (no official path; no session scraping).
-- F7 core tenant-security code is committed on main: tenant models, RLS with a
-  restricted application role (F-01/F-02), and the F-04/F-09 fixes. F-03 route-level
-  RBAC wiring and F-05 security-event audit logging are PARTIAL — in progress
-  (WP-B / WP-A), not yet on `main`. Features 13/14/17/18 are removed (U-5);
-  enterprise-only code is removed; core tenant-security code is kept.
+- Tenant-scoped control routes, RBAC, security-event audit logging, and auxiliary-store RLS are implemented on main (PR #83 / #80). Evidence: `tests/unit/test_step2_rbac_routes.py`, `tests/unit/test_p05_audit_events.py`, `tests/unit/test_p2_sec05_control_tenant.py`, and `tests/unit/test_aux_store_no_runtime_ddl.py`.
+- HNSW is implemented as the partial 256-dimension index in `alembic/versions/0007_hnsw_rag_embedding.py`; see `tests/integration/test_hnsw_index.py` and FV-04 below. Revision 0007 is not an enterprise-table drop.
 - A-08 fresh Trivy baseline (2026-12-02): 0 Critical / 53 High (13 unique advisories, no available fix) — unresolved High findings block release; no blanket suppression authorized.
 - No delivery actions (commit/push/PR/merge/deploy/release) performed.
 
@@ -62,13 +57,14 @@ Preserved limitations:
   9 skipped (historical). Current count: see `README.md` / CI.
 - Final independent review: 45 targeted tests passed; source probes confirmed F1–F4/F6.
 - Ruff: clean. MyPy: 205 source files, no issues.
-- pgvector: exact cosine, recall@k 1.0 (200×32 benchmark; no HNSW).
+- pgvector: exact cosine, recall@k 1.0 (200×32 benchmark); partial HNSW is implemented (FV-04).
 
 ## Deferred / blocked
 
-F5 HNSW, F6 NAS adapter, F8 real-engine media completion, live paid-LLM verification,
-automatic release enforcement, migration 0007 (drop unused enterprise tables; backup +
-owner approval required). (F9 public SaaS deployment and live OIDC verification are
-removed: U-5, Features 13 and 14.)
+F6 NAS adapter, F8 real-engine media completion, live paid-LLM verification, and
+automatic release enforcement remain deferred or unverified. Dropping unused
+enterprise tables is deferred indefinitely by owner decision (2026-12-11) and is
+not planned; it is not required for the demo. Public SaaS and OIDC remain removed
+from scope under U-5.
 
 See `CAPABILITY_MATRIX.md`, `NINE_FEATURE_CAPABILITY_MATRIX.md`, `IMPLEMENTATION_GAP_PLAN.md`, `KNOWN_LIMITATIONS.md`, `FINAL_VALIDATION_REPORT.md`, and the three A-11/A-07 review and remediation reports.
