@@ -16,6 +16,7 @@ import os
 import re
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlparse
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -2227,10 +2228,18 @@ def health_report(
     """Run every health check; ``checked_at`` is shown in the display zone (IST by default)."""
 
     research = (research_url or os.environ.get("DEEP_RESEARCH_API_URL") or DEFAULT_RESEARCH_API_URL).rstrip("/")
-    rows = []
-    for service, path, needs_token in HEALTH_CHECKS:
+    rows: list[dict[str, Any]] = [dict.fromkeys(("service", "path", "ok", "code", "ms", "detail")) for _ in HEALTH_CHECKS]
+
+    def check(index: int) -> tuple[int, dict[str, Any]]:
+        service, path, needs_token = HEALTH_CHECKS[index]
         base = research if service == "Research API" else control_url
-        rows.append(check_endpoint(service, base, path, token=token if needs_token else "", transport=transport))
+        return index, check_endpoint(service, base, path, token=token if needs_token else "", transport=transport)
+
+    # Checks are independent and time out individually: run them in parallel so a dead
+    # endpoint costs one timeout, not five, and the Health page stays responsive.
+    with ThreadPoolExecutor(max_workers=len(HEALTH_CHECKS)) as pool:
+        for index, row in pool.map(check, range(len(HEALTH_CHECKS))):
+            rows[index] = row
     return {
         "rows": rows,
         "ok": all(r["ok"] for r in rows),
