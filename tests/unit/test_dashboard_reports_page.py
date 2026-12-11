@@ -16,7 +16,7 @@ from deep_research.dashboard.trust import (
     trace_notice,
 )
 
-from tests.unit.test_dashboard_assistant import APP, REPORT, _setup
+from tests.unit.test_dashboard_assistant import APP, _setup
 
 TOKEN = "unit-test-control-token-0123456789"
 
