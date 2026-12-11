@@ -171,12 +171,36 @@ class ShareService:
         return _public(row) if row else None
 
     def list(self, run_id: str | None = None) -> list[dict[str, Any]]:
+        from deep_research.tenancy.context import get_tenant_context, tenant_binding_required
+
+        ctx = get_tenant_context()
+        # SEC-05: fail closed if tenant-bound but no context.
+        if ctx is None and tenant_binding_required():
+            return []
+        # Tenant isolation is enforced by the store connection, not by a
+        # WHERE on this view: the Alembic ``shares`` compatibility view
+        # (0008_aux_tenant_scope) hides the scope columns, so it has no
+        # ``tenant_id`` column to filter on. ``store_connection`` sets
+        # ``app.current_tenant`` from the verified context (legacy sentinel
+        # when unbound) and the view predicate + RLS restrict rows to that
+        # tenant and store.
         with self.store.connect() as db:
             rows = db.execute(f"SELECT {_COLS} FROM shares" + (" WHERE run_id = ?" if run_id else "")
                               + " ORDER BY created_at DESC", (run_id,) if run_id else ()).fetchall()
         return [_public(r) for r in rows]
 
     def revoke(self, share_id: str) -> dict[str, Any]:
+        from deep_research.tenancy.context import get_tenant_context, tenant_binding_required
+
+        ctx = get_tenant_context()
+        # SEC-05: fail closed when tenant-bound with no verified context;
+        # indistinguishable from an unknown share (no cross-tenant leak).
+        if ctx is None and tenant_binding_required():
+            raise KeyError(share_id)
+        # As in ``list``, the ``shares`` view has no ``tenant_id`` column;
+        # rows visible/updateable here are already restricted to the
+        # caller's tenant/store by the view predicate and RLS, so another
+        # tenant's share simply matches no row.
         with self.store.connect() as db:
             cur = db.execute("UPDATE shares SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?", (now_iso(), share_id))
             if cur.rowcount == 0:

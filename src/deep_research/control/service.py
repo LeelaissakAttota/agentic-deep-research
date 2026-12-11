@@ -182,6 +182,20 @@ class DeepResearchControl:
             "run_id": run.run_id,
             **{key: run.params[key] for key in OVERRIDE_KEYS if key in run.params},
         }
+        # SEC-05: propagate tenant identity to the queued worker only when
+        # the run is tenant-bound; legacy single-tenant payloads stay
+        # exactly as before (jobs.run_research_job treats missing keys as
+        # unbound).
+        payload.update(
+            {
+                key: value
+                for key, value in (
+                    ("tenant_id", run.tenant_id),
+                    ("owner_user_id", run.owner_user_id),
+                )
+                if value is not None
+            }
+        )
         _attachments(payload["attachments"])  # validate before queueing
         try:
             job_id = queue.submit(payload)

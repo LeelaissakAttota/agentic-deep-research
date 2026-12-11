@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -278,9 +279,32 @@ def build_control_app(  # noqa: C901 - flat route table
 
     @app.post("/control/runs", dependencies=[*auth, run_mutation], status_code=201)
     def create_run(body: RunBody) -> dict[str, Any]:
-        run = manager.create(body.params, approval_mode=body.approval_mode)
+        # SEC-05: capture tenant at request time BEFORE create() starts worker thread.
+        # Fail closed in multi-tenant mode if tenant-bound but context missing.
+        from deep_research.tenancy.context import tenant_binding_required
+
         ctx = get_tenant_context()
+        if ctx is None and tenant_binding_required():
+            raise HTTPException(status_code=403, detail=PERMISSION_DENIED_DETAIL)
+        # The real RunManager accepts tenant kwargs so the identity is set
+        # before its worker thread starts (threads do not inherit context
+        # vars). Managers implementing only the pre-SEC-05 interface
+        # (create(params, approval_mode=...)) keep working via the origin/main
+        # stamp-after-create path below.
+        tenant_kwargs: dict[str, Any] = {}
+        stamps_after_create = ctx is not None
         if ctx is not None:
+            params: Mapping[str, inspect.Parameter]
+            try:
+                params = inspect.signature(manager.create).parameters
+            except (TypeError, ValueError):
+                params = {}
+            accepts_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+            if accepts_any or ("tenant_id" in params and "owner_user_id" in params):
+                tenant_kwargs = {"tenant_id": ctx.tenant_id, "owner_user_id": ctx.user_id}
+                stamps_after_create = False
+        run = manager.create(body.params, approval_mode=body.approval_mode, **tenant_kwargs)
+        if stamps_after_create and ctx is not None:
             # Stamp ownership from the verified context, never from a client field.
             run.tenant_id = ctx.tenant_id
             run.owner_user_id = ctx.user_id

@@ -25,7 +25,10 @@ def clean_page_url(url: str) -> str:
 
 
 class ClipStore:
-    """Append-only JSONL (newest last), capped at :data:`MAX_CLIPS` entries."""
+    """Append-only JSONL (newest last), capped at :data:`MAX_CLIPS` entries.
+
+    SEC-05: clips are stamped with tenant_id from context and filtered on list.
+    """
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
@@ -45,8 +48,12 @@ class ClipStore:
         return out
 
     def add(self, url: str, title: str = "", selection: str = "", *, by: str = "extension") -> dict[str, Any]:
+        from deep_research.tenancy.context import get_tenant_context
+
+        ctx = get_tenant_context()
         item = {"id": uuid.uuid4().hex[:12], "url": clean_page_url(url), "title": " ".join(title.split())[:300],
                 "selection": selection.strip()[:5000], "by": by[:64],
+                "tenant_id": ctx.tenant_id if ctx is not None else None,
                 "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         with self._lock:
             items = [*self._read(), item][-MAX_CLIPS:]
@@ -57,5 +64,15 @@ class ClipStore:
         return item
 
     def list(self, limit: int = 100) -> list[dict[str, Any]]:
+        from deep_research.tenancy.context import get_tenant_context, tenant_binding_required
+
+        ctx = get_tenant_context()
         with self._lock:
-            return list(reversed(self._read()))[:limit]
+            items = self._read()
+            if ctx is not None:
+                # SEC-05: tenant-bound callers see only their tenant's clips.
+                items = [i for i in items if i.get("tenant_id") == ctx.tenant_id]
+            elif tenant_binding_required():
+                # Fail closed: tenant-bound execution with no context sees nothing.
+                return []
+            return list(reversed(items))[:limit]
