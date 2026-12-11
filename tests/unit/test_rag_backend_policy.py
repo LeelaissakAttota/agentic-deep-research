@@ -73,9 +73,7 @@ class _Embedder:
 
 
 def test_pgvector_with_migration_and_extension_available(tmp_path: Path) -> None:
-    index, reason = open_grounded_index(
-        _settings(tmp_path), "m", engine=_Engine(vector=True, table=True)
-    )
+    index, reason = open_grounded_index(_settings(tmp_path), "m", engine=_Engine(vector=True, table=True))
     assert isinstance(index, PgVectorStore)
     assert reason == "pgvector (migration-backed)"
 
@@ -96,9 +94,7 @@ def test_pgvector_without_database_url_fails_closed(tmp_path: Path, monkeypatch:
         open_grounded_index(_settings(tmp_path), "m")
 
 
-def test_pgvector_with_missing_dependency_fails_closed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_pgvector_with_missing_dependency_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "deep_research.scale.config.ScaleSettings.secret",
         lambda self, name: "postgresql://user:pw@example.test/db",
@@ -113,18 +109,14 @@ def test_pgvector_with_missing_dependency_fails_closed(
         open_grounded_index(_settings(tmp_path), "m")
 
 
-def test_storage_error_does_not_leak_database_url(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_storage_error_does_not_leak_database_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     secret_url = "postgresql://user:topsecret@example.test/db"
 
     def _broken(*args: Any, **kwargs: Any) -> Any:
         raise RuntimeError(secret_url)
 
     monkeypatch.setattr("deep_research.rag.pg_store.sa.create_engine", _broken)
-    monkeypatch.setattr(
-        "deep_research.scale.config.ScaleSettings.secret", lambda self, name: secret_url
-    )
+    monkeypatch.setattr("deep_research.scale.config.ScaleSettings.secret", lambda self, name: secret_url)
     with pytest.raises(RagStorageUnavailable) as caught:
         open_grounded_index(_settings(tmp_path), "m")
     assert "topsecret" not in str(caught.value)
@@ -132,25 +124,19 @@ def test_storage_error_does_not_leak_database_url(
 
 
 def test_auto_mode_local_fallback_is_explicit(tmp_path: Path) -> None:
-    index, reason = open_grounded_index(
-        _settings(tmp_path, index="auto"), "m", engine=_Engine(vector=False)
-    )
+    index, reason = open_grounded_index(_settings(tmp_path, index="auto"), "m", engine=_Engine(vector=False))
     assert isinstance(index, LocalIndex)
     assert "using local index" in reason
     assert "pgvector extension not available" in reason
 
 
 def test_explicit_local_mode_needs_no_database(tmp_path: Path) -> None:
-    index, reason = open_grounded_index(
-        _settings(tmp_path, index="local"), "m", engine=_Engine()
-    )
+    index, reason = open_grounded_index(_settings(tmp_path, index="local"), "m", engine=_Engine())
     assert isinstance(index, LocalIndex)
     assert reason == "ADR_RAG_INDEX=local"
 
 
-def test_research_and_report_entry_points_use_the_same_backend(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_research_and_report_entry_points_use_the_same_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     engine = _Engine(vector=True, table=True)
     monkeypatch.setattr("deep_research.rag.pg_store.sa.create_engine", lambda *a, **kw: engine)
     monkeypatch.setattr(

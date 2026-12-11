@@ -1,11 +1,19 @@
 """
 Tests for the tool definition module.
 """
+
 import pytest
 from deep_research.tools.definition import (
-    ToolDefinition, ToolCapability, ToolInput, ToolOutput,
-    ToolExecutionResult, ToolError, ToolNotFoundError,
-    ToolValidationError, ToolExecutionError, ToolTimeoutError
+    ToolDefinition,
+    ToolCapability,
+    ToolInput,
+    ToolOutput,
+    ToolExecutionResult,
+    ToolError,
+    ToolNotFoundError,
+    ToolValidationError,
+    ToolExecutionError,
+    ToolTimeoutError,
 )
 from deep_research.domain.modality import Modality
 
@@ -27,7 +35,7 @@ def test_tool_definition_creation():
         modality=Modality.TEXT,
         capabilities=[ToolCapability.SEARCH],
         input_schema=ExampleToolInput,
-        output_schema=ExampleToolOutput
+        output_schema=ExampleToolOutput,
     )
 
     assert definition.identifier == "test_tool"
@@ -42,10 +50,7 @@ def test_tool_definition_creation():
 def test_tool_execution_result_creation():
     """Test creating a tool execution result."""
     result = ToolExecutionResult(
-        tool_identifier="test_tool",
-        success=True,
-        output=ExampleToolOutput(result="test"),
-        execution_time_ms=100.0
+        tool_identifier="test_tool", success=True, output=ExampleToolOutput(result="test"), execution_time_ms=100.0
     )
 
     assert result.tool_identifier == "test_tool"

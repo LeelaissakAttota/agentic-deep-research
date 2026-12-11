@@ -56,33 +56,39 @@ def test_unencoded_userinfo_is_rejected_without_leaking() -> None:
     assert "fake.invalid" in error.message
 
 
-@pytest.mark.parametrize("url", [
-    "postgresql+psycopg://u:p%40ss@fake.invalid/db?x=a@b",
-    "postgresql+psycopg://u:p%40ss@fake.invalid/db?redirect=a@b#c",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+psycopg://u:p%40ss@fake.invalid/db?x=a@b",
+        "postgresql+psycopg://u:p%40ss@fake.invalid/db?redirect=a@b#c",
+    ],
+)
 def test_at_only_in_query_string_is_accepted(url: str) -> None:
     assert not userinfo_needs_encoding(url)
     assert safe_url(url) == "postgresql+psycopg://fake.invalid/db"
 
 
-@pytest.mark.parametrize("url,expected_safe", [
-    (
-        "postgresql+psycopg://fake.invalid/db?application_name=foo@bar",
-        "postgresql+psycopg://fake.invalid/db",
-    ),
-    (
-        "postgresql+psycopg://fake.invalid/db#fragment@tail",
-        "postgresql+psycopg://fake.invalid/db",
-    ),
-    (
-        "postgresql://fake.invalid/db?x=a@b#c",
-        "postgresql://fake.invalid/db",
-    ),
-    (
-        "postgresql://fake.invalid?application_name=foo@bar",
-        "postgresql://fake.invalid",
-    ),
-])
+@pytest.mark.parametrize(
+    "url,expected_safe",
+    [
+        (
+            "postgresql+psycopg://fake.invalid/db?application_name=foo@bar",
+            "postgresql+psycopg://fake.invalid/db",
+        ),
+        (
+            "postgresql+psycopg://fake.invalid/db#fragment@tail",
+            "postgresql+psycopg://fake.invalid/db",
+        ),
+        (
+            "postgresql://fake.invalid/db?x=a@b#c",
+            "postgresql://fake.invalid/db",
+        ),
+        (
+            "postgresql://fake.invalid?application_name=foo@bar",
+            "postgresql://fake.invalid",
+        ),
+    ],
+)
 def test_no_userinfo_with_at_in_query_or_fragment_is_accepted(url: str, expected_safe: str) -> None:
     """A query/fragment '@' is data, not userinfo (Bugbot 4711302804)."""
     assert not userinfo_needs_encoding(url)
@@ -92,11 +98,14 @@ def test_no_userinfo_with_at_in_query_or_fragment_is_accepted(url: str, expected
     assert repo.display_url == expected_safe.replace("postgresql://", "postgresql+psycopg://")
 
 
-@pytest.mark.parametrize("url", [
-    "postgresql+psycopg://u:p/ss@fake.invalid/db",
-    "postgresql+psycopg://u:p?ss@fake.invalid/db",
-    "postgresql+psycopg://u:p#ss@fake.invalid/db",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+psycopg://u:p/ss@fake.invalid/db",
+        "postgresql+psycopg://u:p?ss@fake.invalid/db",
+        "postgresql+psycopg://u:p#ss@fake.invalid/db",
+    ],
+)
 def test_raw_delimiter_in_password_is_rejected_without_leaking_tail(url: str) -> None:
     """A raw / ? # inside real userinfo stays userinfo (PR #24 Bugbot follow-up)."""
     with pytest.raises(PersistenceError) as caught:
@@ -107,36 +116,42 @@ def test_raw_delimiter_in_password_is_rejected_without_leaking_tail(url: str) ->
         assert tail not in blob
 
 
-@pytest.mark.parametrize("url,expected", [
-    (
-        "postgresql+psycopg://fake.invalid:5432/db?x=a@b",
-        "postgresql+psycopg://fake.invalid/db",
-    ),
-    (
-        "postgresql+psycopg://fake.invalid:5432?application_name=foo@bar",
-        "postgresql+psycopg://fake.invalid",
-    ),
-])
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        (
+            "postgresql+psycopg://fake.invalid:5432/db?x=a@b",
+            "postgresql+psycopg://fake.invalid/db",
+        ),
+        (
+            "postgresql+psycopg://fake.invalid:5432?application_name=foo@bar",
+            "postgresql+psycopg://fake.invalid",
+        ),
+    ],
+)
 def test_host_with_port_and_at_in_query_is_accepted(url: str, expected: str) -> None:
     """A numeric port must not be mistaken for a password."""
     assert not userinfo_needs_encoding(url)
     assert safe_url(url) == expected
 
 
-@pytest.mark.parametrize("url,expected", [
-    (
-        "postgresql+psycopg://[::1]?application_name=foo@bar",
-        "postgresql+psycopg://[::1]",
-    ),
-    (
-        "postgresql+psycopg://[::1]/db?x=a@b",
-        "postgresql+psycopg://[::1]/db",
-    ),
-    (
-        "postgresql+psycopg://[2001:db8::1]:5432/db?x=a@b",
-        "postgresql+psycopg://[2001:db8::1]/db",
-    ),
-])
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        (
+            "postgresql+psycopg://[::1]?application_name=foo@bar",
+            "postgresql+psycopg://[::1]",
+        ),
+        (
+            "postgresql+psycopg://[::1]/db?x=a@b",
+            "postgresql+psycopg://[::1]/db",
+        ),
+        (
+            "postgresql+psycopg://[2001:db8::1]:5432/db?x=a@b",
+            "postgresql+psycopg://[2001:db8::1]/db",
+        ),
+    ],
+)
 def test_ipv6_authority_with_at_in_query_is_accepted(url: str, expected: str) -> None:
     """A bracketed IPv6 host must not be mistaken for a password (PR #24 Bugbot)."""
     assert not userinfo_needs_encoding(url)

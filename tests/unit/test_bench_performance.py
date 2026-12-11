@@ -15,7 +15,14 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "scripts" / "bench_performance.py"
 RESULT_PATH = ROOT / "docs" / "benchmarks" / "results" / "performance.json"
 REQUIRED_KEYS = {
-    "capability", "metric", "value", "unit", "higher_is_better", "fixture", "status", "reason",
+    "capability",
+    "metric",
+    "value",
+    "unit",
+    "higher_is_better",
+    "fixture",
+    "status",
+    "reason",
 }
 
 
@@ -110,16 +117,18 @@ def test_dedup_fixture_labels_reference_real_source_ids() -> None:
 
     kinds = {group["kind"] for group in groups.values()}
     assert {
-        "same_url_tracking_params", "http_vs_https", "trailing_slash",
-        "same_content_different_url", "near_duplicate_rewording", "true_non_duplicate",
+        "same_url_tracking_params",
+        "http_vs_https",
+        "trailing_slash",
+        "same_content_different_url",
+        "near_duplicate_rewording",
+        "true_non_duplicate",
     } <= kinds
 
 
 def test_dedup_confusion_counts_match_labelled_pairs() -> None:
     fixture = bench.load_fixture()
-    expected_pairs = sum(
-        len(members) * (len(members) - 1) // 2 for members in (g["members"] for g in fixture["groups"].values())
-    )
+    expected_pairs = sum(len(members) * (len(members) - 1) // 2 for members in (g["members"] for g in fixture["groups"].values()))
     tp, fp, fn = bench.dedup_confusion(fixture)
     assert tp + fn == expected_pairs
     assert fp == 0  # exact URL/content signals only; short reworded pairs stay guarded out
@@ -137,9 +146,7 @@ def test_bench_url_derives_isolated_url_without_mutating_env(
     assert os.environ["ADR_TEST_DATABASE_URL"] == original
 
 
-def test_main_preserves_test_database_url_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_main_preserves_test_database_url_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Regression: a bench run must not leak its isolated DB name into later tests."""
     original = "postgresql+psycopg://benchuser@127.0.0.1:5433/adr_test"
     monkeypatch.setenv("ADR_TEST_DATABASE_URL", original)
@@ -173,7 +180,4 @@ def test_main_end_to_end_skips_pool_without_db_env(tmp_path: Path, monkeypatch: 
     pool_rows = [row for row in payload["results"] if row["capability"] == "pool"]
     assert pool_rows and all(row["status"] == "skipped" for row in pool_rows)
     assert all("ADR_TEST_DATABASE_URL" in (row["reason"] or "") for row in pool_rows)
-    assert all(
-        row["status"] == "measured"
-        for row in payload["results"] if row["capability"] in {"cache", "dedup"}
-    )
+    assert all(row["status"] == "measured" for row in payload["results"] if row["capability"] in {"cache", "dedup"})

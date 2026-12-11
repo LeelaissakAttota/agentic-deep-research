@@ -26,8 +26,12 @@ from deep_research.tenancy.context import TenantContext, reset_tenant_context, s
 ROOT = Path(__file__).resolve().parents[2]
 TENANT = "tenant-demo"
 DEMO_FLAGS = {
-    "ADR_RAG_ENABLED": "true", "ADR_RAG_RESEARCH_CONTEXT": "true", "ADR_RAG_AUTO_INDEX": "true",
-    "ADR_RAG_EMBEDDINGS": "hashing", "ADR_RAG_INDEX": "pgvector", "ADR_RAG_KG": "true",
+    "ADR_RAG_ENABLED": "true",
+    "ADR_RAG_RESEARCH_CONTEXT": "true",
+    "ADR_RAG_AUTO_INDEX": "true",
+    "ADR_RAG_EMBEDDINGS": "hashing",
+    "ADR_RAG_INDEX": "pgvector",
+    "ADR_RAG_KG": "true",
 }
 
 
@@ -60,8 +64,7 @@ def _tenant(tenant_id: str) -> Iterator[None]:
         reset_tenant_context(token)
 
 
-def test_offline_demo_run_persists_indexes_and_reuses_prior_work(
-        pg_schema, pg_test_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_offline_demo_run_persists_indexes_and_reuses_prior_work(pg_schema, pg_test_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     engine, schema = pg_schema
     url = _migrated_url(pg_test_url, schema)
     if not PgVectorStore.available(engine) or not PgVectorStore.table_exists(engine):
@@ -83,12 +86,11 @@ def test_offline_demo_run_persists_indexes_and_reuses_prior_work(
     assert first.status == "completed" and second.status == "completed"  # type: ignore[attr-defined]
 
     with engine.connect() as conn:
-        sessions = conn.execute(sa.text(
-            "SELECT count(*) FROM research_sessions WHERE tenant_id = :t"), {"t": TENANT}).scalar()
-        chunks = conn.execute(sa.text(
-            "SELECT count(*) FROM adr_rag_doc_chunks WHERE tenant_id = :t"), {"t": TENANT}).scalar()
-        foreign = conn.execute(sa.text(
-            "SELECT count(*) FROM adr_rag_doc_chunks WHERE tenant_id IS DISTINCT FROM :t"), {"t": TENANT}).scalar()
+        sessions = conn.execute(sa.text("SELECT count(*) FROM research_sessions WHERE tenant_id = :t"), {"t": TENANT}).scalar()
+        chunks = conn.execute(sa.text("SELECT count(*) FROM adr_rag_doc_chunks WHERE tenant_id = :t"), {"t": TENANT}).scalar()
+        foreign = conn.execute(
+            sa.text("SELECT count(*) FROM adr_rag_doc_chunks WHERE tenant_id IS DISTINCT FROM :t"), {"t": TENANT}
+        ).scalar()
     assert sessions == 2  # both runs checkpointed in PostgreSQL under the tenant
     assert chunks > 0 and foreign == 0  # reports indexed into the tenant's pgvector pool only
 

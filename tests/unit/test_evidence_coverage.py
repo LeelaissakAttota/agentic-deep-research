@@ -247,14 +247,11 @@ def test_generate_report_inserts_section_before_sources() -> None:
 def test_generate_report_passes_plan_through_optional_argument() -> None:
     state = make_state()
     plan = make_plan(state, [{"objective": "Planned question", "status": "completed", "evidence": [uuid4()]}])
-    report = __import__("asyncio").run(
-        DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}, plan=plan)
-    )
+    report = __import__("asyncio").run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}, plan=plan))
 
     assert report["coverage"]["questions"][0]["text"] == "Planned question"
     assert report["coverage"]["question_counts"]["not answered (demo)"] == 1
-    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0
-               for q in report["coverage"]["questions"])
+    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0 for q in report["coverage"]["questions"])
 
 
 def test_coverage_survives_snapshot_round_trip() -> None:
@@ -278,6 +275,7 @@ async def test_coverage_is_async_safe_for_report_agent() -> None:
 
 
 # --- F-08 regression tests -------------------------------------------------
+
 
 def test_coverage_section_inserted_exactly_once_before_sources() -> None:
     state = make_state()
@@ -303,9 +301,7 @@ def test_advisory_failure_preserves_base_report_and_is_observable(
         raise RuntimeError(f"coverage failed with {secret}")
 
     monkeypatch.setattr("deep_research.verification.coverage.build_coverage", boom)
-    report = asyncio.run(
-        DeterministicReportAgent().generate_report(make_state(), {"claims": [], "summary": "original body"})
-    )
+    report = asyncio.run(DeterministicReportAgent().generate_report(make_state(), {"claims": [], "summary": "original body"}))
 
     assert str(report["content"]).startswith("**DEMO – synthetic data, not real research**\n\noriginal body")
     assert "coverage" not in report
@@ -381,9 +377,7 @@ def test_long_distinct_gaps_are_not_lost() -> None:
 
 
 def test_case_and_whitespace_variants_still_merge() -> None:
-    assert dedupe_gaps(["More evidence needed", "more  evidence needed", "MORE EVIDENCE NEEDED"]) == [
-        "More evidence needed"
-    ]
+    assert dedupe_gaps(["More evidence needed", "more  evidence needed", "MORE EVIDENCE NEEDED"]) == ["More evidence needed"]
 
 
 def test_redacted_distinct_gaps_are_preserved_safely() -> None:

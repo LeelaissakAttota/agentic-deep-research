@@ -38,17 +38,21 @@ _TENANT_DENIED_DETAIL = PERMISSION_DENIED_DETAIL
 # Client errors must never be retried as outages. Only fixed, credential-free
 # details are returned; driver text, URLs and session ids are never echoed.
 _NOT_FOUND_CODES = frozenset({"session_not_found", "not_found", "persistence_not_found"})
-_CONFLICT_CODES = frozenset({
-    "resume_not_allowed",
-    "persistence_conflict",
-    "immutable_history_conflict",
-})
-_SCHEMA_CODES = frozenset({
-    "persistence_schema",
-    "invalid_persisted_session",
-    "schema_mismatch",
-    "unsupported_schema_version",
-})
+_CONFLICT_CODES = frozenset(
+    {
+        "resume_not_allowed",
+        "persistence_conflict",
+        "immutable_history_conflict",
+    }
+)
+_SCHEMA_CODES = frozenset(
+    {
+        "persistence_schema",
+        "invalid_persisted_session",
+        "schema_mismatch",
+        "unsupported_schema_version",
+    }
+)
 _SECRET_CODES = frozenset({"secret_data_rejected"})
 _DUPLICATE_SQLSTATE = "23505"
 
@@ -128,7 +132,6 @@ def safe_validation_details(exc: RequestValidationError) -> list[dict[str, Any]]
     ]
 
 
-
 # OpenAPI schema for the shared 403 permission-denied response (D7/F-09).
 PERMISSION_DENIED_RESPONSE = {
     "description": "permission denied",
@@ -161,6 +164,7 @@ def _install_permission_openapi(app: FastAPI) -> None:
         return schema
 
     app.openapi = openapi  # type: ignore[method-assign]
+
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
@@ -231,4 +235,5 @@ def install_error_handlers(app: FastAPI) -> None:
             exception_where=exception_where(exc.__traceback__),
         )
         return JSONResponse(status_code=500, content={"detail": "internal server error"})
+
     _install_permission_openapi(app)

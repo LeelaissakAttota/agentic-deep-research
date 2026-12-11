@@ -13,8 +13,18 @@ from deep_research.rag.chunking import Chunk
 from deep_research.rag.service import Hit
 from deep_research.scale import graphrag
 from deep_research.scale.graph import build_graph, claim_id, extract_entities
-from deep_research.scale.graphrag import (GraphSettings, LocalGraphBackend, Neighbour, Neo4jGraphBackend, auto_sync,
-                                          expand, open_backend, report_input, source_ids, sync_runs)
+from deep_research.scale.graphrag import (
+    GraphSettings,
+    LocalGraphBackend,
+    Neighbour,
+    Neo4jGraphBackend,
+    auto_sync,
+    expand,
+    open_backend,
+    report_input,
+    source_ids,
+    sync_runs,
+)
 
 A = "Green tea contains EGCG catechins [1]."
 B = "Matcha has more EGCG than sencha [2]."
@@ -22,12 +32,20 @@ C = "Green tea raises LDL cholesterol [1]."
 D = "Green tea lowers LDL cholesterol [3]."
 E = "Uncited claim about World Health Organization."
 REPORT: dict[str, Any] = {
-    "title": "Tea", "content": "# Tea\n",
-    "citations": [{"number": 1, "title": "NIH", "url": "https://nih.gov/tea?token=SECRET"},
-                  {"number": 2, "title": "Matcha", "url": "https://matcha.example/a"},
-                  {"number": 3, "title": "Cardio", "url": "https://cardio.example/b"}],
-    "claim_scores": [{"text": A, "citations": [1]}, {"text": B, "citations": [2]}, {"text": C, "citations": [1]},
-                     {"text": D, "citations": [3]}, {"text": E, "citations": [9]}],
+    "title": "Tea",
+    "content": "# Tea\n",
+    "citations": [
+        {"number": 1, "title": "NIH", "url": "https://nih.gov/tea?token=SECRET"},
+        {"number": 2, "title": "Matcha", "url": "https://matcha.example/a"},
+        {"number": 3, "title": "Cardio", "url": "https://cardio.example/b"},
+    ],
+    "claim_scores": [
+        {"text": A, "citations": [1]},
+        {"text": B, "citations": [2]},
+        {"text": C, "citations": [1]},
+        {"text": D, "citations": [3]},
+        {"text": E, "citations": [9]},
+    ],
     "contradictions": [{"kind": "cross_source", "claims": [C, D], "citations": [[1], [3]]}],
 }
 
@@ -46,8 +64,16 @@ def test_graph_has_entities_and_contradictions() -> None:
 
 
 def test_local_neighbours() -> None:
-    backend = LocalGraphBackend(build_graph([report_input("r1", REPORT), report_input("r2", {
-        "citations": REPORT["citations"][:1], "claim_scores": [{"text": "Other run EGCG claim.", "citations": [1]}]})]))
+    backend = LocalGraphBackend(
+        build_graph(
+            [
+                report_input("r1", REPORT),
+                report_input(
+                    "r2", {"citations": REPORT["citations"][:1], "claim_scores": [{"text": "Other run EGCG claim.", "citations": [1]}]}
+                ),
+            ]
+        )
+    )
     found = backend.neighbours("r1", [claim_id(C)], 10)
     rels = {(n.claim_id, n.relation) for n in found}
     assert (claim_id(D), "contradicts") in rels and (claim_id(A), "shared_source") in rels
@@ -102,9 +128,11 @@ class FakeDriver:
 
 
 def test_neo4j_backend_query_and_order() -> None:
-    rows = [{"sid": claim_id(C), "id": claim_id(A), "rel": "shared_source"},
-            {"sid": claim_id(C), "id": claim_id(D), "rel": "contradicts"},
-            {"sid": claim_id(C), "id": claim_id(D), "rel": "shared_entity"}]
+    rows = [
+        {"sid": claim_id(C), "id": claim_id(A), "rel": "shared_source"},
+        {"sid": claim_id(C), "id": claim_id(D), "rel": "contradicts"},
+        {"sid": claim_id(C), "id": claim_id(D), "rel": "shared_entity"},
+    ]
     driver = FakeDriver(rows)
     found = Neo4jGraphBackend(driver).neighbours("r1", [claim_id(C)], 5)
     assert found == [Neighbour(claim_id(D), "contradicts", claim_id(C)), Neighbour(claim_id(A), "shared_source", claim_id(C))]
@@ -204,8 +232,7 @@ def test_graph_sync_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys:
     assert main(["graph-sync", "--runs-dir", str(tmp_path)]) == 2
     monkeypatch.setenv("ADR_NEO4J_URI", "bolt://neo4j:hunter2pw@127.0.0.1:9")
     seen: list[int] = []
-    monkeypatch.setattr(graphrag, "sync_runs", lambda runs, driver=None: seen.append(len(runs)) or
-                        {"runs": 1, "nodes": 9, "edges": 12})
+    monkeypatch.setattr(graphrag, "sync_runs", lambda runs, driver=None: seen.append(len(runs)) or {"runs": 1, "nodes": 9, "edges": 12})
     assert main(["graph-sync", "--runs-dir", str(tmp_path)]) == 0 and seen == [1]
 
     def boom(*a: Any, **k: Any) -> Any:

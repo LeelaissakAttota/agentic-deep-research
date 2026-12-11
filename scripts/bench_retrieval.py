@@ -38,9 +38,7 @@ def _load_eval_module() -> Any:
 
 def _git_sha() -> str:
     try:
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
-        ).stdout.strip()
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
@@ -48,10 +46,7 @@ def _git_sha() -> str:
 def build_payload(result: dict[str, Any]) -> dict[str, Any]:
     """Turn eval_retrieval.evaluate() output into one row per mode and metric."""
     skipped: dict[str, str] = {str(k): str(v) for k, v in result.get("skipped", {}).items()}
-    fixture = (
-        f"{result['documents']} synthetic docs / {result['queries']} queries, "
-        f"{result['embedder']}, seed {result['seed']}"
-    )
+    fixture = f"{result['documents']} synthetic docs / {result['queries']} queries, {result['embedder']}, seed {result['seed']}"
     rows: list[dict[str, Any]] = []
     for mode in ("bm25", "vector", "hybrid", "graphrag"):
         metrics = result["metrics"].get(mode, {})

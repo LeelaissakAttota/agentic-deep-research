@@ -49,10 +49,7 @@ MIGRATOR_ROLE = "adr_migrator"
 # Unbound/self-hosted sentinel. Must match pg_store.LEGACY_TENANT_ID.
 LEGACY_TENANT_ID = "legacy"
 
-_MATCH = (
-    "tenant_id = current_setting('app.current_tenant', true) "
-    "AND store_key = current_setting('app.store_key', true)"
-)
+_MATCH = "tenant_id = current_setting('app.current_tenant', true) AND store_key = current_setting('app.store_key', true)"
 
 _SCOPE_COLUMNS = """
     tenant_id TEXT NOT NULL DEFAULT current_setting('app.current_tenant', true),
@@ -288,26 +285,11 @@ def _create_tables() -> None:
         )
         """
     )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_adr_assistant_chat_scope_run "
-        "ON adr_assistant_chat (tenant_id, store_key, run_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_adr_assistant_notes_scope_run "
-        "ON adr_assistant_notes (tenant_id, store_key, run_id)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_adr_assistant_reminders_scope_due "
-        "ON adr_assistant_reminders (tenant_id, store_key, due)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_adr_lessons_scope_topic "
-        "ON adr_lessons (tenant_id, store_key, topic)"
-    )
-    op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_adr_spans_scope_run "
-        "ON adr_spans (tenant_id, store_key, run_id)"
-    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_adr_assistant_chat_scope_run ON adr_assistant_chat (tenant_id, store_key, run_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_adr_assistant_notes_scope_run ON adr_assistant_notes (tenant_id, store_key, run_id)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_adr_assistant_reminders_scope_due ON adr_assistant_reminders (tenant_id, store_key, due)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_adr_lessons_scope_topic ON adr_lessons (tenant_id, store_key, topic)")
+    op.execute("CREATE INDEX IF NOT EXISTS ix_adr_spans_scope_run ON adr_spans (tenant_id, store_key, run_id)")
 
 
 def _backfill() -> None:
@@ -484,9 +466,7 @@ def _enable_rls() -> None:
         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
         op.execute(f"DROP POLICY IF EXISTS tenant_isolation ON {table}")
-        op.execute(
-            f"CREATE POLICY tenant_isolation ON {table} USING ({_MATCH}) WITH CHECK ({_MATCH})"
-        )
+        op.execute(f"CREATE POLICY tenant_isolation ON {table} USING ({_MATCH}) WITH CHECK ({_MATCH})")
         if table == "adr_assistant_shares":
             op.execute("DROP POLICY IF EXISTS share_lookup ON adr_assistant_shares")
             op.execute(

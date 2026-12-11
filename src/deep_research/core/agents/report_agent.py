@@ -1,6 +1,7 @@
 """
 Report Agent abstraction for generating final research reports.
 """
+
 import asyncio
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
@@ -17,8 +18,7 @@ from deep_research.evidence.scoring import apply_scores, claim_scores, score_cit
 _logger = get_logger(__name__)
 
 
-def maybe_attach_rag(report: Dict[str, Any], rag: Any | None, query: str, *,
-                     session_id: str | None = None) -> Dict[str, Any]:
+def maybe_attach_rag(report: Dict[str, Any], rag: Any | None, query: str, *, session_id: str | None = None) -> Dict[str, Any]:
     """Add retrieved context to a report; never modify verification verdicts."""
     from deep_research.rag.grounding import attach_retrieved_context
 
@@ -85,11 +85,19 @@ class DeterministicReportAgent(ReportAgent):
     sources it cites and a "Claim verification" section is added.
     """
 
-    def __init__(self, verifier: Any | None = None, *, live_verify: bool = False,
-                 live_verify_max_sources: int = 5, live_fetcher: Any | None = None,
-                 synthetic: bool = True, claim_verification_enabled: bool | None = None,
-                 rag: Any | None = None, rag_session_id: str | None = None,
-                 publication_mode: str = "verified") -> None:
+    def __init__(
+        self,
+        verifier: Any | None = None,
+        *,
+        live_verify: bool = False,
+        live_verify_max_sources: int = 5,
+        live_fetcher: Any | None = None,
+        synthetic: bool = True,
+        claim_verification_enabled: bool | None = None,
+        rag: Any | None = None,
+        rag_session_id: str | None = None,
+        publication_mode: str = "verified",
+    ) -> None:
         self.verifier = verifier
         self.live_verify = live_verify
         self.live_verify_max_sources = live_verify_max_sources
@@ -257,21 +265,18 @@ class DeterministicReportAgent(ReportAgent):
             from deep_research.verification.coverage import build_coverage, coverage_markdown
 
             coverage = build_coverage(
-                state, analysis_result, report, plan=plan, plans=plans,
+                state,
+                analysis_result,
+                report,
+                plan=plan,
+                plans=plans,
                 synthetic=self.synthetic,
             )
             report["coverage"] = coverage
             objective = state.metadata.get("objective") if isinstance(state.metadata, dict) else None
-            has_question = (
-                plan is not None
-                or bool(plans)
-                or (isinstance(objective, str) and bool(objective.strip()))
-            )
+            has_question = plan is not None or bool(plans) or (isinstance(objective, str) and bool(objective.strip()))
             reportable = (
-                has_question
-                or bool(coverage.get("gaps"))
-                or bool(coverage.get("unverified_claims"))
-                or bool(report.get("partial"))
+                has_question or bool(coverage.get("gaps")) or bool(coverage.get("unverified_claims")) or bool(report.get("partial"))
             )
             if reportable:
                 insert_section(report, coverage_markdown(coverage))
@@ -392,10 +397,7 @@ class DeterministicReportAgent(ReportAgent):
             report["publication_status"] = "blocked"
             report["verified"] = False
             content = str(report.get("content") or "")
-            notice = (
-                "## Evidence Publication Gate\n\n"
-                "**Status: blocked — this report is NOT verified.**"
-            )
+            notice = "## Evidence Publication Gate\n\n**Status: blocked — this report is NOT verified.**"
             report["content"] = f"{content}\n\n{notice}" if content.strip() else notice
 
         # A-13: evidence/claim scores are part of every report, not just the
@@ -445,7 +447,9 @@ class DeterministicReportAgent(ReportAgent):
 
             try:
                 report["live_verification"] = await live_verify(
-                    report, excerpts, fetcher=self.live_fetcher,
+                    report,
+                    excerpts,
+                    fetcher=self.live_fetcher,
                     max_sources=self.live_verify_max_sources,
                 )
             except Exception as exc:
@@ -463,14 +467,17 @@ class DeterministicReportAgent(ReportAgent):
 
 _CITE = r"\[(\d+(?:\s*[,\u2013-]\s*\d+)*)\]"
 _HEADING_PREFIXES = (
-    "understand the fundamentals of", "identify recent trends and advances in",
-    "determine the significance and impact of", "extract evidence from the provided",
+    "understand the fundamentals of",
+    "identify recent trends and advances in",
+    "determine the significance and impact of",
+    "extract evidence from the provided",
     "gather information to address the gap:",
 )
 
 
-_TRANSLATE = str.maketrans({"\u3010": "[", "\u3011": "]", "\uff3b": "[", "\uff3d": "]", "\u202f": " ",
-                            "\u00a0": " ", "\u2009": " ", "\u2011": "-", "\u2010": "-"})
+_TRANSLATE = str.maketrans(
+    {"\u3010": "[", "\u3011": "]", "\uff3b": "[", "\uff3d": "]", "\u202f": " ", "\u00a0": " ", "\u2009": " ", "\u2011": "-", "\u2010": "-"}
+)
 
 
 def normalize_text(text: str) -> str:
@@ -489,8 +496,9 @@ def section_heading(finding: Dict[str, Any]) -> str:
         return section.strip()
     objective = str(finding.get("objective") or "").strip()
     lowered = objective.lower()
-    for prefix, label in zip(_HEADING_PREFIXES, ("Fundamentals", "Recent developments", "Significance and impact",
-                                                 "Attachment", "Follow-up")):
+    for prefix, label in zip(
+        _HEADING_PREFIXES, ("Fundamentals", "Recent developments", "Significance and impact", "Attachment", "Follow-up")
+    ):
         if lowered.startswith(prefix):
             return label
     words = objective.split()
@@ -580,8 +588,12 @@ class _CitationBuilder:
             if not url and source.get("kind") != "attachment":
                 continue
             if key not in self._index:
-                entry: Dict[str, Any] = {"number": len(self.citations) + 1, "source_id": source.get("source_id"),
-                                         "url": str(url) if url else None, "title": source.get("title") or url}
+                entry: Dict[str, Any] = {
+                    "number": len(self.citations) + 1,
+                    "source_id": source.get("source_id"),
+                    "url": str(url) if url else None,
+                    "title": source.get("title") or url,
+                }
                 if source.get("kind") == "attachment":
                     entry["kind"] = "attachment"
                     entry["page"] = source.get("page")
@@ -617,8 +629,7 @@ class _CitationBuilder:
 
 
 _CITATION_EXTRAS = ("tool", "provider", "authors", "year", "venue", "image_url", "license")
-_KIND_LABELS = {"academic": "paper", "video": "video transcript", "social": "community discussion",
-                "image": "image"}
+_KIND_LABELS = {"academic": "paper", "video": "video transcript", "social": "community discussion", "image": "image"}
 
 
 def _citation_line(citation: Dict[str, Any]) -> str:

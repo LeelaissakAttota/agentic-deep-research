@@ -194,24 +194,23 @@ def build_citation_verification(report: Mapping[str, Any]) -> dict[str, Any]:
             )
         # H5 is authoritative: a mapped evidence edge must never promote a
         # claim whose verifier verdict is negative (fail closed, like grounding).
-        h5_reason = _h5_unverified_reason(
-            row, report=report, claim=claim, cited=cited, matched=matched
-        )
+        h5_reason = _h5_unverified_reason(row, report=report, claim=claim, cited=cited, matched=matched)
         if h5_reason:
             reasons.append(h5_reason)
         status = "verified" if not reasons else "unverified"
-        results.append({
-            "claim": _clean(claim),
-            "section": _text(row.get("section")) or "Findings",
-            "verdict": _text(row.get("verdict")) or None,
-            "status": status,
-            "citations": cited,
-            "matched_records": matched,
-            "reasons": reasons[:MAX_REASONS],
-        })
+        results.append(
+            {
+                "claim": _clean(claim),
+                "section": _text(row.get("section")) or "Findings",
+                "verdict": _text(row.get("verdict")) or None,
+                "status": status,
+                "citations": cited,
+                "matched_records": matched,
+                "reasons": reasons[:MAX_REASONS],
+            }
+        )
 
-    counts = {status: sum(1 for item in results if item["status"] == status)
-              for status in ("verified", "unverified")}
+    counts = {status: sum(1 for item in results if item["status"] == status) for status in ("verified", "unverified")}
     return {
         "schema_version": SCHEMA_VERSION,
         "task": TASK_ID,
@@ -234,10 +233,12 @@ def citation_verification_markdown(result: Mapping[str, Any]) -> str:
     lines = [
         "## Citation Verification (Advisory)",
         "",
-        (f"**{summary.get('claims_checked', 0)} verified claim(s):** "
-         f"{summary.get('verified', 0)} citation-backed, "
-         f"{summary.get('unverified', 0)} not fully verified. "
-         "Unverified citations are reported, never silently accepted. Advisory only."),
+        (
+            f"**{summary.get('claims_checked', 0)} verified claim(s):** "
+            f"{summary.get('verified', 0)} citation-backed, "
+            f"{summary.get('unverified', 0)} not fully verified. "
+            "Unverified citations are reported, never silently accepted. Advisory only."
+        ),
         "",
     ]
     rows = _rows(result.get("claims"))
@@ -247,6 +248,6 @@ def citation_verification_markdown(result: Mapping[str, Any]) -> str:
     else:
         for item in unverified:
             lines.append(f"- {_text(item.get('claim'))}")
-            for reason in (item.get("reasons") or []):
+            for reason in item.get("reasons") or []:
                 lines.append(f"  - {_text(reason)}")
     return "\n".join(lines)

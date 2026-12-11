@@ -24,22 +24,45 @@ ARXIV_XML = """<?xml version="1.0" encoding="UTF-8"?>
   </entry>
 </feed>"""
 
-S2_JSON = {"data": [
-    {"title": "Attention is All you Need", "url": "https://www.semanticscholar.org/paper/abc",
-     "abstract": "A longer abstract about the Transformer architecture and attention only models.",
-     "year": 2017, "authors": [{"name": "Ashish Vaswani"}], "venue": "NeurIPS",
-     "externalIds": {"ArXiv": "1706.03762", "DOI": None}, "citationCount": 100000},
-    {"title": "BERT", "url": "https://www.semanticscholar.org/paper/bert", "abstract": None, "year": 2018,
-     "authors": [], "venue": "", "externalIds": {}, "citationCount": 5},
-]}
+S2_JSON = {
+    "data": [
+        {
+            "title": "Attention is All you Need",
+            "url": "https://www.semanticscholar.org/paper/abc",
+            "abstract": "A longer abstract about the Transformer architecture and attention only models.",
+            "year": 2017,
+            "authors": [{"name": "Ashish Vaswani"}],
+            "venue": "NeurIPS",
+            "externalIds": {"ArXiv": "1706.03762", "DOI": None},
+            "citationCount": 100000,
+        },
+        {
+            "title": "BERT",
+            "url": "https://www.semanticscholar.org/paper/bert",
+            "abstract": None,
+            "year": 2018,
+            "authors": [],
+            "venue": "",
+            "externalIds": {},
+            "citationCount": 5,
+        },
+    ]
+}
 
-OPENALEX_JSON = {"results": [
-    {"id": "https://openalex.org/W1", "doi": "https://doi.org/10.1000/xyz", "display_name": "Scaling laws",
-     "publication_year": 2020, "abstract_inverted_index": {"Scaling": [0], "laws": [1], "matter": [2]},
-     "authorships": [{"author": {"display_name": "Jared Kaplan"}}],
-     "primary_location": {"landing_page_url": "https://example.org/p", "source": {"display_name": "arXiv"}},
-     "cited_by_count": 42},
-]}
+OPENALEX_JSON = {
+    "results": [
+        {
+            "id": "https://openalex.org/W1",
+            "doi": "https://doi.org/10.1000/xyz",
+            "display_name": "Scaling laws",
+            "publication_year": 2020,
+            "abstract_inverted_index": {"Scaling": [0], "laws": [1], "matter": [2]},
+            "authorships": [{"author": {"display_name": "Jared Kaplan"}}],
+            "primary_location": {"landing_page_url": "https://example.org/p", "source": {"display_name": "arXiv"}},
+            "cited_by_count": 42,
+        },
+    ]
+}
 
 
 def _client(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:
@@ -150,8 +173,11 @@ def test_mixed_items_skip_non_dicts_with_log(caplog: Any) -> None:
     import logging
 
     body = {"data": ["oops", {"title": "Ok", "url": "https://s2.org/p/1"}]}
-    tool = AcademicSearchTool(provider="semantic_scholar", http_client=httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body))), min_relevance=0.0)
+    tool = AcademicSearchTool(
+        provider="semantic_scholar",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=body))),
+        min_relevance=0.0,
+    )
     with caplog.at_level(logging.WARNING, logger="deep_research.tools.academic_tool"):
         result = asyncio.run(tool.execute(ToolRequest(tool_name=ACADEMIC_TOOL_ID, parameters={"query": "rag"})))
     assert result.success and len(result.output.results) == 1
@@ -169,9 +195,11 @@ def test_unrelated_papers_are_dropped_and_ranked():
     from deep_research.tools.source_common import filter_relevant, relevance
 
     q = "What does recent academic research say about marine heatwaves causing coral bleaching?"
-    rows = [{"title": "Does Gravity Care About Electric Charge? A Minimalist Model", "content": "gravity charge"},
-            {"title": "Marine heatwaves and coral bleaching", "content": "heatwave driven bleaching of coral reefs"},
-            {"title": "Coral reef fish", "content": "fish counts"}]
+    rows = [
+        {"title": "Does Gravity Care About Electric Charge? A Minimalist Model", "content": "gravity charge"},
+        {"title": "Marine heatwaves and coral bleaching", "content": "heatwave driven bleaching of coral reefs"},
+        {"title": "Coral reef fish", "content": "fish counts"},
+    ]
     kept = filter_relevant(q, rows)
     assert [r["title"] for r in kept] == ["Marine heatwaves and coral bleaching"]
     assert relevance("", "anything") == 1.0

@@ -13,17 +13,28 @@ from urllib.parse import urlparse
 
 from deep_research.verification.text import citation_numbers
 
-_SKIP = {"sources", "attached files", "claim verification", "contradictions and disagreements", "charts",
-         "agent decisions", "evidence coverage report"}
+_SKIP = {
+    "sources",
+    "attached files",
+    "claim verification",
+    "contradictions and disagreements",
+    "charts",
+    "agent decisions",
+    "evidence coverage report",
+}
 _CITE_GROUP = re.compile(r"\[\d+(?:\s*[,\u2013-]\s*\d+)*\]")
-_VERDICT_LABELS = (("supported", "Supported"), ("partially_supported", "Partial"), ("unsupported", "Unsupported"),
-                   ("contradicted", "Contradicted"), ("no_evidence", "No evidence"),
-                   ("unverified", "Unverified"))
+_VERDICT_LABELS = (
+    ("supported", "Supported"),
+    ("partially_supported", "Partial"),
+    ("unsupported", "Unsupported"),
+    ("contradicted", "Contradicted"),
+    ("no_evidence", "No evidence"),
+    ("unverified", "Unverified"),
+)
 
 
 def _chart(cid: str, title: str, unit: str, data: list[tuple[str, float]]) -> dict[str, Any]:
-    return {"id": cid, "title": title, "kind": "bar", "unit": unit,
-            "data": [{"label": label, "value": value} for label, value in data]}
+    return {"id": cid, "title": title, "kind": "bar", "unit": unit, "data": [{"label": label, "value": value} for label, value in data]}
 
 
 def build_charts(report: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -33,9 +44,7 @@ def build_charts(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         counts = verification.get("counts") or {}
         data = [(label, float(counts.get(key, 0))) for key, label in _VERDICT_LABELS if counts.get(key)]
         verification_chart = _chart("verification", "Claim verification verdicts", "claims", data)
-        verification_chart["caveat"] = (
-            "Advisory verdicts; the default judge is lexical/heuristic and uncalibrated, not LLM verification."
-        )
+        verification_chart["caveat"] = "Advisory verdicts; the default judge is lexical/heuristic and uncalibrated, not LLM verification."
         charts.append(verification_chart)
     sections = _citations_per_section(str(report.get("content") or ""))
     if sections:

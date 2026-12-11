@@ -153,9 +153,7 @@ async def test_permanent_failure_does_not_retry() -> None:
 
 @pytest.mark.asyncio
 async def test_timeout_is_normalized_and_bounded() -> None:
-    harness = ExecutionHarness(
-        limits(max_tool_retry_attempts=0, max_tool_call_time_seconds=0.001)
-    )
+    harness = ExecutionHarness(limits(max_tool_retry_attempts=0, max_tool_call_time_seconds=0.001))
     harness.start_session()
     harness.begin_iteration()
 
@@ -320,9 +318,7 @@ def make_reliable_orchestrator(
         tasks=[task],
     )
     planning = MagicMock(spec=PlanningAgent)
-    planning.create_plan = AsyncMock(
-        side_effect=[TransientExecutionError("temporary"), plan]
-    )
+    planning.create_plan = AsyncMock(side_effect=[TransientExecutionError("temporary"), plan])
     research = MagicMock(spec=ResearchAgent)
     research.execute_task = AsyncMock(
         return_value=ToolResult(
@@ -338,9 +334,7 @@ def make_reliable_orchestrator(
     analysis = MagicMock(spec=AnalysisAgent)
     analysis.analyze = AsyncMock(return_value={"summary": "analysis"})
     evaluation = MagicMock(spec=EvaluationAgent)
-    evaluation.evaluate = AsyncMock(
-        return_value=EvaluationResult(decision="COMPLETE", confidence=0.9)
-    )
+    evaluation.evaluate = AsyncMock(return_value=EvaluationResult(decision="COMPLETE", confidence=0.9))
     report = MagicMock(spec=ReportAgent)
     report.generate_report = AsyncMock(return_value={"content": "report"})
     context_builder = ResearchContextBuilder(

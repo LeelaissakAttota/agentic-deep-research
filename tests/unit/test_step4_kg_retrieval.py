@@ -107,9 +107,19 @@ def test_benchmark_script_prints_a_table(capsys: pytest.CaptureFixture[str], tmp
 def test_dashboard_entity_graph_from_saved_runs() -> None:
     from deep_research.dashboard.core import entity_graph
 
-    runs: list[dict[str, Any]] = [{"run_id": "r1", "result": {"report": {
-        "title": "Battery", "content": "Helios Labs develops the Aurora Cell. The Aurora Cell is built at Kestrel Plant.",
-        "claims": [], "citations": []}}}]
+    runs: list[dict[str, Any]] = [
+        {
+            "run_id": "r1",
+            "result": {
+                "report": {
+                    "title": "Battery",
+                    "content": "Helios Labs develops the Aurora Cell. The Aurora Cell is built at Kestrel Plant.",
+                    "claims": [],
+                    "citations": [],
+                }
+            },
+        }
+    ]
     graph = entity_graph(runs)
     assert graph.counts["chunks"] >= 1
 

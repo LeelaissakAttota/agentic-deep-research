@@ -21,21 +21,34 @@ from deep_research.tools.tool import ToolRequest
 
 def _items(site: str) -> dict[str, Any]:
     host = "stackoverflow.com" if site == "stackoverflow" else f"{site}.stackexchange.com"
-    return {"items": [
-        {"title": "How to interpret a p-value &amp; confidence interval?", "link": f"https://{host}/questions/1/x",
-         "score": 42, "answer_count": 3, "is_answered": True, "creation_date": 1700000000, "tags": ["p-value"],
-         "body": "<p>I ran a <b>regression</b>...</p>"},
-        {"title": "p-value confidence interval on localhost", "link": "http://127.0.0.1/questions/2", "score": 1},
-        {"title": "p-value confidence interval elsewhere", "link": "https://evil.example.com/questions/3"},
-        {"title": "Unrelated gardening question", "link": f"https://{host}/questions/4/y", "score": 99},
-        "junk",
-    ], "has_more": False, "quota_max": 300, "quota_remaining": 250}
+    return {
+        "items": [
+            {
+                "title": "How to interpret a p-value &amp; confidence interval?",
+                "link": f"https://{host}/questions/1/x",
+                "score": 42,
+                "answer_count": 3,
+                "is_answered": True,
+                "creation_date": 1700000000,
+                "tags": ["p-value"],
+                "body": "<p>I ran a <b>regression</b>...</p>",
+            },
+            {"title": "p-value confidence interval on localhost", "link": "http://127.0.0.1/questions/2", "score": 1},
+            {"title": "p-value confidence interval elsewhere", "link": "https://evil.example.com/questions/3"},
+            {"title": "Unrelated gardening question", "link": f"https://{host}/questions/4/y", "score": 99},
+            "junk",
+        ],
+        "has_more": False,
+        "quota_max": 300,
+        "quota_remaining": 250,
+    }
 
 
 def _client(handler: Callable[[httpx.Request], httpx.Response], calls: list[httpx.Request]) -> httpx.AsyncClient:
     def wrapped(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         return handler(request)
+
     return httpx.AsyncClient(transport=httpx.MockTransport(wrapped))
 
 
@@ -99,6 +112,7 @@ def test_short_backoff_is_honoured_before_next_site(caplog: Any) -> None:
         body = _items(request.url.params["site"])
         body["backoff"] = 2
         return httpx.Response(200, json=body)
+
     with caplog.at_level(logging.WARNING, logger="deep_research.tools.stackexchange_tool"):
         result = _run(StackExchangeSearchTool(http_client=_client(handler, []), sleep=sleeper), sites=["stats", "math"])
     assert result.success and len(sleeper.waits) == 1 and 0 < sleeper.waits[0] <= 2
@@ -112,9 +126,9 @@ def test_long_backoff_stops_remaining_sites(caplog: Any) -> None:
         body = _items(request.url.params["site"])
         body["backoff"] = 60
         return httpx.Response(200, json=body)
+
     with caplog.at_level(logging.WARNING, logger="deep_research.tools.stackexchange_tool"):
-        result = _run(StackExchangeSearchTool(http_client=_client(handler, calls), sleep=_Sleeper()),
-                      sites=["stats", "math", "physics"])
+        result = _run(StackExchangeSearchTool(http_client=_client(handler, calls), sleep=_Sleeper()), sites=["stats", "math", "physics"])
     assert len(calls) == 1 and result.success and result.metadata["provider_errors"] == {"math": "backoff"}
     assert "too long; stopping" in caplog.text
 
@@ -126,6 +140,7 @@ def test_low_quota_stops_querying(caplog: Any) -> None:
         body = _items(request.url.params["site"])
         body["quota_remaining"] = 3
         return httpx.Response(200, json=body)
+
     with caplog.at_level(logging.WARNING, logger="deep_research.tools.stackexchange_tool"):
         result = _run(StackExchangeSearchTool(http_client=_client(handler, calls)), sites=["stats", "math"])
     assert len(calls) == 1 and result.metadata["quota_remaining"] == 3
@@ -136,6 +151,7 @@ def test_low_quota_stops_querying(caplog: Any) -> None:
 def test_throttle_violation_and_http_errors_are_typed() -> None:
     def throttled(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error_id": 502, "error_name": "throttle_violation"})
+
     res = _run(StackExchangeSearchTool(http_client=_client(throttled, [])))
     assert not res.success and res.metadata["failure_kind"] == "rate_limited"
     assert "falling back to web search" in (res.error or "")
@@ -148,10 +164,12 @@ def test_retry_on_429_then_partial_site_failure() -> None:
 
     def flaky(request: httpx.Request) -> httpx.Response:
         return httpx.Response(429) if len(seen) == 1 else _ok(request)
+
     assert _run(StackExchangeSearchTool(http_client=_client(flaky, seen))).success and len(seen) == 2
 
     def math_down(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503) if request.url.params["site"] == "math" else _ok(request)
+
     res = _run(StackExchangeSearchTool(http_client=_client(math_down, [])), sites=["math", "stats"])
     assert res.success and res.metadata["provider_errors"] == {"math": "http_503"} and res.metadata["provider"] == "stats"
 
@@ -162,14 +180,22 @@ def test_malformed_and_network_errors_do_not_crash() -> None:
 
     def boom(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)
+
     assert _run(StackExchangeSearchTool(http_client=_client(boom, []))).metadata["failure_kind"] == "timeout"
     assert _run(StackExchangeSearchTool(http_client=_client(boom, [])), query="").metadata["failure_kind"] == "invalid_input"
 
 
-@pytest.mark.parametrize(("url", "kept"), [
-    ("https://stackoverflow.com/questions/1", True), ("https://stats.stackexchange.com/q/1", True),
-    ("https://mathoverflow.net/questions/1", True), ("http://stackoverflow.com/questions/1", False),
-    ("https://stackoverflow.com.evil.example/q", False), ("https://10.0.0.1/q", False), (None, False),
-])
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("https://stackoverflow.com/questions/1", True),
+        ("https://stats.stackexchange.com/q/1", True),
+        ("https://mathoverflow.net/questions/1", True),
+        ("http://stackoverflow.com/questions/1", False),
+        ("https://stackoverflow.com.evil.example/q", False),
+        ("https://10.0.0.1/q", False),
+        (None, False),
+    ],
+)
 def test_safe_se_link(url: Any, kept: bool) -> None:
     assert bool(safe_se_link(url)) is kept

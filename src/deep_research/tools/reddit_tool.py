@@ -40,7 +40,6 @@ logger = logging.getLogger(__name__)
 _SUBREDDIT = re.compile(r"^[A-Za-z0-9_]{2,21}$")
 
 
-
 def _post_dicts(children: Any) -> list[dict[str, Any]]:
     """Return the post ``data`` dicts from a listing, skipping null/wrong-shaped entries."""
     if not isinstance(children, list):
@@ -73,9 +72,16 @@ class RedditSearchInput(SourceSearchInput):
 
 
 class RedditSearchTool(Tool):
-    def __init__(self, *, http_client: httpx.AsyncClient | None = None, timeout: float = 15.0,
-                 include_nsfw: bool = False, client_id: str | None = None, client_secret: str | None = None,
-                 user_agent: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        include_nsfw: bool = False,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        user_agent: str | None = None,
+    ) -> None:
         self._client = http_client
         self._timeout = timeout
         self._nsfw = include_nsfw
@@ -83,8 +89,7 @@ class RedditSearchTool(Tool):
         # tests stay hermetic; without credentials the keyless public JSON path is used as before.
         use_env = http_client is None
         self._client_id = client_id if client_id is not None else (_env("REDDIT_CLIENT_ID") if use_env else "")
-        self._client_secret = client_secret if client_secret is not None else (
-            _env("REDDIT_CLIENT_SECRET") if use_env else "")
+        self._client_secret = client_secret if client_secret is not None else (_env("REDDIT_CLIENT_SECRET") if use_env else "")
         self._ua = user_agent or (_env("REDDIT_USER_AGENT") if use_env else "") or OAUTH_USER_AGENT
         self._token: tuple[str, float] | None = None
         self._auth: str | None = None
@@ -100,9 +105,13 @@ class RedditSearchTool(Tool):
         if self._token and self._token[1] > time.monotonic() + 30:
             return self._token[0]
         try:
-            response = await client.post(TOKEN_URL, data={"grant_type": "client_credentials"},
-                                         auth=(self._client_id.strip(), self._client_secret.strip()),
-                                         headers={"User-Agent": self._ua}, timeout=self._timeout)
+            response = await client.post(
+                TOKEN_URL,
+                data={"grant_type": "client_credentials"},
+                auth=(self._client_id.strip(), self._client_secret.strip()),
+                headers={"User-Agent": self._ua},
+                timeout=self._timeout,
+            )
             response.raise_for_status()
             body = response.json()
             token = str(body.get("access_token") or "")
@@ -121,11 +130,17 @@ class RedditSearchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=REDDIT_TOOL_ID, name="Reddit Discussions",
+            identifier=REDDIT_TOOL_ID,
+            name="Reddit Discussions",
             description="Search public Reddit posts and comments (app-only OAuth with REDDIT_CLIENT_ID/SECRET, else public JSON).",
-            modality=Modality.SOCIAL, capabilities=[ToolCapability.SEARCH],
-            input_schema=RedditSearchInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="MEDIUM",
+            modality=Modality.SOCIAL,
+            capabilities=[ToolCapability.SEARCH],
+            input_schema=RedditSearchInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="MEDIUM",
             metadata={"source_type": "social"},
         )
 
@@ -177,13 +192,15 @@ class RedditSearchTool(Tool):
                 await client.aclose()
         return ok(REDDIT_TOOL_ID, start, rows, "reddit_oauth" if token else "reddit_json", errors)
 
-    async def _search_get(self, client: httpx.AsyncClient, path: str, params: dict[str, Any],
-                          token: str | None) -> httpx.Response:
+    async def _search_get(self, client: httpx.AsyncClient, path: str, params: dict[str, Any], token: str | None) -> httpx.Response:
         if token:
-            return await client.get(OAUTH_BASE + path.removesuffix(".json"), params=params, timeout=self._timeout,
-                                    headers={"User-Agent": self._ua, "Authorization": f"bearer {token}"})
-        return await client.get(REDDIT_BASE + path, params=params, headers={"User-Agent": USER_AGENT},
-                                timeout=self._timeout)
+            return await client.get(
+                OAUTH_BASE + path.removesuffix(".json"),
+                params=params,
+                timeout=self._timeout,
+                headers={"User-Agent": self._ua, "Authorization": f"bearer {token}"},
+            )
+        return await client.get(REDDIT_BASE + path, params=params, headers={"User-Agent": USER_AGENT}, timeout=self._timeout)
 
     def _post(self, data: dict[str, Any]) -> dict[str, str] | None:
         permalink = str(data.get("permalink") or "")
@@ -195,19 +212,33 @@ class RedditSearchTool(Tool):
         content = body or title
         if external.startswith("http") and "reddit.com" not in external:
             content = f"{content} (links to {external})"
-        return hit(title=title, url=REDDIT_BASE + permalink, snippet=body or title, content=content,
-                   source_type="social", provider="reddit", subreddit=str(data.get("subreddit") or ""),
-                   score=str(data.get("score") or 0), num_comments=str(data.get("num_comments") or 0),
-                   author=str(data.get("author") or ""), permalink=permalink)
+        return hit(
+            title=title,
+            url=REDDIT_BASE + permalink,
+            snippet=body or title,
+            content=content,
+            source_type="social",
+            provider="reddit",
+            subreddit=str(data.get("subreddit") or ""),
+            score=str(data.get("score") or 0),
+            num_comments=str(data.get("num_comments") or 0),
+            author=str(data.get("author") or ""),
+            permalink=permalink,
+        )
 
     async def _comments(self, client: httpx.AsyncClient, permalink: str, n: int) -> list[str]:
         params: dict[str, Any] = {"limit": n, "sort": "top", "raw_json": 1, "depth": 1}
         if self._auth:
-            response = await client.get(f"{OAUTH_BASE}{permalink.rstrip('/')}", params=params, timeout=self._timeout,
-                                        headers={"User-Agent": self._ua, "Authorization": f"bearer {self._auth}"})
+            response = await client.get(
+                f"{OAUTH_BASE}{permalink.rstrip('/')}",
+                params=params,
+                timeout=self._timeout,
+                headers={"User-Agent": self._ua, "Authorization": f"bearer {self._auth}"},
+            )
         else:
-            response = await client.get(f"{REDDIT_BASE}{permalink.rstrip('/')}.json", params=params,
-                                        headers={"User-Agent": USER_AGENT}, timeout=self._timeout)
+            response = await client.get(
+                f"{REDDIT_BASE}{permalink.rstrip('/')}.json", params=params, headers={"User-Agent": USER_AGENT}, timeout=self._timeout
+            )
         response.raise_for_status()
         listing = response.json()[1]["data"]["children"]
         out = []

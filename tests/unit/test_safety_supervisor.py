@@ -79,11 +79,14 @@ async def test_orchestrator_denies_unpermitted_tool_without_invoking_agent() -> 
             raise AssertionError("must not be called")
 
     orch = MasterResearchOrchestrator(
-        MagicMock(), Agent(), MagicMock(), MagicMock(), MagicMock(),  # type: ignore[arg-type]
+        MagicMock(),
+        Agent(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),  # type: ignore[arg-type]
         supervisor=SafetySupervisor(permissions={AgentRole.RESEARCHER: frozenset()}),
     )
-    task = ResearchTask(id=UUID(int=1), plan_id=UUID(int=9), description="t", objective="o",
-                        assigned_tool="web_search")
+    task = ResearchTask(id=UUID(int=1), plan_id=UUID(int=9), description="t", objective="o", assigned_tool="web_search")
     assert orch._tool_permitted(task) is False
     assert task.status == "failed" and isinstance(task.error, str)
     assert Agent.calls == 0
@@ -99,7 +102,9 @@ def test_control_run_cancel_wires_the_supervisor_token(tmp_path: Path) -> None:
     from deep_research.control.runtime import AuditLog, ControlRun, RunStatus
 
     run = ControlRun(
-        "r", {}, settings={"approval_mode": False, "auto_approve_low_risk": False},
+        "r",
+        {},
+        settings={"approval_mode": False, "auto_approve_low_risk": False},
         audit=AuditLog(tmp_path / "a.jsonl"),
     )
     run.check_cancellation()

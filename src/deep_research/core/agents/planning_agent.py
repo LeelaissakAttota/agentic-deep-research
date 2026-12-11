@@ -1,6 +1,7 @@
 """
 Planning Agent abstraction for decomposing research requests into tasks.
 """
+
 import hashlib
 import json
 import re
@@ -44,13 +45,15 @@ def build_subtask_contract(task: ResearchTask, *, tool_budget: int = 1) -> SubTa
         raise ValueError("tool_budget must be at least 1")
     raw_scope = task.metadata.get("scope") or task.metadata.get("focus") or task.objective or task.description
     scope = " ".join(str(raw_scope).split())[:_MAX_SCOPE_CHARS]
-    payload = "\x1f".join((
-        task.objective,
-        task.description,
-        str(task.assigned_tool or ""),
-        json.dumps(task.tool_input or {}, sort_keys=True, default=str),
-        scope,
-    ))
+    payload = "\x1f".join(
+        (
+            task.objective,
+            task.description,
+            str(task.assigned_tool or ""),
+            json.dumps(task.tool_input or {}, sort_keys=True, default=str),
+            scope,
+        )
+    )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
     return SubTaskContract(
         task_id=f"subtask-{digest}",
@@ -96,9 +99,16 @@ class DeterministicPlanningAgent(PlanningAgent):
     each relevant tool. Empty (default) keeps the web-only plan.
     """
 
-    def __init__(self, source_tools: Iterable[str] = (), preferred: Iterable[str] = (),
-                 saved_topics: Iterable[str] = (), *, max_tasks: int = 4, tool_budget: int = 1,
-                 web_tool: str = "web_search") -> None:
+    def __init__(
+        self,
+        source_tools: Iterable[str] = (),
+        preferred: Iterable[str] = (),
+        saved_topics: Iterable[str] = (),
+        *,
+        max_tasks: int = 4,
+        tool_budget: int = 1,
+        web_tool: str = "web_search",
+    ) -> None:
         if max_tasks < 1:
             raise ValueError("max_tasks must be at least 1")
         if tool_budget < 1:
@@ -119,11 +129,7 @@ class DeterministicPlanningAgent(PlanningAgent):
         """
         Create a plan from evaluation gaps, or an initial request-based plan.
         """
-        gaps = list(
-            dict.fromkeys(
-                gap.strip() for gap in state.last_evaluation_gaps if gap.strip()
-            )
-        )
+        gaps = list(dict.fromkeys(gap.strip() for gap in state.last_evaluation_gaps if gap.strip()))
         if gaps:
             tasks = [
                 ResearchTask(
@@ -139,9 +145,11 @@ class DeterministicPlanningAgent(PlanningAgent):
             # Attachments first: their content becomes primary sources for later web tasks.
             # ``max_tasks`` caps only the web/topic/source tasks; attached files are never dropped
             # (attachments are already bounded by the request's own limit).
-            extra = [*_web_tasks(request.objective, self.web_tool),
-                     *topic_tasks(request.objective, self.saved_topics, self.web_tool),
-                     *source_tasks(request.objective, self.source_tools, self.preferred)]
+            extra = [
+                *_web_tasks(request.objective, self.web_tool),
+                *topic_tasks(request.objective, self.saved_topics, self.web_tool),
+                *source_tasks(request.objective, self.source_tools, self.preferred),
+            ]
             tasks = [*_attachment_tasks(request), *extra[: self.max_tasks]]
 
         if gaps:
@@ -165,16 +173,22 @@ class DeterministicPlanningAgent(PlanningAgent):
 
 #: (keywords, section heading, search suffix, synthesis focus); first matches win, max two aspects.
 _ASPECTS: tuple[tuple[tuple[str, ...], str, str, str], ...] = (
-    (("benefit", "advantage", "pros", "upside", "opportunit"), "Benefits", "benefits advantages",
-     "the benefits and advantages only"),
-    (("risk", "drawback", "disadvantage", "cons", "downside", "danger", "challenge", "concern"), "Risks",
-     "risks drawbacks challenges", "the risks, drawbacks and challenges only"),
+    (("benefit", "advantage", "pros", "upside", "opportunit"), "Benefits", "benefits advantages", "the benefits and advantages only"),
+    (
+        ("risk", "drawback", "disadvantage", "cons", "downside", "danger", "challenge", "concern"),
+        "Risks",
+        "risks drawbacks challenges",
+        "the risks, drawbacks and challenges only",
+    ),
     (("cost", "price", "econom", "afford"), "Costs and economics", "cost economics", "costs and economics only"),
-    (("compare", "comparison", " vs", "versus", "difference"), "Comparison", "comparison",
-     "how the options compare"),
+    (("compare", "comparison", " vs", "versus", "difference"), "Comparison", "comparison", "how the options compare"),
     (("history", "origin", "evolution"), "History", "history", "the historical background"),
-    (("future", "outlook", "trend", "recent", "latest", "advance"), "Recent developments", "recent developments",
-     "recent developments and outlook"),
+    (
+        ("future", "outlook", "trend", "recent", "latest", "advance"),
+        "Recent developments",
+        "recent developments",
+        "recent developments and outlook",
+    ),
 )
 _DEFAULT_ASPECTS: tuple[tuple[str, str, str], ...] = (
     ("Recent developments", "recent developments", "recent developments and outlook"),
@@ -185,8 +199,7 @@ _DEFAULT_ASPECTS: tuple[tuple[str, str, str], ...] = (
 def detect_aspects(question: str) -> list[tuple[str, str, str]]:
     """Keyword-based section plan: (heading, search suffix, focus) for up to two aspects of the question."""
     lowered = question.lower()
-    found = [(heading, suffix, focus) for keys, heading, suffix, focus in _ASPECTS
-             if any(_has_word(lowered, key) for key in keys)]
+    found = [(heading, suffix, focus) for keys, heading, suffix, focus in _ASPECTS if any(_has_word(lowered, key) for key in keys)]
     for default in _DEFAULT_ASPECTS:
         if len(found) >= 2:
             break
@@ -210,8 +223,11 @@ def _web_tasks(question: str, web_tool: str = "web_search") -> list[ResearchTask
             objective=f"Understand the fundamentals of {question}",
             assigned_tool=web_tool,
             tool_input={"query": question, "limit": 5},
-            metadata={"section": "Fundamentals", "question": question,
-                      "focus": "brief background: what it is and how it works, plus the key answer"},
+            metadata={
+                "section": "Fundamentals",
+                "question": question,
+                "focus": "brief background: what it is and how it works, plus the key answer",
+            },
         )
     ]
     for heading, suffix, focus in detect_aspects(question):
@@ -281,15 +297,21 @@ def topic_tasks(question: str, topics: Iterable[str], web_tool: str = "web_searc
     if match is None:
         return []
     topic, extra = match
-    return [ResearchTask(
-        plan_id=UUID(int=0),
-        description=f"Relate to saved topic '{topic}': {question}",
-        objective=f"Find how {question} relates to {topic}",
-        assigned_tool=web_tool,
-        tool_input={"query": f"{question} {' '.join(extra[:4])}", "limit": 5},
-        metadata={"section": f"Related to {topic}"[:80], "question": question, "saved_topic": topic,
-                  "focus": f"how the question connects to {topic}"},
-    )]
+    return [
+        ResearchTask(
+            plan_id=UUID(int=0),
+            description=f"Relate to saved topic '{topic}': {question}",
+            objective=f"Find how {question} relates to {topic}",
+            assigned_tool=web_tool,
+            tool_input={"query": f"{question} {' '.join(extra[:4])}", "limit": 5},
+            metadata={
+                "section": f"Related to {topic}"[:80],
+                "question": question,
+                "saved_topic": topic,
+                "focus": f"how the question connects to {topic}",
+            },
+        )
+    ]
 
 
 def _attachment_tasks(request: ResearchRequest) -> list[ResearchTask]:
@@ -314,29 +336,93 @@ def _attachment_tasks(request: ResearchRequest) -> list[ResearchTask]:
 
 #: Source tool id -> (keyword stems that route a question to it, section heading, task verb).
 SOURCE_ROUTES: dict[str, tuple[tuple[str, ...], str, str]] = {
-    "academic_search": (("paper", "study", "studies", "research", "academic", "scientific", "journal", "arxiv",
-                         "peer-review*", "literature", "clinical", "trial", "meta-analy*", "survey of",
-                         "state of the art", "benchmark", "preprint", "citation"),
-                        "Academic literature", "Find peer-reviewed papers and preprints on"),
-    "youtube_transcript": (("youtube", "video", "lecture", "talk", "keynote", "tutorial", "podcast", "interview",
-                            "explainer", "watch"),
-                           "Video sources", "Read transcripts of videos about"),
-    "reddit_search": (("reddit", "opinion", "community", "communities", "experience", "people think", "users say",
-                       "discussion", "forum", "sentiment", "anecdot*", "real-world", "worth it", "reviews"),
-                      "Community discussion", "Survey community discussion on"),
-    "commons_image_search": (("image", "picture", "photo", "photograph", "diagram", "illustration", "look like", "looks like",
-                              "map of", "visual", "chart"),
-                             "Images", "Find freely licensed images of"),
-    "hackernews_search": (("hacker news", "hackernews", "show hn", "ask hn", "y combinator", "startup*",
-                           "developer*", "programmer*", "engineers think"),
-                          "Hacker News discussion", "Survey Hacker News discussion on"),
-    "bluesky_search": (("bluesky", "bsky", "social media", "tweet*", "twitter", "trending", "reaction*",
-                        "public reaction*", "posts about"),
-                       "Bluesky posts", "Survey Bluesky posts on"),
-    "stackexchange_search": (("stack overflow", "stackoverflow", "stack exchange", "stackexchange", "error message",
-                              "exception", "how do i", "how to fix", "bug@", "compile*", "python@", "javascript",
-                              "sql", "p-value", "theorem", "black-scholes", "q&a"),
-                             "Stack Exchange Q&A", "Find Stack Exchange questions and answers on"),
+    "academic_search": (
+        (
+            "paper",
+            "study",
+            "studies",
+            "research",
+            "academic",
+            "scientific",
+            "journal",
+            "arxiv",
+            "peer-review*",
+            "literature",
+            "clinical",
+            "trial",
+            "meta-analy*",
+            "survey of",
+            "state of the art",
+            "benchmark",
+            "preprint",
+            "citation",
+        ),
+        "Academic literature",
+        "Find peer-reviewed papers and preprints on",
+    ),
+    "youtube_transcript": (
+        ("youtube", "video", "lecture", "talk", "keynote", "tutorial", "podcast", "interview", "explainer", "watch"),
+        "Video sources",
+        "Read transcripts of videos about",
+    ),
+    "reddit_search": (
+        (
+            "reddit",
+            "opinion",
+            "community",
+            "communities",
+            "experience",
+            "people think",
+            "users say",
+            "discussion",
+            "forum",
+            "sentiment",
+            "anecdot*",
+            "real-world",
+            "worth it",
+            "reviews",
+        ),
+        "Community discussion",
+        "Survey community discussion on",
+    ),
+    "commons_image_search": (
+        ("image", "picture", "photo", "photograph", "diagram", "illustration", "look like", "looks like", "map of", "visual", "chart"),
+        "Images",
+        "Find freely licensed images of",
+    ),
+    "hackernews_search": (
+        ("hacker news", "hackernews", "show hn", "ask hn", "y combinator", "startup*", "developer*", "programmer*", "engineers think"),
+        "Hacker News discussion",
+        "Survey Hacker News discussion on",
+    ),
+    "bluesky_search": (
+        ("bluesky", "bsky", "social media", "tweet*", "twitter", "trending", "reaction*", "public reaction*", "posts about"),
+        "Bluesky posts",
+        "Survey Bluesky posts on",
+    ),
+    "stackexchange_search": (
+        (
+            "stack overflow",
+            "stackoverflow",
+            "stack exchange",
+            "stackexchange",
+            "error message",
+            "exception",
+            "how do i",
+            "how to fix",
+            "bug@",
+            "compile*",
+            "python@",
+            "javascript",
+            "sql",
+            "p-value",
+            "theorem",
+            "black-scholes",
+            "q&a",
+        ),
+        "Stack Exchange Q&A",
+        "Find Stack Exchange questions and answers on",
+    ),
 }
 
 
@@ -344,8 +430,7 @@ def route_source_tools(question: str, enabled: Iterable[str]) -> list[str]:
     """Source tools whose keywords appear in the question (in SOURCE_ROUTES order), max two."""
     allowed = set(enabled)
     lowered = question.lower()
-    picked = [tool for tool, (keys, _, _) in SOURCE_ROUTES.items()
-              if tool in allowed and any(_key_matches(k, lowered) for k in keys)]
+    picked = [tool for tool, (keys, _, _) in SOURCE_ROUTES.items() if tool in allowed and any(_key_matches(k, lowered) for k in keys)]
     return picked[:2]
 
 
@@ -354,7 +439,8 @@ def route_source_tools(question: str, enabled: Iterable[str]) -> list[str]:
 _CODE_CONTEXT = re.compile(
     r"\b(code|coding|error|errors|exception|exceptions|traceback|stack ?trace|library|libraries|package|module|"
     r"script|scripts|function|functions|api|apis|debug\w*|compil\w*|programming|programmer\w*|syntax|crash\w*|"
-    r"software|pip|numpy|pandas|django|flask|asyncio|regex|runtime|segfault|unit tests?)\b")
+    r"software|pip|numpy|pandas|django|flask|asyncio|regex|runtime|segfault|unit tests?)\b"
+)
 
 
 def _key_matches(key: str, lowered: str) -> bool:
@@ -390,8 +476,12 @@ def source_tasks(question: str, enabled: Iterable[str], preferred: Iterable[str]
                 objective=f"{heading} relevant to {question}",
                 assigned_tool=tool,
                 tool_input={"query": question, "limit": 5 if tool != "youtube_transcript" else 2},
-                metadata={"section": heading, "question": question, "source_tool": tool,
-                          "focus": f"what the {heading.lower()} say about the question"},
+                metadata={
+                    "section": heading,
+                    "question": question,
+                    "source_tool": tool,
+                    "focus": f"what the {heading.lower()} say about the question",
+                },
             )
         )
     return tasks

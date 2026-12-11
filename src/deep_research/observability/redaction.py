@@ -83,9 +83,7 @@ def redact_value(key: str, value: Any) -> Any:
     return value
 
 
-def redact_event(
-    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
-) -> MutableMapping[str, Any]:
+def redact_event(_logger: Any, _method: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     """structlog processor: redact every field (including the event message)."""
 
     for key in list(event_dict.keys()):

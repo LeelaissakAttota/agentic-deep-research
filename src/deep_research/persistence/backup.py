@@ -69,8 +69,7 @@ class BackupPlan(BaseModel):
         host = (parts.hostname or "").lower()
         if host not in _LOOPBACK_HOSTS and not self.allow_nonlocal:
             raise BackupTargetError(
-                "non-loopback backup target rejected; set allow_nonlocal only for an "
-                "explicitly authorised production backup"
+                "non-loopback backup target rejected; set allow_nonlocal only for an explicitly authorised production backup"
             )
         if not parts.path or parts.path == "/":
             raise BackupTargetError("backup target must name a database")
@@ -80,8 +79,7 @@ class BackupPlan(BaseModel):
         """Return ``(host, port, user, database)``; the password is excluded."""
         parts = urlsplit(self.database_url.get_secret_value())
         port = parts.port or 5432
-        return (parts.hostname or "localhost", port,
-                unquote(parts.username or ""), parts.path.lstrip("/"))
+        return (parts.hostname or "localhost", port, unquote(parts.username or ""), parts.path.lstrip("/"))
 
     def password_env(self) -> dict[str, str]:
         """Return a process environment containing the password only."""
@@ -100,17 +98,26 @@ def verify_schema_version(stored_version: int, expected_version: int) -> None:
     if not isinstance(stored_version, int) or not isinstance(expected_version, int):
         raise RestoreSchemaMismatch("schema versions must be integers")
     if stored_version != expected_version:
-        raise RestoreSchemaMismatch(
-            f"backup schema version {stored_version} is incompatible with expected {expected_version}"
-        )
+        raise RestoreSchemaMismatch(f"backup schema version {stored_version} is incompatible with expected {expected_version}")
 
 
 def build_dump_command(plan: BackupPlan) -> list[str]:
     """Build a shell-free ``pg_dump`` argv for a custom-format backup."""
     host, port, user, database = plan.connection_parts()
-    args = ["pg_dump", "--format=custom", "--no-owner", "--no-privileges",
-            "--host", host, "--port", str(port), "--dbname", database,
-            "--file", plan.output_path.as_posix()]
+    args = [
+        "pg_dump",
+        "--format=custom",
+        "--no-owner",
+        "--no-privileges",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--dbname",
+        database,
+        "--file",
+        plan.output_path.as_posix(),
+    ]
     if user:
         args.extend(["--username", user])
     return [*plan.command_prefix, *args]
@@ -119,8 +126,20 @@ def build_dump_command(plan: BackupPlan) -> list[str]:
 def build_restore_command(plan: BackupPlan, dump_path: Path) -> list[str]:
     """Build a shell-free ``pg_restore`` argv against an explicitly allowed target."""
     host, port, user, database = plan.connection_parts()
-    args = ["pg_restore", "--clean", "--if-exists", "--no-owner", "--no-privileges",
-            "--host", host, "--port", str(port), "--dbname", database, dump_path.as_posix()]
+    args = [
+        "pg_restore",
+        "--clean",
+        "--if-exists",
+        "--no-owner",
+        "--no-privileges",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--dbname",
+        database,
+        dump_path.as_posix(),
+    ]
     if user:
         args.extend(["--username", user])
     return [*plan.command_prefix, *args]
@@ -133,8 +152,7 @@ def _execute(
     timeout: int,
     runner: Callable[..., subprocess.CompletedProcess[str]],
 ) -> dict[str, Any]:
-    completed = runner(list(argv), env=env, capture_output=True, text=True,
-                       timeout=timeout, check=False)
+    completed = runner(list(argv), env=env, capture_output=True, text=True, timeout=timeout, check=False)
     return {"returncode": int(completed.returncode), "command": argv[0]}
 
 
@@ -147,8 +165,7 @@ def run_dump(
     """Run a bounded dump; the result never contains the database URL or password."""
     process_env = dict(env or {})
     process_env.update(plan.password_env())
-    return _execute(build_dump_command(plan), env=process_env,
-                    timeout=plan.timeout_seconds, runner=runner)
+    return _execute(build_dump_command(plan), env=process_env, timeout=plan.timeout_seconds, runner=runner)
 
 
 def run_restore(
@@ -161,8 +178,7 @@ def run_restore(
     """Run a bounded restore against the explicitly allowed target."""
     process_env = dict(env or {})
     process_env.update(plan.password_env())
-    return _execute(build_restore_command(plan, dump_path), env=process_env,
-                    timeout=plan.timeout_seconds, runner=runner)
+    return _execute(build_restore_command(plan, dump_path), env=process_env, timeout=plan.timeout_seconds, runner=runner)
 
 
 def backup_sessions(repository: ResearchSessionRepository, out: Path) -> int:

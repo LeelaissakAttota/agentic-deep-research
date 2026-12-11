@@ -47,11 +47,7 @@ def restricted_pg(pg_test_url: str):
     t2 = "t-" + uuid4().hex[:8]
 
     with owner.begin() as conn:
-        conn.execute(
-            sa.text(
-                f"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '{password}'"
-            )
-        )
+        conn.execute(sa.text(f"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '{password}'"))
         conn.execute(sa.text(f"GRANT USAGE ON SCHEMA public TO {role}"))
         conn.execute(
             sa.text(
@@ -129,9 +125,7 @@ def test_restricted_role_properties(restricted_pg):
         assert identity[0].startswith("adr_rls_")
         assert identity[1] == "off"
         flags = conn.execute(
-            sa.text(
-                "SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user"
-            )
+            sa.text("SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user")
         ).one()
         assert tuple(flags) == (False, False, False, False)
         privileges = conn.execute(
@@ -144,10 +138,7 @@ def test_restricted_role_properties(restricted_pg):
         ).one()
         assert tuple(privileges) == (True, True, True, True)
         owns_table = conn.execute(
-            sa.text(
-                "SELECT tableowner = current_user FROM pg_tables WHERE schemaname='public' "
-                "AND tablename='research_sessions'"
-            )
+            sa.text("SELECT tableowner = current_user FROM pg_tables WHERE schemaname='public' AND tablename='research_sessions'")
         ).scalar()
         assert owns_table is False
 
@@ -163,18 +154,10 @@ def test_missing_tenant_context_denies_all_rows(restricted_pg):
 def test_cross_tenant_select_update_delete_and_insert(restricted_pg):
     engine, owner, t1, t2 = restricted_pg
     with owner.connect() as conn:
-        sid2 = conn.execute(
-            sa.text("SELECT session_id FROM research_sessions WHERE tenant_id = :t"), {"t": t2}
-        ).scalar()
+        sid2 = conn.execute(sa.text("SELECT session_id FROM research_sessions WHERE tenant_id = :t"), {"t": t2}).scalar()
     with tenant_transaction(engine, t1) as conn:
-        assert (
-            conn.execute(sa.text("SELECT session_id FROM research_sessions WHERE tenant_id = :t"), {"t": t2}).all()
-            == []
-        )
-        assert (
-            conn.execute(sa.text("UPDATE research_sessions SET status='blocked' WHERE session_id = :s"), {"s": sid2}).rowcount
-            == 0
-        )
+        assert conn.execute(sa.text("SELECT session_id FROM research_sessions WHERE tenant_id = :t"), {"t": t2}).all() == []
+        assert conn.execute(sa.text("UPDATE research_sessions SET status='blocked' WHERE session_id = :s"), {"s": sid2}).rowcount == 0
         assert conn.execute(sa.text("DELETE FROM research_sessions WHERE session_id = :s"), {"s": sid2}).rowcount == 0
         with pytest.raises(sa.exc.SQLAlchemyError):
             conn.execute(
@@ -186,10 +169,7 @@ def test_cross_tenant_select_update_delete_and_insert(restricted_pg):
                 {"sid": str(uuid4()), "rid": str(uuid4()), "tid": t2},
             )
     with owner.connect() as conn:
-        assert (
-            conn.execute(sa.text("SELECT status FROM research_sessions WHERE session_id = :s"), {"s": sid2}).scalar()
-            == "completed"
-        )
+        assert conn.execute(sa.text("SELECT status FROM research_sessions WHERE session_id = :s"), {"s": sid2}).scalar() == "completed"
 
 
 def test_pool_context_cleanup_and_no_leakage(restricted_pg):
@@ -207,16 +187,10 @@ def test_cross_tenant_vector_and_audit_log_access(restricted_pg):
         audit2 = conn.execute(sa.text("SELECT audit_id FROM adr_audit_logs WHERE tenant_id = :t"), {"t": t2}).scalar()
     assert audit2 is not None
     with tenant_transaction(engine, t1) as conn:
-        assert (
-            conn.execute(sa.text("SELECT count(*) FROM adr_rag_doc_chunks WHERE tenant_id = :t"), {"t": t2}).scalar()
-            == 0
-        )
+        assert conn.execute(sa.text("SELECT count(*) FROM adr_rag_doc_chunks WHERE tenant_id = :t"), {"t": t2}).scalar() == 0
         assert conn.execute(sa.text("SELECT audit_id FROM adr_audit_logs WHERE tenant_id = :t"), {"t": t2}).all() == []
         assert conn.execute(sa.text("SELECT audit_id FROM adr_audit_logs WHERE audit_id = :a"), {"a": audit2}).all() == []
-        assert (
-            conn.execute(sa.text("UPDATE adr_audit_logs SET action = 'tampered' WHERE audit_id = :a"), {"a": audit2}).rowcount
-            == 0
-        )
+        assert conn.execute(sa.text("UPDATE adr_audit_logs SET action = 'tampered' WHERE audit_id = :a"), {"a": audit2}).rowcount == 0
         assert conn.execute(sa.text("DELETE FROM adr_audit_logs WHERE audit_id = :a"), {"a": audit2}).rowcount == 0
         with pytest.raises(sa.exc.SQLAlchemyError):
             conn.execute(
@@ -227,7 +201,4 @@ def test_cross_tenant_vector_and_audit_log_access(restricted_pg):
                 {"aid": str(uuid4()), "tid": t2},
             )
     with owner.connect() as conn:
-        assert (
-            conn.execute(sa.text("SELECT action FROM adr_audit_logs WHERE audit_id = :a"), {"a": audit2}).scalar()
-            == "test.seed"
-        )
+        assert conn.execute(sa.text("SELECT action FROM adr_audit_logs WHERE audit_id = :a"), {"a": audit2}).scalar() == "test.seed"

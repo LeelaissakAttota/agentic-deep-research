@@ -19,28 +19,100 @@ from urllib.parse import urlsplit
 
 _GOV = re.compile(r"(^|\.)(gov|mil|edu|int)(\.[a-z]{2})?$|(^|\.)(ac|gov|edu|go|gob|gouv|nic)\.[a-z]{2}$")
 _SCIENCE = {
-    "nature.com": 0.9, "science.org": 0.9, "sciencedirect.com": 0.85, "springer.com": 0.85, "link.springer.com": 0.85,
-    "wiley.com": 0.85, "onlinelibrary.wiley.com": 0.85, "thelancet.com": 0.9, "nejm.org": 0.9, "bmj.com": 0.9,
-    "cell.com": 0.85, "plos.org": 0.85, "pnas.org": 0.9, "jamanetwork.com": 0.9, "ieee.org": 0.85,
-    "ieeexplore.ieee.org": 0.85, "acm.org": 0.85, "dl.acm.org": 0.85, "jstor.org": 0.85, "tandfonline.com": 0.8,
-    "frontiersin.org": 0.75, "mdpi.com": 0.7, "arxiv.org": 0.7, "biorxiv.org": 0.7, "medrxiv.org": 0.7,
-    "ssrn.com": 0.7, "researchgate.net": 0.6, "semanticscholar.org": 0.75, "doi.org": 0.8,
-    "who.int": 0.95, "un.org": 0.9, "oecd.org": 0.9, "worldbank.org": 0.9, "imf.org": 0.9, "ipcc.ch": 0.95,
-    "europa.eu": 0.9, "noaa.gov": 0.95, "nasa.gov": 0.95, "nih.gov": 0.95, "cdc.gov": 0.95,
+    "nature.com": 0.9,
+    "science.org": 0.9,
+    "sciencedirect.com": 0.85,
+    "springer.com": 0.85,
+    "link.springer.com": 0.85,
+    "wiley.com": 0.85,
+    "onlinelibrary.wiley.com": 0.85,
+    "thelancet.com": 0.9,
+    "nejm.org": 0.9,
+    "bmj.com": 0.9,
+    "cell.com": 0.85,
+    "plos.org": 0.85,
+    "pnas.org": 0.9,
+    "jamanetwork.com": 0.9,
+    "ieee.org": 0.85,
+    "ieeexplore.ieee.org": 0.85,
+    "acm.org": 0.85,
+    "dl.acm.org": 0.85,
+    "jstor.org": 0.85,
+    "tandfonline.com": 0.8,
+    "frontiersin.org": 0.75,
+    "mdpi.com": 0.7,
+    "arxiv.org": 0.7,
+    "biorxiv.org": 0.7,
+    "medrxiv.org": 0.7,
+    "ssrn.com": 0.7,
+    "researchgate.net": 0.6,
+    "semanticscholar.org": 0.75,
+    "doi.org": 0.8,
+    "who.int": 0.95,
+    "un.org": 0.9,
+    "oecd.org": 0.9,
+    "worldbank.org": 0.9,
+    "imf.org": 0.9,
+    "ipcc.ch": 0.95,
+    "europa.eu": 0.9,
+    "noaa.gov": 0.95,
+    "nasa.gov": 0.95,
+    "nih.gov": 0.95,
+    "cdc.gov": 0.95,
 }
 _NEWS = {
-    "reuters.com", "apnews.com", "bbc.com", "bbc.co.uk", "nytimes.com", "theguardian.com", "economist.com", "ft.com",
-    "wsj.com", "washingtonpost.com", "npr.org", "bloomberg.com", "nationalgeographic.com", "scientificamerican.com",
-    "newscientist.com", "theatlantic.com", "aljazeera.com", "thehindu.com", "indianexpress.com", "britannica.com",
-    "smithsonianmag.com", "pewresearch.org", "statista.com", "ourworldindata.org", "carbonbrief.org",
+    "reuters.com",
+    "apnews.com",
+    "bbc.com",
+    "bbc.co.uk",
+    "nytimes.com",
+    "theguardian.com",
+    "economist.com",
+    "ft.com",
+    "wsj.com",
+    "washingtonpost.com",
+    "npr.org",
+    "bloomberg.com",
+    "nationalgeographic.com",
+    "scientificamerican.com",
+    "newscientist.com",
+    "theatlantic.com",
+    "aljazeera.com",
+    "thehindu.com",
+    "indianexpress.com",
+    "britannica.com",
+    "smithsonianmag.com",
+    "pewresearch.org",
+    "statista.com",
+    "ourworldindata.org",
+    "carbonbrief.org",
 }
 _LOW = {
-    "medium.com", "substack.com", "blogspot.com", "wordpress.com", "tumblr.com", "reddit.com", "quora.com",
-    "youtube.com", "tiktok.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "pinterest.com",
-    "linkedin.com", "answers.com", "fandom.com", "weebly.com", "wixsite.com",
+    "medium.com",
+    "substack.com",
+    "blogspot.com",
+    "wordpress.com",
+    "tumblr.com",
+    "reddit.com",
+    "quora.com",
+    "youtube.com",
+    "tiktok.com",
+    "facebook.com",
+    "instagram.com",
+    "x.com",
+    "twitter.com",
+    "pinterest.com",
+    "linkedin.com",
+    "answers.com",
+    "fandom.com",
+    "weebly.com",
+    "wixsite.com",
 }
-_HEDGE = re.compile(r"\b(may|might|could|possibly|perhaps|suggests?|unclear|uncertain|estimated|reportedly|"
-                    r"likely|unlikely|appears?|seems?|approximately|roughly|preliminary)\b", re.I)
+_HEDGE = re.compile(
+    r"\b(may|might|could|possibly|perhaps|suggests?|unclear|uncertain|estimated|reportedly|"
+    r"likely|unlikely|appears?|seems?|approximately|roughly|preliminary)\b",
+    re.I,
+)
 _CITE = re.compile(r"\[(\d+(?:\s*[,\u2013-]\s*\d+)*)\]")
 _SKIP_SECTIONS = ("sources", "attached files", "references")
 
@@ -81,10 +153,14 @@ def credibility(url: str | None, *, kind: str | None = None) -> dict[str, Any]: 
     except ValueError:
         pass
     if (hit := _match(host, _SCIENCE)) is not None:
-        score, reason = _SCIENCE[hit], "preprint server" if hit.endswith("rxiv.org") or hit == "ssrn.com" else \
-            "journal / research publisher" if hit not in ("who.int", "un.org", "oecd.org", "worldbank.org", "imf.org",
-                                                          "ipcc.ch", "europa.eu") and not hit.endswith(".gov") \
-            else "official / inter-governmental body"
+        score, reason = (
+            _SCIENCE[hit],
+            "preprint server"
+            if hit.endswith("rxiv.org") or hit == "ssrn.com"
+            else "journal / research publisher"
+            if hit not in ("who.int", "un.org", "oecd.org", "worldbank.org", "imf.org", "ipcc.ch", "europa.eu") and not hit.endswith(".gov")
+            else "official / inter-governmental body",
+        )
     elif _GOV.search(host):
         score, reason = 0.9, "government / academic domain"
     elif host.endswith("wikipedia.org"):
@@ -167,9 +243,10 @@ def claim_scores(content: str, citations: list[dict[str, Any]], *, limit: int = 
         nums = list(dict.fromkeys(nums))
         if not nums or _META.match(statement):
             continue
-        creds = [float((by_number[n].get("credibility") or credibility(by_number[n].get("url"),
-                                                                       kind=by_number[n].get("kind")))["score"])
-                 for n in nums]
+        creds = [
+            float((by_number[n].get("credibility") or credibility(by_number[n].get("url"), kind=by_number[n].get("kind")))["score"])
+            for n in nums
+        ]
         mean = sum(creds) / len(creds)
         conf = 0.3 + 0.45 * mean + 0.08 * (min(len(nums), 3) - 1)
         reasons = [f"{len(nums)} source{'s' if len(nums) > 1 else ''}", f"avg credibility {mean:.2f}"]
@@ -177,11 +254,18 @@ def claim_scores(content: str, citations: list[dict[str, Any]], *, limit: int = 
             conf -= 0.1
             reasons.append("hedged wording")
         conf = round(max(0.05, min(0.95, conf)), 2)
-        claims.append({"text": re.sub(r"\*\*|__", "", statement), "section": section, "citations": nums,
-                       "confidence": conf, "label": label_for(conf) if conf >= 0.55 else "Low",
-                       "reason": ", ".join(reasons),
-                       "method": "heuristic",
-                       "caveat": "Uncalibrated advisory score from domain/source heuristics; not a measured probability."})
+        claims.append(
+            {
+                "text": re.sub(r"\*\*|__", "", statement),
+                "section": section,
+                "citations": nums,
+                "confidence": conf,
+                "label": label_for(conf) if conf >= 0.55 else "Low",
+                "reason": ", ".join(reasons),
+                "method": "heuristic",
+                "caveat": "Uncalibrated advisory score from domain/source heuristics; not a measured probability.",
+            }
+        )
         if len(claims) >= limit:
             break
     return claims

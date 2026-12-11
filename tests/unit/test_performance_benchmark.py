@@ -36,8 +36,13 @@ def test_run_benchmarks_is_offline_and_structured() -> None:
     assert result["task"] == "P2-01" and result["schema_version"] == 1
     assert result["extended_by"] == "P3-02"
     assert [b["name"] for b in result["benchmarks"]] == [
-        "vector_retrieval", "rag_retrieval", "orchestrator_offline",
-        "http_pooled", "http_per_call", "model_parallel_unbounded", "model_parallel_bounded",
+        "vector_retrieval",
+        "rag_retrieval",
+        "orchestrator_offline",
+        "http_pooled",
+        "http_per_call",
+        "model_parallel_unbounded",
+        "model_parallel_bounded",
     ]
     for benchmark in result["benchmarks"]:
         assert len(benchmark["samples_ms"]) == 3

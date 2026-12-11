@@ -139,12 +139,28 @@ def test_pgvector_insert_retrieve_and_similarity_ranking(rag_schema) -> None:
         assert PgVectorStore.table_exists(engine) is True
 
         store = PgVectorStore(engine, "deterministic-3d", session_id="ci-vector-session")
-        first = Chunk(chunk_id="vec-a", run_id="run-vector", kind="report", ord=0,
-                      text="Heat pumps keep COP above two in field trials", citations=[1],
-                      title="A", section="Findings", source_url="https://example.test/a")
-        second = Chunk(chunk_id="vec-b", run_id="run-vector", kind="report", ord=1,
-                       text="Federal credits cover thirty percent of heat pump cost", citations=[2],
-                       title="B", section="Findings", source_url="https://example.test/b")
+        first = Chunk(
+            chunk_id="vec-a",
+            run_id="run-vector",
+            kind="report",
+            ord=0,
+            text="Heat pumps keep COP above two in field trials",
+            citations=[1],
+            title="A",
+            section="Findings",
+            source_url="https://example.test/a",
+        )
+        second = Chunk(
+            chunk_id="vec-b",
+            run_id="run-vector",
+            kind="report",
+            ord=1,
+            text="Federal credits cover thirty percent of heat pump cost",
+            citations=[2],
+            title="B",
+            section="Findings",
+            source_url="https://example.test/b",
+        )
         store.replace_run("run-vector", [first, second], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
 
         assert store.count() == 2
@@ -159,9 +175,17 @@ def test_pgvector_insert_retrieve_and_similarity_ranking(rag_schema) -> None:
         assert hits[0][1] > hits[1][1]
         assert hits[0][1] == pytest.approx(1.0, abs=1e-5)
 
-        other = Chunk(chunk_id="vec-other", run_id="run-other", kind="report", ord=0,
-                      text="An unrelated run", citations=[], title="O", section="Findings",
-                      source_url="https://example.test/other")
+        other = Chunk(
+            chunk_id="vec-other",
+            run_id="run-other",
+            kind="report",
+            ord=0,
+            text="An unrelated run",
+            citations=[],
+            title="O",
+            section="Findings",
+            source_url="https://example.test/other",
+        )
         store.replace_run("run-other", [other], [[0.0, 0.0, 1.0]])
         assert store.count() == 3
         scoped = store.vector_search([0.0, 0.0, 1.0], k=2, run_id="run-vector")
@@ -187,9 +211,7 @@ def test_pgvector_store_isolates_prior_work_by_tenant(rag_schema) -> None:
         chunk_a = Chunk(
             chunk_id="chunk-a", run_id="run-a", kind="report", ord=0, text="tenant-a prior finding", title="A", section="Findings"
         )
-        chunk_b = Chunk(
-            chunk_id="chunk-b", run_id="run-b", kind="report", ord=0, text="tenant-b secret", title="B", section="Findings"
-        )
+        chunk_b = Chunk(chunk_id="chunk-b", run_id="run-b", kind="report", ord=0, text="tenant-b secret", title="B", section="Findings")
         tenant_a.replace_run("run-a", [chunk_a], [[1.0, 0.0, 0.0]])
         tenant_b.replace_run("run-b", [chunk_b], [[1.0, 0.0, 0.0]])
 

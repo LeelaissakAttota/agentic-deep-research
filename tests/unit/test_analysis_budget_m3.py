@@ -60,15 +60,19 @@ class RateLimitedLLM(ModelGateway):
 def _live_state() -> ResearchState:
     source_id = str(uuid4())
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "sources": [{
-            "source_id": source_id,
-            "title": "Alpha",
-            "excerpt": EXCERPT,
-            # P5-04: evidence ids are distinct from source ids.
-            "evidence_ids": [str(uuid4())],
-        }],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "sources": [
+                {
+                    "source_id": source_id,
+                    "title": "Alpha",
+                    "excerpt": EXCERPT,
+                    # P5-04: evidence ids are distinct from source ids.
+                    "evidence_ids": [str(uuid4())],
+                }
+            ],
+        }
+    ]
     return state
 
 
@@ -105,13 +109,15 @@ def _charge(budget: RuntimeBudgetManager, operation: str) -> None:
 class _OneTaskPlanner:
     async def create_plan(self, request: ResearchRequest, state: ResearchState, context: object = None) -> ResearchPlan:
         plan = ResearchPlan(request_id=request.id, objective=request.objective, tasks=[])
-        plan.tasks.append(ResearchTask(
-            plan_id=plan.id,
-            description="Find alpha decay evidence",
-            objective="Find alpha decay evidence",
-            assigned_tool="web_search",
-            tool_input={"query": "alpha decay"},
-        ))
+        plan.tasks.append(
+            ResearchTask(
+                plan_id=plan.id,
+                description="Find alpha decay evidence",
+                objective="Find alpha decay evidence",
+                assigned_tool="web_search",
+                tool_input={"query": "alpha decay"},
+            )
+        )
         return plan
 
 
@@ -357,9 +363,14 @@ def test_evaluator_iteration_cap_follows_settings() -> None:
     offline = ResearchApplication(Settings(_env_file=None, max_research_iterations=1))
     assert offline._build_orchestrator().evaluation_agent.max_iterations == 1
 
-    live = ResearchApplication(Settings(
-        _env_file=None, research_mode="live", openrouter_api_key=SecretStr("k"), max_research_iterations=2,
-    ))
+    live = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="live",
+            openrouter_api_key=SecretStr("k"),
+            max_research_iterations=2,
+        )
+    )
     evaluator = live._build_orchestrator().evaluation_agent
     assert isinstance(evaluator, LlmEvaluationAgent)
     assert evaluator.max_iterations == 2

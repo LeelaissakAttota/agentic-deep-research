@@ -20,8 +20,7 @@ from deep_research.tools.tool import ToolResult
 
 
 def _tasks() -> list[ResearchTask]:
-    return [ResearchTask(id=UUID(int=i + 1), plan_id=UUID(int=99),
-                         description=f"t{i}", objective=f"o{i}") for i in range(4)]
+    return [ResearchTask(id=UUID(int=i + 1), plan_id=UUID(int=99), description=f"t{i}", objective=f"o{i}") for i in range(4)]
 
 
 @pytest.mark.asyncio
@@ -96,7 +95,11 @@ async def test_orchestrator_task_cap_is_applied() -> None:
             return ToolResult(success=True, output={"summary": task.objective}, tool_name="web_search")
 
     orch = MasterResearchOrchestrator(
-        MagicMock(), Agent(), MagicMock(), MagicMock(), MagicMock(),  # type: ignore[arg-type]
+        MagicMock(),
+        Agent(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),  # type: ignore[arg-type]
         max_parallel_tasks=2,
     )
     await orch._execute_research_tasks(_tasks())

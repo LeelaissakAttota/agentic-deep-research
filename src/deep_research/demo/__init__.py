@@ -11,6 +11,7 @@ and is re-exported here for backwards compatibility.
 DEMO_BANNER = "DEMO – synthetic data, not real research"
 DEMO_REPORT_MODE = "offline"
 
+
 def __getattr__(name: str) -> object:
     """Lazy re-export of the scenario runner (avoids a circular import with the API)."""
     if name in {"DEFAULT_DEMO_OBJECTIVES", "MAX_DEMO_SCENARIOS", "main", "run_demo_scenarios"}:

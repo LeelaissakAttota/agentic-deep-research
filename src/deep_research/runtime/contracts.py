@@ -52,9 +52,7 @@ class RuntimeLimits(BaseModel):
     @model_validator(mode="after")
     def validate_totals(self) -> RuntimeLimits:
         if self.retry_backoff_max_seconds < self.retry_backoff_seconds:
-            raise ValueError(
-                "retry_backoff_max_seconds must be at least retry_backoff_seconds"
-            )
+            raise ValueError("retry_backoff_max_seconds must be at least retry_backoff_seconds")
         return self
 
 

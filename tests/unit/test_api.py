@@ -1,6 +1,7 @@
 """
 Tests for the API endpoints.
 """
+
 import asyncio
 from typing import Any
 

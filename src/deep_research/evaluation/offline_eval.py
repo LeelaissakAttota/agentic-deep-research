@@ -55,21 +55,28 @@ class Scorecard:
         return {**asdict(self), "overall": self.overall}
 
 
-async def score_report_async(objective: str, report: str, excerpts: Mapping[int, str], *,
-                             expected_points: Sequence[str] = (), name: str = "report") -> Scorecard:
+async def score_report_async(
+    objective: str, report: str, excerpts: Mapping[int, str], *, expected_points: Sequence[str] = (), name: str = "report"
+) -> Scorecard:
     """Async scorer for callers already inside an event loop (API handlers, notebooks, agents)."""
     claims = extract_claims(report, max_claims=200)
-    verification: Mapping[str, Any] = (await ClaimVerifier().verify(claims, excerpts)) if claims \
-        else {"counts": {}, "claims": []}
+    verification: Mapping[str, Any] = (await ClaimVerifier().verify(claims, excerpts)) if claims else {"counts": {}, "claims": []}
     faithfulness = _faithfulness(verification)
     relevance, rel_detail = _relevance(objective, claims)
     coverage, cov_detail = _coverage(report, claims, expected_points)
-    return Scorecard(name=name, faithfulness=faithfulness, relevance=relevance, coverage=coverage, claims=len(claims),
-                     details={"verdicts": verification.get("counts", {}), **rel_detail, **cov_detail})
+    return Scorecard(
+        name=name,
+        faithfulness=faithfulness,
+        relevance=relevance,
+        coverage=coverage,
+        claims=len(claims),
+        details={"verdicts": verification.get("counts", {}), **rel_detail, **cov_detail},
+    )
 
 
-def score_report(objective: str, report: str, excerpts: Mapping[int, str], *, expected_points: Sequence[str] = (),
-                 name: str = "report") -> Scorecard:
+def score_report(
+    objective: str, report: str, excerpts: Mapping[int, str], *, expected_points: Sequence[str] = (), name: str = "report"
+) -> Scorecard:
     """Synchronous scorer; safe to call with or without a running event loop.
 
     Inside a running loop the coroutine is executed on a short-lived worker thread
@@ -127,8 +134,7 @@ def run_suite(cases: Sequence[EvalCase] | None = None) -> list[Scorecard]:
         from deep_research.evaluation.cases import CASES
 
         cases = CASES
-    cards = [score_report(c.objective, c.report, c.excerpts, expected_points=c.expected_points, name=c.name)
-             for c in cases]
+    cards = [score_report(c.objective, c.report, c.excerpts, expected_points=c.expected_points, name=c.name) for c in cases]
     for card, case in zip(cards, cases):
         card.variant = case.variant
     return cards
@@ -142,28 +148,38 @@ def compare_variants(cards: Sequence[Scorecard]) -> dict[str, dict[str, float]]:
     out: dict[str, dict[str, float]] = {}
     for name, group in sorted(groups.items()):
         n = len(group)
-        out[name] = {"runs": n, **{metric: round(sum(getattr(c, metric) for c in group) / n, 3)
-                                   for metric in ("faithfulness", "relevance", "coverage", "overall")}}
+        out[name] = {
+            "runs": n,
+            **{
+                metric: round(sum(getattr(c, metric) for c in group) / n, 3)
+                for metric in ("faithfulness", "relevance", "coverage", "overall")
+            },
+        }
     return out
 
 
 def variant_table(comparison: Mapping[str, Mapping[str, float]]) -> str:
     header = f"{'variant':<20} {'runs':>5} {'faithful':>8} {'relevant':>8} {'coverage':>8} {'overall':>8}"
-    rows = [f"{name[:20]:<20} {int(m['runs']):>5} {m['faithfulness']:>8.2f} {m['relevance']:>8.2f} "
-            f"{m['coverage']:>8.2f} {m['overall']:>8.2f}" for name, m in comparison.items()]
+    rows = [
+        f"{name[:20]:<20} {int(m['runs']):>5} {m['faithfulness']:>8.2f} {m['relevance']:>8.2f} {m['coverage']:>8.2f} {m['overall']:>8.2f}"
+        for name, m in comparison.items()
+    ]
     return "\n".join([header, "-" * len(header), *rows])
 
 
 def scorecard_table(cards: Sequence[Scorecard]) -> str:
     header = f"{'case':<28} {'faithful':>8} {'relevant':>8} {'coverage':>8} {'overall':>8} {'claims':>6}"
-    rows = [f"{c.name[:28]:<28} {c.faithfulness:>8.2f} {c.relevance:>8.2f} {c.coverage:>8.2f} {c.overall:>8.2f} "
-            f"{c.claims:>6}" for c in cards]
+    rows = [
+        f"{c.name[:28]:<28} {c.faithfulness:>8.2f} {c.relevance:>8.2f} {c.coverage:>8.2f} {c.overall:>8.2f} {c.claims:>6}" for c in cards
+    ]
     if cards:
         n = len(cards)
         rows.append("-" * len(header))
-        rows.append(f"{'mean':<28} {sum(c.faithfulness for c in cards) / n:>8.2f} "
-                    f"{sum(c.relevance for c in cards) / n:>8.2f} {sum(c.coverage for c in cards) / n:>8.2f} "
-                    f"{sum(c.overall for c in cards) / n:>8.2f} {sum(c.claims for c in cards):>6}")
+        rows.append(
+            f"{'mean':<28} {sum(c.faithfulness for c in cards) / n:>8.2f} "
+            f"{sum(c.relevance for c in cards) / n:>8.2f} {sum(c.coverage for c in cards) / n:>8.2f} "
+            f"{sum(c.overall for c in cards) / n:>8.2f} {sum(c.claims for c in cards):>6}"
+        )
     return "\n".join([header, "-" * len(header), *rows])
 
 
@@ -176,9 +192,17 @@ def case_from_run(run: Mapping[str, Any], *, name: str | None = None) -> EvalCas
     raw_params = run.get("params")
     params: Mapping[str, Any] = raw_params if isinstance(raw_params, Mapping) else {}
     objective = str(params.get("objective") or report.get("title") or "")
-    excerpts = {int(c["number"]): str(c.get("excerpt") or "") for c in report.get("citations") or []
-                if isinstance(c, Mapping) and isinstance(c.get("number"), int)}
+    excerpts = {
+        int(c["number"]): str(c.get("excerpt") or "")
+        for c in report.get("citations") or []
+        if isinstance(c, Mapping) and isinstance(c.get("number"), int)
+    }
     experiment = result.get("experiment") if isinstance(result, Mapping) else None
     variant = str(experiment.get("variant") or "") if isinstance(experiment, Mapping) else ""
-    return EvalCase(name=name or str(run.get("run_id") or "run"), objective=objective,
-                    report=str(report.get("content") or ""), excerpts=excerpts, variant=variant)
+    return EvalCase(
+        name=name or str(run.get("run_id") or "run"),
+        objective=objective,
+        report=str(report.get("content") or ""),
+        excerpts=excerpts,
+        variant=variant,
+    )

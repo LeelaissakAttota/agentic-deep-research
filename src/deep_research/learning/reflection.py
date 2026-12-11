@@ -12,12 +12,32 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
 from deep_research.core.agents.llm_support import (
-    AgentDecisionError, UNTRUSTED_PREAMBLE, ask_json, clean_text, wrap_untrusted,
+    AgentDecisionError,
+    UNTRUSTED_PREAMBLE,
+    ask_json,
+    clean_text,
+    wrap_untrusted,
 )
 
 TOPICS: dict[str, tuple[str, ...]] = {
-    "finance": ("stock", "stocks", "market", "interest", "inflation", "earnings", "invest", "bank", "crypto", "bitcoin",
-                "price", "economy", "gdp", "revenue", "fund", "tax"),
+    "finance": (
+        "stock",
+        "stocks",
+        "market",
+        "interest",
+        "inflation",
+        "earnings",
+        "invest",
+        "bank",
+        "crypto",
+        "bitcoin",
+        "price",
+        "economy",
+        "gdp",
+        "revenue",
+        "fund",
+        "tax",
+    ),
     "health": ("health", "disease", "drug", "vaccine", "diet", "fasting", "cancer", "medical", "clinical", "covid"),
     "technology": ("ai", "software", "model", "llm", "chip", "computer", "cloud", "python", "data", "robot"),
     "science": ("climate", "energy", "nuclear", "reactor", "physics", "biology", "species", "carbon", "space"),
@@ -82,18 +102,37 @@ class RunSignals:
         return round(evidence + credibility + reliability + speed + judged, 1)
 
     def as_dict(self) -> dict[str, Any]:
-        return {"topic": self.topic, "status": self.status, "elapsed_seconds": round(self.elapsed_seconds, 1),
-                "citations": self.citations, "claims": self.claims, "claim_coverage": round(self.coverage, 2),
-                "credible_citations": self.credible_citations, "tool_calls": self.tool_calls,
-                "failed_tools": self.failed_tools, "slow_tools": self.slow_tools, "quality": self.quality,
-                "feedback": self.feedback, "lessons_applied": self.lessons_applied, "score": self.score(),
-                **({"failure_reason": self.failure_reason} if self.failure_reason else {})}
+        return {
+            "topic": self.topic,
+            "status": self.status,
+            "elapsed_seconds": round(self.elapsed_seconds, 1),
+            "citations": self.citations,
+            "claims": self.claims,
+            "claim_coverage": round(self.coverage, 2),
+            "credible_citations": self.credible_citations,
+            "tool_calls": self.tool_calls,
+            "failed_tools": self.failed_tools,
+            "slow_tools": self.slow_tools,
+            "quality": self.quality,
+            "feedback": self.feedback,
+            "lessons_applied": self.lessons_applied,
+            "score": self.score(),
+            **({"failure_reason": self.failure_reason} if self.failure_reason else {}),
+        }
 
 
-def collect_signals(run_id: str, objective: str, status: str, report: Mapping[str, Any] | None,
-                    runtime: Mapping[str, Any] | None, tool_events: Sequence[Mapping[str, Any]],
-                    metadata: Mapping[str, Any] | None = None, *, elapsed_seconds: float = 0.0,
-                    slow_ms: float = 30_000) -> RunSignals:
+def collect_signals(
+    run_id: str,
+    objective: str,
+    status: str,
+    report: Mapping[str, Any] | None,
+    runtime: Mapping[str, Any] | None,
+    tool_events: Sequence[Mapping[str, Any]],
+    metadata: Mapping[str, Any] | None = None,
+    *,
+    elapsed_seconds: float = 0.0,
+    slow_ms: float = 30_000,
+) -> RunSignals:
     report = report or {}
     citations = [c for c in report.get("citations") or [] if isinstance(c, Mapping)]
     claims = [c for c in report.get("claims") or [] if isinstance(c, Mapping)]
@@ -115,13 +154,19 @@ def collect_signals(run_id: str, objective: str, status: str, report: Mapping[st
         failure_reason = failure_reason or "failed"
     usage = (runtime or {}).get("usage") or {}
     return RunSignals(
-        run_id=run_id, topic=classify_topic(objective), status=str(status), citations=len(citations),
+        run_id=run_id,
+        topic=classify_topic(objective),
+        status=str(status),
+        citations=len(citations),
         elapsed_seconds=float(elapsed_seconds or usage.get("elapsed_seconds") or 0.0),
-        claims=len(claims), supported_claims=supported, credible_citations=credible,
+        claims=len(claims),
+        supported_claims=supported,
+        credible_citations=credible,
         tool_calls=len(tool_events) or int(usage.get("tool_calls") or 0),
         failed_tools=sorted({str(e["tool"]) for e in tool_events if not e.get("success")}),
         slow_tools=sorted({str(e["tool"]) for e in tool_events if float(e.get("latency_ms") or 0) >= slow_ms}),
-        quality=quality, feedback=float(feedback) if isinstance(feedback, (int, float)) else None,
+        quality=quality,
+        feedback=float(feedback) if isinstance(feedback, (int, float)) else None,
         failure_reason=failure_reason,
     )
 
@@ -155,17 +200,21 @@ def deterministic_lessons(s: RunSignals) -> list[tuple[str, float]]:
     return out[:3]
 
 
-async def reflect(signals: RunSignals, *, gateway: Any = None, preamble: str = "",
-                  timeout_seconds: float = 30.0) -> tuple[list[tuple[str, float]], str]:
+async def reflect(
+    signals: RunSignals, *, gateway: Any = None, preamble: str = "", timeout_seconds: float = 30.0
+) -> tuple[list[tuple[str, float]], str]:
     """Return ``(lessons, source)``; source is ``llm`` or ``deterministic``."""
     if gateway is not None:
         import json
 
         try:
-            reply, _ = await ask_json(gateway, REFLECT_PROMPT.format(
-                preamble=preamble, guard=UNTRUSTED_PREAMBLE,
-                signals=wrap_untrusted(json.dumps(signals.as_dict()))),
-                                      max_tokens=400, timeout_seconds=timeout_seconds, operation="reflection")
+            reply, _ = await ask_json(
+                gateway,
+                REFLECT_PROMPT.format(preamble=preamble, guard=UNTRUSTED_PREAMBLE, signals=wrap_untrusted(json.dumps(signals.as_dict()))),
+                max_tokens=400,
+                timeout_seconds=timeout_seconds,
+                operation="reflection",
+            )
             raw = reply.get("lessons")
             if not isinstance(raw, list):
                 raise AgentDecisionError("schema", "lessons is not a list")

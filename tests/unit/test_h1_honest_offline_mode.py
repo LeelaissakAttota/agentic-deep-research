@@ -46,9 +46,7 @@ def test_demo_tools_have_unmistakable_identifiers_and_metadata() -> None:
     assert "SYNTHETIC" in definition.description.upper()
     assert definition.network_required is False
 
-    result = asyncio.run(search.execute(ToolRequest(
-        tool_name=DEMO_WEB_SEARCH_TOOL_ID, parameters={"query": "fish", "limit": 3}
-    )))
+    result = asyncio.run(search.execute(ToolRequest(tool_name=DEMO_WEB_SEARCH_TOOL_ID, parameters={"query": "fish", "limit": 3})))
     assert result.success and result.tool_name == "demo_web_search"
     assert result.metadata["synthetic"] is True
     assert result.metadata["research_mode"] == "offline"
@@ -74,10 +72,13 @@ def test_demo_agent_registers_only_named_demo_web_tools() -> None:
 
 
 def test_live_mode_never_uses_demo_tools(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    app = ResearchApplication(Settings(
-        _env_file=None, research_mode="live",
-        openrouter_api_key=SecretStr("offline-test-key"),
-    ))
+    app = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="live",
+            openrouter_api_key=SecretStr("offline-test-key"),
+        )
+    )
     # Keep the test network-free: no provider gateway is ever constructed.
     monkeypatch.setattr(app, "_bounded_gateway", lambda *a, **k: None)
     agent = app._build_research_agent()
@@ -92,10 +93,13 @@ def test_live_mode_never_uses_demo_tools(monkeypatch) -> None:  # type: ignore[n
 
 def test_live_tools_never_expose_demo_identifiers_or_example_placeholders(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """Live mode cannot surface synthetic demo data, even through a tool definition."""
-    app = ResearchApplication(Settings(
-        _env_file=None, research_mode="live",
-        openrouter_api_key=SecretStr("offline-test-key"),
-    ))
+    app = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="live",
+            openrouter_api_key=SecretStr("offline-test-key"),
+        )
+    )
     monkeypatch.setattr(app, "_bounded_gateway", lambda *a, **k: None)
     agent = app._build_research_agent()
     tools = [agent.search_tool, agent.fetch_tool, *agent.source_tools.values(), *agent.media_tools.values()]
@@ -112,12 +116,8 @@ def test_offline_planner_assigns_demo_tools_and_live_planner_does_not() -> None:
 
     request = ResearchRequest(objective="What are the benefits of solar?")
     state = ResearchState(request_id=uuid4())
-    offline_plan = asyncio.run(DeterministicPlanningAgent(web_tool="demo_web_search").create_plan(
-        request, state
-    ))
-    live_plan = asyncio.run(DeterministicPlanningAgent(web_tool="web_search").create_plan(
-        request, state
-    ))
+    offline_plan = asyncio.run(DeterministicPlanningAgent(web_tool="demo_web_search").create_plan(request, state))
+    live_plan = asyncio.run(DeterministicPlanningAgent(web_tool="web_search").create_plan(request, state))
     assert offline_plan.tasks and all(t.assigned_tool == "demo_web_search" for t in offline_plan.tasks)
     assert live_plan.tasks and all(t.assigned_tool == "web_search" for t in live_plan.tasks)
 
@@ -129,10 +129,15 @@ def test_offline_planner_assigns_demo_tools_and_live_planner_does_not() -> None:
 
 
 def test_offline_report_is_synthetic_from_header_to_coverage() -> None:
-    app = ResearchApplication(Settings(
-        _env_file=None, research_mode="offline", ephemeral_session_repository=True,
-        long_term_memory="off", self_improvement=False,
-    ))
+    app = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="offline",
+            ephemeral_session_repository=True,
+            long_term_memory="off",
+            self_improvement=False,
+        )
+    )
     response = asyncio.run(app.submit(ResearchSubmission(objective="Benefits of community solar")))
 
     assert response.status == "completed", response.error
@@ -150,15 +155,16 @@ def test_offline_report_is_synthetic_from_header_to_coverage() -> None:
     assert isinstance(coverage, dict)
     assert coverage["synthetic"] is True
     assert coverage["question_counts"]["not answered (demo)"] == len(coverage["questions"])
-    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0
-               for q in coverage["questions"])
+    assert all(q["status"] == "not answered (demo)" and q["confidence"] == 0.0 for q in coverage["questions"])
     assert "confidence: 0.0" in str(report["content"])
 
 
 def test_live_report_agent_does_not_mark_a_live_report_synthetic() -> None:
-    report = asyncio.run(DeterministicReportAgent(synthetic=False).generate_report(
-        ResearchState(request_id=uuid4()), {"claims": [], "summary": "Real findings"}
-    ))
+    report = asyncio.run(
+        DeterministicReportAgent(synthetic=False).generate_report(
+            ResearchState(request_id=uuid4()), {"claims": [], "summary": "Real findings"}
+        )
+    )
     assert report["synthetic"] is False
     assert report["research_mode"] == "live"
     assert not str(report["content"]).startswith(DEMO_BANNER)
@@ -181,8 +187,7 @@ def test_live_run_with_empty_findings_is_honest_and_never_demo() -> None:
     assert "demo" not in str(report).casefold()
     coverage = report["coverage"]
     assert coverage["question_counts"]["not answered (no live evidence)"] == len(coverage["questions"])
-    assert all(q["status"] == "not answered (no live evidence)" and q["confidence"] == 0.0
-               for q in coverage["questions"])
+    assert all(q["status"] == "not answered (no live evidence)" and q["confidence"] == 0.0 for q in coverage["questions"])
     assert coverage["evidence_coverage"]["confidence"] == 0.0
 
 
@@ -212,7 +217,10 @@ def test_reloaded_pre_h1_offline_snapshot_keeps_demo_labels() -> None:
 def test_reloaded_unknown_snapshot_never_claims_live() -> None:
     state = ResearchState(request_id=uuid4())
     state.metadata["report"] = {
-        "title": "Legacy report", "content": "Some findings", "claims": [], "agent_mode": "unknown",
+        "title": "Legacy report",
+        "content": "Some findings",
+        "claims": [],
+        "agent_mode": "unknown",
     }
     app = ResearchApplication(Settings(_env_file=None, research_mode="live"))
     response = app._response(state)
@@ -229,8 +237,12 @@ def test_reloaded_unknown_snapshot_never_claims_live() -> None:
 def test_reloaded_explicit_live_snapshot_is_respected() -> None:
     state = ResearchState(request_id=uuid4())
     state.metadata["report"] = {
-        "title": "Real report", "content": "Real findings", "claims": [],
-        "synthetic": False, "research_mode": "live", "agent_mode": "llm_with_fallback",
+        "title": "Real report",
+        "content": "Real findings",
+        "claims": [],
+        "synthetic": False,
+        "research_mode": "live",
+        "agent_mode": "llm_with_fallback",
     }
     app = ResearchApplication(Settings(_env_file=None, research_mode="offline"))
     response = app._response(state)
@@ -318,8 +330,12 @@ def test_explicit_live_snapshot_mentioning_example_com_stays_live() -> None:
 def test_explicit_synthetic_snapshot_is_always_preserved() -> None:
     state = ResearchState(request_id=uuid4())
     state.metadata["report"] = {
-        "title": "Demo report", "content": "synthetic output", "claims": [],
-        "synthetic": True, "research_mode": "offline_demo", "agent_mode": "deterministic",
+        "title": "Demo report",
+        "content": "synthetic output",
+        "claims": [],
+        "synthetic": True,
+        "research_mode": "offline_demo",
+        "agent_mode": "deterministic",
     }
     response = ResearchApplication(Settings(_env_file=None, research_mode="live"))._response(state)
     assert response.synthetic is True
@@ -337,14 +353,16 @@ def test_reported_agent_mode_matches_the_effective_policy() -> None:
     assert offline.resolved_agent_mode == "deterministic"
     live_no_key = ResearchApplication(Settings(_env_file=None, research_mode="live"))
     assert live_no_key.resolved_agent_mode == "deterministic"
-    live_key = ResearchApplication(Settings(
-        _env_file=None, research_mode="live", openrouter_api_key=SecretStr("offline-test-key")
-    ))
+    live_key = ResearchApplication(Settings(_env_file=None, research_mode="live", openrouter_api_key=SecretStr("offline-test-key")))
     assert live_key.resolved_agent_mode == "llm_with_fallback"
-    live_deterministic = ResearchApplication(Settings(
-        _env_file=None, research_mode="live", agent_mode="deterministic",
-        openrouter_api_key=SecretStr("offline-test-key"),
-    ))
+    live_deterministic = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="live",
+            agent_mode="deterministic",
+            openrouter_api_key=SecretStr("offline-test-key"),
+        )
+    )
     assert live_deterministic.resolved_agent_mode == "deterministic"
 
 

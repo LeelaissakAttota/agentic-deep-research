@@ -99,8 +99,7 @@ def test_lost_tenant_context_raises_permission_error(tmp_path: Path) -> None:
 
 
 def test_tenant_scoped_pgvector_store_carries_the_tenant(tmp_path: Path) -> None:
-    index, reason = open_grounded_index(_settings(tmp_path, "auto"), "m", engine=_Engine(vector=True, table=True),
-                                        tenant_id="tenant-a")
+    index, reason = open_grounded_index(_settings(tmp_path, "auto"), "m", engine=_Engine(vector=True, table=True), tenant_id="tenant-a")
     assert isinstance(index, PgVectorStore) and index.tenant_id == "tenant-a"
     assert reason == "pgvector (migration-backed)"
 

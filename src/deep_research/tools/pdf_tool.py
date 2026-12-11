@@ -38,8 +38,10 @@ NO_TEXT_NOTE = "no extractable text"
 MAX_INVENTORY_IMAGES = 50
 MAX_DESCRIBED_IMAGES = 2
 MAX_VISION_IMAGE_BYTES = 4 * 1024 * 1024
-_VISION_PROMPT = ("This image was extracted from page {page} of a PDF with no text layer. Transcribe any visible "
-                  "text and describe the content factually for a research report.")
+_VISION_PROMPT = (
+    "This image was extracted from page {page} of a PDF with no text layer. Transcribe any visible "
+    "text and describe the content factually for a research report."
+)
 _IMAGE_MIME = {"PNG": "image/png", "JPEG": "image/jpeg", "JPG": "image/jpeg", "WEBP": "image/webp", "GIF": "image/gif"}
 
 
@@ -58,16 +60,26 @@ class PdfReaderOutput(ToolOutput):
 
 
 def _fail(start: float, message: str, kind: str) -> ToolResult:
-    return ToolResult(success=False, error=message, tool_name=PDF_TOOL_ID,
-                      execution_time_ms=(time.monotonic() - start) * 1000,
-                      metadata={"failure_kind": kind, "tool_identifier": PDF_TOOL_ID})
+    return ToolResult(
+        success=False,
+        error=message,
+        tool_name=PDF_TOOL_ID,
+        execution_time_ms=(time.monotonic() - start) * 1000,
+        metadata={"failure_kind": kind, "tool_identifier": PDF_TOOL_ID},
+    )
 
 
 class PdfReaderTool(Tool):
     """Extract text from an embedded PDF with page/size/char limits."""
 
-    def __init__(self, *, max_bytes: int = MAX_PDF_BYTES, max_pages: int = MAX_PDF_PAGES,
-                 max_chars: int = MAX_PDF_CHARS, vision_gateway: ModelGateway | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        max_bytes: int = MAX_PDF_BYTES,
+        max_pages: int = MAX_PDF_PAGES,
+        max_chars: int = MAX_PDF_CHARS,
+        vision_gateway: ModelGateway | None = None,
+    ) -> None:
         self.vision_gateway = vision_gateway
         self.max_bytes = max_bytes
         self.max_pages = max_pages
@@ -79,10 +91,17 @@ class PdfReaderTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=PDF_TOOL_ID, name="PDF Reader", description="Extract text from a PDF document.",
-            modality=Modality.PDF, capabilities=[ToolCapability.READ, ToolCapability.EXTRACT],
-            input_schema=PdfReaderInput, output_schema=PdfReaderOutput, cost_class="FREE",
-            network_required=False, auth_required=False, reliability="HIGH",
+            identifier=PDF_TOOL_ID,
+            name="PDF Reader",
+            description="Extract text from a PDF document.",
+            modality=Modality.PDF,
+            capabilities=[ToolCapability.READ, ToolCapability.EXTRACT],
+            input_schema=PdfReaderInput,
+            output_schema=PdfReaderOutput,
+            cost_class="FREE",
+            network_required=False,
+            auth_required=False,
+            reliability="HIGH",
         )
 
     async def health_check(self) -> bool:
@@ -111,33 +130,46 @@ class PdfReaderTool(Tool):
         if not text.strip():
             return await self._image_only(start, raw, title, page_count, meta)
 
-        source = Source(title=title, description="Embedded PDF document",
-                        metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "attachment": True})
-        evidence = Evidence(source_id=source.id, content=text, content_type="pdf_text",
-                            metadata={"tool_identifier": PDF_TOOL_ID, "pages_read": pages_read, "truncated": truncated})
+        source = Source(
+            title=title,
+            description="Embedded PDF document",
+            metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "attachment": True},
+        )
+        evidence = Evidence(
+            source_id=source.id,
+            content=text,
+            content_type="pdf_text",
+            metadata={"tool_identifier": PDF_TOOL_ID, "pages_read": pages_read, "truncated": truncated},
+        )
         summary = text[:1_000]
         return ToolResult(
             success=True,
             output={
-                "text": text, "pages": pages, "page_count": page_count, "pages_read": pages_read,
-                "truncated": truncated, "metadata": meta, "summary": summary, "evidence_ids": [evidence.id],
-                "source_ids": [source.id], "evidence_objects": [evidence], "source_objects": [source],
+                "text": text,
+                "pages": pages,
+                "page_count": page_count,
+                "pages_read": pages_read,
+                "truncated": truncated,
+                "metadata": meta,
+                "summary": summary,
+                "evidence_ids": [evidence.id],
+                "source_ids": [source.id],
+                "evidence_objects": [evidence],
+                "source_objects": [source],
                 "has_text": True,
             },
-            tool_name=PDF_TOOL_ID, execution_time_ms=(time.monotonic() - start) * 1000,
-            metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "pages_read": pages_read,
-                      "has_text": True},
+            tool_name=PDF_TOOL_ID,
+            execution_time_ms=(time.monotonic() - start) * 1000,
+            metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "pages_read": pages_read, "has_text": True},
         )
 
-    async def _image_only(self, start: float, raw: bytes, title: str | None, page_count: int,
-                          meta: dict[str, str]) -> ToolResult:
+    async def _image_only(self, start: float, raw: bytes, title: str | None, page_count: int, meta: dict[str, str]) -> ToolResult:
         """No text layer: report what is present and describe first-page images if a vision model exists."""
 
         images = _inventory_images(raw)
         ocr_pages = await asyncio.to_thread(_ocr_pages, images)
         descriptions, model_id, vision_error = await self._describe_first_page(images)
-        lines = [f"PDF '{title or 'attachment'}': {NO_TEXT_NOTE} (likely scanned or image-only).",
-                 f"Pages: {page_count}."]
+        lines = [f"PDF '{title or 'attachment'}': {NO_TEXT_NOTE} (likely scanned or image-only).", f"Pages: {page_count}."]
         if meta:
             lines.append("Metadata: " + ", ".join(f"{k}={v}" for k, v in sorted(meta.items())) + ".")
         if images:
@@ -153,32 +185,54 @@ class PdfReaderTool(Tool):
             reason = vision_error or "no free vision model configured"
             lines.append(f"Image content not described ({reason}).")
         content = "\n".join(lines)
-        source = Source(title=title, description="Embedded PDF document (no text layer)",
-                        metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "attachment": True})
-        evidence = Evidence(source_id=source.id, content=content,
-                            content_type="pdf_image_description" if descriptions else "pdf_metadata",
-                            metadata={"tool_identifier": PDF_TOOL_ID, "model_id": model_id})
+        source = Source(
+            title=title,
+            description="Embedded PDF document (no text layer)",
+            metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "attachment": True},
+        )
+        evidence = Evidence(
+            source_id=source.id,
+            content=content,
+            content_type="pdf_image_description" if descriptions else "pdf_metadata",
+            metadata={"tool_identifier": PDF_TOOL_ID, "model_id": model_id},
+        )
         public_images = [{k: v for k, v in img.items() if k != "data"} for img in images]
         return ToolResult(
             success=True,
             output={
                 "text": "\n\n".join(p["text"] for p in ocr_pages),
-                "pages": [{"page": p["page"], "text": p["text"]} for p in ocr_pages], "page_count": page_count,
-                "ocr_engine": ocr_pages[0]["engine"] if ocr_pages else None, "pages_read": page_count, "truncated": False,
-                "metadata": meta, "summary": content, "note": NO_TEXT_NOTE, "has_text": False,
-                "images": public_images, "image_count": len(images), "image_descriptions": descriptions,
-                "evidence_ids": [evidence.id], "source_ids": [source.id],
-                "evidence_objects": [evidence], "source_objects": [source],
+                "pages": [{"page": p["page"], "text": p["text"]} for p in ocr_pages],
+                "page_count": page_count,
+                "ocr_engine": ocr_pages[0]["engine"] if ocr_pages else None,
+                "pages_read": page_count,
+                "truncated": False,
+                "metadata": meta,
+                "summary": content,
+                "note": NO_TEXT_NOTE,
+                "has_text": False,
+                "images": public_images,
+                "image_count": len(images),
+                "image_descriptions": descriptions,
+                "evidence_ids": [evidence.id],
+                "source_ids": [source.id],
+                "evidence_objects": [evidence],
+                "source_objects": [source],
             },
-            tool_name=PDF_TOOL_ID, execution_time_ms=(time.monotonic() - start) * 1000,
-            metadata={"tool_identifier": PDF_TOOL_ID, "page_count": page_count, "has_text": False,
-                      "note": NO_TEXT_NOTE, "image_count": len(images), "model_id": model_id,
-                      "ocr_pages": len(ocr_pages),
-                      "vision_error": vision_error},
+            tool_name=PDF_TOOL_ID,
+            execution_time_ms=(time.monotonic() - start) * 1000,
+            metadata={
+                "tool_identifier": PDF_TOOL_ID,
+                "page_count": page_count,
+                "has_text": False,
+                "note": NO_TEXT_NOTE,
+                "image_count": len(images),
+                "model_id": model_id,
+                "ocr_pages": len(ocr_pages),
+                "vision_error": vision_error,
+            },
         )
 
-    async def _describe_first_page(self, images: list[dict[str, Any]]
-                                   ) -> tuple[list[dict[str, Any]], str | None, str | None]:
+    async def _describe_first_page(self, images: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None, str | None]:
         if self.vision_gateway is None or not images:
             return [], None, None
         first_page = images[0]["page"]
@@ -208,8 +262,7 @@ class PdfReaderTool(Tool):
             out.append({"page": img["page"], "name": img["name"], "description": text, "model_id": model_id})
         return out, model_id, None if out else error
 
-    def _extract(self, raw: bytes, page_limit: int
-                 ) -> tuple[str, int, int, bool, dict[str, str], list[dict[str, Any]]]:
+    def _extract(self, raw: bytes, page_limit: int) -> tuple[str, int, int, bool, dict[str, str], list[dict[str, Any]]]:
         reader = PdfReader(io.BytesIO(raw), strict=False)
         if reader.is_encrypted:
             raise _EncryptedPdf()
@@ -285,8 +338,16 @@ def _image_entry(page_number: int, image: Any) -> dict[str, Any]:
         except Exception:
             mime = None
     usable = mime is not None and 0 < len(data) <= MAX_VISION_IMAGE_BYTES
-    return {"page": page_number, "name": str(getattr(image, "name", "image")), "width": width, "height": height,
-            "format": fmt or "unknown", "bytes": len(data), "mime": mime, "data": data if usable else None}
+    return {
+        "page": page_number,
+        "name": str(getattr(image, "name", "image")),
+        "width": width,
+        "height": height,
+        "format": fmt or "unknown",
+        "bytes": len(data),
+        "mime": mime,
+        "data": data if usable else None,
+    }
 
 
 MAX_OCR_IMAGES = 20

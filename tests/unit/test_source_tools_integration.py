@@ -27,12 +27,23 @@ from deep_research.tools.selector import ToolSelector
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
 from deep_research.tools.web_tools import WebFetchTool, WebSearchTool
 
-DDG = ('<div class="result"><a class="result__a" href="https://example.org/a">Alpha page</a>'
-       '<a class="result__snippet">Alpha snippet</a></div>')
+DDG = (
+    '<div class="result"><a class="result__a" href="https://example.org/a">Alpha page</a><a class="result__snippet">Alpha snippet</a></div>'
+)
 PAGE = "<html><head><title>Alpha</title></head><body><p>Alpha body facts.</p></body></html>"
-S2 = {"data": [{"title": "Fasting trial", "url": "https://www.semanticscholar.org/paper/f1",
-                "abstract": "A randomized trial of intermittent fasting.", "year": 2022,
-                "authors": [{"name": "A. Author"}, {"name": "B. Author"}], "venue": "NEJM", "externalIds": {}}]}
+S2 = {
+    "data": [
+        {
+            "title": "Fasting trial",
+            "url": "https://www.semanticscholar.org/paper/f1",
+            "abstract": "A randomized trial of intermittent fasting.",
+            "year": 2022,
+            "authors": [{"name": "A. Author"}, {"name": "B. Author"}],
+            "venue": "NEJM",
+            "externalIds": {},
+        }
+    ]
+}
 
 
 def handler(request: httpx.Request) -> httpx.Response:
@@ -54,9 +65,12 @@ def client() -> httpx.AsyncClient:
 
 def live_agent(source_tools: dict[str, Tool]) -> LiveResearchAgent:
     c = client()
-    return LiveResearchAgent(search_tool=WebSearchTool(http_client=c),
-                             fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: True),
-                             media_tools={}, source_tools=source_tools)
+    return LiveResearchAgent(
+        search_tool=WebSearchTool(http_client=c),
+        fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: True),
+        media_tools={},
+        source_tools=source_tools,
+    )
 
 
 class FailingTool(Tool):
@@ -71,8 +85,7 @@ class FailingTool(Tool):
         return True
 
     async def execute(self, request: ToolRequest) -> ToolResult:
-        return ToolResult(success=False, error="blocked", tool_name="reddit_search",
-                          metadata={"failure_kind": "http_429"})
+        return ToolResult(success=False, error="blocked", tool_name="reddit_search", metadata={"failure_kind": "http_429"})
 
 
 class PlanLLM(ModelGateway):
@@ -136,13 +149,17 @@ def test_deterministic_planner_adds_source_tasks_only_when_enabled() -> None:
 
 def test_llm_planner_offers_and_validates_source_tools() -> None:
     req = ResearchRequest(objective="Is RAG still useful?")
-    reply = json.dumps({"rationale": "r", "tasks": [
-        {"section": "Papers", "query": "retrieval augmented generation evaluation", "focus": "f",
-         "tool": "academic_search"},
-        {"section": "Web", "query": "rag vs long context 2026", "focus": "f"}]})
+    reply = json.dumps(
+        {
+            "rationale": "r",
+            "tasks": [
+                {"section": "Papers", "query": "retrieval augmented generation evaluation", "focus": "f", "tool": "academic_search"},
+                {"section": "Web", "query": "rag vs long context 2026", "focus": "f"},
+            ],
+        }
+    )
     llm = PlanLLM(reply)
-    plan = asyncio.run(LlmPlanningAgent(llm, source_tools=["academic_search"]).create_plan(
-        req, ResearchState(request_id=req.id)))
+    plan = asyncio.run(LlmPlanningAgent(llm, source_tools=["academic_search"]).create_plan(req, ResearchState(request_id=req.id)))
     assert [t.assigned_tool for t in plan.tasks] == ["academic_search", "web_search"]
     assert "academic_search:" in llm.prompts[0] and "reddit_search" not in llm.prompts[0]
     # A tool that is not enabled is rejected -> deterministic fallback plan.
@@ -162,8 +179,14 @@ def test_llm_planner_offers_and_validates_source_tools() -> None:
 
 def test_live_agent_runs_source_task_with_cited_metadata() -> None:
     agent = live_agent({"academic_search": AcademicSearchTool(http_client=client())})
-    task = ResearchTask(plan_id=uuid4(), description="d", objective="o", assigned_tool="academic_search",
-                        tool_input={"query": "intermittent fasting trial"}, metadata={"question": "fasting?"})
+    task = ResearchTask(
+        plan_id=uuid4(),
+        description="d",
+        objective="o",
+        assigned_tool="academic_search",
+        tool_input={"query": "intermittent fasting trial"},
+        metadata={"question": "fasting?"},
+    )
     result = asyncio.run(agent.execute_task(task))
     assert result.success and result.metadata["source_tool"] == "academic_search"
     source = result.output["source_objects"][0]
@@ -175,8 +198,7 @@ def test_live_agent_runs_source_task_with_cited_metadata() -> None:
 
 def test_live_agent_falls_back_to_web_when_source_fails() -> None:
     agent = live_agent({"reddit_search": FailingTool()})
-    task = ResearchTask(plan_id=uuid4(), description="d", objective="o", assigned_tool="reddit_search",
-                        tool_input={"query": "alpha"})
+    task = ResearchTask(plan_id=uuid4(), description="d", objective="o", assigned_tool="reddit_search", tool_input={"query": "alpha"})
     result = asyncio.run(agent.execute_task(task))
     assert result.success
     assert result.metadata["source_tool_fallback"] == "http_429"
@@ -185,8 +207,14 @@ def test_live_agent_falls_back_to_web_when_source_fails() -> None:
 
 def test_source_hits_skip_empty_and_bad_urls() -> None:
     sources, evidence = source_hits_to_evidence(
-        [{"url": "https://x.org/1", "content": "text", "source_type": "image", "image_url": "https://x.org/i.png"},
-         {"url": "https://x.org/2", "content": ""}, {"url": "not a url", "content": "x"}], "commons_image_search", "q")
+        [
+            {"url": "https://x.org/1", "content": "text", "source_type": "image", "image_url": "https://x.org/i.png"},
+            {"url": "https://x.org/2", "content": ""},
+            {"url": "not a url", "content": "x"},
+        ],
+        "commons_image_search",
+        "q",
+    )
     assert len(sources) == 1 and evidence[0].content_type == "image_text"
     assert sources[0].metadata["image_url"] == "https://x.org/i.png"
 
@@ -195,13 +223,34 @@ def test_source_hits_skip_empty_and_bad_urls() -> None:
 
 
 def test_citation_rows_and_lines_label_source_type() -> None:
-    sources, _ = source_hits_to_evidence([{"url": "https://doi.org/10.1/x", "title": "Paper", "content": "abs",
-                                           "source_type": "academic", "authors": "A. Author, B. Author",
-                                           "year": "2022", "venue": "NEJM"}], "academic_search", "q")
+    sources, _ = source_hits_to_evidence(
+        [
+            {
+                "url": "https://doi.org/10.1/x",
+                "title": "Paper",
+                "content": "abs",
+                "source_type": "academic",
+                "authors": "A. Author, B. Author",
+                "year": "2022",
+                "venue": "NEJM",
+            }
+        ],
+        "academic_search",
+        "q",
+    )
     row = _source_row(sources[0])
     assert row is not None and row["source_type"] == "academic" and row["tool"] == "academic_search"
-    line = _citation_line({"number": 1, "title": "Paper", "url": "https://doi.org/10.1/x", "kind": "academic",
-                           "authors": "A. Author, B. Author", "year": "2022", "venue": "NEJM"})
+    line = _citation_line(
+        {
+            "number": 1,
+            "title": "Paper",
+            "url": "https://doi.org/10.1/x",
+            "kind": "academic",
+            "authors": "A. Author, B. Author",
+            "year": "2022",
+            "venue": "NEJM",
+        }
+    )
     assert line == "[1] Paper (paper, A. Author et al., 2022, NEJM) - https://doi.org/10.1/x"
     assert _citation_line({"number": 2, "title": "W", "url": "https://w.org"}) == "[2] W - https://w.org"
 
@@ -210,11 +259,8 @@ def test_end_to_end_live_run_cites_academic_source(monkeypatch: pytest.MonkeyPat
     # A-05: provider retries and fallback backends now count toward the
     # external-request budget. This multi-provider scenario needs more than the
     # default 10 units; the budget itself is still enforced.
-    app = ResearchApplication(Settings(
-        research_mode="live", agent_mode="deterministic", max_external_api_calls=40
-    ))
-    monkeypatch.setattr(app, "_build_research_agent",
-                        lambda: live_agent({"academic_search": AcademicSearchTool(http_client=client())}))
+    app = ResearchApplication(Settings(research_mode="live", agent_mode="deterministic", max_external_api_calls=40))
+    monkeypatch.setattr(app, "_build_research_agent", lambda: live_agent({"academic_search": AcademicSearchTool(http_client=client())}))
     resp = asyncio.run(app.submit(ResearchSubmission(objective="What do clinical studies say about fasting?")))
     assert resp.report is not None
     citations = resp.report["citations"]

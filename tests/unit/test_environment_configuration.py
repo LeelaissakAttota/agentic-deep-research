@@ -12,8 +12,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_env_example_documents_all_api_settings() -> None:
     template = (ROOT / ".env.example").read_text(encoding="utf-8")
-    fields = ("api_host", "api_port", "api_max_body_bytes", "api_max_concurrent_research",
-              "api_rate_limit_per_client", "api_rate_limit_window_seconds")
+    fields = (
+        "api_host",
+        "api_port",
+        "api_max_body_bytes",
+        "api_max_concurrent_research",
+        "api_rate_limit_per_client",
+        "api_rate_limit_window_seconds",
+    )
     for field in fields:
         assert f"DEEP_RESEARCH_{field.upper()}=" in template, field
 

@@ -46,9 +46,7 @@ class RecordingSleeper:
         (RuntimeError("other"), None, SearchFailureKind.UNKNOWN),
     ],
 )
-def test_error_taxonomy_normalizes_provider_failures(
-    error: BaseException | None, status: int | None, expected: SearchFailureKind
-) -> None:
+def test_error_taxonomy_normalizes_provider_failures(error: BaseException | None, status: int | None, expected: SearchFailureKind) -> None:
     assert classify_search_error(error, status_code=status) is expected
 
 

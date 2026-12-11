@@ -64,48 +64,67 @@ def extract_tables(reader: Any, doc_id: str) -> tuple[Table, ...]:
                 continue
             if current:
                 caption, caption_page_index = _caption_before(lines, start)
-                drafts.append(_Draft(
-                    page=number, start_page=number, rows=tuple(current),
-                    bbox=(min(b[0] for b in bounds), min(b[1] for b in bounds),
-                          max(b[2] for b in bounds), max(b[3] for b in bounds)),
-                    caption=caption,
-                    caption_page=number if caption_page_index is not None else None,
-                    confidence=0.9 if any("|" in lines[i][1] for i in range(start, index)) else 0.6,
-                ))
+                drafts.append(
+                    _Draft(
+                        page=number,
+                        start_page=number,
+                        rows=tuple(current),
+                        bbox=(min(b[0] for b in bounds), min(b[1] for b in bounds), max(b[2] for b in bounds), max(b[3] for b in bounds)),
+                        caption=caption,
+                        caption_page=number if caption_page_index is not None else None,
+                        confidence=0.9 if any("|" in lines[i][1] for i in range(start, index)) else 0.6,
+                    )
+                )
                 current, bounds = [], []
         if current:
             caption, caption_page_index = _caption_before(lines, start)
-            drafts.append(_Draft(
-                page=number, start_page=number, rows=tuple(current),
-                bbox=(min(b[0] for b in bounds), min(b[1] for b in bounds),
-                      max(b[2] for b in bounds), max(b[3] for b in bounds)),
-                caption=caption, caption_page=number if caption_page_index is not None else None,
-                confidence=0.9,
-            ))
+            drafts.append(
+                _Draft(
+                    page=number,
+                    start_page=number,
+                    rows=tuple(current),
+                    bbox=(min(b[0] for b in bounds), min(b[1] for b in bounds), max(b[2] for b in bounds), max(b[3] for b in bounds)),
+                    caption=caption,
+                    caption_page=number if caption_page_index is not None else None,
+                    confidence=0.9,
+                )
+            )
 
     merged: list[_Draft] = []
     for draft in drafts:
         key = _CAPTION.match(draft.caption or "") or _CAPTION.match("")
         label = key.group(0).lower() if key and draft.caption else ""
-        if (merged and label and merged[-1].page + 1 == draft.page
-                and label in (merged[-1].caption or "").lower()):
+        if merged and label and merged[-1].page + 1 == draft.page and label in (merged[-1].caption or "").lower():
             previous = merged[-1]
-            merged[-1] = _Draft(page=draft.page, start_page=previous.start_page,
-                                rows=previous.rows + draft.rows, bbox=previous.bbox,
-                                caption=previous.caption, caption_page=previous.caption_page,
-                                confidence=min(previous.confidence, draft.confidence))
+            merged[-1] = _Draft(
+                page=draft.page,
+                start_page=previous.start_page,
+                rows=previous.rows + draft.rows,
+                bbox=previous.bbox,
+                caption=previous.caption,
+                caption_page=previous.caption_page,
+                confidence=min(previous.confidence, draft.confidence),
+            )
         else:
             merged.append(draft)
 
     tables: list[Table] = []
     for index, draft in enumerate(merged, 1):
-        tables.append(Table(
-            doc_id=doc_id, page=draft.page, table_id=f"{doc_id}:tab{index}",
-            cells=draft.rows, page_span=(draft.start_page, draft.page),
-            bbox=draft.bbox, caption=draft.caption, caption_page=draft.caption_page,
-            caption_confidence=0.9 if draft.caption else 0.0,
-            association_method="nearest_above" if draft.caption else "none",
-            extraction_method="heuristic_text", confidence=draft.confidence,
-            interpretation=None,
-        ))
+        tables.append(
+            Table(
+                doc_id=doc_id,
+                page=draft.page,
+                table_id=f"{doc_id}:tab{index}",
+                cells=draft.rows,
+                page_span=(draft.start_page, draft.page),
+                bbox=draft.bbox,
+                caption=draft.caption,
+                caption_page=draft.caption_page,
+                caption_confidence=0.9 if draft.caption else 0.0,
+                association_method="nearest_above" if draft.caption else "none",
+                extraction_method="heuristic_text",
+                confidence=draft.confidence,
+                interpretation=None,
+            )
+        )
     return tuple(tables)

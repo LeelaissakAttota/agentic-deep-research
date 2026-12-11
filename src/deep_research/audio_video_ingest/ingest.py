@@ -90,14 +90,28 @@ def ingest_av(  # noqa: C901 - flat sequential ingestion steps
 
     if metadata.status == MEDIA_TOO_LARGE:
         empty_asr = AsrResult(status=ASR_UNAVAILABLE, engine="unavailable", reason=MEDIA_TOO_LARGE, source_file=rec_source)
-        return AvIngestResult(recording_id=rid, source_file=rec_source, media_type=kind_by_suffix, metadata=metadata,
-                              asr=empty_asr, diarization=DiarizationResult(status=DIARIZATION_NOT_REQUESTED),
-                              status=MEDIA_TOO_LARGE, warnings=tuple(warnings + list(metadata.warnings)))
+        return AvIngestResult(
+            recording_id=rid,
+            source_file=rec_source,
+            media_type=kind_by_suffix,
+            metadata=metadata,
+            asr=empty_asr,
+            diarization=DiarizationResult(status=DIARIZATION_NOT_REQUESTED),
+            status=MEDIA_TOO_LARGE,
+            warnings=tuple(warnings + list(metadata.warnings)),
+        )
     if metadata.status in (CORRUPT_MEDIA, UNSUPPORTED_MEDIA) or not (metadata.has_audio or metadata.has_video):
         empty_asr = AsrResult(status=ASR_UNAVAILABLE, engine="unavailable", reason=metadata.status, source_file=rec_source)
-        return AvIngestResult(recording_id=rid, source_file=rec_source, media_type=metadata.media_type,
-                              metadata=metadata, asr=empty_asr, diarization=DiarizationResult(status=DIARIZATION_NOT_REQUESTED),
-                              status=metadata.status, warnings=tuple(warnings + list(metadata.warnings)))
+        return AvIngestResult(
+            recording_id=rid,
+            source_file=rec_source,
+            media_type=metadata.media_type,
+            metadata=metadata,
+            asr=empty_asr,
+            diarization=DiarizationResult(status=DIARIZATION_NOT_REQUESTED),
+            status=metadata.status,
+            warnings=tuple(warnings + list(metadata.warnings)),
+        )
 
     # ASR
     asr_engine = asr_adapter or resolve_asr_adapter(asr_preferred)
@@ -117,14 +131,24 @@ def ingest_av(  # noqa: C901 - flat sequential ingestion steps
                     warnings.append(MISSING_AUDIO_TRACK)
         asr = asr_engine.transcribe(asr_source, language=language, source_file=rec_source)
     except Exception as exc:
-        asr = AsrResult(status=ASR_UNAVAILABLE, engine=getattr(asr_engine, "name", "unknown"),
-                        engine_version=getattr(asr_engine, "version", None), reason=f"{type(exc).__name__}: {str(exc)[:160]}",
-                        source_file=rec_source)
+        asr = AsrResult(
+            status=ASR_UNAVAILABLE,
+            engine=getattr(asr_engine, "name", "unknown"),
+            engine_version=getattr(asr_engine, "version", None),
+            reason=f"{type(exc).__name__}: {str(exc)[:160]}",
+            source_file=rec_source,
+        )
     if not metadata.has_audio:
         warnings.append(MISSING_AUDIO_TRACK)
         if asr.status == "ok":
-            asr = AsrResult(status=ASR_UNAVAILABLE, segments=(), engine=asr.engine, engine_version=asr.engine_version,
-                            reason=MISSING_AUDIO_TRACK, source_file=rec_source)
+            asr = AsrResult(
+                status=ASR_UNAVAILABLE,
+                segments=(),
+                engine=asr.engine,
+                engine_version=asr.engine_version,
+                reason=MISSING_AUDIO_TRACK,
+                source_file=rec_source,
+            )
     segments = asr.segments
 
     # Diarization (optional)
@@ -153,10 +177,18 @@ def ingest_av(  # noqa: C901 - flat sequential ingestion steps
             understander = image_understander or NullImageUnderstandingAdapter()
             visuals = visual_descriptions_for_frames(rid, frames, understander, source_file=rec_source)
 
-    timeline = build_timeline(rid, rec_source, transcript_entries_=t_entries, slides=slides, visuals=visuals,
-                              speaker_turns=list(diarization.turns), asr_engine=asr.engine,
-                              asr_engine_version=asr.engine_version, diarization_engine=diarization.engine,
-                              diarization_engine_version=diarization.engine_version)
+    timeline = build_timeline(
+        rid,
+        rec_source,
+        transcript_entries_=t_entries,
+        slides=slides,
+        visuals=visuals,
+        speaker_turns=list(diarization.turns),
+        asr_engine=asr.engine,
+        asr_engine_version=asr.engine_version,
+        diarization_engine=diarization.engine,
+        diarization_engine_version=diarization.engine_version,
+    )
     chunks = timeline_chunks(timeline)
     blocks = timeline_to_blocks(timeline)  # FV-08 Block reuse.
 
@@ -175,10 +207,23 @@ def ingest_av(  # noqa: C901 - flat sequential ingestion steps
     if temp_dir_obj is not None:
         temp_dir_obj.cleanup()
     return AvIngestResult(
-        recording_id=rid, source_file=rec_source, media_type=media_type, metadata=metadata, asr=asr,
-        diarization=diarization, timeline=timeline.entries, chunks=chunks, blocks=blocks, slides=slides, visuals=visuals,
-        frames=frames, extracted_audio=extracted_audio, status=status, warnings=deduped,
-        engine="ffmpeg" if frame_engine() != "none" else None, engine_version=None,
+        recording_id=rid,
+        source_file=rec_source,
+        media_type=media_type,
+        metadata=metadata,
+        asr=asr,
+        diarization=diarization,
+        timeline=timeline.entries,
+        chunks=chunks,
+        blocks=blocks,
+        slides=slides,
+        visuals=visuals,
+        frames=frames,
+        extracted_audio=extracted_audio,
+        status=status,
+        warnings=deduped,
+        engine="ffmpeg" if frame_engine() != "none" else None,
+        engine_version=None,
     )
 
 

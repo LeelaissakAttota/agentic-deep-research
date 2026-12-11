@@ -171,7 +171,6 @@ class TokenRegistry:
         )
 
 
-
 def _parse_bool_value(raw: str) -> bool | None:
     value = raw.strip().lower()
     if value in {"1", "true", "yes", "on"}:
@@ -203,9 +202,7 @@ def _resolve_allow_legacy(environ: Mapping[str, str] | None) -> tuple[bool, bool
     return allowed, False
 
 
-def legacy_token_permitted(
-    registry: TokenRegistry, environ: Mapping[str, str] | None = None
-) -> bool:
+def legacy_token_permitted(registry: TokenRegistry, environ: Mapping[str, str] | None = None) -> bool:
     """SEC-03 fail-closed policy for the legacy single admin token.
 
     * Setting disabled -> never permitted.

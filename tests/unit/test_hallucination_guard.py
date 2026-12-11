@@ -24,16 +24,25 @@ TEXT = "Small modular reactors produce up to 300 MW of electricity per unit."
 
 def _edge(eid=E1, relation="supporting", sid=S1, verdict="supported", availability="available"):
     return {
-        "evidence_id": str(eid), "source_id": str(sid), "relation": relation, "verdict": verdict,
-        "url": f"https://example.org/{eid}", "title": "Example source", "retrieved_at": "2026-01-15T00:00:00+00:00",
-        "excerpt": TEXT, "availability": availability,
+        "evidence_id": str(eid),
+        "source_id": str(sid),
+        "relation": relation,
+        "verdict": verdict,
+        "url": f"https://example.org/{eid}",
+        "title": "Example source",
+        "retrieved_at": "2026-01-15T00:00:00+00:00",
+        "excerpt": TEXT,
+        "availability": availability,
     }
 
 
 def _record(text=TEXT, status="SUPPORTED", edges=None, cid=E1, section="Findings"):
     return {
-        "claim_id": str(cid), "claim_text": text, "section": section,
-        "overall_status": status, "evidence": edges if edges is not None else [_edge()],
+        "claim_id": str(cid),
+        "claim_text": text,
+        "section": section,
+        "overall_status": status,
+        "evidence": edges if edges is not None else [_edge()],
     }
 
 
@@ -45,7 +54,8 @@ def _report(records=None, verdicts=None, content=None, unmapped=None):
     records = records if records is not None else [_record()]
     return {
         "content": content or f"## Findings\n\n{TEXT} [1].\n\n## Sources\n\n[1] S - https://example.org/1",
-        "claims": [], "claim_evidence_map": {"claims": records, "unmapped_claims": unmapped or []},
+        "claims": [],
+        "claim_evidence_map": {"claims": records, "unmapped_claims": unmapped or []},
         "verification": {"claims": verdicts if verdicts is not None else [_verdict()], "counts": {}},
         "coverage": {"gaps": [], "missing_evidence": [], "limitations": ["lexical overlap limitation"]},
     }
@@ -80,10 +90,17 @@ def test_unsupported_hallucinated_figures_are_flagged() -> None:
 
 # --- 3 ----------------------------------------------------------------------
 def test_insufficient_evidence_status() -> None:
-    claim, _ = _one(_report([_record(status="INSUFFICIENT_EVIDENCE", edges=[_edge(relation="insufficient_evidence",
-                                                                                   availability="unavailable",
-                                                                                   verdict="no_evidence")])],
-                            [_verdict(verdict="no_evidence")]))
+    claim, _ = _one(
+        _report(
+            [
+                _record(
+                    status="INSUFFICIENT_EVIDENCE",
+                    edges=[_edge(relation="insufficient_evidence", availability="unavailable", verdict="no_evidence")],
+                )
+            ],
+            [_verdict(verdict="no_evidence")],
+        )
+    )
     assert claim["grounding_status"] == "insufficient_evidence"
     assert claim["mitigation"] == "flag"
 
@@ -111,8 +128,7 @@ def test_weakly_supported_claim_is_hedged() -> None:
 # --- 6 + 7 ------------------------------------------------------------------
 def test_contradicted_claim_is_flagged_or_dropped() -> None:
     mixed_edges = [_edge(), _edge(eid=E2, relation="opposing", verdict="contradicted")]
-    claim, _ = _one(_report([_record(status="CONTRADICTED", edges=mixed_edges)],
-                            [_verdict(verdict="contradicted")]))
+    claim, _ = _one(_report([_record(status="CONTRADICTED", edges=mixed_edges)], [_verdict(verdict="contradicted")]))
     assert claim["grounding_status"] == "contradicted" and claim["mitigation"] == "flag"
     dropped, _ = _one(_report([_record(status="CONTRADICTED", edges=[])], [_verdict(verdict="contradicted")]))
     assert dropped["mitigation"] == "drop"
@@ -162,9 +178,7 @@ def test_all_five_statuses_and_full_claim_coverage() -> None:
     verdicts = ["supported", "partially_supported", "contradicted", "unsupported", "no_evidence"]
     mapped_statuses = ["SUPPORTED", "MIXED", "CONTRADICTED", "SUPPORTED", "INSUFFICIENT_EVIDENCE"]
     records = [
-        _record(text=t, cid=UUID(int=100 + i), status=mapped_statuses[i],
-                edges=[_edge()] if i < 4 else [])
-        for i, t in enumerate(texts)
+        _record(text=t, cid=UUID(int=100 + i), status=mapped_statuses[i], edges=[_edge()] if i < 4 else []) for i, t in enumerate(texts)
     ]
     report = {
         "content": "\n\n".join(f"## Findings\n\n{t} [1]." for t in texts),
@@ -202,8 +216,7 @@ def test_bundled_grounded_and_hallucinated_cases() -> None:
     grounded = _guard(verdicts_for("grounded_complete"))
     hallucinated = _guard(verdicts_for("hallucinated_figures"))
     assert all(c["grounding_status"] in ("supported", "weakly_supported") for c in grounded["claims"])
-    assert any(c["grounding_status"] in ("contradicted", "unverified", "insufficient_evidence")
-               for c in hallucinated["claims"])
+    assert any(c["grounding_status"] in ("contradicted", "unverified", "insufficient_evidence") for c in hallucinated["claims"])
 
 
 # --- 16 ---------------------------------------------------------------------
@@ -227,13 +240,28 @@ def _integration_state():
     state = ResearchState(id=RUN, request_id=uuid4())
     state.gathered_evidence = [E1]
     state.metadata["objective"] = "What are the benefits of SMRs?"
-    state.metadata["live_findings"] = [{
-        "kind": "web", "section": "Findings", "summary": TEXT + " [1].",
-        "sources": [{"source_id": str(S1), "url": "https://example.org/1", "title": "Example",
-                     "retrieved_at": "2026-01-15T00:00:00+00:00", "excerpt": TEXT, "evidence_ids": [str(E1)]}],
-    }]
-    analysis = {"claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[E1], confidence=0.8)],
-                "summary": TEXT, "gaps": []}
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Findings",
+            "summary": TEXT + " [1].",
+            "sources": [
+                {
+                    "source_id": str(S1),
+                    "url": "https://example.org/1",
+                    "title": "Example",
+                    "retrieved_at": "2026-01-15T00:00:00+00:00",
+                    "excerpt": TEXT,
+                    "evidence_ids": [str(E1)],
+                }
+            ],
+        }
+    ]
+    analysis = {
+        "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[E1], confidence=0.8)],
+        "summary": TEXT,
+        "gaps": [],
+    }
     return state, analysis
 
 
@@ -254,8 +282,7 @@ def test_report_integration_section_placement_and_regressions() -> None:
 
 
 # --- failure safety ----------------------------------------------------------
-def test_failure_is_sanitized_and_non_blocking(monkeypatch: pytest.MonkeyPatch,
-                                               caplog: pytest.LogCaptureFixture) -> None:
+def test_failure_is_sanitized_and_non_blocking(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     def explode(*_args, **_kwargs):
         raise ValueError("SECRET claim text api_key=do-not-leak")
 

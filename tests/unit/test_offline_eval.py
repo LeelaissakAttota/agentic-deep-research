@@ -24,8 +24,11 @@ def test_bundled_suite_ranks_failure_modes() -> None:
 
 
 def test_coverage_without_expected_points_uses_sections() -> None:
-    card = score_report("solar panel degradation", "## A\n\nSolar panels degrade slowly [1].\n\n## B\n\nNo citations here.",
-                        {1: "Solar panels degrade slowly over decades."})
+    card = score_report(
+        "solar panel degradation",
+        "## A\n\nSolar panels degrade slowly [1].\n\n## B\n\nNo citations here.",
+        {1: "Solar panels degrade slowly over decades."},
+    )
     assert card.coverage == 0.5 and card.details["sections"] == 2
 
 
@@ -39,9 +42,16 @@ def test_table_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert main([]) == 0 and "grounded_complete" in capsys.readouterr().out
     assert main(["--json", "--min-overall", "0.99"]) == 1
     assert json.loads(capsys.readouterr().out)[0]["name"] == "grounded_complete"
-    run = {"run_id": "r1", "params": {"objective": "solar degradation"},
-           "result": {"report": {"content": "## A\n\nSolar panels degrade slowly [1].",
-                                 "citations": [{"number": 1, "excerpt": "Solar panels degrade slowly."}]}}}
+    run = {
+        "run_id": "r1",
+        "params": {"objective": "solar degradation"},
+        "result": {
+            "report": {
+                "content": "## A\n\nSolar panels degrade slowly [1].",
+                "citations": [{"number": 1, "excerpt": "Solar panels degrade slowly."}],
+            }
+        },
+    }
     path = tmp_path / "run.json"
     path.write_text(json.dumps(run))
     (tmp_path / "bad.json").write_text("{}")
@@ -59,9 +69,14 @@ def test_report_citations_keep_excerpt_for_later_eval() -> None:
     from deep_research.domain.research.research_state import ResearchState
 
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{"kind": "web", "section": "A", "summary": "Solar panels degrade slowly [1].",
-                                        "sources": [{"source_id": "s", "url": "https://a.org", "title": "A",
-                                                     "excerpt": "Solar panels degrade slowly." + " x" * 1000}]}]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "A",
+            "summary": "Solar panels degrade slowly [1].",
+            "sources": [{"source_id": "s", "url": "https://a.org", "title": "A", "excerpt": "Solar panels degrade slowly." + " x" * 1000}],
+        }
+    ]
     report = asyncio.run(DeterministicReportAgent().generate_report(state, {}))
     assert report["citations"][0]["excerpt"].startswith("Solar panels") and len(report["citations"][0]["excerpt"]) == 1200
     case = case_from_run({"params": {"objective": "solar panel degradation"}, "result": {"report": report}})

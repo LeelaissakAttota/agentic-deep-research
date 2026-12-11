@@ -34,8 +34,15 @@ def windows(segments: list[Segment], seconds: int) -> list[dict[str, Any]]:
             start, end = bucket[0].start, bucket[-1].end
             text = " ".join(s.text.strip() for s in bucket if s.text.strip())
             if text:
-                pages.append({"page": fmt_ts(start), "start": round(start, 2), "end": round(end, 2), "kind": "speech",
-                              "text": f"[{fmt_ts(start)}-{fmt_ts(end)}] {text}"})
+                pages.append(
+                    {
+                        "page": fmt_ts(start),
+                        "start": round(start, 2),
+                        "end": round(end, 2),
+                        "kind": "speech",
+                        "text": f"[{fmt_ts(start)}-{fmt_ts(end)}] {text}",
+                    }
+                )
             bucket.clear()
 
     for seg in sorted((s for s in segments if s.kind == "speech"), key=lambda s: s.start):
@@ -45,7 +52,14 @@ def windows(segments: list[Segment], seconds: int) -> list[dict[str, Any]]:
     flush()
     for seg in segments:
         if seg.kind == "frame" and seg.text.strip():
-            pages.append({"page": fmt_ts(seg.start), "start": round(seg.start, 2), "end": round(seg.end, 2),
-                          "kind": "frame", "text": f"[frame at {fmt_ts(seg.start)}] {seg.text.strip()}"})
+            pages.append(
+                {
+                    "page": fmt_ts(seg.start),
+                    "start": round(seg.start, 2),
+                    "end": round(seg.end, 2),
+                    "kind": "frame",
+                    "text": f"[frame at {fmt_ts(seg.start)}] {seg.text.strip()}",
+                }
+            )
     pages.sort(key=lambda p: (float(p["start"]), p["kind"] != "speech"))
     return pages

@@ -48,15 +48,27 @@ _RUN_LEVEL_KINDS = frozenset({FailureKind.EMERGENCY_STOP, FailureKind.BUDGET})
 
 # Tools that reach the public internet. Tasks using these consume the separate
 # external-API budget; attachment/local-file tools deliberately do not.
-_EXTERNAL_API_TOOL_IDS = frozenset({
-    "academic_search", "youtube_transcript", "reddit_search", "hackernews_search",
-    "stackexchange_search", "bluesky_search", "commons_image_search", "sec_filings",
-    # Live web/reader tools make real HTTP requests and must consume the same
-    # external-API budget as the keyless social/academic connectors. The
-    # planner labels are "web_search"/"web_fetch"; the tool ids are the
-    # "live_*" variants. Both spellings must be charged (M1).
-    "web_search", "web_fetch", "live_web_search", "live_web_fetch", "web_page_reader",
-})
+_EXTERNAL_API_TOOL_IDS = frozenset(
+    {
+        "academic_search",
+        "youtube_transcript",
+        "reddit_search",
+        "hackernews_search",
+        "stackexchange_search",
+        "bluesky_search",
+        "commons_image_search",
+        "sec_filings",
+        # Live web/reader tools make real HTTP requests and must consume the same
+        # external-API budget as the keyless social/academic connectors. The
+        # planner labels are "web_search"/"web_fetch"; the tool ids are the
+        # "live_*" variants. Both spellings must be charged (M1).
+        "web_search",
+        "web_fetch",
+        "live_web_search",
+        "live_web_fetch",
+        "web_page_reader",
+    }
+)
 
 
 def _is_external_task(task: ResearchTask, *, live_mode: bool = True) -> bool:
@@ -183,9 +195,7 @@ class MasterResearchOrchestrator:
         # Optional human-in-the-loop gate; None keeps the original behaviour.
         self.step_gate = step_gate
         # Initialize with a dummy state; will be replaced in _initialize
-        self.research_state: ResearchState = ResearchState(
-            request_id=UUID(int=0), status="dummy", status_history=["dummy"]
-        )
+        self.research_state: ResearchState = ResearchState(request_id=UUID(int=0), status="dummy", status_history=["dummy"])
         self._request: Optional[ResearchRequest] = None
         self._plan: Optional[ResearchPlan] = None
         self._plans: List[ResearchPlan] = []
@@ -227,7 +237,8 @@ class MasterResearchOrchestrator:
 
     async def _report_early(self) -> None:
         self.research_state.metadata["early_report"] = (
-            "time budget nearly used: reported the evidence gathered so far instead of another iteration")
+            "time budget nearly used: reported the evidence gathered so far instead of another iteration"
+        )
         try:
             self._transition_to("reporting")
             await self._reporting_phase()
@@ -272,10 +283,7 @@ class MasterResearchOrchestrator:
             self._persist_checkpoint()
         except RuntimeControlError as exc:
             control = _run_level_control_error(exc) or exc
-            if (
-                control.failure_kind is not FailureKind.EMERGENCY_STOP
-                and self.research_state.gathered_evidence
-            ):
+            if control.failure_kind is not FailureKind.EMERGENCY_STOP and self.research_state.gathered_evidence:
                 await self._write_partial_report(control)
             else:
                 self._terminate_for_runtime_failure(control)
@@ -332,27 +340,34 @@ class MasterResearchOrchestrator:
                 del entries[:-20]
         self._trace([dict(event)])
         if self.execution_harness is not None and event.get("event") == "adaptive_iteration":
-            self.execution_harness.emit("adaptive_iteration", metadata={
-                "iteration": event["iteration"],
-                "reason": event["reason"],
-                "gap_count": event["gap_count"],
-            })
+            self.execution_harness.emit(
+                "adaptive_iteration",
+                metadata={
+                    "iteration": event["iteration"],
+                    "reason": event["reason"],
+                    "gap_count": event["gap_count"],
+                },
+            )
 
     def _record_adaptive_iteration(self, iteration: int, reason: str, gaps: Sequence[str]) -> None:
-        self._record_adaptive_event({
-            "event": "adaptive_iteration",
-            "iteration": iteration,
-            "reason": reason,
-            "gap_count": len(gaps),
-            "gaps": [str(gap)[:200] for gap in gaps[:5]],
-        })
+        self._record_adaptive_event(
+            {
+                "event": "adaptive_iteration",
+                "iteration": iteration,
+                "reason": reason,
+                "gap_count": len(gaps),
+                "gaps": [str(gap)[:200] for gap in gaps[:5]],
+            }
+        )
 
     def _record_adaptive_stop(self, reason: str, gap_count: int) -> None:
-        self._record_adaptive_event({
-            "event": "adaptive_stop",
-            "reason": reason,
-            "gap_count": gap_count,
-        })
+        self._record_adaptive_event(
+            {
+                "event": "adaptive_stop",
+                "reason": reason,
+                "gap_count": gap_count,
+            }
+        )
 
     async def _run_adaptive_iterations(self, last_iteration_seconds: float) -> None:
         """P8-05: only a CONTINUE verdict with remaining gaps may extend the loop."""
@@ -362,11 +377,7 @@ class MasterResearchOrchestrator:
             return
         elapsed = last_iteration_seconds
         for _ in range(self.adaptive_extra_iterations):
-            gaps = [
-                gap.strip()
-                for gap in self.research_state.last_evaluation_gaps
-                if isinstance(gap, str) and gap.strip()
-            ]
+            gaps = [gap.strip() for gap in self.research_state.last_evaluation_gaps if isinstance(gap, str) and gap.strip()]
             if not gaps or self.research_state.status != "evaluating" or self._is_terminal_state():
                 break
             blocked = self._adaptive_budget_reason(elapsed)
@@ -405,11 +416,7 @@ class MasterResearchOrchestrator:
         self.research_state = snapshot.state.model_copy(deep=True)
         self._plans = [plan.model_copy(deep=True) for plan in snapshot.plans]
         self._plan = next(
-            (
-                plan
-                for plan in self._plans
-                if plan.id == self.research_state.current_plan_id
-            ),
+            (plan for plan in self._plans if plan.id == self.research_state.current_plan_id),
             None,
         )
         self._analysis_result = None
@@ -425,18 +432,14 @@ class MasterResearchOrchestrator:
         double-charged.
         """
         if self.session_repository is None:
-            raise ResumeNotAllowedError(
-                "resume requires a research session repository", error_code="persistence_not_configured"
-            )
+            raise ResumeNotAllowedError("resume requires a research session repository", error_code="persistence_not_configured")
         snapshot = self.session_repository.load_session(session_id)
         status = snapshot.state.status
         if status in {"completed", "failed", "blocked"}:
             raise ResumeNotAllowedError("terminal session cannot be resumed", error_code="resume_not_allowed")
         if status not in {"initialized", "evaluating"}:
             raise ResumeNotAllowedError("session is not at a consistent checkpoint", error_code="resume_not_allowed")
-        if snapshot.state.current_plan_id and not any(
-            plan.id == snapshot.state.current_plan_id for plan in snapshot.plans
-        ):
+        if snapshot.state.current_plan_id and not any(plan.id == snapshot.state.current_plan_id for plan in snapshot.plans):
             raise ResumeNotAllowedError("checkpoint plan is missing", error_code="resume_not_allowed")
         runtime = snapshot.state.metadata.get("runtime")
         if not isinstance(runtime, dict) or "usage" not in runtime:
@@ -489,8 +492,7 @@ class MasterResearchOrchestrator:
             await self._gate_after(outcome, ok=False, error=str(exc))
             raise
         await self._gate_after(outcome, ok=True)
-        self._trace([{"event": "plan", "task": str(t.description)[:300], "tool": str(t.assigned_tool or "")}
-                     for t in self._plan.tasks])
+        self._trace([{"event": "plan", "task": str(t.description)[:300], "tool": str(t.assigned_tool or "")} for t in self._plan.tasks])
         self._plans.append(self._plan)
         self.research_state.current_plan_id = self._plan.id
         self.research_state.plan_history.append(self._plan.id)
@@ -531,18 +533,17 @@ class MasterResearchOrchestrator:
             return False
         return True
 
-    def _task_factories(
-        self, prepared: list[tuple[ResearchTask, Any, GateOutcome | None]]
-    ) -> List[Callable[[], Awaitable[ToolResult]]]:
+    def _task_factories(self, prepared: list[tuple[ResearchTask, Any, GateOutcome | None]]) -> List[Callable[[], Awaitable[ToolResult]]]:
         """P8-03: defer coroutine creation until a bounded executor grants a slot."""
         factories: List[Callable[[], Awaitable[ToolResult]]] = []
         for task, context, _ in prepared:
-            def make_factory(
-                current: ResearchTask = task, ctx: Any = context
-            ) -> Callable[[], Awaitable[ToolResult]]:
+
+            def make_factory(current: ResearchTask = task, ctx: Any = context) -> Callable[[], Awaitable[ToolResult]]:
                 async def invoke() -> ToolResult:
                     return await self._invoke_research_agent(current, ctx)
+
                 return invoke
+
             factories.append(make_factory())
         return factories
 
@@ -669,11 +670,18 @@ class MasterResearchOrchestrator:
         policy = metadata.get("tool_policy") if isinstance(metadata, Mapping) else None
         if policy not in ("llm", "deterministic", "llm_then_deterministic"):
             return
-        record_decision(self.research_state, {
-            "agent": "researcher", "source": policy, "task": task.metadata.get("section") or task.objective,
-            "model_id": metadata.get("tool_model_id"), "fallback_reason": metadata.get("tool_fallback_reason"),
-            "status": task.status, "trace": metadata.get("tool_trace") or [],
-        })
+        record_decision(
+            self.research_state,
+            {
+                "agent": "researcher",
+                "source": policy,
+                "task": task.metadata.get("section") or task.objective,
+                "model_id": metadata.get("tool_model_id"),
+                "fallback_reason": metadata.get("tool_fallback_reason"),
+                "status": task.status,
+                "trace": metadata.get("tool_trace") or [],
+            },
+        )
 
     def _inject_attachment_context(self, task: ResearchTask) -> None:
         """Hand processed attachments to non-attachment tasks as primary sources (transient)."""
@@ -689,9 +697,7 @@ class MasterResearchOrchestrator:
         if isinstance(entries, list):
             entries.append(entry)
 
-    def _record_live_finding(
-        self, task: ResearchTask, output: Mapping[str, Any], metadata: Mapping[str, Any]
-    ) -> None:
+    def _record_live_finding(self, task: ResearchTask, output: Mapping[str, Any], metadata: Mapping[str, Any]) -> None:
         """Keep live-mode synthesis and real source metadata for the report.
 
         Only populated when the research agent returns ``source_objects``
@@ -716,8 +722,11 @@ class MasterResearchOrchestrator:
         findings = self.research_state.metadata.setdefault("live_findings", [])
         if isinstance(findings, list):
             reported = metadata.get("search_providers")
-            providers = ([str(p) for p in reported] if isinstance(reported, (list, tuple))
-                         else ([str(metadata["provider"])] if metadata.get("provider") else []))
+            providers = (
+                [str(p) for p in reported]
+                if isinstance(reported, (list, tuple))
+                else ([str(metadata["provider"])] if metadata.get("provider") else [])
+            )
             findings.append(
                 {
                     "task_id": str(task.id),
@@ -727,7 +736,8 @@ class MasterResearchOrchestrator:
                     "query": metadata.get("query"),
                     "summary": output.get("summary") if isinstance(output.get("summary"), str) else "",
                     "attachment": {k: output.get(k) for k in ("page_count", "has_text", "note", "image_count", "ocr_engine")}
-                    if task.assigned_tool in ATTACHMENT_TOOL_KINDS else None,
+                    if task.assigned_tool in ATTACHMENT_TOOL_KINDS
+                    else None,
                     "model_id": metadata.get("model_id"),
                     "synthesis": metadata.get("synthesis"),
                     "synthesis_error": metadata.get("synthesis_error"),
@@ -743,9 +753,7 @@ class MasterResearchOrchestrator:
         context = self._build_context()
         outcome = await self._gate_phase("analysis")
         try:
-            self._analysis_result = await self._invoke_analysis_agent(
-                self._plan, context
-            )
+            self._analysis_result = await self._invoke_analysis_agent(self._plan, context)
         except Exception as exc:
             await self._gate_after(outcome, ok=False, error=str(exc))
             raise
@@ -766,9 +774,7 @@ class MasterResearchOrchestrator:
 
     async def _evaluation_phase(self) -> EvaluationResult:
         assert self._plan is not None, "No plan available for evaluation phase"
-        assert self._analysis_result is not None, (
-            "No analysis result available for evaluation phase"
-        )
+        assert self._analysis_result is not None, "No analysis result available for evaluation phase"
         self._transition_to("evaluating")
         context = self._build_context()
         outcome = await self._gate_phase("evaluation")
@@ -778,8 +784,9 @@ class MasterResearchOrchestrator:
             await self._gate_after(outcome, ok=False, error=str(exc))
             raise
         await self._gate_after(outcome, ok=True, output={"decision": evaluation.decision})
-        self._trace([{"event": "verdict", "decision": str(evaluation.decision),
-                      "gaps": [str(g)[:200] for g in (evaluation.gaps or [])[:5]]}])
+        self._trace(
+            [{"event": "verdict", "decision": str(evaluation.decision), "gaps": [str(g)[:200] for g in (evaluation.gaps or [])[:5]]}]
+        )
         return evaluation
 
     async def _handle_evaluation_result(self, evaluation_result: EvaluationResult) -> None:
@@ -806,8 +813,7 @@ class MasterResearchOrchestrator:
                 kind=MessageKind.GAP_HANDOFF,
                 scope=f"iteration-{self.research_state.iteration_number}",
                 summary="Evidence gaps handed to the planner for replanning",
-                payload={"gaps": list(evaluation_result.gaps[:8]),
-                         "confidence": evaluation_result.confidence},
+                payload={"gaps": list(evaluation_result.gaps[:8]), "confidence": evaluation_result.confidence},
             )
 
         if evaluation_result.decision == "COMPLETE":
@@ -819,9 +825,7 @@ class MasterResearchOrchestrator:
             self._transition_to("failed")
 
     async def _reporting_phase(self) -> None:
-        assert self._analysis_result is not None, (
-            "No analysis result available for reporting phase"
-        )
+        assert self._analysis_result is not None, "No analysis result available for reporting phase"
         context = self._build_context()
         outcome = await self._gate_phase("reporting")
         try:
@@ -916,9 +920,7 @@ class MasterResearchOrchestrator:
         if self.execution_harness is not None:
             self.execution_harness.budget.resume_clock()
 
-    async def _gate_after(
-        self, outcome: GateOutcome | None, *, ok: bool, output: Any = None, error: str | None = None
-    ) -> None:
+    async def _gate_after(self, outcome: GateOutcome | None, *, ok: bool, output: Any = None, error: str | None = None) -> None:
         if self.step_gate is not None and outcome is not None:
             await self.step_gate.after(outcome, ok=ok, output=output, error=error)
 
@@ -988,17 +990,13 @@ class MasterResearchOrchestrator:
     def _handle_max_iterations_exceeded(self) -> None:
         if not self._is_terminal_state():
             self._transition_to("failed")
-            self.research_state.error = (
-                f"Research failed to complete within {self.max_iterations} iterations"
-            )
+            self.research_state.error = f"Research failed to complete within {self.max_iterations} iterations"
 
     def _transition_to(self, next_status: str) -> None:
         current_status = self.research_state.status
         allowed_statuses = self._STATE_TRANSITIONS.get(current_status, frozenset())
         if next_status not in allowed_statuses:
-            raise RuntimeError(
-                f"Invalid research state transition: {current_status} -> {next_status}"
-            )
+            raise RuntimeError(f"Invalid research state transition: {current_status} -> {next_status}")
         self.research_state.status = next_status
         self.research_state.status_history.append(next_status)
 
@@ -1014,17 +1012,13 @@ class MasterResearchOrchestrator:
         )
         return self._working_context
 
-    async def _invoke_planning_agent(
-        self, context: AgentContext | None
-    ) -> ResearchPlan:
+    async def _invoke_planning_agent(self, context: AgentContext | None) -> ResearchPlan:
         assert self._request is not None
         request = self._request
 
         async def operation() -> ResearchPlan:
             if context is None:
-                return await self.planning_agent.create_plan(
-                    request=request, state=self.research_state
-                )
+                return await self.planning_agent.create_plan(request=request, state=self.research_state)
             return await self.planning_agent.create_plan(
                 request=request,
                 state=self.research_state,
@@ -1036,16 +1030,15 @@ class MasterResearchOrchestrator:
                 return await operation()
             return await self.execution_harness.execute_model("planning", operation, meter=False)
 
-    async def _invoke_research_agent(
-        self, task: ResearchTask, context: AgentContext | None
-    ) -> ToolResult:
+    async def _invoke_research_agent(self, task: ResearchTask, context: AgentContext | None) -> ToolResult:
         async def operation() -> ToolResult:
             if context is None:
                 return await self.research_agent.execute_task(task)
             return await self.research_agent.execute_task(task, context=context)
 
-        async with aspan("adr.agent", **{"adr.agent": "research", "adr.task.tool": task.assigned_tool,
-                                          "adr.task.section": task.metadata.get("section")}):
+        async with aspan(
+            "adr.agent", **{"adr.agent": "research", "adr.task.tool": task.assigned_tool, "adr.task.section": task.metadata.get("section")}
+        ):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_tool(
@@ -1054,15 +1047,11 @@ class MasterResearchOrchestrator:
                 external_api=_is_external_task(task, live_mode=self.live_mode),
             )
 
-    async def _invoke_analysis_agent(
-        self, plan: ResearchPlan, context: AgentContext | None
-    ) -> Dict[str, Any]:
+    async def _invoke_analysis_agent(self, plan: ResearchPlan, context: AgentContext | None) -> Dict[str, Any]:
         async def operation() -> Dict[str, Any]:
             if context is None:
                 return await self.analysis_agent.analyze(self.research_state, plan)
-            return await self.analysis_agent.analyze(
-                self.research_state, plan, context=context
-            )
+            return await self.analysis_agent.analyze(self.research_state, plan, context=context)
 
         async with aspan("adr.agent", **{"adr.agent": "analysis"}):
             if self.execution_harness is None:
@@ -1077,29 +1066,21 @@ class MasterResearchOrchestrator:
     ) -> EvaluationResult:
         async def operation() -> EvaluationResult:
             if context is None:
-                return await self.evaluation_agent.evaluate(
-                    self.research_state, plan, analysis_result
-                )
-            return await self.evaluation_agent.evaluate(
-                self.research_state, plan, analysis_result, context=context
-            )
+                return await self.evaluation_agent.evaluate(self.research_state, plan, analysis_result)
+            return await self.evaluation_agent.evaluate(self.research_state, plan, analysis_result, context=context)
 
         async with aspan("adr.agent", **{"adr.agent": "evaluation"}):
             if self.execution_harness is None:
                 return await operation()
             return await self.execution_harness.execute_model("evaluation", operation, meter=False)
 
-    async def _invoke_report_agent(
-        self, analysis_result: Dict[str, Any], context: AgentContext | None
-    ) -> Dict[str, Any]:
+    async def _invoke_report_agent(self, analysis_result: Dict[str, Any], context: AgentContext | None) -> Dict[str, Any]:
         async def operation() -> Dict[str, Any]:
             # P5-06: pass every plan so original objectives from earlier
             # iterations survive replanning; the active plan is kept as fallback.
             plans = tuple(self._plans)
             if context is None:
-                return await self.report_agent.generate_report(
-                    self.research_state, analysis_result, plan=self._plan, plans=plans
-                )
+                return await self.report_agent.generate_report(self.research_state, analysis_result, plan=self._plan, plans=plans)
             return await self.report_agent.generate_report(
                 self.research_state, analysis_result, context=context, plan=self._plan, plans=plans
             )
@@ -1120,19 +1101,12 @@ class MasterResearchOrchestrator:
         except PersistenceNotFoundError:
             pass
 
-        plans_by_id = {
-            plan.id: plan.model_copy(deep=True)
-            for plan in (existing.plans if existing else [])
-        }
+        plans_by_id = {plan.id: plan.model_copy(deep=True) for plan in (existing.plans if existing else [])}
         for plan in self._plans:
             plans_by_id[plan.id] = plan.model_copy(deep=True)
 
         report = self.research_state.metadata.get("report")
-        report_metadata = (
-            dict(report)
-            if isinstance(report, Mapping)
-            else dict(existing.report_metadata) if existing else {}
-        )
+        report_metadata = dict(report) if isinstance(report, Mapping) else dict(existing.report_metadata) if existing else {}
         snapshot = ResearchSessionSnapshot(
             request=self._request.model_copy(deep=True),
             state=self.research_state.model_copy(deep=True),
@@ -1153,10 +1127,7 @@ class MasterResearchOrchestrator:
 
     def _terminate_for_runtime_failure(self, error: RuntimeControlError) -> None:
         self.research_state.status = "failed"
-        if (
-            not self.research_state.status_history
-            or self.research_state.status_history[-1] != "failed"
-        ):
+        if not self.research_state.status_history or self.research_state.status_history[-1] != "failed":
             self.research_state.status_history.append("failed")
         self.research_state.error = f"Runtime failure: {error.message}"
         self._remember_runtime_failure(error)
@@ -1166,9 +1137,7 @@ class MasterResearchOrchestrator:
             "error_code": error.error_code,
             "failure_kind": error.failure_kind.value,
             "operation": error.operation,
-            "operation_kind": (
-                error.operation_kind.value if error.operation_kind else None
-            ),
+            "operation_kind": (error.operation_kind.value if error.operation_kind else None),
             "attempts": error.attempts,
             "details": error.details,
         }
@@ -1252,9 +1221,7 @@ class MasterResearchOrchestrator:
 
     def _attach_runtime_report(self) -> None:
         if self.execution_harness is not None:
-            self.research_state.metadata["runtime"] = (
-                self.execution_harness.report().model_dump(mode="json")
-            )
+            self.research_state.metadata["runtime"] = self.execution_harness.report().model_dump(mode="json")
 
     @staticmethod
     def _extend_unique(target: List[UUID], values: List[Any]) -> None:
@@ -1288,9 +1255,7 @@ def _source_row(source: Any) -> Optional[Dict[str, Any]]:
     # P5-04: provenance must survive into the report's claim-evidence mapping.
     retrieved_at = getattr(source, "retrieved_at", None)
     if retrieved_at is not None:
-        row["retrieved_at"] = (
-            retrieved_at.isoformat() if hasattr(retrieved_at, "isoformat") else str(retrieved_at)
-        )
+        row["retrieved_at"] = retrieved_at.isoformat() if hasattr(retrieved_at, "isoformat") else str(retrieved_at)
     if is_attachment and isinstance(metadata, dict):
         row["kind"] = "attachment"
         row["page"] = metadata.get("page")
@@ -1365,8 +1330,7 @@ def _decision_markdown(decisions: List[Any]) -> str:
             queries = [t.get("query") for t in entry.get("tasks") or [] if isinstance(t, dict) and t.get("query")]
             detail = "; ".join(str(q) for q in queries)
         elif agent == "evaluator":
-            detail = f"{entry.get('decision')}" + (f" - gaps: {'; '.join(entry.get('gaps') or [])}"
-                                                    if entry.get("gaps") else "")
+            detail = f"{entry.get('decision')}" + (f" - gaps: {'; '.join(entry.get('gaps') or [])}" if entry.get("gaps") else "")
         else:
             steps = [t for t in entry.get("trace") or [] if isinstance(t, dict)]
             detail = " -> ".join(str(t.get("action")) for t in steps)

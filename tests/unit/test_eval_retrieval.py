@@ -42,8 +42,12 @@ def test_score_ranking_treats_grade_zero_as_not_relevant() -> None:
     scores = EV["score_ranking"](["a", "b"], {"a": 3, "b": 0})
     assert set(scores) == METRIC_NAMES
     assert scores == {
-        "recall@5": 1.0, "recall@10": 1.0, "precision@5": 0.5, "precision@10": 0.5,
-        "mrr@10": 1.0, "ndcg@10": 1.0,
+        "recall@5": 1.0,
+        "recall@10": 1.0,
+        "precision@5": 0.5,
+        "precision@10": 0.5,
+        "mrr@10": 1.0,
+        "ndcg@10": 1.0,
     }
 
 

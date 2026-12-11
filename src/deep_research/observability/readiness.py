@@ -18,10 +18,8 @@ def readiness_snapshot() -> dict[str, Any]:
     token_configured = len(os.environ.get("DEEP_RESEARCH_CONTROL_TOKEN", "")) >= 16
     database_configured = bool(os.environ.get("ADR_DATABASE_URL", "").strip())
     checks = [
-        {"name": "control_token", "ready": token_configured,
-         "detail": "configured" if token_configured else "unconfigured"},
-        {"name": "postgres_url", "ready": database_configured,
-         "detail": "configured" if database_configured else "unconfigured"},
+        {"name": "control_token", "ready": token_configured, "detail": "configured" if token_configured else "unconfigured"},
+        {"name": "postgres_url", "ready": database_configured, "detail": "configured" if database_configured else "unconfigured"},
     ]
     return {
         "schema_version": SCHEMA_VERSION,

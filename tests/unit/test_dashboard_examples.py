@@ -34,6 +34,7 @@ def test_example_click_fills_question(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def _examples() -> list:
     import ast
+
     tree = ast.parse(Path(APP).read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "EXAMPLES" for t in node.targets):

@@ -36,49 +36,160 @@ from deep_research.dashboard.trust import (
     trust_bundle,
 )
 from deep_research.dashboard.core import (
-    APP_TITLE, APP_VERSION, display_zone, live_feed, md_safe, TERMINAL, ControlClient, ControlError, Prefs, RunStore, attachment_from_url, page_label, media_status,
-    build_attachment, build_header_notifications, citations, claims, fmt_duration, duration_seconds, entity_graph, knowledge, knowledge_graph, local_time, memory_items, memory_search, memory_status, rag_line, rag_search, merge_runs,
-    needs_detail, preview_text, provider_health, report_charts, report_of, run_stats, run_tags, shorten, source_kind,
-    strip_section, verdict_label, verification_line, verification_rows,
-    source_rows, source_catalog, SOURCE_TOOL_ROWS, KIND_ICONS, SOURCE_FILTERS, stage_rows, status_badge, summary, title_of, tool_catalog, tool_usage_rows, filter_runs,
-    STEP_HELP, STEP_LABEL, approval_state_html, run_log_bytes,
-    DEMO_BADGE, HONEST_STATUS_LINE, demo_mode_enabled, model_policy_line, sanitize_text, verification_stats,
+    APP_TITLE,
+    APP_VERSION,
+    display_zone,
+    live_feed,
+    md_safe,
+    TERMINAL,
+    ControlClient,
+    ControlError,
+    Prefs,
+    RunStore,
+    attachment_from_url,
+    page_label,
+    media_status,
+    build_attachment,
+    build_header_notifications,
+    citations,
+    claims,
+    fmt_duration,
+    duration_seconds,
+    entity_graph,
+    knowledge,
+    knowledge_graph,
+    local_time,
+    memory_items,
+    memory_search,
+    memory_status,
+    rag_line,
+    rag_search,
+    merge_runs,
+    needs_detail,
+    preview_text,
+    provider_health,
+    report_charts,
+    report_of,
+    run_stats,
+    run_tags,
+    shorten,
+    source_kind,
+    strip_section,
+    verdict_label,
+    verification_line,
+    verification_rows,
+    source_rows,
+    source_catalog,
+    SOURCE_TOOL_ROWS,
+    KIND_ICONS,
+    SOURCE_FILTERS,
+    stage_rows,
+    status_badge,
+    summary,
+    title_of,
+    tool_catalog,
+    tool_usage_rows,
+    filter_runs,
+    STEP_HELP,
+    STEP_LABEL,
+    approval_state_html,
+    run_log_bytes,
+    DEMO_BADGE,
+    HONEST_STATUS_LINE,
+    demo_mode_enabled,
+    model_policy_line,
+    sanitize_text,
+    verification_stats,
     token_usage_table,
 )
 
 _THEMES = {
-    "Warm paper": {"bg": "#faf5ee", "panel": "#fffaf3", "panel2": "#f5ebdd", "line": "#e6d5bf",
-                   "text": "#3b2a20", "mut": "#8a7360", "blue": "#c2593a"},
-    "Ocean": {"bg": "#eef5fa", "panel": "#f8fcff", "panel2": "#e3f0f8", "line": "#c6dcea",
-              "text": "#173243", "mut": "#5b7c8d", "blue": "#1e6fa3"},
-    "Forest": {"bg": "#f0f6ee", "panel": "#fbfef9", "panel2": "#e5f1e1", "line": "#cbe0c5",
-               "text": "#24402a", "mut": "#68816c", "blue": "#2f7d43"},
-    "Slate": {"bg": "#f2f4f7", "panel": "#fbfcfe", "panel2": "#e8ecf2", "line": "#d2d9e3",
-              "text": "#26313f", "mut": "#6b7888", "blue": "#3b5b8c"},
+    "Warm paper": {
+        "bg": "#faf5ee",
+        "panel": "#fffaf3",
+        "panel2": "#f5ebdd",
+        "line": "#e6d5bf",
+        "text": "#3b2a20",
+        "mut": "#8a7360",
+        "blue": "#c2593a",
+    },
+    "Ocean": {
+        "bg": "#eef5fa",
+        "panel": "#f8fcff",
+        "panel2": "#e3f0f8",
+        "line": "#c6dcea",
+        "text": "#173243",
+        "mut": "#5b7c8d",
+        "blue": "#1e6fa3",
+    },
+    "Forest": {
+        "bg": "#f0f6ee",
+        "panel": "#fbfef9",
+        "panel2": "#e5f1e1",
+        "line": "#cbe0c5",
+        "text": "#24402a",
+        "mut": "#68816c",
+        "blue": "#2f7d43",
+    },
+    "Slate": {
+        "bg": "#f2f4f7",
+        "panel": "#fbfcfe",
+        "panel2": "#e8ecf2",
+        "line": "#d2d9e3",
+        "text": "#26313f",
+        "mut": "#6b7888",
+        "blue": "#3b5b8c",
+    },
 }
 
-NAV = [("dashboard", "Dashboard", "▦"), ("new", "New Research", "＋"),
-       ("researches", "My Researches", "☰"), ("knowledge", "Knowledge Base", "◈"), ("sources", "Sources", "⌘"),
-       ("tools", "Tools & Integration", "⚙"), ("learning", "Identity & Learning", "✦"), ("benchmarks", "Benchmarks", "▤"),
-       ("trust", "Trust", "✓"), ("settings", "Settings", "⚒")]
+NAV = [
+    ("dashboard", "Dashboard", "▦"),
+    ("new", "New Research", "＋"),
+    ("researches", "My Researches", "☰"),
+    ("knowledge", "Knowledge Base", "◈"),
+    ("sources", "Sources", "⌘"),
+    ("tools", "Tools & Integration", "⚙"),
+    ("learning", "Identity & Learning", "✦"),
+    ("benchmarks", "Benchmarks", "▤"),
+    ("trust", "Trust", "✓"),
+    ("settings", "Settings", "⚒"),
+]
 ROOT = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
 EXAMPLES = [
-    ("⚛️", "Small modular reactors", "Benefits, risks and costs of SMRs",
-     "What are the main benefits and risks of small modular nuclear reactors?"),
-    ("🌾", "Climate and agriculture", "Impact of climate change on crop yields",
-     "How is climate change affecting global crop yields, and which adaptations work best?"),
-    ("💻", "AI in education", "Evidence on AI tutors and learning outcomes",
-     "What does current evidence say about AI tutoring systems and student learning outcomes?"),
-    ("🩺", "Health and wellness", "Health effects of intermittent fasting",
-     "What are the proven health benefits and risks of intermittent fasting?"),
+    (
+        "⚛️",
+        "Small modular reactors",
+        "Benefits, risks and costs of SMRs",
+        "What are the main benefits and risks of small modular nuclear reactors?",
+    ),
+    (
+        "🌾",
+        "Climate and agriculture",
+        "Impact of climate change on crop yields",
+        "How is climate change affecting global crop yields, and which adaptations work best?",
+    ),
+    (
+        "💻",
+        "AI in education",
+        "Evidence on AI tutors and learning outcomes",
+        "What does current evidence say about AI tutoring systems and student learning outcomes?",
+    ),
+    (
+        "🩺",
+        "Health and wellness",
+        "Health effects of intermittent fasting",
+        "What are the proven health benefits and risks of intermittent fasting?",
+    ),
 ]
 
 st.set_page_config(page_title=APP_TITLE, page_icon="🔬", layout="wide", initial_sidebar_state="expanded")
 
-LOGO = ("<svg width='30' height='30' viewBox='0 0 32 32' fill='none'><circle cx='16' cy='16' r='3' fill='#c2593a'/>"
-        "<ellipse cx='16' cy='16' rx='13' ry='5' stroke='#c2593a' stroke-width='1.6'/>"
-        "<ellipse cx='16' cy='16' rx='13' ry='5' stroke='#c2593a' stroke-width='1.6' transform='rotate(60 16 16)'/>"
-        "<ellipse cx='16' cy='16' rx='13' ry='5' stroke='#c2593a' stroke-width='1.6' transform='rotate(120 16 16)'/></svg>")
+LOGO = (
+    "<svg width='30' height='30' viewBox='0 0 32 32' fill='none'><circle cx='16' cy='16' r='3' fill='#c2593a'/>"
+    "<ellipse cx='16' cy='16' rx='13' ry='5' stroke='#c2593a' stroke-width='1.6'/>"
+    "<ellipse cx='16' cy='16' rx='13' ry='5' stroke='#c2593a' stroke-width='1.6' transform='rotate(60 16 16)'/>"
+    "<ellipse cx='16' cy='16' rx='13' ry='5' stroke='#c2593a' stroke-width='1.6' transform='rotate(120 16 16)'/></svg>"
+)
 
 CSS = """
 <style>
@@ -370,7 +481,8 @@ def tiles(items: list[tuple[str, str, str, str, str, bool]]) -> None:
     body = "".join(
         f"<div class='tile'><div class='sq {c}'>{i}</div><div class='tx'><div class='l'>{e(lab)}</div>"
         f"<div class='v' title='{e(v)}'>{e(v)}</div><div class='s{'' if good else ' m'}' title='{e(s)}'>{e(s)}</div></div></div>"
-        for i, c, lab, v, s, good in items)
+        for i, c, lab, v, s, good in items
+    )
     st.markdown(f"<div class='tiles'>{body}</div>", unsafe_allow_html=True)
 
 
@@ -392,15 +504,23 @@ def run_row(r: dict[str, Any], *, tags: bool = False) -> str:
     view = "report" if r.get("status") == "completed" else "live"
     tg = "".join(f"<span class='tag'>{e(t)}</span>" for t in run_tags(r)) if tags else ""
     sub = tg or e(" · ".join(run_tags(r)))
-    return (f"<a class='row' target='_self' href='{link('researches', run=str(r['run_id']), view=view)}'>{run_icon(r)}"
-            f"<div class='tx'><div class='tt' title='{e(title_of(r))}'>{e(title_of(r))}</div>"
-            f"<div class='ts'>{sub}</div></div><div class='rt'>{badge(r.get('status'))}<br>"
-            f"{e(local_time(r.get('created_at')))}</div></a>")
+    return (
+        f"<a class='row' target='_self' href='{link('researches', run=str(r['run_id']), view=view)}'>{run_icon(r)}"
+        f"<div class='tx'><div class='tt' title='{e(title_of(r))}'>{e(title_of(r))}</div>"
+        f"<div class='ts'>{sub}</div></div><div class='rt'>{badge(r.get('status'))}<br>"
+        f"{e(local_time(r.get('created_at')))}</div></a>"
+    )
 
 
 def dot_class(state: str) -> str:
-    return {"succeeded": "d-ok", "approved": "d-ok", "pending_approval": "d-wait", "running": "d-run",
-            "failed": "d-bad", "rejected": "d-bad"}.get(state, "d-idle")
+    return {
+        "succeeded": "d-ok",
+        "approved": "d-ok",
+        "pending_approval": "d-wait",
+        "running": "d-run",
+        "failed": "d-bad",
+        "rejected": "d-bad",
+    }.get(state, "d-idle")
 
 
 # ----- chrome: header + sidebar ------------------------------------------------------------------
@@ -420,8 +540,12 @@ try:
 except Exception:  # noqa: BLE001
     note_items = []
 notif_items = build_header_notifications(
-    reminders=rem_items, notes=note_items, version=APP_VERSION,
-    last_seen_version=str(pref_now.get("last_seen_version") or ""), waiting_runs=waiting_runs)
+    reminders=rem_items,
+    notes=note_items,
+    version=APP_VERSION,
+    last_seen_version=str(pref_now.get("last_seen_version") or ""),
+    waiting_runs=waiting_runs,
+)
 n_count = len(notif_items)
 
 
@@ -430,7 +554,7 @@ def _notif_html(items: list[dict[str, str]]) -> str:
         return "<div class='empty'>No notifications</div>"
     rows = []
     for it in items:
-        body = (f"<div class='it'>{e(it['title'])}</div><div class='id'>{e(it['detail'])}</div>")
+        body = f"<div class='it'>{e(it['title'])}</div><div class='id'>{e(it['detail'])}</div>"
         href = it.get("href") or ""
         if href:
             rows.append(f"<a class='item' target='_self' href='{e(href)}'>{body}</a>")
@@ -459,15 +583,22 @@ st.markdown(
     f"{f'<span class=n>{n_count}</span>' if n_count else ''}</div>"
     f"<div class='pop' role='menu'><div class='pop-h'>Notifications</div>{_notif_html(notif_items)}</div></div>"
     f"</div></div>",
-    unsafe_allow_html=True)
+    unsafe_allow_html=True,
+)
 
 page = Q.get("page", "dashboard")
 if page not in {k for k, _, _ in NAV}:
     page = "dashboard"
 with st.sidebar:
-    st.markdown("<div class='nav'>" + "".join(
-        f"<a target='_self' class='{'act' if k == page else ''}' href='{link(k)}'><span class='i'>{i}</span>{e(lab)}</a>"
-        for k, lab, i in NAV) + "</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='nav'>"
+        + "".join(
+            f"<a target='_self' class='{'act' if k == page else ''}' href='{link(k)}'><span class='i'>{i}</span>{e(lab)}</a>"
+            for k, lab, i in NAV
+        )
+        + "</div>",
+        unsafe_allow_html=True,
+    )
 
 
 # ----- Agent Identity & Learning -------------------------------------------------------------------
@@ -492,13 +623,28 @@ def page_learning() -> None:  # noqa: C901 - one screen of layout
     def avg(xs: list[float]) -> str:
         return f"{sum(xs) / len(xs):.0f}" if xs else "–"
 
-    tiles([("✦", "c1", "Identity version", f"v{ident.version}", "core values are human-owned", True),
-           ("💡", "c2", "Learned lessons", str(sum(x.enabled for x in lessons)),
-            f"{len(lessons)} stored · max {s.self_improvement_max_lessons}", True),
-           ("📈", "c3", "Avg score before → after", f"{avg(before)} → {avg(after)}",
-            f"completed runs without vs with lessons · {len(runs) - len(done)} failed excluded", True),
-           ("⚙", "c4", "Self-improvement", "On" if s.self_improvement else "Off", "DEEP_RESEARCH_SELF_IMPROVEMENT",
-            s.self_improvement)])
+    tiles(
+        [
+            ("✦", "c1", "Identity version", f"v{ident.version}", "core values are human-owned", True),
+            (
+                "💡",
+                "c2",
+                "Learned lessons",
+                str(sum(x.enabled for x in lessons)),
+                f"{len(lessons)} stored · max {s.self_improvement_max_lessons}",
+                True,
+            ),
+            (
+                "📈",
+                "c3",
+                "Avg score before → after",
+                f"{avg(before)} → {avg(after)}",
+                f"completed runs without vs with lessons · {len(runs) - len(done)} failed excluded",
+                True,
+            ),
+            ("⚙", "c4", "Self-improvement", "On" if s.self_improvement else "Off", "DEEP_RESEARCH_SELF_IMPROVEMENT", s.self_improvement),
+        ]
+    )
     left, right = st.columns([1, 1.4], gap="medium")
     with left:
         st.markdown(
@@ -509,50 +655,83 @@ def page_learning() -> None:  # noqa: C901 - one screen of layout
             + "".join(f"<div style='margin:4px 0'>• {e(v)}</div>" for v in ident.values)
             + f"<div class='muted' style='margin-top:8px'>Style: {e(ident.style)}</div>"
             + "<div class='ph' style='margin-top:10px'>Identity changelog</div>"
-            + "".join(f"<div class='kv'><span>v{e(c.get('version', ''))} · {e(c.get('date', ''))}</span>"
-                      f"<span title='{e(c.get('change', ''))}'>{e(c.get('change', ''))}</span></div>" for c in ident.changelog)
-            + "</div>", unsafe_allow_html=True)
+            + "".join(
+                f"<div class='kv'><span>v{e(c.get('version', ''))} · {e(c.get('date', ''))}</span>"
+                f"<span title='{e(c.get('change', ''))}'>{e(c.get('change', ''))}</span></div>"
+                for c in ident.changelog
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
         with st.container(border=True):
             st.markdown("<div class='ph'>Tool reliability</div>", unsafe_allow_html=True)
             if tools:
-                st.dataframe([{"tool": t["tool"], "calls": t["calls"], "success %": round(100 * t["success_rate"]),
-                               "avg latency ms": round(t["avg_latency_ms"]), "last error": t["last_error"] or ""}
-                              for t in tools], hide_index=True, width="stretch")
+                st.dataframe(
+                    [
+                        {
+                            "tool": t["tool"],
+                            "calls": t["calls"],
+                            "success %": round(100 * t["success_rate"]),
+                            "avg latency ms": round(t["avg_latency_ms"]),
+                            "last error": t["last_error"] or "",
+                        }
+                        for t in tools
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
             else:
                 st.markdown("<div class='muted'>No tool calls recorded yet.</div>", unsafe_allow_html=True)
-            st.markdown("<div class='muted'>Tools are ranked by smoothed success rate, then latency; a tool under 25% "
-                        "success after 3+ calls is skipped.</div>", unsafe_allow_html=True)
+            st.markdown(
+                "<div class='muted'>Tools are ranked by smoothed success rate, then latency; a tool under 25% "
+                "success after 3+ calls is skipped.</div>",
+                unsafe_allow_html=True,
+            )
     with right:
         with st.container(border=True):
             st.markdown("<div class='ph'>Improvement across runs <span class='muted'>run score 0-100</span></div>", unsafe_allow_html=True)
             if runs:
-                st.line_chart({"run": [i for i, r in enumerate(runs, start=1) if r in done],
-                               "score": [r["score"] for r in done]},
-                              x="run", y="score", color="#c2593a", height=220)
-                st.markdown("<div class='muted'>" + " · ".join(
-                    (f"#{i}: failed ({e(r['metrics'].get('failure_reason') or 'not scored')})" if r["metrics"].get("status", "completed") != "completed" else
-                     f"#{i}: {r['score']:.0f} ({r['lessons_applied']} lesson{'s' if r['lessons_applied'] != 1 else ''} used)")
-                    for i, r in enumerate(runs[-8:], start=max(1, len(runs) - 7))) + "</div>", unsafe_allow_html=True)
+                st.line_chart(
+                    {"run": [i for i, r in enumerate(runs, start=1) if r in done], "score": [r["score"] for r in done]},
+                    x="run",
+                    y="score",
+                    color="#c2593a",
+                    height=220,
+                )
+                st.markdown(
+                    "<div class='muted'>"
+                    + " · ".join(
+                        (
+                            f"#{i}: failed ({e(r['metrics'].get('failure_reason') or 'not scored')})"
+                            if r["metrics"].get("status", "completed") != "completed"
+                            else f"#{i}: {r['score']:.0f} ({r['lessons_applied']} lesson{'s' if r['lessons_applied'] != 1 else ''} used)"
+                        )
+                        for i, r in enumerate(runs[-8:], start=max(1, len(runs) - 7))
+                    )
+                    + "</div>",
+                    unsafe_allow_html=True,
+                )
             else:
-                st.markdown("<div class='muted'>No scored runs yet. Every finished run is scored and reflected on.</div>",
-                            unsafe_allow_html=True)
+                st.markdown(
+                    "<div class='muted'>No scored runs yet. Every finished run is scored and reflected on.</div>", unsafe_allow_html=True
+                )
         with st.container(border=True):
             st.markdown(f"<div class='ph'>Learned lessons ({len(lessons)})</div>", unsafe_allow_html=True)
             if not lessons:
                 st.markdown("<div class='muted'>No lessons yet. They appear after the first run.</div>", unsafe_allow_html=True)
             for x in lessons:
                 a, b, c = st.columns([5, 1.1, 0.7], vertical_alignment="center")
-                a.markdown(f"<div style='min-width:0'><b>{e(x.text)}</b><div class='muted'>{e(x.topic)} · confidence "
-                           f"{store.effective_confidence(x):.2f} · used {x.usage_count}× · {e(x.source)}</div>"
-                           f"<div class='muted ellipsis' title='{e(x.evidence)}'>evidence: {e(x.evidence)}</div></div>",
-                           unsafe_allow_html=True)
-                on = b.toggle("On", value=x.enabled, key=f"lesson-on-{x.id}",
-                              disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
+                a.markdown(
+                    f"<div style='min-width:0'><b>{e(x.text)}</b><div class='muted'>{e(x.topic)} · confidence "
+                    f"{store.effective_confidence(x):.2f} · used {x.usage_count}× · {e(x.source)}</div>"
+                    f"<div class='muted ellipsis' title='{e(x.evidence)}'>evidence: {e(x.evidence)}</div></div>",
+                    unsafe_allow_html=True,
+                )
+                on = b.toggle("On", value=x.enabled, key=f"lesson-on-{x.id}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
                 if on != x.enabled:
                     store.set_enabled(x.id, on)
                     st.rerun()
-                if c.button("🗑", key=f"lesson-del-{x.id}",
-                            help=(DEMO_LOCK_HELP if DEMO else "Delete this lesson"), disabled=DEMO):
+                if c.button("🗑", key=f"lesson-del-{x.id}", help=(DEMO_LOCK_HELP if DEMO else "Delete this lesson"), disabled=DEMO):
                     store.delete(x.id)
                     st.rerun()
 
@@ -570,36 +749,56 @@ def page_dashboard() -> None:
         f"<a class='btn' target='_self' href='{link('new')}'>＋ Start new research</a></div>"
         f"<div class='side'><b style='color:#3b2a20'>Supervised control</b><br>Control API "
         f"{'online on :8711' if ok else 'offline'}<br>{s['awaiting']} run{'s' if s['awaiting'] != 1 else ''} waiting for approval<br>"
-        f"{e(HONEST_STATUS_LINE)}</div></div>", unsafe_allow_html=True)
+        f"{e(HONEST_STATUS_LINE)}</div></div>",
+        unsafe_allow_html=True,
+    )
     if DEMO:
-        st.markdown(f"<div class='note'>🎤 <b>{e(DEMO_BADGE)}</b> · active research mode: "
-                    f"<b>{e(effective_mode())}</b>; risky controls are disabled and "
-                    "tokens / personal paths are masked.</div>", unsafe_allow_html=True)
-    tiles([("📊", "c1", "Total Researches", str(s["total"]), f"{s['failed']} failed or stopped", False),
-           ("✅", "c2", "Completed", str(s["completed"]), f"{s['success_rate']} success rate", s["completed"] > 0),
-           ("⏳", "c3", "In Progress", str(s["active"]), f"{s['awaiting']} waiting for approval", False),
-           ("⏱️", "c4", "Avg. Completion Time", s["avg"], f"across {s['timed']} completed run{'s' if s['timed'] != 1 else ''}", False)])
+        st.markdown(
+            f"<div class='note'>🎤 <b>{e(DEMO_BADGE)}</b> · active research mode: "
+            f"<b>{e(effective_mode())}</b>; risky controls are disabled and "
+            "tokens / personal paths are masked.</div>",
+            unsafe_allow_html=True,
+        )
+    tiles(
+        [
+            ("📊", "c1", "Total Researches", str(s["total"]), f"{s['failed']} failed or stopped", False),
+            ("✅", "c2", "Completed", str(s["completed"]), f"{s['success_rate']} success rate", s["completed"] > 0),
+            ("⏳", "c3", "In Progress", str(s["active"]), f"{s['awaiting']} waiting for approval", False),
+            ("⏱️", "c4", "Avg. Completion Time", s["avg"], f"across {s['timed']} completed run{'s' if s['timed'] != 1 else ''}", False),
+        ]
+    )
     st.markdown(render_system_html(read_system_health(), load_test_counts(default_test_counts_path(ROOT))), unsafe_allow_html=True)
     left, right = st.columns([1.35, 1], gap="medium")
     with left:
-        rows = "".join(run_row(r) for r in runs[:prefs.load()["list_limit"]]) or \
-            "<div class='muted'>No researches yet. Start one from New Research.</div>"
-        st.markdown(f"<div class='panel'><div class='ph'>Recent Researches <a target='_self' href='{link('researches')}'>"
-                    f"View all →</a></div>{rows}</div>", unsafe_allow_html=True)
+        rows = (
+            "".join(run_row(r) for r in runs[: prefs.load()["list_limit"]])
+            or "<div class='muted'>No researches yet. Start one from New Research.</div>"
+        )
+        st.markdown(
+            f"<div class='panel'><div class='ph'>Recent Researches <a target='_self' href='{link('researches')}'>"
+            f"View all →</a></div>{rows}</div>",
+            unsafe_allow_html=True,
+        )
         kb = knowledge(runs)
-        types = [("🌐", "c1", "Web", str(kb["web"]), "cited pages from saved runs"),
-                 ("📄", "c3", "Documents", str(kb["documents"]), "PDFs / docs uploaded"),
-                 ("🖼️", "c4", "Images", str(kb["images"]), "images uploaded"),
-                 ("🎬", "c6", "Audio / Video", str(kb["videos"]), "media attachments")]
+        types = [
+            ("🌐", "c1", "Web", str(kb["web"]), "cited pages from saved runs"),
+            ("📄", "c3", "Documents", str(kb["documents"]), "PDFs / docs uploaded"),
+            ("🖼️", "c4", "Images", str(kb["images"]), "images uploaded"),
+            ("🎬", "c6", "Audio / Video", str(kb["videos"]), "media attachments"),
+        ]
         cells = "".join(
             f"<div class='cap'><div class='sq {c}' style='width:32px;height:32px'>{i}</div>"
             f"<div class='ct'>{e(n)}</div><div class='cn'>{e(v)}</div>"
-            f"<div class='cs'>{e(d)}</div></div>" for i, c, n, v, d in types)
+            f"<div class='cs'>{e(d)}</div></div>"
+            for i, c, n, v, d in types
+        )
         st.markdown(
             f"<div class='panel'><div class='ph'>Recent Sources <a target='_self' href='{link('sources')}'>View all →</a></div>"
             f"<div class='muted' style='margin:0 0 8px 0'>Counts by source type across your saved researches "
             f"(not a list of example URLs).</div>"
-            f"<div class='grid g4'>{cells}</div></div>", unsafe_allow_html=True)
+            f"<div class='grid g4'>{cells}</div></div>",
+            unsafe_allow_html=True,
+        )
     with right:
         reminders_panel()
         catalog = tool_catalog(Settings(), keys, effective_mode(), prefs.load().get("enabled_tools") or None)
@@ -614,24 +813,34 @@ def page_dashboard() -> None:
             f"<div class='ct' title='{e(t['name'])}'>{e(t['name'])}</div>"
             f"<div class='cn' title='{e(t['usage'])}'>{t['calls']}</div>"
             f"<div class='cs' title='{e(t['detail'])}'>{e(t['usage'])}</div></div>"
-            for t in usage_rows)
+            for t in usage_rows
+        )
         st.markdown(
             f"<div class='panel'><div class='ph'>Tool usage <a target='_self' href='{link('tools')}'>Details →</a></div>"
             f"<div class='muted' style='margin:0 0 8px 0'>How many times each tool was used in recorded runs "
             f"(0 means not used yet).</div>"
-            f"<div class='grid g3'>{cells}</div></div>", unsafe_allow_html=True)
+            f"<div class='grid g3'>{cells}</div></div>",
+            unsafe_allow_html=True,
+        )
 
 
 def reminders_panel(limit: int = 5) -> None:
     """Upcoming local reminders (overdue first). Nothing is sent anywhere."""
     items = notes.upcoming(limit)
-    rows = "".join(
-        f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['text'])}"
-        + (f" <a target='_self' href='{link('researches', run=r['run_id'], view='report')}'>report →</a>" if r.get("run_id") else "")
-        + f"</div><span class='badge {'b-off' if r['overdue'] else 'b-ok'}'>{e(('overdue · ' if r['overdue'] else '') + local_time(r['due']))}</span></div>"
-        for r in items) or "<div class='muted'>No upcoming reminders. Add one from a report or Settings → Reminders.</div>"
-    st.markdown(f"<div class='panel'><div class='ph'>Upcoming Reminders <a target='_self' href='{link('settings', tab='reminders')}'>"
-                f"Manage →</a></div>{rows}</div>", unsafe_allow_html=True)
+    rows = (
+        "".join(
+            f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['text'])}"
+            + (f" <a target='_self' href='{link('researches', run=r['run_id'], view='report')}'>report →</a>" if r.get("run_id") else "")
+            + f"</div><span class='badge {'b-off' if r['overdue'] else 'b-ok'}'>{e(('overdue · ' if r['overdue'] else '') + local_time(r['due']))}</span></div>"
+            for r in items
+        )
+        or "<div class='muted'>No upcoming reminders. Add one from a report or Settings → Reminders.</div>"
+    )
+    st.markdown(
+        f"<div class='panel'><div class='ph'>Upcoming Reminders <a target='_self' href='{link('settings', tab='reminders')}'>"
+        f"Manage →</a></div>{rows}</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def keys_or_none() -> dict[str, Any] | None:
@@ -670,10 +879,25 @@ def _file_kind_label(name: str) -> tuple[str, str]:
 
 
 _ALL_UPLOAD_TYPES = [
-    "pdf", "docx", "pptx", "txt", "md",
-    "png", "jpg", "jpeg", "webp", "gif",
-    "mp3", "wav", "m4a", "ogg", "flac",
-    "mp4", "webm", "mov", "mkv",
+    "pdf",
+    "docx",
+    "pptx",
+    "txt",
+    "md",
+    "png",
+    "jpg",
+    "jpeg",
+    "webp",
+    "gif",
+    "mp3",
+    "wav",
+    "m4a",
+    "ogg",
+    "flac",
+    "mp4",
+    "webm",
+    "mov",
+    "mkv",
 ]
 
 
@@ -694,7 +918,8 @@ def _attach_files_ui(media_ready: bool) -> list[Any]:
         rows = "".join(
             f"<div class='row'><div class='tx'><div class='tt'>{e(_file_kind_label(f.name)[0])} {e(f.name)}"
             f" — {e(_file_kind_label(f.name)[1])}</div></div>"
-            f"<span class='ready'>Ready for analysis</span></div>" for f in files
+            f"<span class='ready'>Ready for analysis</span></div>"
+            for f in files
         )
         st.markdown(rows, unsafe_allow_html=True)
     return list(files or [])
@@ -721,8 +946,10 @@ def _approval_changed() -> None:
 
 @st.dialog("🔵 Pre-select — sources & tools")
 def _preselect_dialog() -> None:
-    st.markdown("Choose the public-source tools this run may use. Unchecked tools are disabled **for this run only** "
-                "(the global settings are untouched). Your question, files and live/offline mode stay as selected.")
+    st.markdown(
+        "Choose the public-source tools this run may use. Unchecked tools are disabled **for this run only** "
+        "(the global settings are untouched). Your question, files and live/offline mode stay as selected."
+    )
     defaults = list(st.session_state.get("preselect_tools") or [tool for tool, *_ in SOURCE_TOOL_ROWS])
     chosen: list[str] = []
     for tool_id, name, detail, icon, _label in SOURCE_TOOL_ROWS:
@@ -744,14 +971,20 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
     media = media_status()
     left, right = st.columns([1.6, 1], gap="medium")
     with left, st.container(border=True):
-        q = st.text_area("💬 What would you like to research?", key="q", height=120,
-                         placeholder="What would you like to research? Be specific for better results…")
+        q = st.text_area(
+            "💬 What would you like to research?",
+            key="q",
+            height=120,
+            placeholder="What would you like to research? Be specific for better results…",
+        )
         url = st.text_input("🔗 Web page or file link", placeholder="https://example.org/article  or  …/report.pdf")
-        st.markdown("<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
-                    "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
-                    "are allowed. YouTube links are analysed as video (captions first, then local "
-                    f"transcription): {e(media['line'])}.</div>",
-                    unsafe_allow_html=True)
+        st.markdown(
+            "<div class='muted'>Web pages are read as a cited primary source (needs Web Search on). "
+            "PDF, DOCX, PPTX, TXT/MD and image links are downloaded and attached. Only public addresses "
+            "are allowed. YouTube links are analysed as video (captions first, then local "
+            f"transcription): {e(media['line'])}.</div>",
+            unsafe_allow_html=True,
+        )
         web = effective_mode() == "live"
         files: list[Any] = _attach_files_ui(bool(media["ready"]))
         st.markdown("<div class='ph' style='margin-top:12px'>Research Approval Mode</div>", unsafe_allow_html=True)
@@ -760,8 +993,14 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
             st.session_state.approval_choice = _APPROVAL_BY_QUERY.get(raw, "🟢 Auto")
         if "preselect_tools" not in st.session_state:
             st.session_state.preselect_tools = [tool for tool, *_ in SOURCE_TOOL_ROWS]
-        choice = st.radio("Research Approval Mode", list(_APPROVAL_MODES), horizontal=True,
-                          label_visibility="collapsed", key="approval_choice", on_change=_approval_changed)
+        choice = st.radio(
+            "Research Approval Mode",
+            list(_APPROVAL_MODES),
+            horizontal=True,
+            label_visibility="collapsed",
+            key="approval_choice",
+            on_change=_approval_changed,
+        )
         if choice.startswith("🔵") and st.session_state.get("open_preselect_dialog"):
             _preselect_dialog()
         st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
@@ -779,10 +1018,13 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
                         raise ValueError(f"Audio/video analysis is not available: {media['line']}.")
                     if atts[-1]["kind"] == "url" and not web:
                         raise ValueError("Reading a web page needs Web Search on (live mode).")
-                run = client().create_run(str(q).strip(), mode="live" if web else "offline", attachments=atts,
-                                          approval_mode=bool(step),
-                                          source_tools=(list(st.session_state.get("preselect_tools") or [])
-                                                        if choice.startswith("🔵") else None))
+                run = client().create_run(
+                    str(q).strip(),
+                    mode="live" if web else "offline",
+                    attachments=atts,
+                    approval_mode=bool(step),
+                    source_tools=(list(st.session_state.get("preselect_tools") or []) if choice.startswith("🔵") else None),
+                )
             except (ValueError, ControlError) as exc:
                 safe_error(exc)
                 return
@@ -791,14 +1033,17 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
     with right:
         st.markdown("<div class='ph' style='margin-top:4px'>Example Research Ideas</div>", unsafe_allow_html=True)
         for i, (ic, t, s, full) in enumerate(EXAMPLES):
-            st.button(f"{ic}  {t}", key=f"ex{i}", help=s, use_container_width=True,
-                      on_click=_use_example, args=(full,))
+            st.button(f"{ic}  {t}", key=f"ex{i}", help=s, use_container_width=True, on_click=_use_example, args=(full,))
         active = [r for r in runs_cache if r.get("status") not in TERMINAL]
         rows = "".join(run_row(r) for r in active[:3]) or "<div class='muted'>No run in progress.</div>"
-        st.markdown(f"<div class='panel' style='margin-top:10px'><div class='ph'>Runs in progress</div>{rows}</div>",
-                    unsafe_allow_html=True)
-    st.markdown("<div class='note'><b>Step-by-step mode:</b> the run pauses before every stage (Plan, Research, Analyze, "
-                "Evaluate, Report). You see what it will do and press <b>Approve</b> or <b>Reject</b>.</div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='panel' style='margin-top:10px'><div class='ph'>Runs in progress</div>{rows}</div>", unsafe_allow_html=True
+        )
+    st.markdown(
+        "<div class='note'><b>Step-by-step mode:</b> the run pauses before every stage (Plan, Research, Analyze, "
+        "Evaluate, Report). You see what it will do and press <b>Approve</b> or <b>Reject</b>.</div>",
+        unsafe_allow_html=True,
+    )
 
 
 @st.fragment(run_every=2)
@@ -810,10 +1055,14 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
     s = run_stats(run)
     pending = len(run.get("pending_approvals") or [])
     short = {"waiting_approval": "Awaiting", "completed": "Completed"}.get(status, s["status"])
-    tiles([("📌", "c1", "Status", short, "waiting for you" if pending else ("finished" if status in TERMINAL else "working"), False),
-           ("🧩", "c5", "Steps", s["steps"], f"{pending} awaiting approval", False),
-           ("⚡", "c3", "Calls used", s["calls"], "tool + model calls", False),
-           ("⏱️", "c4", "Elapsed", fmt_duration(duration_seconds(run)), "wall-clock time", False)])
+    tiles(
+        [
+            ("📌", "c1", "Status", short, "waiting for you" if pending else ("finished" if status in TERMINAL else "working"), False),
+            ("🧩", "c5", "Steps", s["steps"], f"{pending} awaiting approval", False),
+            ("⚡", "c3", "Calls used", s["calls"], "tool + model calls", False),
+            ("⏱️", "c4", "Elapsed", fmt_duration(duration_seconds(run)), "wall-clock time", False),
+        ]
+    )
     research_view(run_id, status)
     left, right = st.columns([1.15, 1], gap="medium")
     with left, st.container(border=True):
@@ -824,20 +1073,31 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
             st.markdown("<div class='muted'>Waiting for the first stage…</div>", unsafe_allow_html=True)
         for r in rows:
             a, b = st.columns([3, 2], vertical_alignment="center")
-            a.markdown(f"<div class='st-row'><div class='dot {dot_class(r.state)}'>{e(r.icon)}</div>"
-                       f"<div style='min-width:0'><b>{r.index + 1}. {e(r.label)}</b> <span class='muted'>· {e(r.agent)}</span>"
-                       f"<div class='muted ellipsis' title='{e(r.detail)}'>{e(r.detail)}</div></div></div>", unsafe_allow_html=True)
+            a.markdown(
+                f"<div class='st-row'><div class='dot {dot_class(r.state)}'>{e(r.icon)}</div>"
+                f"<div style='min-width:0'><b>{r.index + 1}. {e(r.label)}</b> <span class='muted'>· {e(r.agent)}</span>"
+                f"<div class='muted ellipsis' title='{e(r.detail)}'>{e(r.detail)}</div></div></div>",
+                unsafe_allow_html=True,
+            )
             if r.awaiting:
                 x, y = b.columns(2)
-                if x.button("Approve", key=f"ap{r.step_id}", type="primary", use_container_width=True,
-                            disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+                if x.button(
+                    "Approve",
+                    key=f"ap{r.step_id}",
+                    type="primary",
+                    use_container_width=True,
+                    disabled=DEMO,
+                    help=DEMO_LOCK_HELP if DEMO else None,
+                ):
                     act(lambda: client().decide(run_id, r.step_id, "approve"))
-                if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True,
-                            disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+                if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda: client().decide(run_id, r.step_id, "reject"))
             else:
-                b.markdown(f"<span class='badge {'b-ok' if r.state in ('succeeded', 'approved') else 'b-off'}'>"
-                           f"{e(r.state.replace('_', ' '))}</span>", unsafe_allow_html=True)
+                b.markdown(
+                    f"<span class='badge {'b-ok' if r.state in ('succeeded', 'approved') else 'b-off'}'>"
+                    f"{e(r.state.replace('_', ' '))}</span>",
+                    unsafe_allow_html=True,
+                )
         if status not in TERMINAL:
             st.write("")
             p1, p2, p3 = st.columns(3)
@@ -857,15 +1117,22 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
             st.markdown(f"<div style='color:#5c4636;line-height:1.6'>{e(text)}</div>", unsafe_allow_html=True)
             st.write("")
             cits(report, limit=6)
-            st.markdown(f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='report')}'>Open full report →</a>",
-                        unsafe_allow_html=True)
+            st.markdown(
+                f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='report')}'>Open full report →</a>",
+                unsafe_allow_html=True,
+            )
         else:
             st.markdown("<div class='muted'>The report appears here when the Report stage finishes.</div>", unsafe_allow_html=True)
             st.write("")
     if status in TERMINAL and not report_of(run):  # failed/stopped runs: the timeline shows where it broke
         with st.container(border=True, key="trace_live"):
-            st.download_button("⤓ Run log (JSON)", run_log_bytes(run), file_name=f"run-{run_id}-log.json",
-                               mime="application/json", key=f"runlog_live_{run_id}")
+            st.download_button(
+                "⤓ Run log (JSON)",
+                run_log_bytes(run),
+                file_name=f"run-{run_id}-log.json",
+                mime="application/json",
+                key=f"runlog_live_{run_id}",
+            )
             st.markdown("<div class='ph'>⏱ Trace timeline</div>", unsafe_allow_html=True)
             report_trace(run_id)
 
@@ -892,29 +1159,47 @@ def research_view(run_id: str, status: str) -> None:
             t = i / (n - 1)
             tx, ty = -42 + t * 80, 22 + t * -34
             rot, bright = -8 + t * 14.2, 0.82 + t * 0.18
-        style = (f"--land:translate({tx:.1f}px,{ty:.1f}px) rotate({rot:.2f}deg);"
-                 f"z-index:{10 + i};filter:brightness({bright:.2f})")
-        title = (f"<a href='{e(c['url'])}' target='_blank' style='color:#111827'>{e(c['title'])}</a>" if c["url"].startswith("http")
-                 else e(c["title"]))
-        cards.append(f"<div class='wcard{' new' if c['seq'] > seen else ''}' style='{style}'><div class='bar2'><i></i><i></i><i></i></div>"
-                     f"<div class='d' title='{e(c['domain'])}'>{e(c['domain'])}</div>"
-                     f"<div class='t' title='{e(c['title'])}'>{title}</div>"
-                     f"<div class='s' title='{e(c['snippet'])}'>{e(c['snippet'])}</div></div>")
-    lines = "".join(f"<div class='ln{' new' if x['seq'] > seen and not first else ''}' title='{e(x['text'])}'>[{e(x['time'])}] <b>{e(x['tag']):<6}</b> {e(x['text'])}</div>"
-                    for x in feed["lines"])
+        style = f"--land:translate({tx:.1f}px,{ty:.1f}px) rotate({rot:.2f}deg);z-index:{10 + i};filter:brightness({bright:.2f})"
+        title = (
+            f"<a href='{e(c['url'])}' target='_blank' style='color:#111827'>{e(c['title'])}</a>"
+            if c["url"].startswith("http")
+            else e(c["title"])
+        )
+        cards.append(
+            f"<div class='wcard{' new' if c['seq'] > seen else ''}' style='{style}'><div class='bar2'><i></i><i></i><i></i></div>"
+            f"<div class='d' title='{e(c['domain'])}'>{e(c['domain'])}</div>"
+            f"<div class='t' title='{e(c['title'])}'>{title}</div>"
+            f"<div class='s' title='{e(c['snippet'])}'>{e(c['snippet'])}</div></div>"
+        )
+    lines = "".join(
+        f"<div class='ln{' new' if x['seq'] > seen and not first else ''}' title='{e(x['text'])}'>[{e(x['time'])}] <b>{e(x['tag']):<6}</b> {e(x['text'])}</div>"
+        for x in feed["lines"]
+    )
     state = "LIVE" if live else "FINISHED"
-    empty = "" if cards else (f"<div class='empty'>{'Waiting for the first source…' if live else ('No web sources were logged for this run.' if logs else 'Source trail not available for this saved run.')}</div>")
+    empty = (
+        ""
+        if cards
+        else (
+            f"<div class='empty'>{'Waiting for the first source…' if live else ('No web sources were logged for this run.' if logs else 'Source trail not available for this saved run.')}</div>"
+        )
+    )
     st.markdown(
         f"<div class='ph'>Live Research View <span class='muted'>{feed['sources']} sources · {feed['queries']} searches · real run events only</span></div>"
         f"<div class='lucy'><div class='stack'><div class='hd'><span>SOURCES BEING READ</span><span>{state}</span></div><div class='stage'>{''.join(cards)}{empty}</div></div>"
         f"<div class='term'><div class='hd'><span>agent@deep-research:~$ tail -f run/{e(run_id[:8])}.log</span><span>{state}</span></div>"
         f"<div class='body'>{lines or ('<div class=ln>waiting for events…</div>' if live else '<div class=ln>run log not available here (saved run, or it predates this view)</div>')}"
         f"<div class='ln'>{'<span class=cur></span>' if live else '— run ' + e(status) + ' —'}</div></div></div></div>",
-        unsafe_allow_html=True)
+        unsafe_allow_html=True,
+    )
 
 
-_CRED_COLORS = {"High": ("#dcfce7", "#15803d"), "Provided": ("#e0e7ff", "#3730a3"), "Medium": ("#fef3c7", "#b45309"),
-                "Unverified": ("#efe2d0", "#5c4636"), "Low": ("#fee2e2", "#b91c1c")}
+_CRED_COLORS = {
+    "High": ("#dcfce7", "#15803d"),
+    "Provided": ("#e0e7ff", "#3730a3"),
+    "Medium": ("#fef3c7", "#b45309"),
+    "Unverified": ("#efe2d0", "#5c4636"),
+    "Low": ("#fee2e2", "#b91c1c"),
+}
 
 
 def cred_badge(cred: Any) -> str:
@@ -923,15 +1208,18 @@ def cred_badge(cred: Any) -> str:
     if not isinstance(cred, dict) or "label" not in cred:
         return ""
     bg, fg = _CRED_COLORS.get(str(cred["label"]), _CRED_COLORS["Unverified"])
-    return (f"<span class='cred' title='Credibility {float(cred.get('score', 0)):.2f}: {e(str(cred.get('reason', '')))}' "
-            f"style='background:{bg};color:{fg};border-radius:999px;padding:1px 8px;font-size:11px;white-space:nowrap'>"
-            f"{e(str(cred['label']))} {float(cred.get('score', 0)):.0%}</span>")
+    return (
+        f"<span class='cred' title='Credibility {float(cred.get('score', 0)):.2f}: {e(str(cred.get('reason', '')))}' "
+        f"style='background:{bg};color:{fg};border-radius:999px;padding:1px 8px;font-size:11px;white-space:nowrap'>"
+        f"{e(str(cred['label']))} {float(cred.get('score', 0)):.0%}</span>"
+    )
 
 
 def conf_badge(claim: dict[str, Any]) -> str:
     label = {"High": "High", "Medium": "Medium"}.get(str(claim.get("label")), "Low")
     return cred_badge({"label": label, "score": claim.get("score", 0), "reason": claim.get("reason", "")}).replace(
-        "Credibility", "Confidence")
+        "Credibility", "Confidence"
+    )
 
 
 def cits(report: dict[str, Any], limit: int | None = None) -> None:
@@ -942,10 +1230,12 @@ def cits(report: dict[str, Any], limit: int | None = None) -> None:
         title = e(str(c["title"]))
         url = str(c.get("url") or "")
         name = f"<a href='{e(url)}' target='_blank' style='color:#3b2a20;font-weight:600'>{title}</a>" if url.startswith("http") else title
-        where = e(url.split('/')[2]) if url.startswith("http") else e(f"{c['kind']}{page_label(c.get('page'))}")
-        out.append(f"<div class='row'><span class='cit'>[{e(str(c['number']))}]</span><div class='tx'>"
-                   f"<div class='tt' style='font-weight:500' title='{title}'>{name}</div><div class='ts'>{where} "
-                   f"{cred_badge(c.get('credibility'))}</div></div></div>")
+        where = e(url.split("/")[2]) if url.startswith("http") else e(f"{c['kind']}{page_label(c.get('page'))}")
+        out.append(
+            f"<div class='row'><span class='cit'>[{e(str(c['number']))}]</span><div class='tx'>"
+            f"<div class='tt' style='font-weight:500' title='{title}'>{name}</div><div class='ts'>{where} "
+            f"{cred_badge(c.get('credibility'))}</div></div></div>"
+        )
     st.markdown("".join(out) or "<div class='muted'>No numbered citations in this report.</div>", unsafe_allow_html=True)
 
 
@@ -966,19 +1256,34 @@ def _render_chart(chart: dict[str, Any]) -> None:
         palette = ["#c2593a", "#1e40af", "#2e8b57", "#955a9a", "#d6a028", "#3c8ca0", "#a05050", "#5a783c"]
         color = alt.Color("label:N", scale=alt.Scale(range=palette), legend=None)
         if kind == "line":
-            spec = alt.Chart(df).mark_line(point=True).encode(
-                x=alt.X("label:N", sort=None, title=""),
-                y=alt.Y("value:Q", title=chart.get("unit") or ""),
-                color=alt.value(palette[0]),
+            spec = (
+                alt.Chart(df)
+                .mark_line(point=True)
+                .encode(
+                    x=alt.X("label:N", sort=None, title=""),
+                    y=alt.Y("value:Q", title=chart.get("unit") or ""),
+                    color=alt.value(palette[0]),
+                )
             )
         elif kind in ("pie", "donut"):
-            spec = alt.Chart(df).mark_arc(innerRadius=55 if kind == "donut" else 0).encode(
-                theta=alt.Theta("value:Q"), color=color, tooltip=["label", "value"],
+            spec = (
+                alt.Chart(df)
+                .mark_arc(innerRadius=55 if kind == "donut" else 0)
+                .encode(
+                    theta=alt.Theta("value:Q"),
+                    color=color,
+                    tooltip=["label", "value"],
+                )
             )
         else:
-            spec = alt.Chart(df).mark_bar().encode(
-                x=alt.X("value:Q", title=chart.get("unit") or ""),
-                y=alt.Y("label:N", sort="-x", title=""), color=color,
+            spec = (
+                alt.Chart(df)
+                .mark_bar()
+                .encode(
+                    x=alt.X("value:Q", title=chart.get("unit") or ""),
+                    y=alt.Y("label:N", sort="-x", title=""),
+                    color=color,
+                )
             )
         st.altair_chart(spec.properties(height=height), use_container_width=True)
     except Exception:  # optional charting dependency unavailable: keep the plain bar chart
@@ -994,9 +1299,15 @@ def _engine_claim_rows(report: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(c, dict) or not c.get("text"):
             continue
         conf = c.get("confidence")
-        out.append({"text": shorten(str(c["text"]), 240), "evidence": len(c.get("evidence_ids") or []),
-                    "confidence": f"{float(conf):.0%}" if isinstance(conf, (int, float)) else "–",
-                    "label": "", "citations": []})
+        out.append(
+            {
+                "text": shorten(str(c["text"]), 240),
+                "evidence": len(c.get("evidence_ids") or []),
+                "confidence": f"{float(conf):.0%}" if isinstance(conf, (int, float)) else "–",
+                "label": "",
+                "citations": [],
+            }
+        )
     return out
 
 
@@ -1040,41 +1351,65 @@ def _render_report_body(report: dict[str, Any]) -> None:
     ver = verification_rows(report)
     if ver["rows"]:
         st.markdown(f"#### Fact check · support {e(ver['score'])} · {e(', '.join(ver['methods']))}")
-        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['claim'])} "
-                            f"<span class='muted'>[{e(r['cites'])}]</span></div>"
-                            f"<span class='badge {r['css']}' title='{e(r['method'])}'>{e(r['label'])}</span></div>"
-                            for r in ver["rows"][:25]), unsafe_allow_html=True)
+        st.markdown(
+            "".join(
+                f"<div class='st-row'><div style='min-width:0;flex:1'>{e(r['claim'])} "
+                f"<span class='muted'>[{e(r['cites'])}]</span></div>"
+                f"<span class='badge {r['css']}' title='{e(r['method'])}'>{e(r['label'])}</span></div>"
+                for r in ver["rows"][:25]
+            ),
+            unsafe_allow_html=True,
+        )
     cl = claims(report) or _engine_claim_rows(report)
     if cl:
         scored = any(c.get("label") for c in cl)
         st.markdown("#### Claim confidence" if scored else "#### Claims")
         if scored:
-            st.markdown("<div class='muted'>Each cited statement, scored by how many distinct sources back it and how "
-                        "credible they are (hedged wording lowers it). Heuristic, not a fact check.</div>",
-                        unsafe_allow_html=True)
-        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(c['text'])}</div>"
-                            + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
-                            + "<span class='muted' style='white-space:nowrap'>"
-                            + (f"cites {e(', '.join(f'[{n}]' for n in c['citations']))}" if c.get("citations")
-                               else f"{c['evidence']} evidence") + "</span></div>"
-                            for c in cl[:20]), unsafe_allow_html=True)
+            st.markdown(
+                "<div class='muted'>Each cited statement, scored by how many distinct sources back it and how "
+                "credible they are (hedged wording lowers it). Heuristic, not a fact check.</div>",
+                unsafe_allow_html=True,
+            )
+        st.markdown(
+            "".join(
+                f"<div class='st-row'><div style='min-width:0;flex:1'>{e(c['text'])}</div>"
+                + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
+                + "<span class='muted' style='white-space:nowrap'>"
+                + (f"cites {e(', '.join(f'[{n}]' for n in c['citations']))}" if c.get("citations") else f"{c['evidence']} evidence")
+                + "</span></div>"
+                for c in cl[:20]
+            ),
+            unsafe_allow_html=True,
+        )
     ev_lines = _evidence_lines(report)
     if ev_lines:
         st.markdown(f"#### Evidence ({len(ev_lines)})")
-        st.markdown("".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(line)}</div></div>"
-                            for line in ev_lines[:30]), unsafe_allow_html=True)
+        st.markdown(
+            "".join(f"<div class='st-row'><div style='min-width:0;flex:1'>{e(line)}</div></div>" for line in ev_lines[:30]),
+            unsafe_allow_html=True,
+        )
 
 
 def verification_panel(run: dict[str, Any], report: dict[str, Any]) -> None:
     """Compact Verification / Evidence panel; every figure comes from the real run and report."""
 
     v = verification_stats(run, report)
-    items = [("Claims", v["claims"]), ("Evidence IDs", v["evidence_ids"]), ("Sources", v["sources"]),
-             ("Verdicts", v["verdicts"]), ("Mean support", v["support"]), ("Contradictions", v["contradictions"]),
-             ("External API calls", v["external_api_calls"]), ("Estimated cost", v["cost"])]
-    st.markdown("<div class='panel'><div class='ph'>Verification / Evidence</div>" + "".join(
-        f"<div class='kv'><span>{e(k)}</span><span title='{e(value)}'>{e(value)}</span></div>" for k, value in items)
-        + f"<div class='muted' style='margin-top:8px'>{e(v['test_suite'])}</div></div>", unsafe_allow_html=True)
+    items = [
+        ("Claims", v["claims"]),
+        ("Evidence IDs", v["evidence_ids"]),
+        ("Sources", v["sources"]),
+        ("Verdicts", v["verdicts"]),
+        ("Mean support", v["support"]),
+        ("Contradictions", v["contradictions"]),
+        ("External API calls", v["external_api_calls"]),
+        ("Estimated cost", v["cost"]),
+    ]
+    st.markdown(
+        "<div class='panel'><div class='ph'>Verification / Evidence</div>"
+        + "".join(f"<div class='kv'><span>{e(k)}</span><span title='{e(value)}'>{e(value)}</span></div>" for k, value in items)
+        + f"<div class='muted' style='margin-top:8px'>{e(v['test_suite'])}</div></div>",
+        unsafe_allow_html=True,
+    )
     tokens = token_usage_table(report)
     if tokens is not None:
         st.markdown("#### Token usage and cost per agent")
@@ -1091,28 +1426,30 @@ def report_view(run_id: str) -> None:
     report = report_of(run)
     head("Research Report", title_of(run))
     run_mode = str((run.get("params") or {}).get("mode") or "")
-    if isinstance(report, dict) and (
-        report.get("synthetic") is True or (run_mode == "offline" and "synthetic" not in report)
-    ):
-        st.warning(
-            f"**{DEMO_BANNER}** — this report uses placeholder evidence and confidence 0; "
-            "no real research was performed."
-        )
+    if isinstance(report, dict) and (report.get("synthetic") is True or (run_mode == "offline" and "synthetic" not in report)):
+        st.warning(f"**{DEMO_BANNER}** — this report uses placeholder evidence and confidence 0; no real research was performed.")
     if not report:
         st.info("This run has no report yet.")
-        st.markdown(f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open live run →</a>",
-                    unsafe_allow_html=True)
+        st.markdown(
+            f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open live run →</a>",
+            unsafe_allow_html=True,
+        )
         if str(run.get("status", "")) in TERMINAL:  # failed or stopped: still show where the time went
-            st.download_button("⤓ Run log (JSON)", run_log_bytes(run), file_name=f"run-{run_id}-log.json",
-                               mime="application/json", key=f"runlog_{run_id}")
+            st.download_button(
+                "⤓ Run log (JSON)", run_log_bytes(run), file_name=f"run-{run_id}-log.json", mime="application/json", key=f"runlog_{run_id}"
+            )
             st.markdown("#### ⏱ Trace timeline")
             report_trace(run_id)
         return
     s = run_stats(run)
-    tiles([("📌", "c2", "Status", s["status"], "run outcome", False),
-           ("🔗", "c1", "Citations", str(len(citations(report))), "numbered sources", False),
-           ("🧾", "c3", "Evidence", s["evidence"], "items gathered", False),
-           ("⏱️", "c4", "Elapsed", fmt_duration(duration_seconds(run)), f"{s['calls']} calls", False)])
+    tiles(
+        [
+            ("📌", "c2", "Status", s["status"], "run outcome", False),
+            ("🔗", "c1", "Citations", str(len(citations(report))), "numbered sources", False),
+            ("🧾", "c3", "Evidence", s["evidence"], "items gathered", False),
+            ("⏱️", "c4", "Elapsed", fmt_duration(duration_seconds(run)), f"{s['calls']} calls", False),
+        ]
+    )
     left, right = st.columns([2, 1], gap="medium")
     with left, st.container(border=True, key="report_body"):
         _render_report_body(report)
@@ -1123,8 +1460,7 @@ def report_view(run_id: str) -> None:
         verification_panel(run, report)
     with st.expander("Why this report can be trusted", expanded=True):
         _render_trust(run, key_prefix=f"report_{run_id}")
-    chat_tab, notes_tab, share_tab, trace_tab = st.tabs(["💬 Ask this report", "📝 Notes & reminders", "🔗 Share",
-                                                         "⏱ Trace"])
+    chat_tab, notes_tab, share_tab, trace_tab = st.tabs(["💬 Ask this report", "📝 Notes & reminders", "🔗 Share", "⏱ Trace"])
     with chat_tab:
         report_chat(run_id, report)
     with notes_tab:
@@ -1140,8 +1476,10 @@ def report_trace(run_id: str) -> None:
     from deep_research.scale.spanstore import load_spans, open_store, waterfall
 
     if open_store() is None:
-        st.caption("Trace timeline is off. Set TRACE_STORE=postgres (or jsonl) in the scale settings and install the "
-                   "tracing extra; spans of new runs then appear here. See docs/SCALE.md.")
+        st.caption(
+            "Trace timeline is off. Set TRACE_STORE=postgres (or jsonl) in the scale settings and install the "
+            "tracing extra; spans of new runs then appear here. See docs/SCALE.md."
+        )
         return
     rows = waterfall(load_spans(run_id))
     if not rows:
@@ -1152,40 +1490,64 @@ def report_trace(run_id: str) -> None:
     st.caption(f"{len(rows)} spans · {fmt_duration(total / 1000)} total" + (f" · {errors} with errors" if errors else ""))
     bars = []
     for r in rows:
-        color = "#ff5c7a" if r["error"] else "#4f7cff" if r["name"].endswith(".run") else "#36c48f" \
-            if r["name"].endswith(".agent") else "#f5b94a"
+        color = (
+            "#ff5c7a"
+            if r["error"]
+            else "#4f7cff"
+            if r["name"].endswith(".run")
+            else "#36c48f"
+            if r["name"].endswith(".agent")
+            else "#f5b94a"
+        )
         name = r["name"] + (f" · {r['label']}" if r["label"] else "")
         tip = "; ".join(f"{k}={v}" for k, v in sorted(r["attrs"].items()))[:600]
         bars.append(
             f"<div class='st-row' title='{e(tip)}'><div style='width:32%;min-width:0;padding-left:{12 * r['depth']}px;"
             f"white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>{e(name)}"
-            + (f" <span class='badge b-bad'>{e(r['error'])}</span>" if r["error"] else "") + "</div>"
+            + (f" <span class='badge b-bad'>{e(r['error'])}</span>" if r["error"] else "")
+            + "</div>"
             f"<div style='flex:1;position:relative;height:14px;background:rgba(136,146,176,.12);border-radius:3px'>"
             f"<div style='position:absolute;left:{r['offset_pct']:.2f}%;width:{r['width_pct']:.2f}%;height:100%;"
             f"background:{color};border-radius:3px'></div></div>"
-            f"<span class='muted' style='width:80px;text-align:right'>{r['duration_ms']:.0f} ms</span></div>")
+            f"<span class='muted' style='width:80px;text-align:right'>{r['duration_ms']:.0f} ms</span></div>"
+        )
     st.markdown("".join(bars), unsafe_allow_html=True)
     with st.expander("Span attributes"):
-        st.dataframe([{"span": r["name"], "start ms": round(r["start_ms"], 1), "duration ms": round(r["duration_ms"], 1),
-                       "status": r["status"], "error": r["error"],
-                       "attributes": ", ".join(f"{k}={v}" for k, v in sorted(r["attrs"].items()))} for r in rows],
-                     hide_index=True)
+        st.dataframe(
+            [
+                {
+                    "span": r["name"],
+                    "start ms": round(r["start_ms"], 1),
+                    "duration ms": round(r["duration_ms"], 1),
+                    "status": r["status"],
+                    "error": r["error"],
+                    "attributes": ", ".join(f"{k}={v}" for k, v in sorted(r["attrs"].items())),
+                }
+                for r in rows
+            ],
+            hide_index=True,
+        )
 
 
 def report_chat(run_id: str, report: dict[str, Any]) -> None:
     """Follow-up Q&A grounded only in this report's evidence; unsupported questions are refused."""
-    st.markdown("<div class='muted'>Answers use only this report's text, claims and cited sources, with [n] citations. "
-                "If the report doesn't cover a question, the assistant says so. Uses a free model when an OpenRouter "
-                "key is set, otherwise an offline extractive answer. Retrieval is hybrid BM25 + vector search when "
-                "report RAG is enabled, otherwise word overlap.</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='muted'>Answers use only this report's text, claims and cited sources, with [n] citations. "
+        "If the report doesn't cover a question, the assistant says so. Uses a free model when an OpenRouter "
+        "key is set, otherwise an offline extractive answer. Retrieval is hybrid BM25 + vector search when "
+        "report RAG is enabled, otherwise word overlap.</div>",
+        unsafe_allow_html=True,
+    )
     for msg in assistant().chat_history(run_id):
         with st.chat_message(msg["role"]):
             st.markdown(md_safe(msg["text"]))
             meta = msg.get("meta") or {}
             if msg["role"] == "assistant":
-                st.caption(("⚠ not supported by this report" if not meta.get("supported") else f"grounded · {meta.get('mode', '')}")
-                           + (f" · {meta['retrieval']} retrieval" if meta.get("retrieval") else "")
-                           + (f" · {meta['reason']}" if meta.get("reason") else ""))
+                st.caption(
+                    ("⚠ not supported by this report" if not meta.get("supported") else f"grounded · {meta.get('mode', '')}")
+                    + (f" · {meta['retrieval']} retrieval" if meta.get("retrieval") else "")
+                    + (f" · {meta['reason']}" if meta.get("reason") else "")
+                )
     question = st.chat_input("Ask a follow-up question about this report", key=f"chat_{run_id}")
     if question:
         try:
@@ -1216,8 +1578,7 @@ def report_notes(run_id: str) -> None:
         # Show both reminders attached to this report and general reminders
         # (they are useful here too); a report-specific filter used to hide
         # every general reminder and made this tab look empty.
-        visible = [r for r in notes.list_reminders()
-                   if not r.get("run_id") or r.get("run_id") == run_id]
+        visible = [r for r in notes.list_reminders() if not r.get("run_id") or r.get("run_id") == run_id]
         reminder_rows(visible)
         reminder_form(run_id)
 
@@ -1227,8 +1588,10 @@ def reminder_rows(items: list[dict[str, Any]]) -> None:
         st.markdown("<div class='muted'>No open reminders.</div>", unsafe_allow_html=True)
     for r in items:
         a, b, c = st.columns([4, 1, 1])
-        a.markdown(f"{e(r['text'])} <span class='badge {'b-off' if r['overdue'] else 'b-ok'}'>{e(local_time(r['due']))}</span>",
-                   unsafe_allow_html=True)
+        a.markdown(
+            f"{e(r['text'])} <span class='badge {'b-off' if r['overdue'] else 'b-ok'}'>{e(local_time(r['due']))}</span>",
+            unsafe_allow_html=True,
+        )
         if b.button("Done", key=f"rem_done_{r['id']}"):
             act(lambda rid=r["id"]: notes.set_done(rid))
         if c.button("Delete", key=f"rem_del_{r['id']}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
@@ -1250,15 +1613,18 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
     """Self-contained HTML download + revocable token link served read-only by the local control API."""
     from deep_research.assistant.share import render_html
 
-    st.download_button("⤓ Static HTML (self-contained)", render_html(report).encode("utf-8"),
-                       file_name=f"report-{run_id}.html", mime="text/html", key=f"html_{run_id}")
+    st.download_button(
+        "⤓ Static HTML (self-contained)",
+        render_html(report).encode("utf-8"),
+        file_name=f"report-{run_id}.html",
+        mime="text/html",
+        key=f"html_{run_id}",
+    )
     if not ok:
         st.warning("Control API is offline: share links need it running on 127.0.0.1.")
         return
-    days = st.number_input("Link expires after (days, 0 = never)", 0, 365, int(Settings().share_ttl_days),
-                           key=f"share_days_{run_id}")
-    if st.button("Create share link", type="primary", key=f"share_{run_id}",
-                 disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+    days = st.number_input("Link expires after (days, 0 = never)", 0, 365, int(Settings().share_ttl_days), key=f"share_days_{run_id}")
+    if st.button("Create share link", type="primary", key=f"share_{run_id}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
         try:
             share = client().create_share(run_id, report, expires_in_days=float(days))
         except ControlError as exc:
@@ -1266,8 +1632,10 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
         else:
             st.success("Read-only link created. Copy it now: the token is not stored and is shown only once.")
             st.code(sanitize_text(share["url"], demo_mode=DEMO), language=None)
-    st.markdown("<div class='muted'>Links are served on 127.0.0.1 only (local network sharing needs you to expose the port).</div>",
-                unsafe_allow_html=True)
+    st.markdown(
+        "<div class='muted'>Links are served on 127.0.0.1 only (local network sharing needs you to expose the port).</div>",
+        unsafe_allow_html=True,
+    )
     try:
         shares = client().list_shares(run_id)
     except ControlError as exc:
@@ -1277,10 +1645,12 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
         a, b = st.columns([4, 1])
         status = str(sh.get("status") or ("active" if sh["active"] else "revoked"))
         expiry = f" · expires {local_time(sh['expires_at'])}" if sh.get("expires_at") else " · never expires"
-        a.markdown(f"<span class='badge {'b-ok' if sh['active'] else 'b-off'}'>{e(status)}</span> "
-                   f"{e(sh['id'])} · created {e(local_time(sh['created_at']))}{e(expiry)}", unsafe_allow_html=True)
-        if sh["active"] and b.button("Revoke", key=f"revoke_{sh['id']}",
-                                     disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+        a.markdown(
+            f"<span class='badge {'b-ok' if sh['active'] else 'b-off'}'>{e(status)}</span> "
+            f"{e(sh['id'])} · created {e(local_time(sh['created_at']))}{e(expiry)}",
+            unsafe_allow_html=True,
+        )
+        if sh["active"] and b.button("Revoke", key=f"revoke_{sh['id']}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda sid=sh["id"]: client().revoke_share(sid))
 
 
@@ -1299,8 +1669,10 @@ def export_buttons(report: dict[str, Any], run_id: str) -> None:
     try:
         preview_path.parent.mkdir(parents=True, exist_ok=True)
         preview_path.write_bytes(export_report(report, "html"))
-        st.markdown(f"<a class='btn g' target='_blank' href='{base}/dashboard_runs/preview/{run_id}.html'>"
-                    "Open in browser (HTML preview) ↗</a>", unsafe_allow_html=True)
+        st.markdown(
+            f"<a class='btn g' target='_blank' href='{base}/dashboard_runs/preview/{run_id}.html'>Open in browser (HTML preview) ↗</a>",
+            unsafe_allow_html=True,
+        )
     except Exception:  # noqa: BLE001 - preview is additive; download still works
         pass
     try:
@@ -1308,8 +1680,15 @@ def export_buttons(report: dict[str, Any], run_id: str) -> None:
     except ExportUnavailable as exc:
         b.button("⤓ Download", disabled=True, help=str(exc), key=f"x_{fmt}", use_container_width=True)
     else:
-        b.download_button("⤓ Download", data, file_name=export_filename(report, fmt, run_id), mime=FORMATS[fmt][0],
-                          key=f"dl_{fmt}", use_container_width=True)
+        b.download_button(
+            "⤓ Download",
+            data,
+            file_name=export_filename(report, fmt, run_id),
+            mime=FORMATS[fmt][0],
+            key=f"dl_{fmt}",
+            use_container_width=True,
+        )
+
 
 # ----- My Researches ---------------------------------------------------------------------------------
 def page_researches() -> None:
@@ -1321,39 +1700,64 @@ def page_researches() -> None:
     status = b.selectbox("Status", opts, index=opts.index(want) if want in opts else 0, label_visibility="collapsed")
     rows = filter_runs(runs_cache, query, status)
     body = "".join(run_row(r, tags=True) for r in rows[:100])
-    st.markdown(f"<div class='panel'><div class='ph'>{len(rows)} of {len(runs_cache)} researches</div>"
-                f"{body or '<div class=muted>No researches match.</div>'}</div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div class='panel'><div class='ph'>{len(rows)} of {len(runs_cache)} researches</div>"
+        f"{body or '<div class=muted>No researches match.</div>'}</div>",
+        unsafe_allow_html=True,
+    )
 
 
 # ----- Knowledge Base ------------------------------------------------------------------------------
 def page_knowledge() -> None:
     head("Knowledge Base", "Everything your researches produced: reports, claims, cited sources and uploaded files.")
     kb = knowledge(runs_cache)
-    cats = [("📝", "c1", "Research Reports", len(kb["reports"])), ("💡", "c2", "Claims", len(kb["claims"])),
-            ("🌐", "c5", "Web Sources", kb["web"]), ("📄", "c3", "Documents", kb["documents"]),
-            ("🖼️", "c4", "Images", kb["images"]), ("🎬", "c6", "Audio & Video", kb["videos"])]
-    cells = "".join(f"<div class='cap{' dis' if n is None else ''}'><div class='sq {c}' style='width:34px;height:34px'>{i}</div>"
-                    f"<div class='ct'>{e(t)}</div><div class='cs'>{'coming soon' if n is None else f'{n} items'}</div></div>"
-                    for i, c, t, n in cats)
+    cats = [
+        ("📝", "c1", "Research Reports", len(kb["reports"])),
+        ("💡", "c2", "Claims", len(kb["claims"])),
+        ("🌐", "c5", "Web Sources", kb["web"]),
+        ("📄", "c3", "Documents", kb["documents"]),
+        ("🖼️", "c4", "Images", kb["images"]),
+        ("🎬", "c6", "Audio & Video", kb["videos"]),
+    ]
+    cells = "".join(
+        f"<div class='cap{' dis' if n is None else ''}'><div class='sq {c}' style='width:34px;height:34px'>{i}</div>"
+        f"<div class='ct'>{e(t)}</div><div class='cs'>{'coming soon' if n is None else f'{n} items'}</div></div>"
+        for i, c, t, n in cats
+    )
     st.markdown(f"<div class='panel'><div class='ph'>Categories</div><div class='grid g6'>{cells}</div></div>", unsafe_allow_html=True)
-    st.markdown(f"<div class='panel'><div class='ph'>Fact check</div><div class='muted'>{e(verification_line(kb['verification']))}"
-                "</div></div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div class='panel'><div class='ph'>Fact check</div><div class='muted'>{e(verification_line(kb['verification']))}</div></div>",
+        unsafe_allow_html=True,
+    )
     t1, t2, t3, t4, t5 = st.tabs(["Reports", "Claims", "Files", "Memory", "Graph"])
     with t5:
         graph_tab()
     with t4:
         ms = memory_status(Path(Settings().memory_dir) / "vector_store")
-        st.markdown("<div class='panel'><div class='ph'>Long-term memory</div>" + "".join(
-            f"<div class='row'><div class='tx'><div class='tt'>{e(k)}</div></div><div class='rt'>{e(str(v))}</div></div>"
-            for k, v in [("Embeddings", ms["embedder"]), ("Memory reranker", ms["reranker"]), ("Vector store", ms["vector_store"]),
-                         ("Store path", sanitize_text(ms["path"], demo_mode=DEMO)), ("On disk", f"{ms['bytes_on_disk']:,} bytes"),
-                         ("Indexable items", f"{len(memory_items(runs_cache))} claims + sources"),
-                         ("Report RAG", rag_line(rag_service()))]) + "</div>",
-            unsafe_allow_html=True)
-        st.markdown("<div class='muted'>Memory is built automatically from saved reports — this panel is read-only "
-                    "status. To make the agent remember topics for future runs, use "
-                    f"<a target='_self' href='{link('settings', tab='profile')}'>Settings → Profile &amp; "
-                    "Preferences → Saved topics ↗</a>.</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='panel'><div class='ph'>Long-term memory</div>"
+            + "".join(
+                f"<div class='row'><div class='tx'><div class='tt'>{e(k)}</div></div><div class='rt'>{e(str(v))}</div></div>"
+                for k, v in [
+                    ("Embeddings", ms["embedder"]),
+                    ("Memory reranker", ms["reranker"]),
+                    ("Vector store", ms["vector_store"]),
+                    ("Store path", sanitize_text(ms["path"], demo_mode=DEMO)),
+                    ("On disk", f"{ms['bytes_on_disk']:,} bytes"),
+                    ("Indexable items", f"{len(memory_items(runs_cache))} claims + sources"),
+                    ("Report RAG", rag_line(rag_service())),
+                ]
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            "<div class='muted'>Memory is built automatically from saved reports — this panel is read-only "
+            "status. To make the agent remember topics for future runs, use "
+            f"<a target='_self' href='{link('settings', tab='profile')}'>Settings → Profile &amp; "
+            "Preferences → Saved topics ↗</a>.</div>",
+            unsafe_allow_html=True,
+        )
         q = st.text_input("Search memory", placeholder="Search claims and sources across all saved researches")
         if q:
             hits = rag_search(rag_service(), runs_cache, q) or memory_search(runs_cache, q, vector_dir=Path(ms["path"]))
@@ -1361,36 +1765,70 @@ def page_knowledge() -> None:
 
             def _row(h: dict[str, Any]) -> str:
                 icon = {"claim": ("c2", "💡"), "source": ("c1", "🌐")}.get(h["kind"], ("c5", "◈"))
-                inner = (f"<div class='sq {icon[0]}'>{icon[1]}</div><div class='tx'><div class='tt' style='white-space:normal'>"
-                         f"{e(h['text'])}</div><div class='ts'>{e(h['title'])}</div></div><div class='rt'>{h['score']:.2f}</div>")
+                inner = (
+                    f"<div class='sq {icon[0]}'>{icon[1]}</div><div class='tx'><div class='tt' style='white-space:normal'>"
+                    f"{e(h['text'])}</div><div class='ts'>{e(h['title'])}</div></div><div class='rt'>{h['score']:.2f}</div>"
+                )
                 if h.get("run_id"):
                     return f"<a class='row' target='_self' href='{link('researches', run=str(h['run_id']), view='report')}'>{inner}</a>"
                 return f"<div class='row'>{inner}</div>"
 
-            st.markdown("<div class='panel'>" + ("".join(_row(h) for h in hits) or "<div class='muted'>No matching memory.</div>") + "</div>",
-                unsafe_allow_html=True)
+            st.markdown(
+                "<div class='panel'>" + ("".join(_row(h) for h in hits) or "<div class='muted'>No matching memory.</div>") + "</div>",
+                unsafe_allow_html=True,
+            )
     with t1:
-        st.markdown("<div class='panel'>" + ("".join(
-            f"<a class='row' target='_self' href='{link('researches', run=str(r['run_id']), view='report')}'><div class='sq c1'>📝</div>"
-            f"<div class='tx'><div class='tt'>{e(r['title'])}</div><div class='ts'>{r['claims']} claims · {r['citations']} citations"
-            + (f" · fact check {r['verification']['score']:.0%} {e(r['verification']['label'])}"
-               if r.get('verification') and r['verification']['score'] is not None else "")
-            + "</div></div>"
-            f"<div class='rt'>{e(local_time(r['when']))}</div></a>" for r in kb["reports"])
-            or "<div class='muted'>No reports yet.</div>") + "</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='panel'>"
+            + (
+                "".join(
+                    f"<a class='row' target='_self' href='{link('researches', run=str(r['run_id']), view='report')}'><div class='sq c1'>📝</div>"
+                    f"<div class='tx'><div class='tt'>{e(r['title'])}</div><div class='ts'>{r['claims']} claims · {r['citations']} citations"
+                    + (
+                        f" · fact check {r['verification']['score']:.0%} {e(r['verification']['label'])}"
+                        if r.get("verification") and r["verification"]["score"] is not None
+                        else ""
+                    )
+                    + "</div></div>"
+                    f"<div class='rt'>{e(local_time(r['when']))}</div></a>"
+                    for r in kb["reports"]
+                )
+                or "<div class='muted'>No reports yet.</div>"
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
     with t2:
-        st.markdown("<div class='panel'>" + ("".join(
-            f"<div class='row'><div class='sq c2'>💡</div><div class='tx'><div class='ts' style='white-space:normal;color:#3b2a20;font-size:.84rem'>"
-            f"{e(c['text'])}</div></div><div class='rt'>"
-            + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>") + "</div></div>"
-            for c in kb["claims"][:60]) or "<div class='muted'>No claims yet.</div>") + "</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='panel'>"
+            + (
+                "".join(
+                    f"<div class='row'><div class='sq c2'>💡</div><div class='tx'><div class='ts' style='white-space:normal;color:#3b2a20;font-size:.84rem'>"
+                    f"{e(c['text'])}</div></div><div class='rt'>"
+                    + (conf_badge(c) if c.get("label") else f"<span class='badge b-ok'>{e(c['confidence'])}</span>")
+                    + "</div></div>"
+                    for c in kb["claims"][:60]
+                )
+                or "<div class='muted'>No claims yet.</div>"
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
     with t3:
-        st.markdown("<div class='panel'>" + ("".join(
-            f"<div class='row'><div class='sq {'c3' if f['kind'] == 'pdf' else 'c4'}'>{'📄' if f['kind'] == 'pdf' else '🖼️'}</div>"
-            f"<div class='tx'><div class='tt'>{e(f['name'])}</div><div class='ts'>run {e(str(f['run_id'])[:8])}</div></div>"
-            f"<div class='rt'>{e(local_time(f['when']))}</div></div>" for f in kb["files"])
-            or "<div class='muted'>No uploaded files yet. Attach a PDF or image on New Research.</div>") + "</div>",
-            unsafe_allow_html=True)
+        st.markdown(
+            "<div class='panel'>"
+            + (
+                "".join(
+                    f"<div class='row'><div class='sq {'c3' if f['kind'] == 'pdf' else 'c4'}'>{'📄' if f['kind'] == 'pdf' else '🖼️'}</div>"
+                    f"<div class='tx'><div class='tt'>{e(f['name'])}</div><div class='ts'>run {e(str(f['run_id'])[:8])}</div></div>"
+                    f"<div class='rt'>{e(local_time(f['when']))}</div></div>"
+                    for f in kb["files"]
+                )
+                or "<div class='muted'>No uploaded files yet. Attach a PDF or image on New Research.</div>"
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
 
 
 def graph_tab() -> None:
@@ -1399,8 +1837,10 @@ def graph_tab() -> None:
 
     graph = knowledge_graph(runs_cache)
     c = graph.counts()
-    st.caption(f"{c['report']} reports · {c['claim']} claims · {c['source']} sources · {c['domain']} domains · "
-               f"{c['entity']} entities · {c['edges']} links. Claims link to the sources that support them; sources link to their site.")
+    st.caption(
+        f"{c['report']} reports · {c['claim']} claims · {c['source']} sources · {c['domain']} domains · "
+        f"{c['entity']} entities · {c['edges']} links. Claims link to the sources that support them; sources link to their site."
+    )
     if not graph.nodes:
         st.markdown("<div class='muted'>No reports yet. Finished researches appear here as a graph.</div>", unsafe_allow_html=True)
         return
@@ -1411,15 +1851,23 @@ def graph_tab() -> None:
 
         entities = entity_graph(runs_cache)
         ec = entities.counts
-        st.caption(f"{ec['entities']} entities · {ec['edges']} co-occurrence links across {ec['chunks']} chunks. "
-                   "Retrieval boosts chunks that mention a query entity or its one-hop neighbours.")
+        st.caption(
+            f"{ec['entities']} entities · {ec['edges']} co-occurrence links across {ec['chunks']} chunks. "
+            "Retrieval boosts chunks that mention a query entity or its one-hop neighbours."
+        )
         if ec["entities"]:
             st.graphviz_chart(entity_dot(entities, max_nodes=min(limit, 120)), width="stretch")
     tops = top_sources(graph)
     if tops:
-        st.markdown("<div class='panel'><div class='ph'>Most supporting sources</div>" + "".join(
-            f"<div class='row'><div class='tx'><div class='tt'>{e(t)}</div></div><div class='rt'>{n} claims</div></div>"
-            for t, n in tops) + "</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='panel'><div class='ph'>Most supporting sources</div>"
+            + "".join(
+                f"<div class='row'><div class='tx'><div class='tt'>{e(t)}</div></div><div class='rt'>{n} claims</div></div>"
+                for t, n in tops
+            )
+            + "</div>",
+            unsafe_allow_html=True,
+        )
     row = next(r for r in backend_status() if r["name"].startswith("Knowledge graph"))
     if row["state"] == "off":
         st.caption("Neo4j sync: not configured (the graph above is built locally).")
@@ -1442,36 +1890,65 @@ def page_sources() -> None:
     mode = effective_mode()
     providers = source_catalog(s, mode)
     badges = {"Active": "b-ok", "Disabled": "b-off", "Live mode": "b-off"}
-    cells = "".join(f"<div class='cap{' dis' if p['state'] == 'Disabled' else ''}'><div class='sq {p['cls']}' style='width:34px;height:34px'>"
-                    f"{p['icon']}</div><div class='ct'>{e(p['name'])}</div><div class='cs'>{e(p['detail'])}<br>"
-                    f"<span class='badge {badges.get(p['state'], 'b-off')}'>{e(p['state'])}</span></div></div>" for p in providers)
+    cells = "".join(
+        f"<div class='cap{' dis' if p['state'] == 'Disabled' else ''}'><div class='sq {p['cls']}' style='width:34px;height:34px'>"
+        f"{p['icon']}</div><div class='ct'>{e(p['name'])}</div><div class='cs'>{e(p['detail'])}<br>"
+        f"<span class='badge {badges.get(p['state'], 'b-off')}'>{e(p['state'])}</span></div></div>"
+        for p in providers
+    )
     st.markdown(f"<div class='panel'><div class='ph'>Source types</div><div class='grid g6'>{cells}</div></div>", unsafe_allow_html=True)
     left, right = st.columns([1.6, 1], gap="medium")
     with left:
         k = st.radio("Type", SOURCE_FILTERS, horizontal=True, label_visibility="collapsed")
         show = [r for r in rows if k == "All Sources" or source_kind(r) == k]
-        body = "".join(f"<div class='row'><div class='sq {KIND_ICONS.get(source_kind(r), KIND_ICONS['Other'])[1]}'>"
-                       f"{KIND_ICONS.get(source_kind(r), KIND_ICONS['Other'])[0]}</div>"
-                       f"<div class='tx'><div class='tt' title='{e(str(r['title']))}'>"
-                       + (f"<a href='{e(str(r['url']))}' target='_blank' style='color:#3b2a20'>{e(str(r['title']))}</a>" if r.get('url') else e(str(r['title'])))
-                       + f"</div><div class='ts'>{e(source_kind(r))} · {e(r['domain'])} {cred_badge(r.get('credibility'))}</div></div><div class='rt'>used in {len(r['runs'])} run(s)"
-                       + (f"<br><span title='claims citing this source: supported / partial / unsupported / contradicted'>"
-                          f"{e(verdict_label(r.get('verdicts')))}</span>" if verdict_label(r.get('verdicts')) else "")
-                       + "</div></div>"
-                       for r in show[:80])
-        st.markdown(f"<div class='panel'><div class='ph'>Fact check</div><div class='muted'>"
-                    f"{e(verification_line(knowledge(runs_cache)['verification']))}</div></div>", unsafe_allow_html=True)
-        st.markdown(f"<div class='panel'><div class='ph'>Cited sources ({len(show)})</div>"
-                    f"{body or '<div class=muted>No cited sources yet. Live runs cite real web pages, papers, videos, discussions and images.</div>'}</div>", unsafe_allow_html=True)
+        body = "".join(
+            f"<div class='row'><div class='sq {KIND_ICONS.get(source_kind(r), KIND_ICONS['Other'])[1]}'>"
+            f"{KIND_ICONS.get(source_kind(r), KIND_ICONS['Other'])[0]}</div>"
+            f"<div class='tx'><div class='tt' title='{e(str(r['title']))}'>"
+            + (
+                f"<a href='{e(str(r['url']))}' target='_blank' style='color:#3b2a20'>{e(str(r['title']))}</a>"
+                if r.get("url")
+                else e(str(r["title"]))
+            )
+            + f"</div><div class='ts'>{e(source_kind(r))} · {e(r['domain'])} {cred_badge(r.get('credibility'))}</div></div><div class='rt'>used in {len(r['runs'])} run(s)"
+            + (
+                f"<br><span title='claims citing this source: supported / partial / unsupported / contradicted'>"
+                f"{e(verdict_label(r.get('verdicts')))}</span>"
+                if verdict_label(r.get("verdicts"))
+                else ""
+            )
+            + "</div></div>"
+            for r in show[:80]
+        )
+        st.markdown(
+            f"<div class='panel'><div class='ph'>Fact check</div><div class='muted'>"
+            f"{e(verification_line(knowledge(runs_cache)['verification']))}</div></div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f"<div class='panel'><div class='ph'>Cited sources ({len(show)})</div>"
+            f"{body or '<div class=muted>No cited sources yet. Live runs cite real web pages, papers, videos, discussions and images.</div>'}</div>",
+            unsafe_allow_html=True,
+        )
     with right:
-        kv = [("Default search engine", {"auto": "Auto (Tavily → DuckDuckGo)", "duckduckgo": "DuckDuckGo", "tavily": "Tavily"}[s.search_provider]),
-              ("Search results per task", str(s.live_max_search_results)),
-              ("Public source tools", ", ".join(s.enabled_source_tools()) or "none"), ("Pages fetched per task", str(s.live_max_fetch_pages)),
-              ("File upload limit", "20 MB · up to 5 files"), ("Supported file types", "PDF, DOCX, PPTX, TXT, MD, PNG, JPG, WEBP, GIF"),
-              ("Credibility scoring", "domain heuristic (gov/edu/journals high, blogs low)")]
-        st.markdown("<div class='panel'><div class='ph'>Source Settings</div>" + "".join(
-            f"<div class='kv'><span>{e(a)}</span><span title='{e(b)}'>{e(b)}</span></div>" for a, b in kv)
-            + "<div class='muted' style='margin-top:8px'>Change these in .env (DEEP_RESEARCH_*).</div></div>", unsafe_allow_html=True)
+        kv = [
+            (
+                "Default search engine",
+                {"auto": "Auto (Tavily → DuckDuckGo)", "duckduckgo": "DuckDuckGo", "tavily": "Tavily"}[s.search_provider],
+            ),
+            ("Search results per task", str(s.live_max_search_results)),
+            ("Public source tools", ", ".join(s.enabled_source_tools()) or "none"),
+            ("Pages fetched per task", str(s.live_max_fetch_pages)),
+            ("File upload limit", "20 MB · up to 5 files"),
+            ("Supported file types", "PDF, DOCX, PPTX, TXT, MD, PNG, JPG, WEBP, GIF"),
+            ("Credibility scoring", "domain heuristic (gov/edu/journals high, blogs low)"),
+        ]
+        st.markdown(
+            "<div class='panel'><div class='ph'>Source Settings</div>"
+            + "".join(f"<div class='kv'><span>{e(a)}</span><span title='{e(b)}'>{e(b)}</span></div>" for a, b in kv)
+            + "<div class='muted' style='margin-top:8px'>Change these in .env (DEEP_RESEARCH_*).</div></div>",
+            unsafe_allow_html=True,
+        )
         clipped_panel()
 
 
@@ -1484,12 +1961,16 @@ def clipped_panel() -> None:
     if items is None:
         body = "<div class='muted'>Clipped pages are unavailable right now.</div>"
     else:
-        body = "".join(
-            f"<div class='row'><div class='sq c5'>📎</div><div class='tx'><div class='tt'>"
-            f"<a href='{e(c['url'])}' target='_blank' style='color:#3b2a20'>{e(c.get('title') or c['url'])}</a></div>"
-            f"<div class='ts' style='white-space:normal'>{e(str(c.get('selection') or '')[:200])}</div></div>"
-            f"<div class='rt'>{e(local_time(c.get('created_at')))}</div></div>" for c in items[:20]
-        ) or "<div class='muted'>Nothing clipped yet. Use the browser extension (extensions/agentic-deep-research-chrome) to send a page here.</div>"
+        body = (
+            "".join(
+                f"<div class='row'><div class='sq c5'>📎</div><div class='tx'><div class='tt'>"
+                f"<a href='{e(c['url'])}' target='_blank' style='color:#3b2a20'>{e(c.get('title') or c['url'])}</a></div>"
+                f"<div class='ts' style='white-space:normal'>{e(str(c.get('selection') or '')[:200])}</div></div>"
+                f"<div class='rt'>{e(local_time(c.get('created_at')))}</div></div>"
+                for c in items[:20]
+            )
+            or "<div class='muted'>Nothing clipped yet. Use the browser extension (extensions/agentic-deep-research-chrome) to send a page here.</div>"
+        )
     st.markdown(f"<div class='panel'><div class='ph'>Clipped from browser</div>{body}</div>", unsafe_allow_html=True)
 
 
@@ -1506,19 +1987,30 @@ def page_tools() -> None:
         for t in tool_catalog(Settings(), keys, mode, prefs.load().get("enabled_tools") or None):
             a, b, c = st.columns([0.5, 4, 1.4], vertical_alignment="center")
             a.markdown(f"<div class='sq c1' style='width:36px;height:36px'>{t['icon']}</div>", unsafe_allow_html=True)
-            b.markdown(f"<div style='min-width:0'><b>{e(t['name'])}</b><div class='muted ellipsis' title='{e(t['detail'])}'>"
-                       f"{e(t['detail'])}</div></div>", unsafe_allow_html=True)
+            b.markdown(
+                f"<div style='min-width:0'><b>{e(t['name'])}</b><div class='muted ellipsis' title='{e(t['detail'])}'>"
+                f"{e(t['detail'])}</div></div>",
+                unsafe_allow_html=True,
+            )
             c.toggle(t["state"].title(), value=t["state"] == "on", disabled=True, key=f"tool{t['name']}")
-        st.markdown("<div class='muted'>Web tools switch on with live mode (Settings → Research). "
-                    "Academic, YouTube, Reddit and image search run in live mode when the planner routes a task to them "
-                    "(DEEP_RESEARCH_LIVE_SOURCE_TOOLS). Coming-soon tools are not faked.</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='muted'>Web tools switch on with live mode (Settings → Research). "
+            "Academic, YouTube, Reddit and image search run in live mode when the planner routes a task to them "
+            "(DEEP_RESEARCH_LIVE_SOURCE_TOOLS). Coming-soon tools are not faked.</div>",
+            unsafe_allow_html=True,
+        )
     with right, st.container(border=True):
         st.markdown("<div class='ph'>Provider Health</div>", unsafe_allow_html=True)
         rows = provider_health(Settings(), keys, ok)
-        st.markdown("".join(
-            f"<div class='row'><div class='tx'><div class='tt'>{e(r['name'])}</div><div class='ts' title='{e(r['detail'])}'>{e(r['detail'])}</div></div>"
-            f"<div class='rt'><span class='badge {'b-ok' if r['state'] == 'ok' else 'b-off' if r['state'] == 'off' else 'b-bad'}'>"
-            f"{e(r['state'])}</span></div></div>" for r in rows), unsafe_allow_html=True)
+        st.markdown(
+            "".join(
+                f"<div class='row'><div class='tx'><div class='tt'>{e(r['name'])}</div><div class='ts' title='{e(r['detail'])}'>{e(r['detail'])}</div></div>"
+                f"<div class='rt'><span class='badge {'b-ok' if r['state'] == 'ok' else 'b-off' if r['state'] == 'off' else 'b-bad'}'>"
+                f"{e(r['state'])}</span></div></div>"
+                for r in rows
+            ),
+            unsafe_allow_html=True,
+        )
     with right, st.container(border=True):
         scale_backends_panel()
 
@@ -1530,23 +2022,35 @@ def _backend_rows() -> list[dict[str, Any]]:
     return backend_status(probe=True)
 
 
-BACKEND_BADGE = {"ok": ("b-ok", "connected"), "configured": ("b-ok", "configured"), "off": ("b-off", "not configured"),
-                 "missing-dependency": ("b-bad", "unavailable"), "unreachable": ("b-bad", "unreachable"),
-                 "invalid": ("b-bad", "invalid config")}
+BACKEND_BADGE = {
+    "ok": ("b-ok", "connected"),
+    "configured": ("b-ok", "configured"),
+    "off": ("b-off", "not configured"),
+    "missing-dependency": ("b-bad", "unavailable"),
+    "unreachable": ("b-bad", "unreachable"),
+    "invalid": ("b-bad", "invalid config"),
+}
 
 
 def scale_backends_panel() -> None:
     """Optional scale backends (queue, database, object storage, tracing, A/B, graph). Real probes, cached 60 s."""
     st.markdown("<div class='ph'>Scale backends <span class='muted'>all optional</span></div>", unsafe_allow_html=True)
     rows = _backend_rows()
-    st.markdown("".join(
-        f"<div class='row'><div class='tx'><div class='tt'>{e(r['name'])}</div><div class='ts' title='{e(r['detail'])}'>"
-        f"{e(r['detail'])}</div></div><div class='rt'><span class='badge {BACKEND_BADGE.get(r['state'], ('b-bad', ''))[0]}'>"
-        f"{e(BACKEND_BADGE.get(r['state'], ('', r['state']))[1])}</span></div></div>" for r in rows), unsafe_allow_html=True)
+    st.markdown(
+        "".join(
+            f"<div class='row'><div class='tx'><div class='tt'>{e(r['name'])}</div><div class='ts' title='{e(r['detail'])}'>"
+            f"{e(r['detail'])}</div></div><div class='rt'><span class='badge {BACKEND_BADGE.get(r['state'], ('b-bad', ''))[0]}'>"
+            f"{e(BACKEND_BADGE.get(r['state'], ('', r['state']))[1])}</span></div></div>"
+            for r in rows
+        ),
+        unsafe_allow_html=True,
+    )
     down = [r["name"] for r in rows if r["state"] in ("missing-dependency", "unreachable", "invalid")]
     if rows and rows[0]["name"].startswith("Job queue") and rows[0]["state"] in ("missing-dependency", "unreachable"):
-        st.info("Job queue fallback active: new runs execute in-process in the control API until the queue is "
-                "reachable again (each run's log notes the fallback).")
+        st.info(
+            "Job queue fallback active: new runs execute in-process in the control API until the queue is "
+            "reachable again (each run's log notes the fallback)."
+        )
     if down:
         st.warning("Unavailable: " + ", ".join(down) + ". Fix the setting, or unset it to use the built-in default (see docs/SCALE.md).")
     if st.button("Re-check backends", key="recheck_backends", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
@@ -1567,16 +2071,34 @@ def profile_form() -> None:
     preferred = a.multiselect("Preferred sources (always consulted)", tools, p.preferred_sources, format_func=lambda t: label[t])
     blocked = b.multiselect("Blocked sources (never used)", tools, p.blocked_sources, format_func=lambda t: label[t])
     domains = st.text_input("Blocked domains (comma separated)", ", ".join(p.blocked_domains), placeholder="example.com, spam.net")
-    depth = st.radio("Default depth", list(DEPTHS), index=list(DEPTHS).index(p.default_depth), horizontal=True,
-                     format_func=lambda d: f"{d.title()} ({DEPTHS[d][0]} iteration{'s' if DEPTHS[d][0] > 1 else ''}, "
-                                           f"{DEPTHS[d][1]} results)")
-    st.markdown("<div class='muted'>Applied by the planner to every new run: blocked sources are disabled, a preferred "
-                "source is always planned, blocked domains are dropped from results.</div>", unsafe_allow_html=True)
-    if st.button("Save profile", type="primary", key="saveprofile",
-                 disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
-        act(lambda: save_profile(assistant(), UserProfile.model_validate(dict(
-            display_name=name, saved_topics=[x for x in topics.splitlines() if x.strip()], preferred_sources=preferred,
-            blocked_sources=blocked, blocked_domains=[d for d in domains.split(",") if d.strip()], default_depth=depth))))
+    depth = st.radio(
+        "Default depth",
+        list(DEPTHS),
+        index=list(DEPTHS).index(p.default_depth),
+        horizontal=True,
+        format_func=lambda d: f"{d.title()} ({DEPTHS[d][0]} iteration{'s' if DEPTHS[d][0] > 1 else ''}, {DEPTHS[d][1]} results)",
+    )
+    st.markdown(
+        "<div class='muted'>Applied by the planner to every new run: blocked sources are disabled, a preferred "
+        "source is always planned, blocked domains are dropped from results.</div>",
+        unsafe_allow_html=True,
+    )
+    if st.button("Save profile", type="primary", key="saveprofile", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+        act(
+            lambda: save_profile(
+                assistant(),
+                UserProfile.model_validate(
+                    dict(
+                        display_name=name,
+                        saved_topics=[x for x in topics.splitlines() if x.strip()],
+                        preferred_sources=preferred,
+                        blocked_sources=blocked,
+                        blocked_domains=[d for d in domains.split(",") if d.strip()],
+                        default_depth=depth,
+                    )
+                ),
+            )
+        )
 
 
 def _bench_value(row: BenchmarkRow) -> str:
@@ -1613,7 +2135,8 @@ def _render_trust(run: dict[str, Any] | None, *, key_prefix: str) -> None:
     """Trust panels for one run. The claim picker only changes which recorded claim is shown."""
 
     bundle = trust_bundle(
-        run, _runs_for_totals(run),
+        run,
+        _runs_for_totals(run),
         health=read_system_health(),
         test_counts=load_test_counts(default_test_counts_path(ROOT)),
     )
@@ -1623,12 +2146,14 @@ def _render_trust(run: dict[str, Any] | None, *, key_prefix: str) -> None:
     items = [item for item in raw_items if isinstance(item, dict)] if isinstance(raw_items, list) else []
     index = 0
     if items:
-        index = int(st.selectbox(
-            "Claim",
-            list(range(len(items))),
-            format_func=lambda i: str(items[i].get("picker") or "claim"),
-            key=f"{key_prefix}_claim",
-        ))
+        index = int(
+            st.selectbox(
+                "Claim",
+                list(range(len(items))),
+                format_func=lambda i: str(items[i].get("picker") or "claim"),
+                key=f"{key_prefix}_claim",
+            )
+        )
     st.markdown(render_trust_html(bundle, claim_index=index), unsafe_allow_html=True)
 
 
@@ -1646,15 +2171,20 @@ def _selected_trust_run() -> dict[str, Any] | None:
 
 def page_trust() -> None:
     head("Trust", "Why a saved report can be trusted, and how this process is configured. Nothing here is invented.")
-    st.caption("Publication, claims, timeline, cost, freshness and contradictions come from the selected run. "
-               "System health is read from settings. Test counts come from a generated file. "
-               "A missing figure stays 'not available'.")
+    st.caption(
+        "Publication, claims, timeline, cost, freshness and contradictions come from the selected run. "
+        "System health is read from settings. Test counts come from a generated file. "
+        "A missing figure stays 'not available'."
+    )
     _render_trust(_selected_trust_run(), key_prefix="trust_page")
 
 
 def page_benchmarks() -> None:
     """Read-only view of every committed benchmark result file."""
-    head("Benchmarks", "Measured results committed under docs/benchmarks/results/. Read-only: this page never runs a benchmark or calls a database.")
+    head(
+        "Benchmarks",
+        "Measured results committed under docs/benchmarks/results/. Read-only: this page never runs a benchmark or calls a database.",
+    )
     st.caption("Synthetic fixtures, local laptop measurements; not production or real-world accuracy claims. Details: docs/benchmarks/*.md")
     data = load_benchmarks()
     for message in data.errors:
@@ -1676,8 +2206,13 @@ def page_benchmarks() -> None:
         )
 
 
-SETTINGS_TABS = {"general": "General", "research": "Research", "profile": "Profile & Preferences",
-                 "reminders": "Reminders", "account": "Account"}
+SETTINGS_TABS = {
+    "general": "General",
+    "research": "Research",
+    "profile": "Profile & Preferences",
+    "reminders": "Reminders",
+    "account": "Account",
+}
 
 
 def settings_default_tab(tab: str | None) -> str | None:
@@ -1700,13 +2235,19 @@ def page_settings() -> None:
 
         zones = sorted(available_timezones())
         saved_zone = str(p.get("display_tz") or "Asia/Kolkata")
-        zone = b.selectbox("Time zone", zones,
-                           index=zones.index(saved_zone) if saved_zone in zones else zones.index("Asia/Kolkata"),
-                           help="Used for every timestamp shown in the dashboard.")
-        mode = a.selectbox("Default research mode", ["offline", "live"],
-                           index=["offline", "live"].index(p["default_mode"]),
-                           format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)",
-                           help="Offline = synthetic demo data; live = real web search.")
+        zone = b.selectbox(
+            "Time zone",
+            zones,
+            index=zones.index(saved_zone) if saved_zone in zones else zones.index("Asia/Kolkata"),
+            help="Used for every timestamp shown in the dashboard.",
+        )
+        mode = a.selectbox(
+            "Default research mode",
+            ["offline", "live"],
+            index=["offline", "live"].index(p["default_mode"]),
+            format_func=lambda m: "Live (free web + models)" if m == "live" else "Offline demo (no network)",
+            help="Offline = synthetic demo data; live = real web search.",
+        )
         lim = b.number_input("Items in Recent Researches", 3, 15, int(p["list_limit"]))
         st.markdown("<div class='ph' style='margin-top:10px'>Enabled source tools</div>", unsafe_allow_html=True)
         saved_tools = p.get("enabled_tools") or [tool_id for tool_id, *_ in SOURCE_TOOL_ROWS]
@@ -1716,8 +2257,11 @@ def page_settings() -> None:
             if tool_cols[index % 2].checkbox(f"{icon} {name}", value=tool_id in saved_tools, key=f"tool_{tool_id}"):
                 chosen_tools.append(tool_id)
         if st.button("Save Changes", type="primary", key="savegen"):
-            act(lambda: prefs.save(default_mode=mode, list_limit=int(lim), theme=theme,
-                                   display_tz=zone, enabled_tools=chosen_tools, demo_mode=False))
+            act(
+                lambda: prefs.save(
+                    default_mode=mode, list_limit=int(lim), theme=theme, display_tz=zone, enabled_tools=chosen_tools, demo_mode=False
+                )
+            )
     with t[1]:
         a, b = st.columns(2, gap="medium")
         with a, st.container(border=True):
@@ -1725,30 +2269,50 @@ def page_settings() -> None:
             if ok:
                 cur = client().settings()
                 am = st.toggle(STEP_LABEL, value=cur.get("approval_mode", False), help=STEP_HELP, key="set_step_approval")
-                st.markdown("<div class='muted'>Default for new runs (saved, survives restarts). New Research can "
-                            "change it for a single run.</div>", unsafe_allow_html=True)
-                lo = st.toggle("Auto-approve low-risk steps", value=cur.get("auto_approve_low_risk", False),
-                               disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
-                st.markdown("<div class='note'>Auto-approved: planning, analysis, evaluation and reporting. "
-                            "Research tasks (they fetch external web pages) and high-risk or unknown steps "
-                            "always wait for a human.</div>", unsafe_allow_html=True)
+                st.markdown(
+                    "<div class='muted'>Default for new runs (saved, survives restarts). New Research can "
+                    "change it for a single run.</div>",
+                    unsafe_allow_html=True,
+                )
+                lo = st.toggle(
+                    "Auto-approve low-risk steps",
+                    value=cur.get("auto_approve_low_risk", False),
+                    disabled=DEMO,
+                    help=DEMO_LOCK_HELP if DEMO else None,
+                )
+                st.markdown(
+                    "<div class='note'>Auto-approved: planning, analysis, evaluation and reporting. "
+                    "Research tasks (they fetch external web pages) and high-risk or unknown steps "
+                    "always wait for a human.</div>",
+                    unsafe_allow_html=True,
+                )
                 if st.button("Save policy", type="primary", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda: client().update_settings(approval_mode=am, auto_approve_low_risk=lo))
             else:
                 st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
         with b, st.container(border=True):
             st.markdown("<div class='ph'>Engine limits</div>", unsafe_allow_html=True)
-            kv = [("Search provider", s.search_provider), ("Agent mode", s.agent_mode), ("Text model", s.openrouter_model),
-                  ("Vision model", s.openrouter_vision_model), ("Max iterations", str(s.max_research_iterations)),
-                  ("Tool / model calls", f"{s.max_tool_calls_total} / {s.max_model_calls_total}"),
-                  ("Time limit", f"{int(s.max_research_time_seconds)} s")]
-            st.markdown("".join(f"<div class='kv'><span>{e(x)}</span><span title='{e(y)}'>{e(y)}</span></div>" for x, y in kv)
-                        + "<div class='muted' style='margin-top:8px'>Change these in .env (DEEP_RESEARCH_*).</div>", unsafe_allow_html=True)
+            kv = [
+                ("Search provider", s.search_provider),
+                ("Agent mode", s.agent_mode),
+                ("Text model", s.openrouter_model),
+                ("Vision model", s.openrouter_vision_model),
+                ("Max iterations", str(s.max_research_iterations)),
+                ("Tool / model calls", f"{s.max_tool_calls_total} / {s.max_model_calls_total}"),
+                ("Time limit", f"{int(s.max_research_time_seconds)} s"),
+            ]
+            st.markdown(
+                "".join(f"<div class='kv'><span>{e(x)}</span><span title='{e(y)}'>{e(y)}</span></div>" for x, y in kv)
+                + "<div class='muted' style='margin-top:8px'>Change these in .env (DEEP_RESEARCH_*).</div>",
+                unsafe_allow_html=True,
+            )
     with t[2], st.container(border=True):
         profile_form()
     with t[3], st.container(border=True):
-        st.markdown("<div class='ph'>Reminders</div><div class='muted'>Local only: shown on the Dashboard, never sent "
-                    "by email or push.</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='ph'>Reminders</div><div class='muted'>Local only: shown on the Dashboard, never sent by email or push.</div>",
+            unsafe_allow_html=True,
+        )
         reminder_rows(notes.list_reminders())
         reminder_form(None)
     with t[4], st.container(border=True):
@@ -1757,28 +2321,42 @@ def page_settings() -> None:
             st.warning("Control API is offline.")
             return
         keys = client().keys().get("keys", {})
-        st.markdown("".join(
-            f"<div class='kv'><span>{e(n)}</span><span><span class='badge {'b-ok' if i.get('configured') else 'b-off'}'>"
-            f"{e(i.get('masked') or 'not set')}</span></span></div>" for n, i in keys.items()), unsafe_allow_html=True)
+        st.markdown(
+            "".join(
+                f"<div class='kv'><span>{e(n)}</span><span><span class='badge {'b-ok' if i.get('configured') else 'b-off'}'>"
+                f"{e(i.get('masked') or 'not set')}</span></span></div>"
+                for n, i in keys.items()
+            ),
+            unsafe_allow_html=True,
+        )
         st.write("")
         a, b = st.columns([1, 2])
         name = a.selectbox("Key to update", list(keys))
-        value = b.text_input("New value", type="password", placeholder="paste the key, it is never shown again",
-                             disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None)
+        value = b.text_input(
+            "New value",
+            type="password",
+            placeholder="paste the key, it is never shown again",
+            disabled=DEMO,
+            help=DEMO_LOCK_HELP if DEMO else None,
+        )
         if st.button("Save key", type="primary", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda: client().set_key(name, value))
-        st.markdown("<div class='muted'>Saved to the local key store (file mode 0600). New keys apply on the next run.</div>",
-                    unsafe_allow_html=True)
+        st.markdown(
+            "<div class='muted'>Saved to the local key store (file mode 0600). New keys apply on the next run.</div>",
+            unsafe_allow_html=True,
+        )
 
 
-LOADER_HTML = ("<style>@keyframes adr-spin{to{transform:rotate(360deg)}}"
-               ".adr-loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;"
-               "z-index:9999;pointer-events:none}"
-               ".adr-loader .ring{width:64px;height:64px;border:6px solid rgba(194,89,58,.18);border-top-color:#c2593a;"
-               "border-radius:50%;animation:adr-spin .9s linear infinite}"
-               ".adr-loader .lt{margin-top:14px;color:#5c4636;font-size:1.05rem}"
-               "[data-testid='stStatusWidget']{visibility:hidden}</style>"
-               "<div class='adr-loader'><div class='ring'></div><div class='lt'>Loading…</div></div>")
+LOADER_HTML = (
+    "<style>@keyframes adr-spin{to{transform:rotate(360deg)}}"
+    ".adr-loader{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;"
+    "z-index:9999;pointer-events:none}"
+    ".adr-loader .ring{width:64px;height:64px;border:6px solid rgba(194,89,58,.18);border-top-color:#c2593a;"
+    "border-radius:50%;animation:adr-spin .9s linear infinite}"
+    ".adr-loader .lt{margin-top:14px;color:#5c4636;font-size:1.05rem}"
+    "[data-testid='stStatusWidget']{visibility:hidden}</style>"
+    "<div class='adr-loader'><div class='ring'></div><div class='lt'>Loading…</div></div>"
+)
 
 view, rid = Q.get("view"), Q.get("run")
 _loader = st.empty()
@@ -1787,8 +2365,17 @@ try:
     if view in ("live", "report") and rid:
         (live_view if view == "live" else report_view)(rid)
     else:
-        {"dashboard": page_dashboard, "new": page_new, "researches": page_researches,
-         "knowledge": page_knowledge, "sources": page_sources, "tools": page_tools, "learning": page_learning,
-         "benchmarks": page_benchmarks, "trust": page_trust, "settings": page_settings}[page]()
+        {
+            "dashboard": page_dashboard,
+            "new": page_new,
+            "researches": page_researches,
+            "knowledge": page_knowledge,
+            "sources": page_sources,
+            "tools": page_tools,
+            "learning": page_learning,
+            "benchmarks": page_benchmarks,
+            "trust": page_trust,
+            "settings": page_settings,
+        }[page]()
 finally:
     _loader.empty()

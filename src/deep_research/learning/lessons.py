@@ -32,8 +32,10 @@ from deep_research.persistence.pg_store import (
 
 MAX_LESSON_CHARS = 220
 _WORD = re.compile(r"[a-z0-9]+")
-_STOP = frozenset("a an the and or of for to in on with is are be by at as from this that it its use when "
-                  "prefer avoid more less run runs query queries".split())
+_STOP = frozenset(
+    "a an the and or of for to in on with is are be by at as from this that it its use when "
+    "prefer avoid more less run runs query queries".split()
+)
 _PII = (
     re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"),  # email
     re.compile(r"(?<!\d)(?:\+?\d[\s-]?){10,15}(?!\d)"),  # phone / card-like digit runs
@@ -79,8 +81,7 @@ class Lesson:
 
 
 class LessonStore:
-    def __init__(self, path: str | Path, *, max_lessons: int = 50, min_confidence: float = 0.2,
-                 half_life_days: float = 30.0) -> None:
+    def __init__(self, path: str | Path, *, max_lessons: int = 50, min_confidence: float = 0.2, half_life_days: float = 30.0) -> None:
         self.path = Path(path)  # legacy logical store key, not a schema
         self.max_lessons = max_lessons
         self.min_confidence = min_confidence
@@ -94,8 +95,17 @@ class LessonStore:
             yield db
 
     # ----- lessons -----------------------------------------------------------------------------
-    def add(self, text: str, *, topic: str = "general", evidence: str = "", run_id: str = "",
-            confidence: float = 0.6, source: str = "deterministic", now: float | None = None) -> Lesson | None:
+    def add(
+        self,
+        text: str,
+        *,
+        topic: str = "general",
+        evidence: str = "",
+        run_id: str = "",
+        confidence: float = 0.6,
+        source: str = "deterministic",
+        now: float | None = None,
+    ) -> Lesson | None:
         """Validate and store one lesson. Returns the stored/reinforced lesson, or ``None`` if rejected."""
         text = " ".join(str(text).split())[:MAX_LESSON_CHARS]
         evidence = " ".join(str(evidence).split())[:400]
@@ -110,15 +120,27 @@ class LessonStore:
                 sim = _similar(new_tokens, old_tokens)
                 if sim >= 0.6 and _polarity(row["text"]) == _polarity(text):
                     conf = min(0.95, row["confidence"] + 0.1)
-                    db.execute("UPDATE lessons SET confidence=?, evidence=?, run_id=? WHERE id=?",
-                               (conf, evidence or row["evidence"], run_id or row["run_id"], row["id"]))
+                    db.execute(
+                        "UPDATE lessons SET confidence=?, evidence=?, run_id=? WHERE id=?",
+                        (conf, evidence or row["evidence"], run_id or row["run_id"], row["id"]),
+                    )
                     return self._get(db, row["id"])
                 if sim >= 0.5 and _polarity(row["text"]) * _polarity(text) < 0:
                     db.execute("UPDATE lessons SET confidence=confidence-0.25 WHERE id=?", (row["id"],))
-            lesson = Lesson(id=uuid.uuid4().hex[:12], text=text, topic=topic, evidence=evidence, run_id=run_id,
-                            created_at=now, confidence=confidence, source=source)
-            db.execute("INSERT INTO lessons VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                       (lesson.id, text, topic, evidence, run_id, now, confidence, 0, 1, source, None))
+            lesson = Lesson(
+                id=uuid.uuid4().hex[:12],
+                text=text,
+                topic=topic,
+                evidence=evidence,
+                run_id=run_id,
+                created_at=now,
+                confidence=confidence,
+                source=source,
+            )
+            db.execute(
+                "INSERT INTO lessons VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (lesson.id, text, topic, evidence, run_id, now, confidence, 0, 1, source, None),
+            )
         self.prune(now=now)
         return lesson
 
@@ -155,15 +177,21 @@ class LessonStore:
         drop = [x.id for x in lessons if self.effective_confidence(x, now) < self.min_confidence]
         keep = [x for x in lessons if x.id not in drop]
         keep.sort(key=lambda x: (self.effective_confidence(x, now), x.usage_count), reverse=True)
-        drop += [x.id for x in keep[self.max_lessons:]]
+        drop += [x.id for x in keep[self.max_lessons :]]
         if drop:
             with self._lock, self._conn() as db:
                 db.executemany("DELETE FROM lessons WHERE id=?", [(i,) for i in drop])
         return len(drop)
 
-    def retrieve(self, query: str, topic: str, k: int = 3, *,
-                 embed: Callable[[Sequence[str]], list[list[float]]] | None = None,
-                 now: float | None = None) -> list[Lesson]:
+    def retrieve(
+        self,
+        query: str,
+        topic: str,
+        k: int = 3,
+        *,
+        embed: Callable[[Sequence[str]], list[list[float]]] | None = None,
+        now: float | None = None,
+    ) -> list[Lesson]:
         """Top-k enabled lessons for a query: keyword overlap (+ cosine when ``embed`` is given),
         boosted for the same topic, weighted by decayed confidence."""
         lessons = self.all_lessons(include_disabled=False)
@@ -189,8 +217,9 @@ class LessonStore:
 
     def mark_used(self, ids: Iterable[str], now: float | None = None) -> None:
         with self._lock, self._conn() as db:
-            db.executemany("UPDATE lessons SET usage_count=usage_count+1, last_used_at=? WHERE id=?",
-                           [(now or time.time(), i) for i in ids])
+            db.executemany(
+                "UPDATE lessons SET usage_count=usage_count+1, last_used_at=? WHERE id=?", [(now or time.time(), i) for i in ids]
+            )
 
     # ----- tool reliability --------------------------------------------------------------------
     def record_tool(self, tool: str, success: bool, latency_ms: float, error: str | None = None) -> None:
@@ -203,14 +232,22 @@ class LessonStore:
                 f"total_ms={TOOL_STATS}.total_ms+excluded.total_ms, "
                 f"last_error=COALESCE(excluded.last_error, {TOOL_STATS}.last_error), "
                 "updated_at=excluded.updated_at",
-                (tool, int(success), max(latency_ms, 0.0), err, time.time()))
+                (tool, int(success), max(latency_ms, 0.0), err, time.time()),
+            )
 
     def tool_stats(self) -> list[dict[str, Any]]:
         with self._conn() as db:
             rows = db.execute("SELECT * FROM tool_stats ORDER BY tool").fetchall()
-        return [{"tool": r["tool"], "calls": r["calls"], "success_rate": r["successes"] / r["calls"] if r["calls"] else 0.0,
-                 "avg_latency_ms": r["total_ms"] / r["calls"] if r["calls"] else 0.0, "last_error": r["last_error"]}
-                for r in rows]
+        return [
+            {
+                "tool": r["tool"],
+                "calls": r["calls"],
+                "success_rate": r["successes"] / r["calls"] if r["calls"] else 0.0,
+                "avg_latency_ms": r["total_ms"] / r["calls"] if r["calls"] else 0.0,
+                "last_error": r["last_error"],
+            }
+            for r in rows
+        ]
 
     def rank_tools(self, tools: Sequence[str], *, min_calls: int = 3, skip_below: float = 0.25) -> tuple[list[str], list[str]]:
         """Order tools by reliability (Laplace-smoothed success rate, then latency); skip proven-broken ones.
@@ -232,8 +269,9 @@ class LessonStore:
         return order, skipped
 
     # ----- runs + identity ---------------------------------------------------------------------
-    def record_run(self, run_id: str, *, topic: str, score: float, lessons_applied: int,
-                   metrics: dict[str, Any], objective_chars: int = 0) -> None:
+    def record_run(
+        self, run_id: str, *, topic: str, score: float, lessons_applied: int, metrics: dict[str, Any], objective_chars: int = 0
+    ) -> None:
         with self._lock, self._conn() as db:
             db.execute(
                 f"INSERT INTO {LEARNING_RUNS} (run_id, created_at, objective_chars, topic, score, "

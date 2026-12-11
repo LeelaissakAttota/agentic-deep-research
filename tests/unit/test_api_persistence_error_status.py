@@ -93,9 +93,7 @@ def test_persistence_error_status_mapping(exc: PersistenceError, expected_status
         ),
     ],
 )
-def test_api_returns_typed_status_without_echoing_details(
-    exc: PersistenceError, expected_status: int, expected_detail: str
-) -> None:
+def test_api_returns_typed_status_without_echoing_details(exc: PersistenceError, expected_status: int, expected_detail: str) -> None:
     app = FastAPI()
     install_error_handlers(app)
 

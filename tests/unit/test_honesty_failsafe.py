@@ -23,11 +23,15 @@ def _report(verdict: dict[str, Any], edges: list[dict[str, Any]] | None = None) 
         "content": CONTENT,
         "claims": [],
         "claim_evidence_map": {
-            "claims": [{
-                "claim_id": "c1", "claim_text": TEXT, "section": "Findings",
-                "overall_status": "SUPPORTED",
-                "evidence": edges if edges is not None else [{"evidence_id": "e1", "relation": "supporting"}],
-            }],
+            "claims": [
+                {
+                    "claim_id": "c1",
+                    "claim_text": TEXT,
+                    "section": "Findings",
+                    "overall_status": "SUPPORTED",
+                    "evidence": edges if edges is not None else [{"evidence_id": "e1", "relation": "supporting"}],
+                }
+            ],
             "unmapped_claims": [],
         },
         "verification": {"claims": [verdict], "counts": {}},
@@ -123,10 +127,14 @@ def test_verification_failure_does_not_destroy_report(monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(ClaimVerifier, "verify", explode)
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "kind": "web", "section": "Findings", "summary": CONTENT,
-        "sources": [{"source_id": "s1", "url": "https://example.org/1", "title": "S", "excerpt": TEXT}],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Findings",
+            "summary": CONTENT,
+            "sources": [{"source_id": "s1", "url": "https://example.org/1", "title": "S", "excerpt": TEXT}],
+        }
+    ]
     agent = DeterministicReportAgent(verifier=ClaimVerifier(_Gateway()), claim_verification_enabled=True)
     report = asyncio.run(agent.generate_report(state, {"claims": []}))
     assert report["verification_error"]["error_type"] == "RuntimeError"

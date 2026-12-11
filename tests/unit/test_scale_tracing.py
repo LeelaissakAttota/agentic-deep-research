@@ -50,11 +50,21 @@ def test_otlp_status_hides_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_safe_attributes() -> None:
-    attrs = safe_attributes({
-        "api_key": "x", "authorization": "y", "db_password": "z", "adr.token_count": 3,
-        "url": "https://bob:hunter2pw@example.org/p?token=abc123", "note": "key=sk-or-v1-abcdef1234567890 Bearer abc.def.ghi",
-        "ok": True, "n": 2.5, "list": ["tvly-SECRETVALUE123", 1], "none": None, "long": "a" * 1000,
-    })
+    attrs = safe_attributes(
+        {
+            "api_key": "x",
+            "authorization": "y",
+            "db_password": "z",
+            "adr.token_count": 3,
+            "url": "https://bob:hunter2pw@example.org/p?token=abc123",
+            "note": "key=sk-or-v1-abcdef1234567890 Bearer abc.def.ghi",
+            "ok": True,
+            "n": 2.5,
+            "list": ["tvly-SECRETVALUE123", 1],
+            "none": None,
+            "long": "a" * 1000,
+        }
+    )
     assert set(attrs) == {"url", "note", "ok", "n", "list", "long"}
     text = json.dumps(attrs)
     assert not any(s in text for s in SECRETS) and "abc123" not in text and len(attrs["long"]) == 256
@@ -63,8 +73,9 @@ def test_safe_attributes() -> None:
 def test_run_agent_tool_spans_without_secrets() -> None:
     exporter = InMemorySpanExporter()
     assert configure_tracing(exporter=exporter, force=True)
-    settings = Settings(_env_file=None, research_mode="offline", openrouter_api_key=SecretStr(SECRETS[0]),
-                        tavily_api_key=SecretStr(SECRETS[1]))
+    settings = Settings(
+        _env_file=None, research_mode="offline", openrouter_api_key=SecretStr(SECRETS[0]), tavily_api_key=SecretStr(SECRETS[1])
+    )
     objective = f"What are the health benefits of green tea? api_key={SECRETS[1]} password {SECRETS[2]}"
     response = asyncio.run(ResearchApplication(settings).submit(ResearchSubmission(objective=objective)))
     assert response.status == "completed"
@@ -77,8 +88,18 @@ def test_run_agent_tool_spans_without_secrets() -> None:
     assert run.attributes["adr.mode"] == "offline" and run.attributes["adr.status"] == "completed"
     tool = next(s for s in spans if s.name == "adr.tool")
     assert tool.attributes["adr.tool"] and isinstance(tool.attributes["adr.tool.params"], tuple)
-    dump = json.dumps([{"n": s.name, "a": dict(s.attributes or {}), "e": [dict(e.attributes or {}) for e in s.events],
-                        "r": dict(s.resource.attributes)} for s in spans], default=str)
+    dump = json.dumps(
+        [
+            {
+                "n": s.name,
+                "a": dict(s.attributes or {}),
+                "e": [dict(e.attributes or {}) for e in s.events],
+                "r": dict(s.resource.attributes),
+            }
+            for s in spans
+        ],
+        default=str,
+    )
     assert not any(secret in dump for secret in SECRETS)
     assert "green tea" not in dump  # objective/prompt text is never attached
 

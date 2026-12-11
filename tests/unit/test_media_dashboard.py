@@ -21,18 +21,21 @@ def test_youtube_link_becomes_media_attachment_without_download() -> None:
     def no_network(request: httpx.Request) -> httpx.Response:
         raise AssertionError("YouTube links must not be downloaded by the dashboard")
 
-    att = core.attachment_from_url("https://www.youtube.com/watch?v=abcdefghijk",
-                                   transport=httpx.MockTransport(no_network), validator=lambda u: True)
-    assert att == {"kind": "media", "name": "https://www.youtube.com/watch?v=abcdefghijk",
-                   "data": "https://www.youtube.com/watch?v=abcdefghijk"}
+    att = core.attachment_from_url(
+        "https://www.youtube.com/watch?v=abcdefghijk", transport=httpx.MockTransport(no_network), validator=lambda u: True
+    )
+    assert att == {
+        "kind": "media",
+        "name": "https://www.youtube.com/watch?v=abcdefghijk",
+        "data": "https://www.youtube.com/watch?v=abcdefghijk",
+    }
     with pytest.raises(ValueError, match="private"):
         core.attachment_from_url("https://youtu.be/abcdefghijk", validator=lambda u: False)
     assert core.is_media_link("https://m.youtube.com/watch?v=x") and not core.is_media_link("https://notyoutube.com/x")
 
 
 def test_linked_audio_file_is_downloaded_as_media() -> None:
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, headers={"content-type": "audio/mpeg"},
-                                                             content=b"ID3abc"))
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=b"ID3abc"))
     att = core.attachment_from_url("https://example.org/pod/ep1", transport=transport, validator=lambda u: True)
     assert att["kind"] == "media" and att["name"] == "ep1.mp3"
 
@@ -57,8 +60,7 @@ def test_tool_catalog_and_knowledge_count_media() -> None:
 
     rows = {t["name"]: t for t in core.tool_catalog(Settings(research_mode="offline"), None, "offline")}
     assert rows["Audio Analysis"]["state"] == "off" and "coming soon" not in rows["Video Analysis"]["detail"]
-    runs = [{"run_id": "r1", "params": {"attachments": [{"kind": "media", "name": "talk.mp3"},
-                                                        {"kind": "pdf", "name": "a.pdf"}]}}]
+    runs = [{"run_id": "r1", "params": {"attachments": [{"kind": "media", "name": "talk.mp3"}, {"kind": "pdf", "name": "a.pdf"}]}}]
     kb = core.knowledge(runs)
     assert kb["videos"] == 1 and kb["documents"] == 1
 

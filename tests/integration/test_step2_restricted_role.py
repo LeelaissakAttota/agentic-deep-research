@@ -71,9 +71,7 @@ def test_repository_initialize_enforces_guard_only_when_enabled(
 
     engine, _schema = pg_schema  # the search_path-pinned engine postgres_repo migrated
     with engine.connect() as conn:
-        is_super, bypass = conn.execute(
-            sa.text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
-        ).one()
+        is_super, bypass = conn.execute(sa.text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")).one()
     if not (is_super or bypass):
         pytest.skip("test user is already restricted; nothing to refuse")
     repo = SQLAlchemyResearchRepository(pg_test_url, engine=engine)

@@ -32,9 +32,7 @@ def _mk_member(engine, tenant_id, role, status="active"):
     with engine.begin() as conn:
         conn.execute(users.insert().values(user_id=uid, email=f"{uid}@example.test"))
         conn.execute(
-            memberships.insert().values(
-                membership_id=str(uuid.uuid4()), tenant_id=tenant_id, user_id=uid, role=role, status=status
-            )
+            memberships.insert().values(membership_id=str(uuid.uuid4()), tenant_id=tenant_id, user_id=uid, role=role, status=status)
         )
     return uid
 

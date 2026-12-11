@@ -17,6 +17,7 @@ from pydantic import Field
 from deep_research.domain.modality import Modality
 from deep_research.tools.definition import ToolCapability, ToolDefinition, ToolInput, ToolOutput
 from deep_research.tools.tool import Tool, ToolRequest, ToolResult
+
 DEMO_WEB_SEARCH_TOOL_ID = "demo_web_search"
 DEMO_DOCUMENT_READER_TOOL_ID = "demo_document_reader"
 
@@ -135,8 +136,7 @@ class DemoDocumentReaderTool(Tool):
         extract_text = bool(params.get("extract_text", True))
         output = DemoDocumentReaderOutput(
             text_content=(
-                f"SYNTHETIC DEMO DATA — placeholder text for: {document_path}\n"
-                "No document was opened and no facts were extracted."
+                f"SYNTHETIC DEMO DATA — placeholder text for: {document_path}\nNo document was opened and no facts were extracted."
             ),
             page_count=2,
             metadata={"document_path": document_path, "extract_text": extract_text, **SYNTHETIC_METADATA},

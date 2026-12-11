@@ -74,10 +74,8 @@ class PgAuditLog:
         payload = json.dumps(entry, default=str)
         with self._engine.begin() as conn:
             conn.execute(
-                sa.text(f"INSERT INTO {AUDIT_TABLE} (at, run_id, event, payload) "
-                        "VALUES (:at, :run_id, :event, CAST(:payload AS JSONB))"),
-                {"at": at, "run_id": _short(event.get("run_id")), "event": _short(event.get("event")) or "event",
-                 "payload": payload},
+                sa.text(f"INSERT INTO {AUDIT_TABLE} (at, run_id, event, payload) VALUES (:at, :run_id, :event, CAST(:payload AS JSONB))"),
+                {"at": at, "run_id": _short(event.get("run_id")), "event": _short(event.get("event")) or "event", "payload": payload},
             )
         return entry
 
@@ -116,8 +114,10 @@ class PgControlSettings:
                 if value is None or name not in _TOGGLES:
                     continue
                 conn.execute(
-                    sa.text(f"INSERT INTO {SETTINGS_TABLE} (name, value, updated_at) VALUES (:n, :v, now()) "
-                            "ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"),
+                    sa.text(
+                        f"INSERT INTO {SETTINGS_TABLE} (name, value, updated_at) VALUES (:n, :v, now()) "
+                        "ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()"
+                    ),
                     {"n": name, "v": bool(value)},
                 )
         return self.load()
@@ -127,5 +127,4 @@ def _short(value: Any, limit: int = 64) -> str | None:
     return str(value)[:limit] if value not in (None, "") else None
 
 
-__all__ = ["PgAuditLog", "PgControlSettings", "HitlStoreUnavailable", "build_hitl_engine", "missing_tables",
-           "REQUIRED_TABLES"]
+__all__ = ["PgAuditLog", "PgControlSettings", "HitlStoreUnavailable", "build_hitl_engine", "missing_tables", "REQUIRED_TABLES"]

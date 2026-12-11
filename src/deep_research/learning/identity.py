@@ -46,8 +46,7 @@ class AgentIdentity:
 
     @property
     def core_hash(self) -> str:
-        core = {"name": self.name, "role": self.role, "mission": self.mission,
-                "values": list(self.values), "style": self.style}
+        core = {"name": self.name, "role": self.role, "mission": self.mission, "values": list(self.values), "style": self.style}
         return hashlib.sha256(json.dumps(core, sort_keys=True).encode()).hexdigest()[:16]
 
     def preamble(self, lessons: Sequence[str] = ()) -> str:
@@ -83,8 +82,13 @@ def load_identity(path: str | Path | None = None) -> AgentIdentity:
             source = "builtin"
     changelog = tuple({k: str(v) for k, v in c.items()} for c in data.get("changelog") or [] if isinstance(c, dict))
     return AgentIdentity(
-        version=str(data["version"]), name=str(data["name"]).strip(), role=str(data["role"]).strip(),
-        mission=" ".join(str(data["mission"]).split()), values=_clean_list(data["values"]) or _clean_list(_DEFAULT["values"]),
-        style=str(data["style"]).strip(), seed_lessons=_clean_list(data.get("learned_lessons")),
-        changelog=changelog, source=source,
+        version=str(data["version"]),
+        name=str(data["name"]).strip(),
+        role=str(data["role"]).strip(),
+        mission=" ".join(str(data["mission"]).split()),
+        values=_clean_list(data["values"]) or _clean_list(_DEFAULT["values"]),
+        style=str(data["style"]).strip(),
+        seed_lessons=_clean_list(data.get("learned_lessons")),
+        changelog=changelog,
+        source=source,
     )

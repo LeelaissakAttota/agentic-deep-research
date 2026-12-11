@@ -21,10 +21,12 @@ TEXT = "Wind power capacity grew steadily across the region during the pilot pro
 
 
 def test_identical_urls_group_with_representative_retained() -> None:
-    report = {"citations": [
-        {"number": 1, "url": "https://www.example.org/a?x=1#top", "source_id": str(SID)},
-        {"number": 2, "url": "http://example.org/a", "source_id": str(SID)},
-    ]}
+    report = {
+        "citations": [
+            {"number": 1, "url": "https://www.example.org/a?x=1#top", "source_id": str(SID)},
+            {"number": 2, "url": "http://example.org/a", "source_id": str(SID)},
+        ]
+    }
     result = build_source_dedup(report)
     group = result["groups"][0]
     assert result["summary"]["duplicate_citations"] == 1
@@ -35,32 +37,51 @@ def test_identical_urls_group_with_representative_retained() -> None:
 
 def test_cross_domain_copy_groups_by_content_without_merging_distinct_sources() -> None:
     """ADR-FV-10: same content under different URLs is grouped; rewordings are not."""
-    report = {"citations": [
-        {"number": 1, "url": "https://notes.example.test/a", "excerpt": "Pilot solar output rose by twelve percent.",
-         "source_id": "s1"},
-        {"number": 2, "url": "https://archive.example.test/copy", "excerpt": "Pilot solar output rose by twelve percent.",
-         "source_id": "s2"},
-        # A reworded but distinct source must NOT be merged (no fuzzy threshold).
-        {"number": 3, "url": "https://weekly.example.test/issue-9",
-         "excerpt": "Solar generation increased by twelve percent during the pilot.", "source_id": "s3"},
-    ]}
+    report = {
+        "citations": [
+            {
+                "number": 1,
+                "url": "https://notes.example.test/a",
+                "excerpt": "Pilot solar output rose by twelve percent.",
+                "source_id": "s1",
+            },
+            {
+                "number": 2,
+                "url": "https://archive.example.test/copy",
+                "excerpt": "Pilot solar output rose by twelve percent.",
+                "source_id": "s2",
+            },
+            # A reworded but distinct source must NOT be merged (no fuzzy threshold).
+            {
+                "number": 3,
+                "url": "https://weekly.example.test/issue-9",
+                "excerpt": "Solar generation increased by twelve percent during the pilot.",
+                "source_id": "s3",
+            },
+        ]
+    }
     result = build_source_dedup(report)
     assert result["summary"]["unique_fingerprints"] == 2
     assert result["summary"]["duplicate_citations"] == 1
     grouped = next(group for group in result["groups"] if group["overlap_reported"])
     assert grouped["member_numbers"] == [1, 2]
-    assert sorted(grouped["match_signals"]) == sorted({
-        "url:notes.example.test/a", "url:archive.example.test/copy",
-        "content:" + module._content_key("Pilot solar output rose by twelve percent."),
-    })
+    assert sorted(grouped["match_signals"]) == sorted(
+        {
+            "url:notes.example.test/a",
+            "url:archive.example.test/copy",
+            "content:" + module._content_key("Pilot solar output rose by twelve percent."),
+        }
+    )
     assert all(3 not in group["member_numbers"] for group in result["groups"] if group["overlap_reported"])
 
 
 def test_content_fingerprint_for_urlless_sources() -> None:
-    report = {"citations": [
-        {"number": 1, "excerpt": "Same   source text with spacing."},
-        {"number": 2, "excerpt": "same source text with spacing"},
-    ]}
+    report = {
+        "citations": [
+            {"number": 1, "excerpt": "Same   source text with spacing."},
+            {"number": 2, "excerpt": "same source text with spacing"},
+        ]
+    }
     result = build_source_dedup(report)
     assert result["summary"]["unique_fingerprints"] == 1
     assert result["groups"][0]["basis"] == "content"
@@ -72,10 +93,14 @@ def test_contradicting_sources_are_not_silently_merged() -> None:
             {"number": 1, "url": "https://example.org/a", "source_id": str(SID)},
             {"number": 2, "url": "http://example.org/a", "source_id": str(SID)},
         ],
-        "claim_evidence_map": {"claims": [{
-            "claim_id": str(EID),
-            "evidence": [{"source_id": str(SID), "relation": "opposing"}],
-        }]},
+        "claim_evidence_map": {
+            "claims": [
+                {
+                    "claim_id": str(EID),
+                    "evidence": [{"source_id": str(SID), "relation": "opposing"}],
+                }
+            ]
+        },
     }
     group = build_source_dedup(report)["groups"][0]
     assert group["contradictory"] is True
@@ -84,8 +109,7 @@ def test_contradicting_sources_are_not_silently_merged() -> None:
 
 
 def test_deterministic_pure_empty_and_markdown() -> None:
-    report = {"citations": [{"number": 1, "url": "https://example.org/a"},
-                            {"number": 2, "url": "https://other.org/b"}]}
+    report = {"citations": [{"number": 1, "url": "https://example.org/a"}, {"number": 2, "url": "https://other.org/b"}]}
     before = deepcopy(report)
     first = build_source_dedup(report)
     assert report == before
@@ -98,19 +122,28 @@ def test_deterministic_pure_empty_and_markdown() -> None:
 def _integration_state():
     state = ResearchState(id=RUN, request_id=uuid4())
     state.gathered_evidence = [EID]
-    state.metadata.update({"objective": "How did wind capacity change?",
-                           "live_findings": [{"kind": "web", "section": "Findings",
-                                              "summary": TEXT[:-1] + " [1].",
-                                              "sources": [{"source_id": str(SID), "url": "https://example.org/a",
-                                                           "title": "Wind report", "excerpt": TEXT}]}]})
-    analysis = {"claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT,
-                                 supported_by=[EID], confidence=0.8)],
-                "summary": TEXT, "gaps": []}
+    state.metadata.update(
+        {
+            "objective": "How did wind capacity change?",
+            "live_findings": [
+                {
+                    "kind": "web",
+                    "section": "Findings",
+                    "summary": TEXT[:-1] + " [1].",
+                    "sources": [{"source_id": str(SID), "url": "https://example.org/a", "title": "Wind report", "excerpt": TEXT}],
+                }
+            ],
+        }
+    )
+    analysis = {
+        "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[EID], confidence=0.8)],
+        "summary": TEXT,
+        "gaps": [],
+    }
     return state, analysis
 
 
-def test_report_integration_and_fail_safe(monkeypatch: pytest.MonkeyPatch,
-                                          caplog: pytest.LogCaptureFixture) -> None:
+def test_report_integration_and_fail_safe(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     state, analysis = _integration_state()
     report = asyncio.run(DeterministicReportAgent().generate_report(state, analysis))
     assert "source_dedup" in report and "## Source Deduplication (Advisory)" in report["content"]

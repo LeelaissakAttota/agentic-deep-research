@@ -91,18 +91,19 @@ def build_freshness(
             label = "time_sensitive"
         else:
             label = "fresh"
-        sources.append({
-            "number": row.get("number"),
-            "title": _text(row.get("title") or row.get("url"))[:200] or "Unnamed source",
-            "timestamp_field": field,
-            "timestamp": timestamp.isoformat() if timestamp else None,
-            "age_days": age_days,
-            "label": label,
-            "time_sensitive": time_sensitive,
-        })
+        sources.append(
+            {
+                "number": row.get("number"),
+                "title": _text(row.get("title") or row.get("url"))[:200] or "Unnamed source",
+                "timestamp_field": field,
+                "timestamp": timestamp.isoformat() if timestamp else None,
+                "age_days": age_days,
+                "label": label,
+                "time_sensitive": time_sensitive,
+            }
+        )
 
-    counts = {label: sum(1 for s in sources if s["label"] == label)
-              for label in ("fresh", "stale", "undated", "time_sensitive")}
+    counts = {label: sum(1 for s in sources if s["label"] == label) for label in ("fresh", "stale", "undated", "time_sensitive")}
     return {
         "schema_version": SCHEMA_VERSION,
         "task": TASK_ID,
@@ -122,16 +123,18 @@ def freshness_markdown(result: Mapping[str, Any]) -> str:
     summary = result.get("summary")
     summary = summary if isinstance(summary, Mapping) else {}
     lines = [
-        "## Data Freshness (Advisory)", "",
-        (f"Reference time {result.get('reference_time')} "
-         f"({result.get('reference_basis')}); stale after {result.get('stale_after_days')} days. "
-         f"{summary.get('undated', 0)} undated and {summary.get('stale', 0)} stale source(s)."),
+        "## Data Freshness (Advisory)",
+        "",
+        (
+            f"Reference time {result.get('reference_time')} "
+            f"({result.get('reference_basis')}); stale after {result.get('stale_after_days')} days. "
+            f"{summary.get('undated', 0)} undated and {summary.get('stale', 0)} stale source(s)."
+        ),
         "",
     ]
     rows = result.get("sources")
     for source in rows if isinstance(rows, list) else []:
         if not isinstance(source, Mapping):
             continue
-        lines.append(f"- [{source.get('label')}] {_text(source.get('title'))}"
-                     f" (timestamp: {source.get('timestamp') or 'unavailable'})")
+        lines.append(f"- [{source.get('label')}] {_text(source.get('title'))} (timestamp: {source.get('timestamp') or 'unavailable'})")
     return "\n".join(lines)

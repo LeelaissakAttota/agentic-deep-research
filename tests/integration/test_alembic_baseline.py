@@ -77,9 +77,7 @@ def test_upgrade_head_creates_schema_matching_models(alembic_scope) -> None:
             context = MigrationContext.configure(conn, opts={"include_object": include_core_schema})
             diffs = compare_metadata(context, canonical_metadata)
             assert diffs == [], diffs
-            version = conn.execute(
-                sa.text("SELECT version FROM schema_metadata WHERE component = 'research_sessions'")
-            ).scalar()
+            version = conn.execute(sa.text("SELECT version FROM schema_metadata WHERE component = 'research_sessions'")).scalar()
             assert version == CURRENT_SCHEMA_VERSION
             revision = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
             assert revision == BASELINE_REVISION

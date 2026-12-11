@@ -108,8 +108,13 @@ def _table_name(object_: object, name: str | None) -> str | None:
     return name
 
 
-def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback
-                        reflected: bool, compare_to: object) -> bool:
+def include_core_schema(
+    object_: object,
+    name: str | None,
+    type_: str,  # noqa: ANN001 - Alembic callback
+    reflected: bool,
+    compare_to: object,
+) -> bool:
     """Hide the optional pgvector table from core Alembic autogenerate/check.
 
     Revision 0002 is intentionally a no-op without pgvector, so a strict
@@ -119,8 +124,7 @@ def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: 
     table = _table_name(object_, name)
     if table == rag_doc_chunks.name:
         return False
-    if table in ("adr_tenants", "adr_organizations", "adr_users", "adr_memberships",
-                 "adr_invitations", "adr_audit_logs", "adr_jobs"):
+    if table in ("adr_tenants", "adr_organizations", "adr_users", "adr_memberships", "adr_invitations", "adr_audit_logs", "adr_jobs"):
         return False
     if table in ("adr_hitl_audit", "adr_control_settings"):  # 0006b control-plane tables (raw SQL store)
         return False
@@ -154,7 +158,12 @@ def include_core_schema(object_: object, name: str | None, type_: str,  # noqa: 
     return True
 
 
-def include_rag_schema(object_: object, name: str | None, type_: str,  # noqa: ANN001 - Alembic callback
-                       reflected: bool, compare_to: object) -> bool:
+def include_rag_schema(
+    object_: object,
+    name: str | None,
+    type_: str,  # noqa: ANN001 - Alembic callback
+    reflected: bool,
+    compare_to: object,
+) -> bool:
     """Keep only the optional pgvector table when comparing ``rag_metadata``."""
     return _table_name(object_, name) == rag_doc_chunks.name

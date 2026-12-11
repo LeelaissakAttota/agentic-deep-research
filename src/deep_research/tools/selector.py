@@ -1,6 +1,7 @@
 """
 Tool selector for choosing appropriate tools for research tasks.
 """
+
 from typing import List, Optional, Tuple
 from deep_research.tools.registry import ToolRegistry
 from deep_research.tools.definition import ToolDefinition, ToolCapability
@@ -44,9 +45,7 @@ class ToolSelector:
             return None
 
         # Find tools that match the required modality and capability
-        candidates = self.registry.filter_by_modality_and_capability(
-            required_modality, required_capability
-        )
+        candidates = self.registry.filter_by_modality_and_capability(required_modality, required_capability)
 
         if not candidates:
             # Fallback: try to find any tool that matches the modality (if we had an explicit modality match)
@@ -96,24 +95,24 @@ class ToolSelector:
 
         # Check for specific modalities and capabilities in the text
         modality_patterns = {
-            Modality.WEB: [r'\bweb\b', r'\bsearch\b', r'\bgoogle\b', r'\bwebsite\b', r'\burl\b', r'\bhttp\b'],
-            Modality.DOCUMENT: [r'\bdocument\b', r'\bdoc\b', r'\btext\b', r'\bread\b'],
-            Modality.PDF: [r'\bpdf\b', r'\bdocument\b'],
-            Modality.IMAGE: [r'\bimage\b', r'\bphoto\b', r'\bpicture\b', r'\bvision\b', r'\bocr\b'],
-            Modality.VIDEO: [r'\bvideo\b', r'\byoutube\b', r'\btranscript\b'],
-            Modality.AUDIO: [r'\baudio\b', r'\bsound\b', r'\btranscribe\b', r'\bspeech\b'],
-            Modality.ACADEMIC: [r'\bacademic\b', r'\bresearch\b', r'\bjournal\b', r'\barticle\b', r'\barxiv\b', r'\bscholar\b'],
-            Modality.SOCIAL: [r'\bsocial\b', r'\bforum\b', r'\bdiscussion\b', r'\bcommunity\b', r'\breddit\b', r'\btwitter\b'],
-            Modality.STRUCTURED_DATA: [r'\bdata\b', r'\bapi\b', r'\bjson\b', r'\bcsv\b', r'\btable\b', r'\bdataset\b']
+            Modality.WEB: [r"\bweb\b", r"\bsearch\b", r"\bgoogle\b", r"\bwebsite\b", r"\burl\b", r"\bhttp\b"],
+            Modality.DOCUMENT: [r"\bdocument\b", r"\bdoc\b", r"\btext\b", r"\bread\b"],
+            Modality.PDF: [r"\bpdf\b", r"\bdocument\b"],
+            Modality.IMAGE: [r"\bimage\b", r"\bphoto\b", r"\bpicture\b", r"\bvision\b", r"\bocr\b"],
+            Modality.VIDEO: [r"\bvideo\b", r"\byoutube\b", r"\btranscript\b"],
+            Modality.AUDIO: [r"\baudio\b", r"\bsound\b", r"\btranscribe\b", r"\bspeech\b"],
+            Modality.ACADEMIC: [r"\bacademic\b", r"\bresearch\b", r"\bjournal\b", r"\barticle\b", r"\barxiv\b", r"\bscholar\b"],
+            Modality.SOCIAL: [r"\bsocial\b", r"\bforum\b", r"\bdiscussion\b", r"\bcommunity\b", r"\breddit\b", r"\btwitter\b"],
+            Modality.STRUCTURED_DATA: [r"\bdata\b", r"\bapi\b", r"\bjson\b", r"\bcsv\b", r"\btable\b", r"\bdataset\b"],
         }
 
         capability_patterns = {
-            ToolCapability.SEARCH: [r'\bsearch\b', r'\bfind\b', r'\blook\s+up\b'],
-            ToolCapability.READ: [r'\bread\b', r'\bextract\b', r'\bget\b'],
-            ToolCapability.ANALYZE: [r'\banalyze\b', r'\bexamine\b', r'\bstudy\b'],
-            ToolCapability.TRANSCRIBE: [r'\btranscribe\b', r'\btranscript\b'],
-            ToolCapability.DESCRIBE: [r'\bdescribe\b', r'\bsummarize\b', r'\bcaption\b'],
-            ToolCapability.EXTRACT: [r'\bextract\b', r'\bparse\b', r'\bget\b']
+            ToolCapability.SEARCH: [r"\bsearch\b", r"\bfind\b", r"\blook\s+up\b"],
+            ToolCapability.READ: [r"\bread\b", r"\bextract\b", r"\bget\b"],
+            ToolCapability.ANALYZE: [r"\banalyze\b", r"\bexamine\b", r"\bstudy\b"],
+            ToolCapability.TRANSCRIBE: [r"\btranscribe\b", r"\btranscript\b"],
+            ToolCapability.DESCRIBE: [r"\bdescribe\b", r"\bsummarize\b", r"\bcaption\b"],
+            ToolCapability.EXTRACT: [r"\bextract\b", r"\bparse\b", r"\bget\b"],
         }
 
         # Determine modality

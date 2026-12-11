@@ -1,6 +1,7 @@
 """
 FastAPI application for the deep research assistant.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -63,9 +64,7 @@ def research_authorization(
     return api_tokens.authorize(authorization, required_scope)
 
 
-def research_auth_failure(
-    authorization: str | None, required_scope: str = api_tokens.SCOPE_SUBMIT
-) -> HTTPException | None:
+def research_auth_failure(authorization: str | None, required_scope: str = api_tokens.SCOPE_SUBMIT) -> HTTPException | None:
     """Return an HTTP error, or None when the bearer token grants ``required_scope``.
 
     The legacy ``DEEP_RESEARCH_CONTROL_TOKEN`` keeps full admin scope (byte-identical
@@ -146,9 +145,7 @@ def require_research_token(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> None:
     """Dependency that publishes the OpenAPI bearer scheme and checks the header."""
-    failure = research_auth_failure(
-        request.headers.get("authorization"), _required_scope(request.url.path, request.method)
-    )
+    failure = research_auth_failure(request.headers.get("authorization"), _required_scope(request.url.path, request.method))
     if failure is not None:
         raise failure
     # ``credentials`` is what adds bearerAuth to the spec. The header check above is authoritative
@@ -200,10 +197,7 @@ def _forwarded_client_ip(scope: Scope, trusted: int) -> str | None:
       ``trusted`` proxies, and at most one client-supplied prefix entry. A
       longer chain means the client injected entries and cannot be trusted.
     """
-    values = [
-        value for name, value in (scope.get("headers") or [])
-        if name.lower() == b"x-forwarded-for"
-    ]
+    values = [value for name, value in (scope.get("headers") or []) if name.lower() == b"x-forwarded-for"]
     if len(values) != 1:
         return None
     raw = values[0]
@@ -462,9 +456,7 @@ class ResearchGuardMiddleware:
                         allowed = _client_limiter.allow(_peer_client_key(scope))
                     except Exception as exc:
                         # Fail closed without leaking exception details or identity.
-                        logger.warning(
-                            "rate_limit_error", route=path, status_code=429, error_type=type(exc).__name__
-                        )
+                        logger.warning("rate_limit_error", route=path, status_code=429, error_type=type(exc).__name__)
                         allowed = False
                     if not allowed:
                         logger.warning("rate_limit_rejected", route=path, status_code=429)
@@ -564,9 +556,7 @@ async def ready_check() -> JSONResponse:
         )
     except PersistenceError:
         logger.warning("readiness_database_unavailable", status_code=503)
-        return JSONResponse(
-            content={"status": "not ready", "detail": "database unavailable"}, status_code=503
-        )
+        return JSONResponse(content={"status": "not ready", "detail": "database unavailable"}, status_code=503)
     return JSONResponse(content={"status": "ready"}, status_code=200)
 
 

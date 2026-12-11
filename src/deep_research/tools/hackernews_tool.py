@@ -59,8 +59,14 @@ class HackerNewsSearchInput(SourceSearchInput):
 
 
 class HackerNewsSearchTool(Tool):
-    def __init__(self, *, http_client: httpx.AsyncClient | None = None, timeout: float = 15.0,
-                 retry_delay: float | None = None, min_relevance: float = 0.34) -> None:
+    def __init__(
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        retry_delay: float | None = None,
+        min_relevance: float = 0.34,
+    ) -> None:
         self._client = http_client
         self._timeout = timeout
         self._retry_delay = retry_delay if retry_delay is not None else (0.0 if http_client else 1.0)
@@ -72,11 +78,17 @@ class HackerNewsSearchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=HACKERNEWS_TOOL_ID, name="Hacker News",
+            identifier=HACKERNEWS_TOOL_ID,
+            name="Hacker News",
             description="Search Hacker News stories (and optionally top comments) via the keyless Algolia HN API.",
-            modality=Modality.SOCIAL, capabilities=[ToolCapability.SEARCH],
-            input_schema=HackerNewsSearchInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="HIGH",
+            modality=Modality.SOCIAL,
+            capabilities=[ToolCapability.SEARCH],
+            input_schema=HackerNewsSearchInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="HIGH",
             metadata={"source_type": "social"},
         )
 
@@ -122,8 +134,9 @@ class HackerNewsSearchTool(Tool):
         return ok(HACKERNEWS_TOOL_ID, start, rows, "hn_algolia", errors)
 
     async def _get(self, client: httpx.AsyncClient, params: dict[str, Any]) -> Any:
-        response = await get_with_backoff(client, HN_SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT},
-                                          timeout=self._timeout, base_delay=self._retry_delay)
+        response = await get_with_backoff(
+            client, HN_SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=self._timeout, base_delay=self._retry_delay
+        )
         return response.json()
 
     async def _comments(self, client: httpx.AsyncClient, item_id: str, n: int) -> list[str]:
@@ -147,11 +160,21 @@ def _story(h: dict[str, Any]) -> dict[str, str] | None:
     if external:
         content = f"{content} (links to {external})"
     points, comments = int(h.get("points") or 0), int(h.get("num_comments") or 0)
-    return hit(title=title, url=HN_ITEM_URL + item_id, snippet=text or f"{title} — {points} points, {comments} comments",
-               content=content, source_type="social", provider="hackernews", item_id=item_id,
-               story_url=external, points=str(points), num_comments=str(comments),
-               created_at=str(h.get("created_at") or ""), author=str(h.get("author") or ""),
-               hn_url=HN_ITEM_URL + item_id)
+    return hit(
+        title=title,
+        url=HN_ITEM_URL + item_id,
+        snippet=text or f"{title} — {points} points, {comments} comments",
+        content=content,
+        source_type="social",
+        provider="hackernews",
+        item_id=item_id,
+        story_url=external,
+        points=str(points),
+        num_comments=str(comments),
+        created_at=str(h.get("created_at") or ""),
+        author=str(h.get("author") or ""),
+        hn_url=HN_ITEM_URL + item_id,
+    )
 
 
 def _http_failure(start: float, status: int) -> ToolResult:

@@ -59,9 +59,16 @@ class _Refused(Exception):
 
 
 class BlueskySearchTool(Tool):
-    def __init__(self, *, http_client: httpx.AsyncClient | None = None, timeout: float = 15.0,
-                 retry_delay: float | None = None, min_relevance: float = 0.34,
-                 handle: str | None = None, app_password: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        retry_delay: float | None = None,
+        min_relevance: float = 0.34,
+        handle: str | None = None,
+        app_password: str | None = None,
+    ) -> None:
         self._client = http_client
         self._timeout = timeout
         self._retry_delay = retry_delay if retry_delay is not None else (0.0 if http_client else 1.0)
@@ -69,8 +76,7 @@ class BlueskySearchTool(Tool):
         # Env is read only for real use (no injected client) so tests stay hermetic.
         use_env = http_client is None
         self._handle = (handle if handle is not None else (_env("BSKY_HANDLE") if use_env else "")).strip()
-        self._password = (app_password if app_password is not None else (
-            _env("BSKY_APP_PASSWORD") if use_env else "")).strip()
+        self._password = (app_password if app_password is not None else (_env("BSKY_APP_PASSWORD") if use_env else "")).strip()
         self._jwt: str | None = None
 
     @property
@@ -86,11 +92,17 @@ class BlueskySearchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=BLUESKY_TOOL_ID, name="Bluesky Posts",
+            identifier=BLUESKY_TOOL_ID,
+            name="Bluesky Posts",
             description="Search public Bluesky posts (keyless public AppView; optional BSKY_HANDLE/BSKY_APP_PASSWORD login).",
-            modality=Modality.SOCIAL, capabilities=[ToolCapability.SEARCH],
-            input_schema=SourceSearchInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="MEDIUM",
+            modality=Modality.SOCIAL,
+            capabilities=[ToolCapability.SEARCH],
+            input_schema=SourceSearchInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="MEDIUM",
             metadata={"source_type": "social"},
         )
 
@@ -108,13 +120,13 @@ class BlueskySearchTool(Tool):
         try:
             posts, provider = await self._search(client, params)
         except _Refused as exc:
-            message = (f"Bluesky search refused (HTTP {exc.status}) after login; check BSKY_HANDLE/BSKY_APP_PASSWORD; "
-                       "falling back to web search" if self.auth_configured else
-                       f"Bluesky public search refused (HTTP {exc.status}) from this network; {_AUTH_HINT}; "
-                       "falling back to web search")
+            message = (
+                f"Bluesky search refused (HTTP {exc.status}) after login; check BSKY_HANDLE/BSKY_APP_PASSWORD; falling back to web search"
+                if self.auth_configured
+                else f"Bluesky public search refused (HTTP {exc.status}) from this network; {_AUTH_HINT}; falling back to web search"
+            )
             logger.warning(message)
-            return fail(BLUESKY_TOOL_ID, start, message, "blocked" if self.auth_configured else "auth_required",
-                        http_status=exc.status)
+            return fail(BLUESKY_TOOL_ID, start, message, "blocked" if self.auth_configured else "auth_required", http_status=exc.status)
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             kind = "rate_limited" if status == 429 else f"http_{status}"
@@ -156,17 +168,19 @@ class BlueskySearchTool(Tool):
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        response = await get_with_backoff(client, url, params=params, headers=headers, timeout=self._timeout,
-                                          base_delay=self._retry_delay)
+        response = await get_with_backoff(client, url, params=params, headers=headers, timeout=self._timeout, base_delay=self._retry_delay)
         return response.json()
 
     async def _session(self, client: httpx.AsyncClient) -> str:
         """Access JWT from createSession (cached per tool instance). Raises _Refused on bad credentials."""
         if self._jwt:
             return self._jwt
-        response = await client.post(PDS_BASE + SESSION_NSID, timeout=self._timeout,
-                                     json={"identifier": self._handle, "password": self._password},
-                                     headers={"User-Agent": USER_AGENT})
+        response = await client.post(
+            PDS_BASE + SESSION_NSID,
+            timeout=self._timeout,
+            json={"identifier": self._handle, "password": self._password},
+            headers={"User-Agent": USER_AGENT},
+        )
         if response.status_code in (400, 401, 403):
             logger.warning("Bluesky login failed (HTTP %s); check BSKY_HANDLE/BSKY_APP_PASSWORD", response.status_code)
             raise _Refused(response.status_code)
@@ -208,7 +222,16 @@ def _post(p: dict[str, Any]) -> dict[str, str] | None:
         return None
     name = clean(author.get("displayName") or "", 80)
     who = f"{name} (@{handle})" if name else f"@{handle}"
-    return hit(title=f"{who}: {clean(text, 100)}", url=url, snippet=text, content=text, source_type="social",
-               provider="bluesky", author=handle, likes=str(p.get("likeCount") or 0),
-               reposts=str(p.get("repostCount") or 0), replies=str(p.get("replyCount") or 0),
-               created_at=str(record.get("createdAt") or p.get("indexedAt") or ""))
+    return hit(
+        title=f"{who}: {clean(text, 100)}",
+        url=url,
+        snippet=text,
+        content=text,
+        source_type="social",
+        provider="bluesky",
+        author=handle,
+        likes=str(p.get("likeCount") or 0),
+        reposts=str(p.get("repostCount") or 0),
+        replies=str(p.get("replyCount") or 0),
+        created_at=str(record.get("createdAt") or p.get("indexedAt") or ""),
+    )

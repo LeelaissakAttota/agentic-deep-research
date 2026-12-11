@@ -110,11 +110,9 @@ def test_grounded_index_fails_closed_in_pgvector_mode_when_extension_is_unavaila
             raise RuntimeError("pgvector extension not installed")
 
     with pytest.raises(RagStorageUnavailable, match="Alembic revision 0002"):
-        open_grounded_index(settings(tmp_path, index="pgvector", enabled=True), "m",
-                            engine=NoExtension())
+        open_grounded_index(settings(tmp_path, index="pgvector", enabled=True), "m", engine=NoExtension())
 
-    index, reason = open_grounded_index(settings(tmp_path, index="auto", enabled=True), "m",
-                                        engine=NoExtension())
+    index, reason = open_grounded_index(settings(tmp_path, index="auto", enabled=True), "m", engine=NoExtension())
     assert isinstance(index, LocalIndex)
     assert "using local index" in reason and "pgvector" in reason.lower()
 
@@ -130,8 +128,7 @@ def test_retrieved_context_never_changes_h5_verification_verdicts(tmp_path: Path
         "claim_evidence_map": {"claims": []},
     }
     before = build_citation_verification(report)
-    stub = RagService(settings(tmp_path, enabled=True), FakeEmbedder({"signal": [1.0, 0.0]}),
-                      LocalIndex(tmp_path / "idx", "fake-order"))  # type: ignore[arg-type]
+    stub = RagService(settings(tmp_path, enabled=True), FakeEmbedder({"signal": [1.0, 0.0]}), LocalIndex(tmp_path / "idx", "fake-order"))  # type: ignore[arg-type]
     after_report = attach_retrieved_context(report, stub, "signal", session_id="none")
     after = build_citation_verification(after_report)
 
@@ -153,8 +150,7 @@ def test_build_grounded_service_uses_migration_backed_index_when_available(tmp_p
     embedder = FakeEmbedder({})
     index = LocalIndex(tmp_path / "idx", embedder.name)
     monkeypatch.setattr(service_module, "build_embedder", lambda _settings: embedder)  # type: ignore[assignment]
-    monkeypatch.setattr(open_grounded_index.__module__ + ".open_grounded_index",
-                        lambda *a, **kw: (index, "test-store"))  # type: ignore[assignment]
+    monkeypatch.setattr(open_grounded_index.__module__ + ".open_grounded_index", lambda *a, **kw: (index, "test-store"))  # type: ignore[assignment]
 
     from deep_research.rag.service import build_grounded_service
 
@@ -165,8 +161,7 @@ def test_build_grounded_service_uses_migration_backed_index_when_available(tmp_p
 def test_report_step_attaches_grounded_context_without_touching_verdicts(tmp_path: Path) -> None:
     from deep_research.core.agents.report_agent import maybe_attach_rag
 
-    rag = RagService(settings(tmp_path, enabled=True), FakeEmbedder({"objective": [1.0, 0.0]}),
-                     LocalIndex(tmp_path / "idx", "fake-order"))  # type: ignore[arg-type]
+    rag = RagService(settings(tmp_path, enabled=True), FakeEmbedder({"objective": [1.0, 0.0]}), LocalIndex(tmp_path / "idx", "fake-order"))  # type: ignore[arg-type]
     report: dict[str, Any] = {"content": "unchanged", "verification": {"claims": []}}
     result = maybe_attach_rag(report, rag, "objective", session_id="session-1")
     assert result["content"] == "unchanged"

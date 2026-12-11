@@ -147,16 +147,21 @@ def _ydl(options: dict[str, Any], validator: UrlValidator | None = None) -> Any:
             _validate_peer_ip(response, validator)
             return response
 
-        def redirect_request(self, req: Any, fp: Any, code: int, msg: str,
-                             headers: Any, newurl: str) -> Any:
+        def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
             """Intercept each 30x hop before urllib issues the follow-up request."""
             base = req.get_full_url() if hasattr(req, "get_full_url") else str(getattr(req, "url", ""))
             check_redirect_target(str(base), str(newurl), validator)
             parent = getattr(super(), "redirect_request", None)
             return parent(req, fp, code, msg, headers, newurl) if callable(parent) else None
 
-    base = {"quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True,
-            "hls_prefer_native": True, "external_downloader": {}}
+    base = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "noprogress": True,
+        "hls_prefer_native": True,
+        "external_downloader": {},
+    }
     return _Guarded({**base, **options})
 
 
@@ -179,8 +184,9 @@ def pick_caption(info: dict[str, Any], language: str | None) -> tuple[str, str, 
     for auto, tracks in ((False, info.get("subtitles")), (True, info.get("automatic_captions"))):
         if not isinstance(tracks, dict) or not tracks:
             continue
-        langs = sorted(tracks, key=lambda lang: (not lang.lower().startswith(want),
-                                                 not lang.lower().startswith("en"), "-orig" not in lang, lang))
+        langs = sorted(
+            tracks, key=lambda lang: (not lang.lower().startswith(want), not lang.lower().startswith("en"), "-orig" not in lang, lang)
+        )
         for lang in langs:
             if auto and lang.lower().startswith(want) is False and not lang.endswith("-orig"):
                 continue  # don't take machine *translations* of auto captions
@@ -271,7 +277,7 @@ def parse_vtt(text: str) -> list[Segment]:
                 g = match.groups()
                 start = int(g[0] or 0) * 3600 + int(g[1]) * 60 + int(g[2]) + int(g[3]) / 1000
                 end = int(g[4] or 0) * 3600 + int(g[5]) * 60 + int(g[6]) + int(g[7]) / 1000
-                words = " ".join(_TAG.sub("", " ".join(lines[i + 1:])).split())
+                words = " ".join(_TAG.sub("", " ".join(lines[i + 1 :])).split())
                 if words:
                     out.append(Segment(start, end, words))
                 break
@@ -286,7 +292,7 @@ def _dedupe(segments: list[Segment]) -> list[Segment]:
         if out and seg.text == out[-1].text:
             continue
         if out and seg.text.startswith(out[-1].text) and seg.start - out[-1].start < 10:
-            tail = seg.text[len(out[-1].text):].strip()
+            tail = seg.text[len(out[-1].text) :].strip()
             if not tail:
                 continue
             seg = Segment(seg.start, seg.end, tail)
@@ -294,13 +300,15 @@ def _dedupe(segments: list[Segment]) -> list[Segment]:
     return out
 
 
-def download(url: str, out_dir: Path, settings: MediaSettings, *, video: bool,
-             validator: UrlValidator | None = None) -> Path:
+def download(url: str, out_dir: Path, settings: MediaSettings, *, video: bool, validator: UrlValidator | None = None) -> Path:
     """Download bestaudio (or a <=360p video) into ``out_dir``; size-capped."""
 
     fmt = "worst[height>=240][ext=mp4]/worst[ext=mp4]/worst" if video else "bestaudio/best"
-    options = {"format": fmt, "outtmpl": str(out_dir / ("video.%(ext)s" if video else "audio.%(ext)s")),
-               "max_filesize": settings.max_download_mb * 1024 * 1024}
+    options = {
+        "format": fmt,
+        "outtmpl": str(out_dir / ("video.%(ext)s" if video else "audio.%(ext)s")),
+        "max_filesize": settings.max_download_mb * 1024 * 1024,
+    }
     try:
         with _ydl(options, validator) as ydl:
             check_url(url, validator)

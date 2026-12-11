@@ -19,14 +19,23 @@ DAY = 86400
 
 
 def _row(rid: str, sid: str, end_s: float) -> dict[str, Any]:
-    return {"run_id": rid, "trace_id": "t", "span_id": sid, "parent_id": "", "name": "adr.run",
-            "start_ns": int((end_s - 1) * 1e9), "end_ns": int(end_s * 1e9), "status": "UNSET", "error": "", "attrs": {}}
+    return {
+        "run_id": rid,
+        "trace_id": "t",
+        "span_id": sid,
+        "parent_id": "",
+        "name": "adr.run",
+        "start_ns": int((end_s - 1) * 1e9),
+        "end_ns": int(end_s * 1e9),
+        "status": "UNSET",
+        "error": "",
+        "attrs": {},
+    }
 
 
 def _postgres(tmp_path: Path, **kw: Any) -> SpanStore:
     store = SpanStore(tmp_path, "postgres", prune_interval=0, **kw)
-    store.write([_row("old", "a", NOW - 30 * DAY), _row("mid", "b", NOW - 2 * DAY), _row("new", "c", NOW - 60),
-                 _row("new", "d", NOW - 10)])
+    store.write([_row("old", "a", NOW - 30 * DAY), _row("mid", "b", NOW - 2 * DAY), _row("new", "c", NOW - 60), _row("new", "d", NOW - 10)])
     return store
 
 
@@ -138,9 +147,11 @@ class TxDriver:
         self.closed = True
 
 
-REPORT = {"citations": [{"number": 1, "title": "A", "url": "https://a.example/x"}],
-          "claim_scores": [{"text": "Tea raises LDL.", "citations": [1]}, {"text": "Tea lowers LDL.", "citations": [1]}],
-          "contradictions": [{"claims": ["Tea raises LDL.", "Tea lowers LDL."]}]}
+REPORT = {
+    "citations": [{"number": 1, "title": "A", "url": "https://a.example/x"}],
+    "claim_scores": [{"text": "Tea raises LDL.", "citations": [1]}, {"text": "Tea lowers LDL.", "citations": [1]}],
+    "contradictions": [{"claims": ["Tea raises LDL.", "Tea lowers LDL."]}],
+}
 
 
 def test_sync_replaces_run_edges_in_one_transaction() -> None:
@@ -153,9 +164,11 @@ def test_sync_replaces_run_edges_in_one_transaction() -> None:
     edges = next(kw["rows"] for q, kw in d.log if "MERGE (a)-[e:REL" in q)
     assert all(e["runs"] == ["r1"] for e in edges) and any(e["rel"] == "contradicts" for e in edges)
     assert any("size(e.runs) = 0 DELETE e" in q and "adr_pruned" in q for q in queries)
-    assert queries.index(next(q for q in queries if "NOT x IN $runs" in q)) < \
-        queries.index(next(q for q in queries if "MERGE (a)-[e:REL" in q)) < \
-        queries.index(next(q for q in queries if "DELETE e" in q))
+    assert (
+        queries.index(next(q for q in queries if "NOT x IN $runs" in q))
+        < queries.index(next(q for q in queries if "MERGE (a)-[e:REL" in q))
+        < queries.index(next(q for q in queries if "DELETE e" in q))
+    )
     assert not any("DETACH" in q for q in queries)
 
 
@@ -171,13 +184,14 @@ def test_edge_runs_tracked_per_run() -> None:
 def test_real_neo4j_stale_edges_removed() -> None:  # pragma: no cover - needs a service
     from neo4j import GraphDatabase
 
-    driver = GraphDatabase.driver(os.environ["ADR_TEST_NEO4J_URI"],
-                                  auth=("neo4j", os.environ.get("ADR_TEST_NEO4J_PASSWORD", "")))
+    driver = GraphDatabase.driver(os.environ["ADR_TEST_NEO4J_URI"], auth=("neo4j", os.environ.get("ADR_TEST_NEO4J_PASSWORD", "")))
 
     def edges(run: str | None = None) -> set[tuple[str, str, tuple[str, ...]]]:
         with driver.session() as s:
-            rows = s.run("MATCH (a:AdrNode)-[e:REL]->(b:AdrNode) WHERE a.id STARTS WITH 'report:t' OR "
-                         "b.kind IN ['claim','source','entity'] RETURN a.id AS a, e.type AS t, e.runs AS r")
+            rows = s.run(
+                "MATCH (a:AdrNode)-[e:REL]->(b:AdrNode) WHERE a.id STARTS WITH 'report:t' OR "
+                "b.kind IN ['claim','source','entity'] RETURN a.id AS a, e.type AS t, e.runs AS r"
+            )
             return {(r["a"], r["t"], tuple(r["r"] or [])) for r in rows}
 
     try:
@@ -189,8 +203,7 @@ def test_real_neo4j_stale_edges_removed() -> None:  # pragma: no cover - needs a
         before = edges()
         assert any(t == "contradicts" for _, t, _ in before)
         # t1 re-synced without its contradiction and without the second claim/citation
-        sync_neo4j(build_graph([report_input("t1", {**REPORT, "contradictions": [],
-                                                     "claim_scores": REPORT["claim_scores"][:1]})]), driver)
+        sync_neo4j(build_graph([report_input("t1", {**REPORT, "contradictions": [], "claim_scores": REPORT["claim_scores"][:1]})]), driver)
         after = edges()
         assert not any(t == "contradicts" for _, t, _ in after)
         assert ("report:t2", "cites", ("t2",)) in after and ("report:t2", "makes", ("t2",)) in after
@@ -213,13 +226,23 @@ def test_failed_run_shows_trace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("DEEP_RESEARCH_ASSISTANT_DB", str(tmp_path / "assistant.db"))
     monkeypatch.setenv("ADR_TRACE_STORE", "postgres")
     monkeypatch.setenv("ADR_TRACE_DIR", str(tmp_path / "traces"))
-    RunStore(tmp_path / "runs").save({"run_id": "bad1", "status": "failed", "error": "boom",
-                                      "created_at": "2026-10-24T10:00:00+00:00", "params": {"objective": "Tea"}})
+    RunStore(tmp_path / "runs").save(
+        {"run_id": "bad1", "status": "failed", "error": "boom", "created_at": "2026-10-24T10:00:00+00:00", "params": {"objective": "Tea"}}
+    )
     now = time.time()
-    SpanStore(tmp_path / "traces").write([
-        {**_row("bad1", "a", now), "name": "adr.run"},
-        {**_row("bad1", "b", now), "parent_id": "a", "name": "adr.tool", "status": "ERROR", "error": "TimeoutError",
-         "attrs": {"adr.tool": "web"}}])
+    SpanStore(tmp_path / "traces").write(
+        [
+            {**_row("bad1", "a", now), "name": "adr.run"},
+            {
+                **_row("bad1", "b", now),
+                "parent_id": "a",
+                "name": "adr.tool",
+                "status": "ERROR",
+                "error": "TimeoutError",
+                "attrs": {"adr.tool": "web"},
+            },
+        ]
+    )
     for view in ("report", "live"):
         at = testing.AppTest.from_file(APP, default_timeout=30)
         at.query_params.update({"page": "researches", "run": "bad1", "view": view})

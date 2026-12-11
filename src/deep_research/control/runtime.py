@@ -132,9 +132,13 @@ def env_approval_default() -> bool:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 
     class _ApprovalEnv(BaseSettings):
-        model_config = SettingsConfigDict(env_prefix="DEEP_RESEARCH_", case_sensitive=False, extra="ignore",
-                                          env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
-                                          env_file_encoding="utf-8")
+        model_config = SettingsConfigDict(
+            env_prefix="DEEP_RESEARCH_",
+            case_sensitive=False,
+            extra="ignore",
+            env_file=os.environ.get("DEEP_RESEARCH_ENV_FILE") or ".env",
+            env_file_encoding="utf-8",
+        )
         approval_mode: bool = False
 
     try:
@@ -214,9 +218,7 @@ def _attachment_metadata(item: Any) -> dict[str, Any]:
         "name": name,
         "size": size,
         "type": str(kind)[:64] if isinstance(kind, str) and kind else None,
-        "id": str(identifier)[:128] if isinstance(identifier, str) and identifier else (
-            f"att-{digest[:16]}" if digest else None
-        ),
+        "id": str(identifier)[:128] if isinstance(identifier, str) and identifier else (f"att-{digest[:16]}" if digest else None),
     }
 
 
@@ -460,9 +462,7 @@ class ControlRun:
         self.log(f"run finished: {self.status.value}", level="error" if error else "info")
 
     # ----- gates ---------------------------------------------------------------
-    def gate(
-        self, kind: str, name: str, inputs: dict[str, Any], *, high_risk: bool | None = None
-    ) -> tuple[Step, GateResult]:
+    def gate(self, kind: str, name: str, inputs: dict[str, Any], *, high_risk: bool | None = None) -> tuple[Step, GateResult]:
         """Register a step and block until it may execute (or is rejected/stopped).
 
         ``high_risk`` marks a step explicitly (``None`` = infer from ``HIGH_RISK_KINDS``).
@@ -547,9 +547,7 @@ class ControlRun:
                 return step
         raise KeyError(step_id)
 
-    def approve(
-        self, step_id: str, *, by: str, note: str | None = None, inputs: dict[str, Any] | None = None
-    ) -> Step:
+    def approve(self, step_id: str, *, by: str, note: str | None = None, inputs: dict[str, Any] | None = None) -> Step:
         with self._cond:
             step = self._pending(step_id)
             if inputs is not None:
@@ -673,9 +671,15 @@ class RunManager:
                 if self._runs[oldest].status not in _TERMINAL:
                     break
                 del self._runs[oldest]
-        self.audit.record({"event": "run_created", "run_id": run.run_id,
-                           "approval_mode": run.approval_mode, "approval_source": run.approval_source,
-                           "auto_approve_low_risk": run.auto_approve_low_risk})
+        self.audit.record(
+            {
+                "event": "run_created",
+                "run_id": run.run_id,
+                "approval_mode": run.approval_mode,
+                "approval_source": run.approval_source,
+                "auto_approve_low_risk": run.auto_approve_low_risk,
+            }
+        )
         thread = threading.Thread(target=self._execute, args=(run,), daemon=True, name=f"run-{run.run_id}")
         thread.start()
         return run

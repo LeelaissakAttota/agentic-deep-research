@@ -13,8 +13,18 @@ sa = pytest.importorskip("sqlalchemy")
 from deep_research.persistence import token_usage_store as store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-ROWS = [{"agent": "planner", "model_id": "m:free", "calls": 2, "prompt_tokens": 10, "completion_tokens": 5,
-         "total_tokens": 15, "cost_usd": 0.0, "price_source": "free"}]
+ROWS = [
+    {
+        "agent": "planner",
+        "model_id": "m:free",
+        "calls": 2,
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15,
+        "cost_usd": 0.0,
+        "price_source": "free",
+    }
+]
 
 
 def _migrate(pg_test_url: str, schema: str) -> str:
@@ -69,10 +79,13 @@ def test_ledger_rows_are_tenant_isolated(pg_schema, pg_test_url: str) -> None:
 
         with pytest.raises(sa.exc.DBAPIError):
             with tenant_transaction(engine, "tenant-a") as conn:
-                conn.execute(sa.text(
-                    "INSERT INTO adr_run_token_usage (tenant_id, run_id, agent, model_id, calls, prompt_tokens, "
-                    "completion_tokens, total_tokens, cost_usd, price_source) VALUES "
-                    "('tenant-b', 'r', 'x', 'm', 1, 0, 0, 1, NULL, 'unknown')"))
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO adr_run_token_usage (tenant_id, run_id, agent, model_id, calls, prompt_tokens, "
+                        "completion_tokens, total_tokens, cost_usd, price_source) VALUES "
+                        "('tenant-b', 'r', 'x', 'm', 1, 0, 0, 1, NULL, 'unknown')"
+                    )
+                )
         # No tenant context: nothing is visible.
         with engine.connect() as conn:
             assert conn.execute(sa.text("SELECT count(*) FROM adr_run_token_usage")).scalar() == 0
@@ -84,12 +97,12 @@ def test_ledger_is_append_only_for_the_app_role(pg_schema, pg_test_url: str) -> 
     engine, schema = pg_schema
     _migrate(pg_test_url, schema)
     with engine.connect() as conn:
+
         def priv(p: str) -> bool:
-            return bool(conn.execute(sa.text("SELECT has_table_privilege('adr_app', 'adr_run_token_usage', :p)"),
-                                     {"p": p}).scalar())
+            return bool(conn.execute(sa.text("SELECT has_table_privilege('adr_app', 'adr_run_token_usage', :p)"), {"p": p}).scalar())
 
         assert priv("INSERT") and priv("SELECT") and not priv("UPDATE") and not priv("DELETE")
-        forced = conn.execute(sa.text(
-            "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'adr_run_token_usage'::regclass"
-        )).scalar()
+        forced = conn.execute(
+            sa.text("SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = 'adr_run_token_usage'::regclass")
+        ).scalar()
         assert forced is True

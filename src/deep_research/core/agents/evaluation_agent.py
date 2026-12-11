@@ -1,6 +1,7 @@
 """
 Evaluation/Reflection Agent abstraction for evaluating research quality.
 """
+
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 
@@ -14,6 +15,7 @@ class EvaluationResult:
     """
     Represents the result of an evaluation.
     """
+
     def __init__(
         self,
         decision: str,  # e.g., "CONTINUE", "COMPLETE", "BLOCKED", "FAILED"
@@ -101,10 +103,7 @@ def _verdict_for_failed_tasks(
     return EvaluationResult(
         decision="COMPLETE",
         confidence=0.6,
-        reasoning=(
-            f"{reasoning} No research rounds remain, so reporting the "
-            f"{evidence_count} evidence items gathered so far."
-        ),
+        reasoning=(f"{reasoning} No research rounds remain, so reporting the {evidence_count} evidence items gathered so far."),
         gaps=[],
     )
 
@@ -136,9 +135,7 @@ class DeterministicEvaluationAgent(EvaluationAgent):
         Evaluate task completion and identify evidence gaps deterministically.
         """
         total_tasks = len(plan.tasks)
-        completed_tasks = len(
-            [t for t in plan.tasks if t.id in state.completed_task_ids]
-        )
+        completed_tasks = len([t for t in plan.tasks if t.id in state.completed_task_ids])
         failed = [t for t in plan.tasks if t.id in state.failed_task_ids]
         iterations_remaining = max(0, self.max_iterations - (state.iteration_number + 1))
 

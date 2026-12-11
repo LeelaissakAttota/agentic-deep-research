@@ -38,8 +38,7 @@ def test_heuristic_no_evidence_and_blank() -> None:
 
 
 def test_heuristic_negation_flip() -> None:
-    v, _, _ = heuristic_verdict("Solar panels are not efficient in winter climates",
-                                ["Solar panels are efficient in winter climates."])
+    v, _, _ = heuristic_verdict("Solar panels are not efficient in winter climates", ["Solar panels are efficient in winter climates."])
     assert v == "contradicted"
 
 

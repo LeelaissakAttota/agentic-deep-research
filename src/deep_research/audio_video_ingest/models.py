@@ -19,12 +19,8 @@ UNKNOWN = "unknown"
 
 # Supported container/format families. WAV/MP3/M4A are required; extra entries
 # are honest conveniences, not promises that every codec inside will decode.
-SUPPORTED_AUDIO_EXTENSIONS: frozenset[str] = frozenset(
-    {".wav", ".wave", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".weba"}
-)
-SUPPORTED_VIDEO_EXTENSIONS: frozenset[str] = frozenset(
-    {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mpg", ".mpeg", ".ogv", ".ts"}
-)
+SUPPORTED_AUDIO_EXTENSIONS: frozenset[str] = frozenset({".wav", ".wave", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".weba"})
+SUPPORTED_VIDEO_EXTENSIONS: frozenset[str] = frozenset({".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mpg", ".mpeg", ".ogv", ".ts"})
 REQUIRED_AUDIO_FORMATS: tuple[str, ...] = ("WAV", "MP3", "M4A")
 
 # Status constants. ASR in particular must never silently degrade to empty text.

@@ -1,6 +1,7 @@
 """
 Analysis/Synthesis Agent abstraction for processing research evidence.
 """
+
 from abc import ABC, abstractmethod
 from typing import Any, Dict
 

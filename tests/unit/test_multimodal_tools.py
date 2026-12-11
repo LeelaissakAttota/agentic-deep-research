@@ -38,6 +38,7 @@ def run(coro: Any) -> Any:
 
 # -- sample file generators --------------------------------------------------
 
+
 def make_pdf(pages: list[str]) -> bytes:
     """Build a minimal valid text PDF with one Helvetica text line per page."""
     objs: list[bytes] = []
@@ -48,8 +49,10 @@ def make_pdf(pages: list[str]) -> bytes:
     font_id = 3 + 2 * n
     for i, text in enumerate(pages):
         stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
-        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * i} 0 R "
-                    f"/Resources << /Font << /F1 {font_id} 0 R >> >> >>".encode())
+        objs.append(
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * i} 0 R "
+            f"/Resources << /Font << /F1 {font_id} 0 R >> >> >>".encode()
+        )
         objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
     objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     out = bytearray(b"%PDF-1.4\n")
@@ -103,6 +106,7 @@ def img_exec(tool: ImageAnalysisTool, **params: Any) -> ToolResult:
 
 
 # -- PDF ---------------------------------------------------------------------
+
 
 def test_pdf_extracts_text_with_provenance() -> None:
     res = pdf_exec(PdfReaderTool(), pdf_data=pdf_url(make_pdf(["Hello alpha", "Second beta"])), source_title="doc")
@@ -160,8 +164,8 @@ def test_pdf_encrypted_and_no_text() -> None:
 
 # -- Image -------------------------------------------------------------------
 
-@pytest.mark.parametrize("fmt,mime", [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp"),
-                                      ("GIF", "image/gif")])
+
+@pytest.mark.parametrize("fmt,mime", [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp"), ("GIF", "image/gif")])
 def test_image_metadata_offline(fmt: str, mime: str) -> None:
     res = img_exec(ImageAnalysisTool(use_settings=False), image_data=img_url(make_image(fmt), mime))
     assert res.success, res.error
@@ -202,24 +206,27 @@ def test_image_input_errors(data: str, kind: str) -> None:
 
 def test_image_size_and_pixel_limits() -> None:
     raw = make_image(size=(200, 200))
-    assert img_exec(ImageAnalysisTool(use_settings=False, max_bytes=50),
-                    image_data=img_url(raw)).metadata["failure_kind"] == "too_large"
-    assert img_exec(ImageAnalysisTool(use_settings=False, max_pixels=1000),
-                    image_data=img_url(raw)).metadata["failure_kind"] == "too_large"
+    assert img_exec(ImageAnalysisTool(use_settings=False, max_bytes=50), image_data=img_url(raw)).metadata["failure_kind"] == "too_large"
+    assert img_exec(ImageAnalysisTool(use_settings=False, max_pixels=1000), image_data=img_url(raw)).metadata["failure_kind"] == "too_large"
 
 
 # -- vision wiring / guard ---------------------------------------------------
+
 
 def test_vision_gateway_uses_free_vision_model_and_sends_image() -> None:
     sent: list[dict[str, Any]] = []
 
     def handler(r: httpx.Request) -> httpx.Response:
         if r.url.path.endswith("/models"):
-            return httpx.Response(200, json={"data": [
-                {"id": "text/only:free", "architecture": {"input_modalities": ["text"]}, "context_length": 9},
-                {"id": "vis/model:free", "architecture": {"input_modalities": ["text", "image"]},
-                 "context_length": 8},
-            ]})
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "text/only:free", "architecture": {"input_modalities": ["text"]}, "context_length": 9},
+                        {"id": "vis/model:free", "architecture": {"input_modalities": ["text", "image"]}, "context_length": 8},
+                    ]
+                },
+            )
         sent.append(json.loads(r.content))
         return httpx.Response(200, json={"choices": [{"message": {"content": "desc"}}]})
 
@@ -227,10 +234,12 @@ def test_vision_gateway_uses_free_vision_model_and_sends_image() -> None:
     assert s.openrouter_vision_model == "auto"
     g = build_provider_gateway(s, capability=ModelCapability.VISION)
     assert isinstance(g, GuardedModelGateway) and g.model_id == "auto:free"
-    inner = OpenRouterModelGateway(api_key=SecretStr("k"), model=g.model_id,
-                                   http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    guarded = GuardedModelGateway(inner, model_id=g.model_id, provider="openrouter",
-                                  capability=ModelCapability.VISION, guard=FreeModelGuard())
+    inner = OpenRouterModelGateway(
+        api_key=SecretStr("k"), model=g.model_id, http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    )
+    guarded = GuardedModelGateway(
+        inner, model_id=g.model_id, provider="openrouter", capability=ModelCapability.VISION, guard=FreeModelGuard()
+    )
     res = img_exec(ImageAnalysisTool(guarded), image_data=img_url(make_image()))
     assert res.output["description"] == "desc"
     assert sent[0]["model"] == "vis/model:free"
@@ -247,21 +256,25 @@ def test_paid_vision_model_rejected_before_call() -> None:
 
 # -- registry / selector / planning / flow -----------------------------------
 
+
 def test_registry_and_selector_include_multimodal_tools() -> None:
     agent = DeterministicResearchAgent()
     assert {"pdf_reader", "image_analyzer"} <= set(agent.registry.list_tools())
     from deep_research.domain.research.research_task import ResearchTask
     from uuid import uuid4
-    pick = agent.selector.select_tool(ResearchTask(plan_id=uuid4(), description="describe the photo",
-                                                   objective="describe image"))
+
+    pick = agent.selector.select_tool(ResearchTask(plan_id=uuid4(), description="describe the photo", objective="describe image"))
     assert pick is not None and pick.identifier == "image_analyzer"
 
 
 def test_planner_adds_attachment_tasks() -> None:
-    req = ResearchRequest(objective="solar", attachments=[
-        ResearchAttachment(kind="pdf", data=pdf_url(make_pdf(["x"])), name="paper.pdf"),
-        ResearchAttachment(kind="image", data=img_url(make_image())),
-    ])
+    req = ResearchRequest(
+        objective="solar",
+        attachments=[
+            ResearchAttachment(kind="pdf", data=pdf_url(make_pdf(["x"])), name="paper.pdf"),
+            ResearchAttachment(kind="image", data=img_url(make_image())),
+        ],
+    )
     plan = run(DeterministicPlanningAgent().create_plan(req, ResearchState(request_id=req.id)))
     tools = [t.assigned_tool for t in plan.tasks]
     assert tools[:2] == ["pdf_reader", "image_analyzer"]  # attachments first (primary sources)
@@ -270,10 +283,13 @@ def test_planner_adds_attachment_tasks() -> None:
 
 def test_offline_flow_processes_attachments() -> None:
     app = ResearchApplication(Settings(_env_file=None))
-    sub = ResearchSubmission(objective="solar power", attachments=[
-        ResearchAttachment(kind="pdf", data=pdf_url(make_pdf(["Solar panels convert light"])), name="p.pdf"),
-        ResearchAttachment(kind="image", data=img_url(make_image()), name="i.png"),
-    ])
+    sub = ResearchSubmission(
+        objective="solar power",
+        attachments=[
+            ResearchAttachment(kind="pdf", data=pdf_url(make_pdf(["Solar panels convert light"])), name="p.pdf"),
+            ResearchAttachment(kind="image", data=img_url(make_image()), name="i.png"),
+        ],
+    )
     resp = run(app.submit(sub))
     assert resp.error is None, resp.error
     state = app._states[resp.session_id]
@@ -305,10 +321,16 @@ class _Stub(Tool):
 def test_live_agent_routes_media_tasks() -> None:
     from deep_research.domain.research.research_task import ResearchTask
     from uuid import uuid4
+
     search, fetch, pdf = _Stub("s"), _Stub("f"), PdfReaderTool()
     agent = LiveResearchAgent(search_tool=search, fetch_tool=fetch, media_tools={"pdf_reader": pdf})
-    t = ResearchTask(plan_id=uuid4(), description="d", objective="o", assigned_tool="pdf_reader",
-                     tool_input={"pdf_data": pdf_url(make_pdf(["Live pdf"]))})
+    t = ResearchTask(
+        plan_id=uuid4(),
+        description="d",
+        objective="o",
+        assigned_tool="pdf_reader",
+        tool_input={"pdf_data": pdf_url(make_pdf(["Live pdf"]))},
+    )
     res = run(agent.execute_task(t))
     assert res.success and "Live pdf" in res.output["text"] and search.calls == []
 

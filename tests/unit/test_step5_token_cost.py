@@ -33,8 +33,7 @@ class UsageGateway(ModelGateway):
         return True
 
 
-CATALOG = PriceCatalog(version="t", as_of="2026-12-04", prices_per_million_tokens={"paid/model": 2.0},
-                       free_models=["local-llama"])
+CATALOG = PriceCatalog(version="t", as_of="2026-12-04", prices_per_million_tokens={"paid/model": 2.0}, free_models=["local-llama"])
 
 
 def test_price_rules_free_catalog_unknown() -> None:
@@ -74,8 +73,9 @@ def test_ledger_never_stores_text() -> None:
 def test_ask_json_attributes_tokens_to_the_calling_agent() -> None:
     ledger = TokenLedger()
     inner = UsageGateway("m:free", {"total_tokens": 42})
-    gateway = MeteredModelGateway(inner, lambda _t: None,
-                                  record_usage=lambda model, usage: ledger.record(current_operation(), model, usage))
+    gateway = MeteredModelGateway(
+        inner, lambda _t: None, record_usage=lambda model, usage: ledger.record(current_operation(), model, usage)
+    )
 
     async def go() -> None:
         await ask_json(gateway, "p", max_tokens=10, timeout_seconds=5, operation="planning")
@@ -99,10 +99,10 @@ def test_ledger_hook_failure_never_fails_the_call() -> None:
 
 def _app_with_run(tmp_path: Path, cap: float, model: str) -> tuple[rs.ResearchApplication, rs._RunContext]:
     catalog = tmp_path / "prices.json"
-    catalog.write_text(json.dumps({"version": "t", "as_of": "2026-12-04",
-                                   "prices_per_million_tokens": {"paid/model": 1000.0}}), encoding="utf-8")
-    app = rs.ResearchApplication(Settings(_env_file=None, cost_hard_cap_usd=cap, cost_catalog_path=str(catalog)),
-                                 session_repository=None)
+    catalog.write_text(
+        json.dumps({"version": "t", "as_of": "2026-12-04", "prices_per_million_tokens": {"paid/model": 1000.0}}), encoding="utf-8"
+    )
+    app = rs.ResearchApplication(Settings(_env_file=None, cost_hard_cap_usd=cap, cost_catalog_path=str(catalog)), session_repository=None)
     harness = ExecutionHarness(RuntimeLimits(max_tokens_total=10_000_000), observer=InMemoryRuntimeObserver(max_events=50))
     return app, rs._RunContext(harness=harness)
 
@@ -133,8 +133,7 @@ def test_cap_zero_disables_the_run_budget(tmp_path: Path) -> None:
     app._check_run_spend(ctx, "evaluation")
 
 
-def test_charge_hook_installed_by_the_orchestrator_enforces_the_run_budget(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_charge_hook_installed_by_the_orchestrator_enforces_the_run_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app, ctx = _app_with_run(tmp_path, cap=0.5, model="paid/model")
     monkeypatch.setattr(rs.ResearchApplication, "_agent_gateway", lambda self: None)
     token = rs._RUN_CONTEXT.set(ctx)
@@ -181,13 +180,36 @@ def test_postgres_store_without_table_or_tenant_never_fails(monkeypatch: pytest.
 
 
 def test_dashboard_table_and_cost_line() -> None:
-    report = {"token_usage": {"rows": [
-        {"agent": "planner", "model_id": "m:free", "calls": 1, "prompt_tokens": 5, "completion_tokens": 2,
-         "total_tokens": 7, "cost_usd": 0.0, "price_source": "free"},
-        {"agent": "analyst", "model_id": "u", "calls": 1, "prompt_tokens": 0, "completion_tokens": 0,
-         "total_tokens": 1, "cost_usd": None, "price_source": "unknown"}],
-        "calls": 2, "total_tokens": 8, "cost": {"status": "partial", "total_usd": 0.0, "currency": "USD"},
-        "budget_usd": 1.0}}
+    report = {
+        "token_usage": {
+            "rows": [
+                {
+                    "agent": "planner",
+                    "model_id": "m:free",
+                    "calls": 1,
+                    "prompt_tokens": 5,
+                    "completion_tokens": 2,
+                    "total_tokens": 7,
+                    "cost_usd": 0.0,
+                    "price_source": "free",
+                },
+                {
+                    "agent": "analyst",
+                    "model_id": "u",
+                    "calls": 1,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 1,
+                    "cost_usd": None,
+                    "price_source": "unknown",
+                },
+            ],
+            "calls": 2,
+            "total_tokens": 8,
+            "cost": {"status": "partial", "total_usd": 0.0, "currency": "USD"},
+            "budget_usd": 1.0,
+        }
+    }
     table = token_usage_table(report)
     assert table is not None and [r["cost (USD)"] for r in table["rows"]] == ["0.000000", "unknown"]
     assert "8 tokens" in table["line"] and "partial" in table["line"] and "run budget USD 1.00" in table["line"]

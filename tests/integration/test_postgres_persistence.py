@@ -148,9 +148,7 @@ def test_transaction_commit_and_rollback_are_atomic(repo: SQLAlchemyResearchRepo
             )
             raise RuntimeError("simulated partial failure")
     with repo.engine.connect() as conn:
-        assert conn.execute(
-            sa.text("SELECT count(*) FROM research_sessions WHERE session_id = :sid"), {"sid": sid}
-        ).scalar() == 0
+        assert conn.execute(sa.text("SELECT count(*) FROM research_sessions WHERE session_id = :sid"), {"sid": sid}).scalar() == 0
 
     # A failed update rejected by the immutable-history rule must leave the original intact.
     changed = snap.model_copy(deep=True)
@@ -162,10 +160,7 @@ def test_transaction_commit_and_rollback_are_atomic(repo: SQLAlchemyResearchRepo
 
 # --- D. Concurrency: simultaneous sessions, writes, duplicates -------------------------------
 def test_concurrent_sessions_and_duplicate_submissions(repo: SQLAlchemyResearchRepository) -> None:
-    snapshots = [
-        make_snapshot(session_id=UUID(int=20_000 + i), request_id=UUID(int=21_000 + i))
-        for i in range(8)
-    ]
+    snapshots = [make_snapshot(session_id=UUID(int=20_000 + i), request_id=UUID(int=21_000 + i)) for i in range(8)]
 
     def save(snapshot) -> None:
         repo.save_session(snapshot)
@@ -181,10 +176,13 @@ def test_concurrent_sessions_and_duplicate_submissions(repo: SQLAlchemyResearchR
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(lambda _: repo.save_session(duplicate), range(8)))
     with repo.engine.connect() as conn:
-        assert conn.execute(
-            sa.text("SELECT count(*) FROM research_sessions WHERE session_id = :sid"),
-            {"sid": str(duplicate.state.id)},
-        ).scalar() == 1
+        assert (
+            conn.execute(
+                sa.text("SELECT count(*) FROM research_sessions WHERE session_id = :sid"),
+                {"sid": str(duplicate.state.id)},
+            ).scalar()
+            == 1
+        )
 
 
 def test_pool_exhaustion_times_out_then_recovers(pg_test_url: str, pg_scope) -> None:
@@ -283,9 +281,7 @@ def test_migration_validation_and_forward_upgrade(pg_scope) -> None:
 
 
 # --- Migration CLI against real PostgreSQL ---------------------------------------------------
-def test_migration_cli_export_import_and_copy(
-    pg_scope, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_migration_cli_export_import_and_copy(pg_scope, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     url, _ = pg_scope
     from tests.conftest import _alembic_upgrade_head
 
@@ -315,22 +311,27 @@ def test_citation_ids_survive_postgres_round_trip(repo: SQLAlchemyResearchReposi
     claim = "Heat pumps keep COP above 2 at -15 C"
     excerpt = "Field trials confirm heat pumps keep COP above 2 at -15 C."
     report = {
-        "verification": {"claims": [{"claim": claim, "citations": [1], "section": "Findings",
-                                     "verdict": "supported"}], "counts": {}},
-        "citations": [{"number": 1, "source_id": source_id, "url": "https://example.test/heat-pumps",
-                       "title": "Field trial", "excerpt": excerpt}],
+        "verification": {"claims": [{"claim": claim, "citations": [1], "section": "Findings", "verdict": "supported"}], "counts": {}},
+        "citations": [
+            {"number": 1, "source_id": source_id, "url": "https://example.test/heat-pumps", "title": "Field trial", "excerpt": excerpt}
+        ],
         "claim_evidence_map": {
-            "claims": [{"claim_text": claim, "claim_id": evidence_id,
-                        "evidence": [{"evidence_id": evidence_id, "source_id": source_id,
-                                      "availability": "available", "relation": "supporting"}]}],
+            "claims": [
+                {
+                    "claim_text": claim,
+                    "claim_id": evidence_id,
+                    "evidence": [
+                        {"evidence_id": evidence_id, "source_id": source_id, "availability": "available", "relation": "supporting"}
+                    ],
+                }
+            ],
             "unmapped_claims": [],
         },
     }
     verification = build_citation_verification(report)
     assert verification["claims"][0]["status"] == "verified"
 
-    snapshot = make_snapshot().model_copy(
-        update={"report_metadata": {"citation_verification": verification}})
+    snapshot = make_snapshot().model_copy(update={"report_metadata": {"citation_verification": verification}})
     repo.save_session(snapshot)
     restored = repo.load_session(snapshot.state.id)
     record = restored.report_metadata["citation_verification"]["claims"][0]["matched_records"][0]

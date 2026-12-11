@@ -31,9 +31,16 @@ def test_no_charts_for_empty_report() -> None:
 
 def test_report_agent_embeds_charts() -> None:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{"kind": "web", "section": "Overview", "summary": "Solar output grew strongly [1].",
-                                        "sources": [{"source_id": "a", "url": "https://iea.org/solar", "title": "IEA",
-                                                     "excerpt": "Solar output grew strongly last year."}]}]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Overview",
+            "summary": "Solar output grew strongly [1].",
+            "sources": [
+                {"source_id": "a", "url": "https://iea.org/solar", "title": "IEA", "excerpt": "Solar output grew strongly last year."}
+            ],
+        }
+    ]
     report = asyncio.run(DeterministicReportAgent().generate_report(state, {}))
     assert {c["id"] for c in report["charts"]} == {"verification", "section_citations", "source_domains"}
     assert report["content"].index("## Charts") < report["content"].index("## Sources")

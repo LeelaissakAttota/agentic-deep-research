@@ -89,8 +89,14 @@ class RQQueue:
         self.queue = Queue(scale.rq_queue, connection=self.connection)
 
     def submit(self, payload: dict[str, Any]) -> str:
-        job = self.queue.enqueue(JOB_FUNC, payload, job_timeout=self.scale.job_timeout_seconds,
-                                 result_ttl=86_400, failure_ttl=86_400, description="adr research run")
+        job = self.queue.enqueue(
+            JOB_FUNC,
+            payload,
+            job_timeout=self.scale.job_timeout_seconds,
+            result_ttl=86_400,
+            failure_ttl=86_400,
+            description="adr research run",
+        )
         return str(job.id)
 
     def status(self, job_id: str) -> dict[str, Any]:
@@ -98,8 +104,16 @@ class RQQueue:
 
         job = Job.fetch(job_id, connection=self.connection)
         raw = str(getattr(job.get_status(refresh=True), "value", job.get_status()))
-        status = {"queued": "queued", "deferred": "queued", "scheduled": "queued", "started": "started",
-                  "finished": "finished", "failed": "failed", "stopped": "canceled", "canceled": "canceled"}.get(raw, raw)
+        status = {
+            "queued": "queued",
+            "deferred": "queued",
+            "scheduled": "queued",
+            "started": "started",
+            "finished": "finished",
+            "failed": "failed",
+            "stopped": "canceled",
+            "canceled": "canceled",
+        }.get(raw, raw)
         error = None
         if status == "failed":
             latest = job.latest_result()

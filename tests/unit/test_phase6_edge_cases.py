@@ -49,6 +49,7 @@ def _scale(**kw: Any) -> ScaleSettings:
 
 # ---- defaults ----------------------------------------------------------------------------------
 
+
 def test_defaults_everything_off(clean_env: None) -> None:
     s = _scale()
     assert build_queue(s) is None
@@ -83,28 +84,39 @@ def test_default_import_needs_no_optional_backends() -> None:
         "g = build_graph([])\n"
         "print('OK')\n"
     )
-    env = minimal_env({"PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)]),
-                       "DEEP_RESEARCH_ENV_FILE": str(ROOT / "nonexistent.env")})
+    env = minimal_env(
+        {"PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)]), "DEEP_RESEARCH_ENV_FILE": str(ROOT / "nonexistent.env")}
+    )
     proc = subprocess.run([sys.executable, "-P", "-c", code], capture_output=True, text=True, env=env, cwd=ROOT, timeout=120)
     assert proc.returncode == 0 and "OK" in proc.stdout, proc.stderr[-2000:]
 
 
 # ---- secrets -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("value", [
-    f"postgresql://user:{SECRET}@db:5432/x", f"https://u:{SECRET}@h/p",
-    f"redis://:{SECRET}@redis:6379/0", f"rediss://{SECRET}@redis:6380", f"amqp+ssl://u:{SECRET}@mq/v",
-    f"bolt://neo4j:{SECRET}@neo:7687", f"mongodb+srv://u:p@{SECRET}@c/x", f"postgresql://:{SECRET}@db/x?sslmode=require",
-    f"see redis://:{SECRET}@a:1/0 and https://u:{SECRET}@b/c",
-])
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        f"postgresql://user:{SECRET}@db:5432/x",
+        f"https://u:{SECRET}@h/p",
+        f"redis://:{SECRET}@redis:6379/0",
+        f"rediss://{SECRET}@redis:6380",
+        f"amqp+ssl://u:{SECRET}@mq/v",
+        f"bolt://neo4j:{SECRET}@neo:7687",
+        f"mongodb+srv://u:p@{SECRET}@c/x",
+        f"postgresql://:{SECRET}@db/x?sslmode=require",
+        f"see redis://:{SECRET}@a:1/0 and https://u:{SECRET}@b/c",
+    ],
+)
 def test_span_attributes_redact_url_passwords(value: str) -> None:
     out = safe_attributes({"adr.url": value, "items": [value]})
     assert SECRET not in json.dumps(out)
 
 
 def test_span_attributes_drop_sensitive_keys() -> None:
-    out = safe_attributes({"api_key": SECRET, "token": SECRET, "password": SECRET, "authorization": SECRET,
-                           "s3_secret_key": SECRET, "ok": 1})
+    out = safe_attributes(
+        {"api_key": SECRET, "token": SECRET, "password": SECRET, "authorization": SECRET, "s3_secret_key": SECRET, "ok": 1}
+    )
     assert SECRET not in json.dumps(out) and out.get("ok") == 1
 
 
@@ -114,10 +126,17 @@ def test_span_attribute_values_truncated() -> None:
 
 
 def test_backend_status_never_leaks_secrets(clean_env: None) -> None:
-    s = _scale(redis_url=f"redis://:{SECRET}@r:6379/0", database_url=f"postgresql://u:{SECRET}@db/x",
-               s3_bucket="b", s3_access_key="AKIA" + SECRET, s3_secret_key=SECRET,
-               neo4j_uri=f"bolt://n:{SECRET}@neo:7687", neo4j_password=SECRET, otel_exporter="otlp",
-               otel_endpoint=f"https://u:{SECRET}@otel:4318/v1/traces")
+    s = _scale(
+        redis_url=f"redis://:{SECRET}@r:6379/0",
+        database_url=f"postgresql://u:{SECRET}@db/x",
+        s3_bucket="b",
+        s3_access_key="AKIA" + SECRET,
+        s3_secret_key=SECRET,
+        neo4j_uri=f"bolt://n:{SECRET}@neo:7687",
+        neo4j_password=SECRET,
+        otel_exporter="otlp",
+        otel_endpoint=f"https://u:{SECRET}@otel:4318/v1/traces",
+    )
     assert SECRET not in json.dumps(backend_status(s))
 
 
@@ -136,19 +155,31 @@ def test_invalid_ab_config_status_no_secret(clean_env: None) -> None:
 
 # ---- A/B ---------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("key", ["openrouter_api_key", "tavily_api_key", "database_url", "control_token",
-                                 "research_mode", "blocked_domains", "__class__"])
+
+@pytest.mark.parametrize(
+    "key", ["openrouter_api_key", "tavily_api_key", "database_url", "control_token", "research_mode", "blocked_domains", "__class__"]
+)
 def test_ab_cannot_override_non_allowlisted(key: str) -> None:
     cfg = {"name": "e", "variants": [{"name": "a", "overrides": {key: "x"}}]}
     with pytest.raises(ValueError):
         load_experiment(json.dumps(cfg))
 
 
-@pytest.mark.parametrize("raw", ["", "{", "[]", "null", '{"name":"e"}', '{"name":"e","variants":[]}',
-                                 '{"name":"e","variants":[{"name":"a","weight":-1}]}',
-                                 '{"name":"e","variants":[{"name":"a","weight":0}]}',
-                                 '{"name":"e","variants":[{"name":"a","overrides":[1]}]}',
-                                 '{"name":"e","variants":[{"name":"a","overrides":{"agent_max_plan_tasks":"lots"}}]}'])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "{",
+        "[]",
+        "null",
+        '{"name":"e"}',
+        '{"name":"e","variants":[]}',
+        '{"name":"e","variants":[{"name":"a","weight":-1}]}',
+        '{"name":"e","variants":[{"name":"a","weight":0}]}',
+        '{"name":"e","variants":[{"name":"a","overrides":[1]}]}',
+        '{"name":"e","variants":[{"name":"a","overrides":{"agent_max_plan_tasks":"lots"}}]}',
+    ],
+)
 def test_ab_malformed_config_raises_value_error(raw: str) -> None:
     with pytest.raises(ValueError):
         load_experiment(raw)
@@ -165,8 +196,11 @@ def test_ab_assignment_deterministic_and_balanced() -> None:
 
 # ---- artifacts ---------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("key", ["../x", "a/../../x", "/etc/passwd", "a\\..\\b", "C:/x", "a//b", "", ".hidden",
-                                 "a/./b", "x\x00y", "a/" * 9 + "b", "%2e%2e/x", "~/x"])
+
+@pytest.mark.parametrize(
+    "key",
+    ["../x", "a/../../x", "/etc/passwd", "a\\..\\b", "C:/x", "a//b", "", ".hidden", "a/./b", "x\x00y", "a/" * 9 + "b", "%2e%2e/x", "~/x"],
+)
 def test_artifact_key_traversal_rejected(key: str, tmp_path: Path) -> None:
     store = LocalArtifactStore(tmp_path / "art")
     with pytest.raises(ValueError):
@@ -190,6 +224,7 @@ def test_s3_configured_without_boto3_falls_back_to_local(tmp_path: Path, monkeyp
 
 # ---- queue -------------------------------------------------------------------------------------
 
+
 def test_queue_redis_url_without_deps_raises_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("deep_research.scale.config.has_module", lambda n: False)
     with pytest.raises(RuntimeError) as exc:
@@ -199,12 +234,13 @@ def test_queue_redis_url_without_deps_raises_clear_error(monkeypatch: pytest.Mon
 
 # ---- clips -------------------------------------------------------------------------------------
 
+
 def _client(tmp_path: Path, host: tuple[str, int] = ("127.0.0.1", 5000)) -> TestClient:
-    control = DeepResearchControl(Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg",
-                                  assistant_db=tmp_path / "a.db")
+    control = DeepResearchControl(
+        Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db"
+    )
     clips = ClipStore(tmp_path / "cfg" / "clips.jsonl")
-    return TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t", clips=clips),
-                      client=host)
+    return TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t", clips=clips), client=host)
 
 
 @pytest.mark.parametrize("host", ["10.0.0.5", "192.168.1.2", "8.8.8.8", "127.0.0.2.evil", "::ffff:8.8.8.8"])
@@ -220,9 +256,18 @@ def test_clips_require_token(tmp_path: Path, headers: dict[str, str]) -> None:
     assert client.get("/control/clips", headers=headers).status_code in (401, 403)
 
 
-@pytest.mark.parametrize("url", ["javascript:alert(1)//xxxx", "data:text/html,<script>x</script>", "file:///etc/passwd",
-                                 "ftp://example.com/x", "http:///nohost", "https://exa mple.com/x",
-                                 "chrome://settings/abc"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)//xxxx",
+        "data:text/html,<script>x</script>",
+        "file:///etc/passwd",
+        "ftp://example.com/x",
+        "http:///nohost",
+        "https://exa mple.com/x",
+        "chrome://settings/abc",
+    ],
+)
 def test_clips_reject_bad_schemes(tmp_path: Path, url: str) -> None:
     assert _client(tmp_path).post("/control/clips", json={"url": url}, headers=H).status_code == 422
 
@@ -230,10 +275,8 @@ def test_clips_reject_bad_schemes(tmp_path: Path, url: str) -> None:
 def test_clips_size_limits_and_credentials_stripped(tmp_path: Path) -> None:
     client = _client(tmp_path)
     assert client.post("/control/clips", json={"url": "https://e.com/" + "a" * 3000}, headers=H).status_code == 422
-    assert client.post("/control/clips", json={"url": "https://e.com/a", "selection": "x" * 20_001},
-                       headers=H).status_code == 422
-    r = client.post("/control/clips", json={"url": f"https://u:{SECRET}@e.com/a#frag", "title": "<script>x</script>"},
-                    headers=H)
+    assert client.post("/control/clips", json={"url": "https://e.com/a", "selection": "x" * 20_001}, headers=H).status_code == 422
+    r = client.post("/control/clips", json={"url": f"https://u:{SECRET}@e.com/a#frag", "title": "<script>x</script>"}, headers=H)
     assert r.status_code == 201
     body = r.json()
     assert SECRET not in json.dumps(body) and body["url"] == "https://e.com/a"
@@ -249,6 +292,7 @@ def test_clean_page_url_ipv6_host_keeps_brackets() -> None:
 
 # ---- extension ---------------------------------------------------------------------------------
 
+
 def test_extension_no_remote_code() -> None:
     ext = ROOT / "extensions" / "agentic-deep-research-chrome"
     m = json.loads((ext / "manifest.json").read_text())
@@ -257,20 +301,33 @@ def test_extension_no_remote_code() -> None:
     for f in ext.glob("*"):
         t = f.read_text(encoding="utf-8")
         assert "eval(" not in t and "new Function" not in t and "https://" not in t.replace("https://", "", 0) or f.suffix == ".md"
-        assert "<script src=\"http" not in t
+        assert '<script src="http' not in t
 
 
 def test_scale_settings_url_fields_never_leak_in_status_or_str() -> None:
-    s = _scale(neo4j_uri=f"neo4j+s://:{SECRET}@neo:7687", otel_endpoint=f"http://{SECRET}@otel:4318/v1/traces",
-               s3_endpoint=f"http://k:{SECRET}@minio:9000")
+    s = _scale(
+        neo4j_uri=f"neo4j+s://:{SECRET}@neo:7687",
+        otel_endpoint=f"http://{SECRET}@otel:4318/v1/traces",
+        s3_endpoint=f"http://k:{SECRET}@minio:9000",
+    )
     text = repr(s) + str(s) + str(backend_status(s)) + f"{s!r}"
     assert SECRET not in text and "[REDACTED]" in repr(s)
 
 
 def test_minimal_env_keeps_windows_essentials_and_drops_app_keys() -> None:
-    fake = {"SystemRoot": r"C:\\Windows", "SystemDrive": "C:", "windir": r"C:\\Windows", "Path": r"C:\\Python",
-            "PATHEXT": ".COM;.EXE", "ComSpec": "cmd.exe", "TEMP": "t", "TMP": "t", "USERPROFILE": "u",
-            "ADR_REDIS_URL": f"redis://:{SECRET}@r", "DEEP_RESEARCH_OPENROUTER_API_KEY": SECRET}
+    fake = {
+        "SystemRoot": r"C:\\Windows",
+        "SystemDrive": "C:",
+        "windir": r"C:\\Windows",
+        "Path": r"C:\\Python",
+        "PATHEXT": ".COM;.EXE",
+        "ComSpec": "cmd.exe",
+        "TEMP": "t",
+        "TMP": "t",
+        "USERPROFILE": "u",
+        "ADR_REDIS_URL": f"redis://:{SECRET}@r",
+        "DEEP_RESEARCH_OPENROUTER_API_KEY": SECRET,
+    }
     env = minimal_env({"X": "1"}, source=fake)
     assert {"SystemRoot", "SystemDrive", "windir", "Path", "PATHEXT", "ComSpec", "TEMP", "TMP", "USERPROFILE"} <= set(env)
     assert env["X"] == "1" and SECRET not in str(env)

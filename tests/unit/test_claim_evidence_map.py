@@ -35,8 +35,12 @@ UNRELATED = "Antarctic penguin colonies remained stable throughout the last summ
 
 def _row(sid, eids, excerpt, url, title):
     return {
-        "source_id": str(sid), "url": url, "title": title, "retrieved_at": RETRIEVED,
-        "excerpt": excerpt, "evidence_ids": [str(e) for e in eids],
+        "source_id": str(sid),
+        "url": url,
+        "title": title,
+        "retrieved_at": RETRIEVED,
+        "excerpt": excerpt,
+        "evidence_ids": [str(e) for e in eids],
     }
 
 
@@ -48,10 +52,7 @@ CITES_SUPPORT = [
     {"number": 1, "source_id": str(S1), "url": "https://a.org", "title": "Alpha Source", "excerpt": SUPPORT},
     {"number": 2, "source_id": str(S2), "url": "https://b.org", "title": "Beta Source", "excerpt": SUPPORT},
 ]
-CONTENT = (
-    "## Findings\n\n" + CLAIM + " [1, 2].\n\n"
-    "## Sources\n\n[1] Alpha Source - https://a.org\n[2] Beta Source - https://b.org"
-)
+CONTENT = "## Findings\n\n" + CLAIM + " [1, 2].\n\n## Sources\n\n[1] Alpha Source - https://a.org\n[2] Beta Source - https://b.org"
 
 
 def _state(rows=None):
@@ -138,8 +139,7 @@ def test_insufficient_evidence_relation() -> None:
 # --- 5 ---------------------------------------------------------------------
 def test_claim_with_no_evidence_is_unmapped() -> None:
     rows = [_row(S1, [E1], SUPPORT, "https://a.org", "Alpha Source")]
-    report = _report(content="## Findings\n\nAn uncited sentence with no evidence at all.",
-                     claims=[_claim_row(CLAIM, [])], citations=[])
+    report = _report(content="## Findings\n\nAn uncited sentence with no evidence at all.", claims=[_claim_row(CLAIM, [])], citations=[])
     result = _map(_state(rows), report)
     assert _only(result)["overall_status"] == "INSUFFICIENT_EVIDENCE"
     assert result["unmapped_claims"][0]["claim_text"] == CLAIM
@@ -159,8 +159,7 @@ def test_missing_evidence_reference_is_reported_not_fabricated() -> None:
 
 # --- 7 ---------------------------------------------------------------------
 def test_missing_source_reference_is_not_invented() -> None:
-    rows = [{"source_id": None, "url": None, "title": "", "retrieved_at": None,
-             "excerpt": SUPPORT, "evidence_ids": [str(E1)]}]
+    rows = [{"source_id": None, "url": None, "title": "", "retrieved_at": None, "excerpt": SUPPORT, "evidence_ids": [str(E1)]}]
     cites = [{"number": 9, "source_id": str(uuid4()), "url": None, "title": None, "excerpt": SUPPORT}]
     report = _report(claims=[_claim_row(CLAIM, [E1])], citations=cites)
     claim = _only(_map(_state(rows), report))
@@ -215,12 +214,10 @@ def test_report_integration_markdown_placement_and_p5_06_regression() -> None:
     state.gathered_evidence = [E1, E2]
     state.metadata["objective"] = "What determines gold prices?"
     state.metadata["live_findings"] = [
-        {"kind": "web", "section": "Findings", "summary": CLAIM + " [1, 2].",
-         "sources": ROWS_SUPPORT},
+        {"kind": "web", "section": "Findings", "summary": CLAIM + " [1, 2].", "sources": ROWS_SUPPORT},
     ]
     analysis = {
-        "claims": [Claim(id=claim_id(RUN, CLAIM, "Findings"), text=CLAIM,
-                         supported_by=[E1, E2], confidence=0.8)],
+        "claims": [Claim(id=claim_id(RUN, CLAIM, "Findings"), text=CLAIM, supported_by=[E1, E2], confidence=0.8)],
         "summary": CLAIM,
         "gaps": [],
     }
@@ -236,8 +233,19 @@ def test_report_integration_markdown_placement_and_p5_06_regression() -> None:
     assert "## Evidence Coverage Report" in content  # P5-06 preserved
     assert isinstance(report["coverage"]["question_counts"], dict)
 
-    for key in ("title", "content", "claims", "evidence_gathered", "sources_consulted",
-                "citations", "sources", "claim_scores", "verification", "contradictions", "coverage"):
+    for key in (
+        "title",
+        "content",
+        "claims",
+        "evidence_gathered",
+        "sources_consulted",
+        "citations",
+        "sources",
+        "claim_scores",
+        "verification",
+        "contradictions",
+        "coverage",
+    ):
         assert key in report
 
 
@@ -256,7 +264,8 @@ def test_sanitized_failure_handling(monkeypatch: pytest.MonkeyPatch, caplog: pyt
 
     assert "claim_evidence_map" not in report
     assert report["claim_evidence_map_error"] == {
-        "operation": "claim_evidence_map", "error_type": "ValueError",
+        "operation": "claim_evidence_map",
+        "error_type": "ValueError",
     }
     assert "SECRET" not in caplog.text and "api_key" not in caplog.text
     assert "SECRET" not in report["content"]

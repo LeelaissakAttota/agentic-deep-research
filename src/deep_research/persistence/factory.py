@@ -43,9 +43,7 @@ def build_session_repository(database_url: str | None = None) -> ResearchSession
     return SQLAlchemyResearchRepository(str(database_url), **pool_options)  # type: ignore[arg-type]
 
 
-def build_ephemeral_session_repository(
-    *, max_sessions: int = 10_000
-) -> ResearchSessionRepository:
+def build_ephemeral_session_repository(*, max_sessions: int = 10_000) -> ResearchSessionRepository:
     """Build the opt-in in-memory repository (A-12).
 
     Explicit-by-name only: nothing calls this from ``build_session_repository`` and there

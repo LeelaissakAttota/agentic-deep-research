@@ -17,12 +17,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
-_OWNER_URL = re.compile(
-    r"postgresql\+psycopg://adr:\$\{ADR_PG_PASSWORD:\?\}@postgres:5432/adr_demo"
-)
-_APP_URL = re.compile(
-    r"postgresql\+psycopg://adr_app:\$\{ADR_APP_PASSWORD:\?\}@postgres:5432/adr_demo"
-)
+_OWNER_URL = re.compile(r"postgresql\+psycopg://adr:\$\{ADR_PG_PASSWORD:\?\}@postgres:5432/adr_demo")
+_APP_URL = re.compile(r"postgresql\+psycopg://adr_app:\$\{ADR_APP_PASSWORD:\?\}@postgres:5432/adr_demo")
 
 
 def _compose() -> dict[str, object]:

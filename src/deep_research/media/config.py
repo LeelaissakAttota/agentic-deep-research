@@ -13,8 +13,9 @@ DEFAULT_API_BASE = "http://127.0.0.1:8000/v1"
 
 class MediaSettings(BaseSettings):
     enabled: bool = Field(default=False, description="turn audio/video/YouTube analysis on")
-    transcriber: Literal["local", "api"] = Field(default="local", description="local faster-whisper, or an "
-                                                 "OpenAI-compatible /audio/transcriptions endpoint (free/local only)")
+    transcriber: Literal["local", "api"] = Field(
+        default="local", description="local faster-whisper, or an OpenAI-compatible /audio/transcriptions endpoint (free/local only)"
+    )
     whisper_model: str = Field(default="base", min_length=1, max_length=200)
     whisper_device: str = Field(default="auto", max_length=20)
     whisper_compute_type: str = Field(default="int8", max_length=20)

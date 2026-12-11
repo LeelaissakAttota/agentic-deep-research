@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from deep_research.assistant.profile import DEPTHS, UserProfile, apply_profile, load_profile, read_profile, \
-    save_profile
+from deep_research.assistant.profile import DEPTHS, UserProfile, apply_profile, load_profile, read_profile, save_profile
 from deep_research.assistant.store import AssistantStore
 from deep_research.control.service import DeepResearchControl
 from deep_research.core.agents.live_research_agent import LiveResearchAgent
@@ -55,8 +54,9 @@ def test_corrupt_profile_falls_back_to_defaults(tmp_path: Path) -> None:
 
 def test_apply_profile_sets_sources_depth_and_domains() -> None:
     base = settings(live_source_tools="all")
-    p = UserProfile(preferred_sources=["academic_search"], blocked_sources=["reddit_search"],
-                    blocked_domains=["spam.example"], default_depth="quick")
+    p = UserProfile(
+        preferred_sources=["academic_search"], blocked_sources=["reddit_search"], blocked_domains=["spam.example"], default_depth="quick"
+    )
     s = apply_profile(base, p)
     assert "reddit_search" not in s.enabled_source_tools()
     assert s.preferred_sources() == ["academic_search"]
@@ -81,8 +81,9 @@ def test_planner_adds_preferred_source_task() -> None:
 
 
 def test_deterministic_planner_respects_blocked_and_preferred() -> None:
-    s = apply_profile(settings(live_source_tools="all"),
-                      UserProfile(preferred_sources=["hackernews_search"], blocked_sources=["academic_search"]))
+    s = apply_profile(
+        settings(live_source_tools="all"), UserProfile(preferred_sources=["hackernews_search"], blocked_sources=["academic_search"])
+    )
     agent = DeterministicPlanningAgent(s.enabled_source_tools(), s.preferred_sources())
     req = ResearchRequest(objective="latest research papers on solar storage")
     plan = asyncio.run(agent.create_plan(req, ResearchState(request_id=req.id)))
@@ -102,10 +103,17 @@ class _Search(Tool):
         return None
 
     async def execute(self, request: ToolRequest) -> ToolResult:
-        return ToolResult(success=True, tool_name="web_search", output={"results": [
-            {"url": "https://spam.example/a", "title": "A", "snippet": "x"},
-            {"url": "https://sub.spam.example/b", "title": "B", "snippet": "x"},
-            {"url": "https://good.example/c", "title": "C", "snippet": "x"}]})
+        return ToolResult(
+            success=True,
+            tool_name="web_search",
+            output={
+                "results": [
+                    {"url": "https://spam.example/a", "title": "A", "snippet": "x"},
+                    {"url": "https://sub.spam.example/b", "title": "B", "snippet": "x"},
+                    {"url": "https://good.example/c", "title": "C", "snippet": "x"},
+                ]
+            },
+        )
 
 
 def test_live_agent_drops_blocked_domains() -> None:

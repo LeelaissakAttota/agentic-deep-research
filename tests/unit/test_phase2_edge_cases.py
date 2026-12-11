@@ -37,6 +37,7 @@ def _timeout(r: httpx.Request) -> httpx.Response:
 
 # ---------- source_common ----------
 
+
 @pytest.mark.parametrize("q", ["", "   ", None, 5])
 def test_read_query_rejects_bad(q: Any) -> None:
     with pytest.raises(ValueError):
@@ -64,12 +65,12 @@ def test_error_kind_mapping() -> None:
 
 # ---------- academic ----------
 
+
 @pytest.mark.parametrize("code", [403, 429, 500])
 def test_academic_all_fail_status(code: int) -> None:
     res = _run(AcademicSearchTool(http_client=_client(_status(code))), query="rag")
     assert not res.success
-    assert res.metadata["provider_errors"] == {p: f"http_{code}" for p in
-                                               ("arxiv", "semantic_scholar", "openalex")}
+    assert res.metadata["provider_errors"] == {p: f"http_{code}" for p in ("arxiv", "semantic_scholar", "openalex")}
 
 
 def test_academic_timeout_all() -> None:
@@ -83,8 +84,10 @@ def test_semantic_scholar_429_skipped_others_used() -> None:
             return httpx.Response(429)
         if "arxiv" in r.url.host:
             return httpx.Response(200, text='<feed xmlns="http://www.w3.org/2005/Atom"/>')
-        return httpx.Response(200, json={"results": [{"doi": "https://doi.org/10.1/x", "display_name": "Ωmega",
-                                                      "abstract_inverted_index": None}]})
+        return httpx.Response(
+            200, json={"results": [{"doi": "https://doi.org/10.1/x", "display_name": "Ωmega", "abstract_inverted_index": None}]}
+        )
+
     res = _run(AcademicSearchTool(http_client=_client(h), min_relevance=0.0), query="rag")
     assert res.success
     assert res.output.errors == {"semantic_scholar": "http_429"}
@@ -96,31 +99,36 @@ def test_academic_empty_results() -> None:
         if "arxiv" in r.url.host:
             return httpx.Response(200, text='<feed xmlns="http://www.w3.org/2005/Atom"/>')
         return httpx.Response(200, json={})
+
     res = _run(AcademicSearchTool(http_client=_client(h)), query="nothing")
     assert res.success and res.output.results == []
 
 
 def test_academic_malformed_json_text() -> None:
-    res = _run(AcademicSearchTool(provider="openalex", http_client=_client(
-        lambda r: httpx.Response(200, text="not json"))), query="x")
+    res = _run(AcademicSearchTool(provider="openalex", http_client=_client(lambda r: httpx.Response(200, text="not json"))), query="x")
     assert not res.success
 
 
 def test_academic_missing_fields_skipped() -> None:
-    res = _run(AcademicSearchTool(provider="semantic_scholar", http_client=_client(
-        lambda r: httpx.Response(200, json={"data": [{"title": "no url"}, {}]}))), query="x")
+    res = _run(
+        AcademicSearchTool(
+            provider="semantic_scholar", http_client=_client(lambda r: httpx.Response(200, json={"data": [{"title": "no url"}, {}]}))
+        ),
+        query="x",
+    )
     assert res.success and res.output.results == []
 
 
 def test_academic_json_list_body_should_not_crash() -> None:
-    res = _run(AcademicSearchTool(provider="semantic_scholar", http_client=_client(
-        lambda r: httpx.Response(200, json=["x"]))), query="x")
+    res = _run(AcademicSearchTool(provider="semantic_scholar", http_client=_client(lambda r: httpx.Response(200, json=["x"]))), query="x")
     assert not res.success
 
 
 def test_academic_non_dict_item_should_not_crash() -> None:
-    res = _run(AcademicSearchTool(provider="semantic_scholar", http_client=_client(
-        lambda r: httpx.Response(200, json={"data": ["oops"]}))), query="x")
+    res = _run(
+        AcademicSearchTool(provider="semantic_scholar", http_client=_client(lambda r: httpx.Response(200, json={"data": ["oops"]}))),
+        query="x",
+    )
     assert not res.success
 
 
@@ -130,6 +138,7 @@ def test_academic_bad_provider() -> None:
 
 
 # ---------- reddit ----------
+
 
 @pytest.mark.parametrize("code", [403, 429, 500])
 def test_reddit_status_fail_graceful(code: int) -> None:
@@ -149,8 +158,7 @@ def test_reddit_invalid_subreddit() -> None:
 
 
 def test_reddit_empty_and_malformed() -> None:
-    ok = _run(RedditSearchTool(http_client=_client(
-        lambda r: httpx.Response(200, json={"data": {"children": []}}))), query="x")
+    ok = _run(RedditSearchTool(http_client=_client(lambda r: httpx.Response(200, json={"data": {"children": []}}))), query="x")
     assert ok.success and ok.output.results == []
     bad = _run(RedditSearchTool(http_client=_client(lambda r: httpx.Response(200, text="<html>"))), query="x")
     assert bad.metadata["failure_kind"] == "malformed_response"
@@ -159,24 +167,27 @@ def test_reddit_empty_and_malformed() -> None:
 def test_reddit_comment_403_recorded_not_fatal() -> None:
     def h(r: httpx.Request) -> httpx.Response:
         if r.url.path.endswith("search.json"):
-            return httpx.Response(200, json={"data": {"children": [
-                {"kind": "t3", "data": {"title": "Тест 🚀", "permalink": "/r/a/comments/1/t/"}}]}})
+            return httpx.Response(
+                200, json={"data": {"children": [{"kind": "t3", "data": {"title": "Тест 🚀", "permalink": "/r/a/comments/1/t/"}}]}}
+            )
         return httpx.Response(403)
+
     res = _run(RedditSearchTool(http_client=_client(h)), query="x", comments=2)
     assert res.success and res.output.results[0]["title"] == "Тест 🚀"
     assert list(res.output.errors.values()) == ["http_403"]
 
 
 def test_reddit_null_children_should_not_crash() -> None:
-    res = _run(RedditSearchTool(http_client=_client(
-        lambda r: httpx.Response(200, json={"data": {"children": None}}))), query="x")
+    res = _run(RedditSearchTool(http_client=_client(lambda r: httpx.Response(200, json={"data": {"children": None}}))), query="x")
     assert res.success and res.output.results == []
-    odd = _run(RedditSearchTool(http_client=_client(
-        lambda r: httpx.Response(200, json={"data": {"children": ["x", {"data": "y"}]}}))), query="x")
+    odd = _run(
+        RedditSearchTool(http_client=_client(lambda r: httpx.Response(200, json={"data": {"children": ["x", {"data": "y"}]}}))), query="x"
+    )
     assert odd.success and odd.output.results == []
 
 
 # ---------- youtube ----------
+
 
 def test_video_id_parsing() -> None:
     assert video_id("https://youtu.be/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
@@ -198,8 +209,9 @@ def test_youtube_watch_page_error_no_transcript(code: int) -> None:
 
 
 def test_youtube_no_caption_tracks() -> None:
-    res = _run(YouTubeTranscriptTool(http_client=_client(
-        lambda r: httpx.Response(200, text="<html>no captions</html>"))), video="dQw4w9WgXcQ")
+    res = _run(
+        YouTubeTranscriptTool(http_client=_client(lambda r: httpx.Response(200, text="<html>no captions</html>"))), video="dQw4w9WgXcQ"
+    )
     assert res.metadata["provider_errors"] == {"dQw4w9WgXcQ": "no_captions"}
 
 
@@ -209,12 +221,12 @@ def test_youtube_search_timeout() -> None:
 
 
 def test_youtube_search_empty() -> None:
-    res = _run(YouTubeTranscriptTool(http_client=_client(lambda r: httpx.Response(200, text=""))),
-               query="how transformers work")
+    res = _run(YouTubeTranscriptTool(http_client=_client(lambda r: httpx.Response(200, text=""))), query="how transformers work")
     assert not res.success and res.metadata["failure_kind"] == "no_transcript"
 
 
 # ---------- commons ----------
+
 
 @pytest.mark.parametrize("code", [403, 429, 500])
 def test_commons_status(code: int) -> None:
@@ -223,19 +235,20 @@ def test_commons_status(code: int) -> None:
 
 
 def test_commons_malformed_and_empty_and_list_body() -> None:
-    assert _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, text="x"))),
-                query="cat").metadata["failure_kind"] == "malformed_response"
-    assert _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, json={}))),
-                query="cat").output.results == []
-    assert not _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, json=[1]))),
-                    query="cat").success
+    assert (
+        _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, text="x"))), query="cat").metadata["failure_kind"]
+        == "malformed_response"
+    )
+    assert _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, json={}))), query="cat").output.results == []
+    assert not _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, json=[1]))), query="cat").success
 
 
 def test_commons_skips_non_image_and_missing_fields() -> None:
-    pages = [{"title": "File:a.pdf", "imageinfo": [{"mime": "application/pdf", "descriptionurl": "https://c/a"}]},
-             {"title": "File:b.jpg", "imageinfo": []}, "junk",
-             {"title": "File:Ünï.jpg", "index": 1,
-              "imageinfo": [{"mime": "image/jpeg", "descriptionurl": "https://c/u", "extmetadata": {}}]}]
-    res = _run(CommonsImageSearchTool(http_client=_client(
-        lambda r: httpx.Response(200, json={"query": {"pages": pages}}))), query="cat")
+    pages = [
+        {"title": "File:a.pdf", "imageinfo": [{"mime": "application/pdf", "descriptionurl": "https://c/a"}]},
+        {"title": "File:b.jpg", "imageinfo": []},
+        "junk",
+        {"title": "File:Ünï.jpg", "index": 1, "imageinfo": [{"mime": "image/jpeg", "descriptionurl": "https://c/u", "extmetadata": {}}]},
+    ]
+    res = _run(CommonsImageSearchTool(http_client=_client(lambda r: httpx.Response(200, json={"query": {"pages": pages}}))), query="cat")
     assert [r["title"] for r in res.output.results] == ["Ünï.jpg"]

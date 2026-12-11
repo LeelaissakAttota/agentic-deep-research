@@ -52,8 +52,7 @@ class ToolStatsResearchAgent(ResearchAgent):
         success = False
         error: str | None = None
         try:
-            result = await (self.inner.execute_task(task, context=context) if context is not None
-                            else self.inner.execute_task(task))
+            result = await (self.inner.execute_task(task, context=context) if context is not None else self.inner.execute_task(task))
             success, error = bool(result.success), result.error
             return result
         except BaseException as exc:
@@ -66,8 +65,9 @@ class ToolStatsResearchAgent(ResearchAgent):
 
 
 class SelfImprovement:
-    def __init__(self, store_path: str | Path, *, enabled: bool = True, top_k: int = 3, max_lessons: int = 50,
-                 identity: AgentIdentity | None = None) -> None:
+    def __init__(
+        self, store_path: str | Path, *, enabled: bool = True, top_k: int = 3, max_lessons: int = 50, identity: AgentIdentity | None = None
+    ) -> None:
         self.enabled = enabled
         self.top_k = top_k
         self.identity = identity or load_identity()
@@ -80,8 +80,7 @@ class SelfImprovement:
             self.store.note_identity(self.identity.version, self.identity.core_hash)
             found = self.store.retrieve(objective, run.topic, self.top_k)
             self.store.mark_used(x.id for x in found)
-            run.applied = [{"id": x.id, "text": x.text, "confidence": round(x.confidence, 2), "topic": x.topic}
-                           for x in found]
+            run.applied = [{"id": x.id, "text": x.text, "confidence": round(x.confidence, 2), "topic": x.topic} for x in found]
             lessons = [x.text for x in found]
             run.tool_order, run.skipped_tools = self.store.rank_tools(tools)
         run.preamble = self.identity.preamble(lessons)
@@ -90,36 +89,61 @@ class SelfImprovement:
     def wrap(self, agent: ResearchAgent, run: RunLearning) -> ResearchAgent:
         return ToolStatsResearchAgent(agent, self.store, run) if self.store is not None else agent
 
-    async def after_run(self, run: RunLearning, *, run_id: str, objective: str, status: str,
-                        report: dict[str, Any] | None, runtime: dict[str, Any] | None,
-                        metadata: dict[str, Any] | None, gateway: Any = None,
-                        timeout_seconds: float = 30.0) -> dict[str, Any]:
-        summary: dict[str, Any] = {"enabled": self.enabled, "identity_version": self.identity.version,
-                                   "topic": run.topic, "applied_lessons": run.applied,
-                                   "tool_order": run.tool_order, "skipped_tools": run.skipped_tools}
+    async def after_run(
+        self,
+        run: RunLearning,
+        *,
+        run_id: str,
+        objective: str,
+        status: str,
+        report: dict[str, Any] | None,
+        runtime: dict[str, Any] | None,
+        metadata: dict[str, Any] | None,
+        gateway: Any = None,
+        timeout_seconds: float = 30.0,
+    ) -> dict[str, Any]:
+        summary: dict[str, Any] = {
+            "enabled": self.enabled,
+            "identity_version": self.identity.version,
+            "topic": run.topic,
+            "applied_lessons": run.applied,
+            "tool_order": run.tool_order,
+            "skipped_tools": run.skipped_tools,
+        }
         if self.store is None:
             return summary
-        signals = collect_signals(run_id, objective, status, report, runtime, run.tool_events, metadata,
-                                  elapsed_seconds=time.monotonic() - run.started)
+        signals = collect_signals(
+            run_id, objective, status, report, runtime, run.tool_events, metadata, elapsed_seconds=time.monotonic() - run.started
+        )
         signals.lessons_applied = len(run.applied)
-        candidates, source = await reflect(signals, gateway=gateway, preamble=run.preamble,
-                                           timeout_seconds=timeout_seconds)
+        candidates, source = await reflect(signals, gateway=gateway, preamble=run.preamble, timeout_seconds=timeout_seconds)
         created = []
         for text, confidence in candidates:
-            lesson = self.store.add(text, topic=run.topic, run_id=run_id, confidence=confidence, source=source,
-                                    evidence=_evidence(signals.as_dict()))
+            lesson = self.store.add(
+                text, topic=run.topic, run_id=run_id, confidence=confidence, source=source, evidence=_evidence(signals.as_dict())
+            )
             if lesson is not None:
                 created.append({"id": lesson.id, "text": lesson.text, "confidence": round(lesson.confidence, 2)})
-        self.store.record_run(run_id, topic=run.topic, score=signals.score(), lessons_applied=len(run.applied),
-                              metrics=signals.as_dict(), objective_chars=len(objective))
-        summary.update({"score": signals.score(), "signals": signals.as_dict(), "reflection_source": source,
-                        "new_lessons": created})
+        self.store.record_run(
+            run_id,
+            topic=run.topic,
+            score=signals.score(),
+            lessons_applied=len(run.applied),
+            metrics=signals.as_dict(),
+            objective_chars=len(objective),
+        )
+        summary.update({"score": signals.score(), "signals": signals.as_dict(), "reflection_source": source, "new_lessons": created})
         return summary
 
 
 def _evidence(sig: dict[str, Any]) -> str:
-    parts = [f"score {sig['score']}", f"{sig['citations']} citations", f"coverage {sig['claim_coverage']}",
-             f"{sig['credible_citations']} credible", f"{sig['elapsed_seconds']} s"]
+    parts = [
+        f"score {sig['score']}",
+        f"{sig['citations']} citations",
+        f"coverage {sig['claim_coverage']}",
+        f"{sig['credible_citations']} credible",
+        f"{sig['elapsed_seconds']} s",
+    ]
     if sig["failed_tools"]:
         parts.append("failed: " + ", ".join(sig["failed_tools"]))
     return "; ".join(parts)

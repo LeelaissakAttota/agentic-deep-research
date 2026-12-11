@@ -1,6 +1,7 @@
 """
 Research Plan domain model.
 """
+
 from datetime import UTC, datetime
 from typing import Any, Dict, List
 from uuid import UUID, uuid4
@@ -14,6 +15,7 @@ class ResearchPlan(BaseModel):
     """
     Represents a plan to fulfill a research request.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the plan")
     request_id: UUID = Field(..., description="ID of the research request this plan addresses")
     objective: str = Field(..., description="Restated research objective from the request")

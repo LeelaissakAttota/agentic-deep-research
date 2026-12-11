@@ -29,8 +29,18 @@ def test_fixture_generation_is_deterministic(tmp_path: Path) -> None:
 
 def test_ground_truth_has_all_required_fixtures() -> None:
     truth = json.loads((FIXTURE_DIR / "ground_truth.json").read_text(encoding="utf-8"))
-    for name in ("native.pdf", "mixed.pdf", "image_only.pdf", "figures.pdf", "tables.pdf",
-                 "multicolumn.pdf", "rotated.pdf", "empty_page.pdf", "corrupt.pdf", "large.pdf"):
+    for name in (
+        "native.pdf",
+        "mixed.pdf",
+        "image_only.pdf",
+        "figures.pdf",
+        "tables.pdf",
+        "multicolumn.pdf",
+        "rotated.pdf",
+        "empty_page.pdf",
+        "corrupt.pdf",
+        "large.pdf",
+    ):
         assert name in truth["fixtures"]
     assert truth["human_verified_scans"] == "pending owner-provided data"
 
@@ -43,8 +53,21 @@ def test_validate_payload_accepts_written_result() -> None:
 
 def test_validate_payload_rejects_bad_entries() -> None:
     base = {"suite": "pdf_ocr", "generated_at": "now", "git_sha": "x", "env": {}, "results": []}
-    bad = dict(base, results=[{"capability": "ocr", "metric": "cer", "value": None, "unit": "ratio",
-                               "higher_is_better": False, "fixture": "f", "status": "measured", "reason": None}])
+    bad = dict(
+        base,
+        results=[
+            {
+                "capability": "ocr",
+                "metric": "cer",
+                "value": None,
+                "unit": "ratio",
+                "higher_is_better": False,
+                "fixture": "f",
+                "status": "measured",
+                "reason": None,
+            }
+        ],
+    )
     with pytest.raises(ValueError):
         validate_payload(bad)
 
@@ -68,15 +91,13 @@ def test_ocr_metrics_are_skipped_when_no_engine_is_available() -> None:
 
 def test_page_ref_metric_matches_documents() -> None:
     truth = json.loads((FIXTURE_DIR / "ground_truth.json").read_text(encoding="utf-8"))["fixtures"]
-    results = {(entry["fixture"], entry["metric"]): entry["value"]
-               for entry in build_results() if entry["status"] == "measured"}
+    results = {(entry["fixture"], entry["metric"]): entry["value"] for entry in build_results() if entry["status"] == "measured"}
     doc = ingest_pdf((FIXTURE_DIR / "native.pdf").read_bytes(), "native.pdf")
     per_page: dict[int, str] = {}
     for block in doc.blocks:
         per_page[block.page] = (per_page.get(block.page, "") + " " + block.text).strip()
     expected = truth["native.pdf"]["page_refs"]
-    computed = round(sum(1 for item in expected if str(item["text"]) in per_page.get(int(item["page"]), ""))
-                     / len(expected), 4)
+    computed = round(sum(1 for item in expected if str(item["text"]) in per_page.get(int(item["page"]), "")) / len(expected), 4)
     assert results[("native.pdf", "page_ref_accuracy")] == computed
     assert computed == 1.0
 

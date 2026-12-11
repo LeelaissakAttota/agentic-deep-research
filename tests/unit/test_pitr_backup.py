@@ -41,8 +41,7 @@ def _plan(**overrides: object) -> PitrPlan:
 def test_plan_guards_reject_unsafe_targets_and_paths() -> None:
     with pytest.raises(PitrTargetError):
         _plan(source_url="postgresql://u:p@db.internal.example:5432/prod")
-    assert _plan(source_url="postgresql://u:p@db.internal.example:5432/prod",
-                 allow_nonlocal=True).allow_nonlocal is True
+    assert _plan(source_url="postgresql://u:p@db.internal.example:5432/prod", allow_nonlocal=True).allow_nonlocal is True
     with pytest.raises(PitrTargetError):
         _plan(source_url="mysql://local/db")
     with pytest.raises(PitrTargetError):
@@ -153,8 +152,12 @@ def test_run_pitr_sequence_uses_mocked_runner_and_prepared_dir(tmp_path: Path) -
 
     plan = _plan(acknowledge_destructive=True)
     result = run_pitr_sequence(plan, base_dir=tmp_path, runner=runner)  # type: ignore[arg-type]
-    assert result == {"returncode": 0, "command": "pg_basebackup",
-                      "recovery_config": "postgresql.auto.conf", "recovery_signal": "recovery.signal"}
+    assert result == {
+        "returncode": 0,
+        "command": "pg_basebackup",
+        "recovery_config": "postgresql.auto.conf",
+        "recovery_signal": "recovery.signal",
+    }
     assert len(seen) == 1 and seen[0][0] == "pg_basebackup"
     assert (tmp_path / "recovery.signal").is_file()
     assert PASSWORD not in repr(result)

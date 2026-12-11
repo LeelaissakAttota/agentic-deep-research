@@ -126,9 +126,7 @@ def test_fixture_generation_is_deterministic(bench: Any, tmp_path: Path) -> None
         assert (first / image["file"]).read_bytes() == (second / image["file"]).read_bytes()
 
 
-def test_end_to_end_reports_skips_as_skipped_and_is_deterministic(
-    bench: Any, tmp_path: Path
-) -> None:
+def test_end_to_end_reports_skips_as_skipped_and_is_deterministic(bench: Any, tmp_path: Path) -> None:
     fixtures = tmp_path / "fixtures"
     out_one = tmp_path / "run1.json"
     out_two = tmp_path / "run2.json"
@@ -149,17 +147,11 @@ def test_end_to_end_reports_skips_as_skipped_and_is_deterministic(
             assert not isinstance(row["value"], bool)
             assert row["reason"] is None
 
-    pdf_metrics = {
-        row["metric"] for row in first["results"] if row["capability"] == "pdf" and row["status"] == "measured"
-    }
+    pdf_metrics = {row["metric"] for row in first["results"] if row["capability"] == "pdf" and row["status"] == "measured"}
     assert {"page_exact_match", "char_accuracy", "ms_per_page"} <= pdf_metrics
 
     if shutil.which("ffmpeg") and shutil.which("ffprobe"):
-        video_metrics = {
-            row["metric"]
-            for row in first["results"]
-            if row["capability"] == "video" and row["status"] == "measured"
-        }
+        video_metrics = {row["metric"] for row in first["results"] if row["capability"] == "video" and row["status"] == "measured"}
         assert {"frame_match_ratio", "duration_accuracy", "ms_per_second"} <= video_metrics
 
     ocr_rows = [row for row in first["results"] if row["capability"] == "ocr"]

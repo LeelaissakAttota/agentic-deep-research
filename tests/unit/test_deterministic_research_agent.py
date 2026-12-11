@@ -1,6 +1,7 @@
 """
 Tests for the DeterministicResearchAgent.
 """
+
 from uuid import UUID
 
 import pytest
@@ -23,7 +24,7 @@ async def test_agent_selects_web_search_for_web_query(agent):
         description="Search the web for information about AI",
         objective="Find latest developments in AI",
         assigned_tool=None,
-        tool_input={"query": "AI developments 2024", "limit": 5}
+        tool_input={"query": "AI developments 2024", "limit": 5},
     )
 
     result = await agent.execute_task(task)
@@ -32,8 +33,8 @@ async def test_agent_selects_web_search_for_web_query(agent):
     assert result.tool_name == DEMO_WEB_SEARCH_TOOL_ID
     assert result.output is not None
     # Check that the output is of the expected type (FakeWebSearchOutput)
-    assert hasattr(result.output, 'results')
-    assert hasattr(result.output, 'total_results')
+    assert hasattr(result.output, "results")
+    assert hasattr(result.output, "total_results")
     assert isinstance(result.output.results, list)
     assert len(result.output.results) > 0
     assert result.execution_time_ms > 0
@@ -48,7 +49,7 @@ async def test_agent_selects_document_reader_for_document_query(agent):
         description="Read the contents of a PDF file",
         objective="Extract text from document.pdf",
         assigned_tool=None,
-        tool_input={"document_path": "/path/to/document.pdf", "extract_text": True}
+        tool_input={"document_path": "/path/to/document.pdf", "extract_text": True},
     )
 
     result = await agent.execute_task(task)
@@ -57,9 +58,9 @@ async def test_agent_selects_document_reader_for_document_query(agent):
     assert result.tool_name == DEMO_DOCUMENT_READER_TOOL_ID
     assert result.output is not None
     # Check that the output is of the expected type (FakeDocumentReaderOutput)
-    assert hasattr(result.output, 'text_content')
-    assert hasattr(result.output, 'page_count')
-    assert hasattr(result.output, 'metadata')
+    assert hasattr(result.output, "text_content")
+    assert hasattr(result.output, "page_count")
+    assert hasattr(result.output, "metadata")
     assert isinstance(result.output.text_content, str)
     assert result.output.page_count == 2
     assert result.execution_time_ms > 0
@@ -74,7 +75,7 @@ async def test_agent_falls_back_to_web_search_when_no_tool_matches(agent):
         description="Some task that doesn't match any tool",
         objective="Do something unknown",
         assigned_tool=None,
-        tool_input={}
+        tool_input={},
     )
 
     result = await agent.execute_task(task)
@@ -93,7 +94,7 @@ async def test_agent_handles_assigned_tool(agent):
         description="Use the assigned tool",
         objective="Use web search",
         assigned_tool=DEMO_WEB_SEARCH_TOOL_ID,
-        tool_input={"query": "test", "limit": 1}
+        tool_input={"query": "test", "limit": 1},
     )
 
     result = await agent.execute_task(task)
@@ -114,7 +115,7 @@ async def test_agent_handles_tool_execution_error(agent):
         description="Use a non-existent tool",
         objective="This should fail",
         assigned_tool="non_existent_tool",
-        tool_input={}
+        tool_input={},
     )
 
     result = await agent.execute_task(task)

@@ -44,8 +44,10 @@ class NotesService:
     def add_note(self, run_id: str, text: str) -> dict[str, Any]:
         ts = now_iso()
         with self.store.connect() as db:
-            cur = db.execute("INSERT INTO notes (run_id, text, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
-                             (run_id, _text(text, MAX_NOTE), ts, ts))
+            cur = db.execute(
+                "INSERT INTO notes (run_id, text, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+                (run_id, _text(text, MAX_NOTE), ts, ts),
+            )
             note_row = cur.fetchone()
             assert note_row is not None
             note_id = int(note_row[0])
@@ -79,8 +81,10 @@ class NotesService:
     # ----- reminders ---------------------------------------------------------------------
     def add_reminder(self, text: str, due: str | date | datetime, run_id: str | None = None) -> dict[str, Any]:
         with self.store.connect() as db:
-            cur = db.execute("INSERT INTO reminders (run_id, text, due, created_at) VALUES (?, ?, ?, ?) RETURNING id",
-                             (run_id, _text(text, MAX_REMINDER), _due(due), now_iso()))
+            cur = db.execute(
+                "INSERT INTO reminders (run_id, text, due, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+                (run_id, _text(text, MAX_REMINDER), _due(due), now_iso()),
+            )
             reminder_row = cur.fetchone()
             assert reminder_row is not None
             rid = int(reminder_row[0])
@@ -95,8 +99,7 @@ class NotesService:
         row["overdue"] = not row["done"] and datetime.fromisoformat(row["due"]) < now
         return row
 
-    def list_reminders(self, *, include_done: bool = False, run_id: str | None = None,
-                       now: datetime | None = None) -> list[dict[str, Any]]:
+    def list_reminders(self, *, include_done: bool = False, run_id: str | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
         sql, args = "SELECT * FROM reminders WHERE 1=1", []
         if not include_done:
             sql += " AND done = 0"

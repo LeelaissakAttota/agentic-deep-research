@@ -80,8 +80,9 @@ SCRIPTED_TURNS = (
 )
 
 
-def _tone(seconds: float, frequency: float = 220.0, *, noise: bool = False, silence: bool = False,
-          alternate: bool = False, rate: int = RATE) -> bytes:
+def _tone(
+    seconds: float, frequency: float = 220.0, *, noise: bool = False, silence: bool = False, alternate: bool = False, rate: int = RATE
+) -> bytes:
     """Deterministic PCM s16le mono audio. Synthetic by construction."""
 
     frames = int(seconds * rate)
@@ -101,8 +102,16 @@ def _tone(seconds: float, frequency: float = 220.0, *, noise: bool = False, sile
     return bytes(out)
 
 
-def _write_wav(path: Path, seconds: float, *, frequency: float = 220.0, noise: bool = False,
-               silence: bool = False, alternate: bool = False, rate: int = RATE) -> None:
+def _write_wav(
+    path: Path,
+    seconds: float,
+    *,
+    frequency: float = 220.0,
+    noise: bool = False,
+    silence: bool = False,
+    alternate: bool = False,
+    rate: int = RATE,
+) -> None:
     data = _tone(seconds, frequency, noise=noise, silence=silence, alternate=alternate, rate=rate)
     with wave.open(str(path), "wb") as handle:
         handle.setnchannels(1)
@@ -115,8 +124,7 @@ def _ffmpeg(args: list[str]) -> bool:
     exe = shutil.which("ffmpeg")
     if not exe:
         return False
-    proc = subprocess.run([exe, "-nostdin", "-v", "error", "-y", *args],
-                          capture_output=True, timeout=300, check=False)
+    proc = subprocess.run([exe, "-nostdin", "-v", "error", "-y", *args], capture_output=True, timeout=300, check=False)
     return proc.returncode == 0
 
 
@@ -141,14 +149,48 @@ def generate_fixtures(fixture_dir: Path = FIXTURE_DIR) -> dict[str, Any]:
         speech = fixture_dir / "speech.wav"
         _ffmpeg(["-i", str(speech), "-c:a", "libmp3lame", "-b:a", "32k", str(fixture_dir / "speech.mp3")])
         _ffmpeg(["-i", str(speech), "-c:a", "aac", "-b:a", "32k", str(fixture_dir / "speech.m4a")])
-        _ffmpeg(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=12", "-i", str(speech),
-                 "-t", "3", "-c:v", "mpeg4", "-q:v", "8", "-c:a", "aac", "-b:a", "32k",
-                 "-shortest", str(fixture_dir / "video_with_audio.mp4")])
-        _ffmpeg(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=12", "-t", "3",
-                 "-c:v", "mpeg4", "-q:v", "8", "-an", str(fixture_dir / "silent_video.mp4")])
+        _ffmpeg(
+            [
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=320x240:rate=12",
+                "-i",
+                str(speech),
+                "-t",
+                "3",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "8",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "32k",
+                "-shortest",
+                str(fixture_dir / "video_with_audio.mp4"),
+            ]
+        )
+        _ffmpeg(
+            [
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=320x240:rate=12",
+                "-t",
+                "3",
+                "-c:v",
+                "mpeg4",
+                "-q:v",
+                "8",
+                "-an",
+                str(fixture_dir / "silent_video.mp4"),
+            ]
+        )
 
     (fixture_dir / "missing_audio_track.mp4").write_bytes(
-        (fixture_dir / "silent_video.mp4").read_bytes() if (fixture_dir / "silent_video.mp4").exists()
+        (fixture_dir / "silent_video.mp4").read_bytes()
+        if (fixture_dir / "silent_video.mp4").exists()
         else b"\x00\x00\x00\x18ftypmp42placeholder-synthetic"
     )
     (fixture_dir / "corrupt.wav").write_bytes(b"RIFF\xff\xff\xff\xffWAVEnot-a-valid-wav-stream")
@@ -172,16 +214,28 @@ def generate_fixtures(fixture_dir: Path = FIXTURE_DIR) -> dict[str, Any]:
     truth["fixtures"]["multi_speaker.wav"]["scripted_speakers"] = ["spk_1", "spk_2"]
     truth["fixtures"]["silent_video.mp4"]["has_audio"] = False
     truth["fixtures"]["missing_audio_track.mp4"] = {
-        "synthetic": True, "duration_seconds": 3.0, "kind": "video", "has_audio": False,
+        "synthetic": True,
+        "duration_seconds": 3.0,
+        "kind": "video",
+        "has_audio": False,
     }
     truth["fixtures"]["corrupt.wav"] = {
-        "synthetic": True, "duration_seconds": None, "kind": "audio", "expected_status": CORRUPT_MEDIA,
+        "synthetic": True,
+        "duration_seconds": None,
+        "kind": "audio",
+        "expected_status": CORRUPT_MEDIA,
     }
     truth["fixtures"]["corrupt.mp4"] = {
-        "synthetic": True, "duration_seconds": None, "kind": "video", "expected_status": CORRUPT_MEDIA,
+        "synthetic": True,
+        "duration_seconds": None,
+        "kind": "video",
+        "expected_status": CORRUPT_MEDIA,
     }
     truth["fixtures"]["unsupported.flac.txt"] = {
-        "synthetic": True, "duration_seconds": None, "kind": "unknown", "expected_status": UNSUPPORTED_MEDIA,
+        "synthetic": True,
+        "duration_seconds": None,
+        "kind": "unknown",
+        "expected_status": UNSUPPORTED_MEDIA,
     }
     (fixture_dir / "ground_truth.json").write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
     return truth
@@ -194,14 +248,37 @@ def _scripted_asr_result() -> AsrResult:
         TranscriptSegment(start=0.0, end=1.2, text="alpha bravo", segment_id=0),
         TranscriptSegment(start=1.2, end=2.8, text="charlie delta", segment_id=1),
     )
-    return AsrResult(status=ASR_OK, segments=segments, language="en", language_source="synthetic",
-                     engine="scripted", engine_version="1.0", source_file="synthetic")
+    return AsrResult(
+        status=ASR_OK,
+        segments=segments,
+        language="en",
+        language_source="synthetic",
+        engine="scripted",
+        engine_version="1.0",
+        source_file="synthetic",
+    )
 
 
-def _result(capability: str, metric: str, value: float | int | None, unit: str, higher: bool,
-            fixture: str, status: str = "measured", reason: str | None = None) -> dict[str, Any]:
-    return {"capability": capability, "metric": metric, "value": value, "unit": unit,
-            "higher_is_better": higher, "fixture": fixture, "status": status, "reason": reason}
+def _result(
+    capability: str,
+    metric: str,
+    value: float | int | None,
+    unit: str,
+    higher: bool,
+    fixture: str,
+    status: str = "measured",
+    reason: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "capability": capability,
+        "metric": metric,
+        "value": value,
+        "unit": unit,
+        "higher_is_better": higher,
+        "fixture": fixture,
+        "status": status,
+        "reason": reason,
+    }
 
 
 def _duration_error(path: Path, expected: float) -> float | None:
@@ -222,8 +299,7 @@ def build_results(fixture_dir: Path = FIXTURE_DIR) -> list[dict[str, Any]]:
     for name, expected in truth["fixtures"].items():
         path = fixture_dir / name
         if not path.exists():
-            out.append(_result("probe", "available", None, "ratio", True, name, "skipped",
-                               "fixture not generated (ffmpeg unavailable)"))
+            out.append(_result("probe", "available", None, "ratio", True, name, "skipped", "fixture not generated (ffmpeg unavailable)"))
             continue
         meta = probe_media(path)
         expected_status = expected.get("expected_status")
@@ -243,9 +319,16 @@ def build_results(fixture_dir: Path = FIXTURE_DIR) -> list[dict[str, Any]]:
         result = ingest_av(silent, asr_adapter=no_engine, extract_frames=False)
         detected = 1.0 if MISSING_AUDIO_TRACK in result.warnings else 0.0
         out.append(_result("audio", "missing_audio_track_detected", detected, "ratio", True, silent.name))
-        out.append(_result("audio", "asr_status_honest",
-                           1.0 if result.asr.status == ASR_UNAVAILABLE and not result.asr.has_text else 0.0,
-                           "ratio", True, silent.name))
+        out.append(
+            _result(
+                "audio",
+                "asr_status_honest",
+                1.0 if result.asr.status == ASR_UNAVAILABLE and not result.asr.has_text else 0.0,
+                "ratio",
+                True,
+                silent.name,
+            )
+        )
 
     # No speech engine: every transcript stays empty and status is asr_unavailable.
     speech = fixture_dir / "speech.wav"
@@ -253,22 +336,54 @@ def build_results(fixture_dir: Path = FIXTURE_DIR) -> list[dict[str, Any]]:
         result = ingest_av(speech, asr_adapter=no_engine, extract_frames=False)
         honest = 1.0 if result.asr.status == ASR_UNAVAILABLE and not result.chunks else 0.0
         out.append(_result("asr", "unavailable_never_fakes_text", honest, "ratio", True, speech.name))
-        out.append(_result("asr", "wer", None, "ratio", False, speech.name, "skipped",
-                           "no human reference transcript; synthetic fixture is not real speech"))
-        out.append(_result("asr", "language_id", None, "ratio", True, speech.name, "skipped",
-                           "no speech engine installed; no language can be identified"))
+        out.append(
+            _result(
+                "asr",
+                "wer",
+                None,
+                "ratio",
+                False,
+                speech.name,
+                "skipped",
+                "no human reference transcript; synthetic fixture is not real speech",
+            )
+        )
+        out.append(
+            _result(
+                "asr",
+                "language_id",
+                None,
+                "ratio",
+                True,
+                speech.name,
+                "skipped",
+                "no speech engine installed; no language can be identified",
+            )
+        )
 
     # Multi-speaker via an injected scripted diarization adapter (engine is not installed).
     multi = fixture_dir / "multi_speaker.wav"
     if multi.exists():
-        result = ingest_av(multi, asr_adapter=no_engine,
-                           diarization_adapter=ScriptedDiarizationAdapter(SCRIPTED_TURNS), extract_frames=False)
+        result = ingest_av(
+            multi, asr_adapter=no_engine, diarization_adapter=ScriptedDiarizationAdapter(SCRIPTED_TURNS), extract_frames=False
+        )
         expected_speakers = {"spk_1", "spk_2"}
         found = {entry.speaker for entry in result.timeline if entry.speaker}
-        out.append(_result("diarization", "speaker_turns_applied",
-                           1.0 if expected_speakers.issubset(found) else 0.0, "ratio", True, multi.name))
-        out.append(_result("diarization", "installed_engine_accuracy", None, "ratio", True, multi.name, "skipped",
-                           "no diarization engine installed; scripted adapter only proves wiring"))
+        out.append(
+            _result("diarization", "speaker_turns_applied", 1.0 if expected_speakers.issubset(found) else 0.0, "ratio", True, multi.name)
+        )
+        out.append(
+            _result(
+                "diarization",
+                "installed_engine_accuracy",
+                None,
+                "ratio",
+                True,
+                multi.name,
+                "skipped",
+                "no diarization engine installed; scripted adapter only proves wiring",
+            )
+        )
 
     # Frame sampling: bounded count, exact timestamps, timeline traceability.
     video = fixture_dir / "video_with_audio.mp4"
@@ -276,36 +391,78 @@ def build_results(fixture_dir: Path = FIXTURE_DIR) -> list[dict[str, Any]]:
         meta = probe_media(video)
         times = sample_timestamps(meta.duration_seconds, policy)
         out.append(_result("frames", "sampled_count", len(times), "count", False, video.name))
-        out.append(_result("frames", "not_every_frame",
-                           1.0 if len(times) <= policy.max_frames else 0.0, "ratio", True, video.name))
+        out.append(_result("frames", "not_every_frame", 1.0 if len(times) <= policy.max_frames else 0.0, "ratio", True, video.name))
         cover = frame_coverage(times, meta.duration_seconds)
         out.append(_result("frames", "coverage", cover["value"], "ratio", True, video.name))
-        out.append(_result("frames", "alignment_error_seconds", None, "seconds", False, video.name, "skipped",
-                           "no human-annotated frame timestamps"))
+        out.append(
+            _result(
+                "frames", "alignment_error_seconds", None, "seconds", False, video.name, "skipped", "no human-annotated frame timestamps"
+            )
+        )
         # Scripted transcript exercises the timeline/chunk path without a speech engine.
         scripted = ScriptedAsrAdapter(_scripted_asr_result())
         result = ingest_av(video, asr_adapter=scripted, frame_policy=policy)
         if result.chunks:
-            out.append(_result("timeline", "chunk_traceability", traceability(result.chunks)["value"],
-                               "ratio", True, video.name))
-            exact = all(chunk.start is not None and chunk.end is not None and chunk.end >= chunk.start
-                        and chunk.citation for chunk in result.chunks)
-            out.append(_result("timeline", "exact_timestamps_kept", 1.0 if exact else 0.0,
-                               "ratio", True, video.name))
-        out.append(_result("visual", "description_accuracy", None, "ratio", True, video.name, "skipped",
-                           "NullImageUnderstandingAdapter by default; no semantic claim"))
+            out.append(_result("timeline", "chunk_traceability", traceability(result.chunks)["value"], "ratio", True, video.name))
+            exact = all(
+                chunk.start is not None and chunk.end is not None and chunk.end >= chunk.start and chunk.citation for chunk in result.chunks
+            )
+            out.append(_result("timeline", "exact_timestamps_kept", 1.0 if exact else 0.0, "ratio", True, video.name))
+        out.append(
+            _result(
+                "visual",
+                "description_accuracy",
+                None,
+                "ratio",
+                True,
+                video.name,
+                "skipped",
+                "NullImageUnderstandingAdapter by default; no semantic claim",
+            )
+        )
 
     # WER only with a reference transcript — demonstrate skipped and measured paths.
-    out.append(_result("wer", "no_reference", compute_wer("alpha bravo", None).wer, "ratio", False, "none", "skipped",
-                       "no reference transcript; WER cannot be computed"))
-    measured = compute_wer("alpha bravo charlie", "alpha bravo delta", reference_source="synthetic_ground_truth",
-                           synthetic_ground_truth=True)
+    out.append(
+        _result(
+            "wer",
+            "no_reference",
+            compute_wer("alpha bravo", None).wer,
+            "ratio",
+            False,
+            "none",
+            "skipped",
+            "no reference transcript; WER cannot be computed",
+        )
+    )
+    measured = compute_wer(
+        "alpha bravo charlie", "alpha bravo delta", reference_source="synthetic_ground_truth", synthetic_ground_truth=True
+    )
     out.append(_result("wer", "synthetic_reference_check", measured.wer, "ratio", False, "synthetic.wav"))
 
-    out.append(_result("human", "real_speech_wer", None, "ratio", False, "owner-provided recordings", "skipped",
-                       "pending owner-provided human transcripts; synthetic fixtures are not real speech"))
-    out.append(_result("human", "visual_description_accuracy", None, "ratio", True, "owner-provided video", "skipped",
-                       "pending owner-provided annotated video and a visual adapter"))
+    out.append(
+        _result(
+            "human",
+            "real_speech_wer",
+            None,
+            "ratio",
+            False,
+            "owner-provided recordings",
+            "skipped",
+            "pending owner-provided human transcripts; synthetic fixtures are not real speech",
+        )
+    )
+    out.append(
+        _result(
+            "human",
+            "visual_description_accuracy",
+            None,
+            "ratio",
+            True,
+            "owner-provided video",
+            "skipped",
+            "pending owner-provided annotated video and a visual adapter",
+        )
+    )
     return out
 
 
@@ -341,8 +498,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "suite": "audio_video",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "git_sha": sha,
-        "env": {"os": platform.platform(), "python": platform.python_version(),
-                "ffmpeg": "available" if ffmpeg_available() else "unavailable"},
+        "env": {
+            "os": platform.platform(),
+            "python": platform.python_version(),
+            "ffmpeg": "available" if ffmpeg_available() else "unavailable",
+        },
         "results": results,
     }
     validate_payload(payload)

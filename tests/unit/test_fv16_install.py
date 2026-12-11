@@ -25,18 +25,11 @@ def test_fv16_pg_port_not_published_to_0_0_0_0():
     content = compose_path.read_text(encoding="utf-8")
 
     # The ports line should bind to 127.0.0.1, not 0.0.0.0
-    assert "0.0.0.0:5432" not in content, (
-        "PostgreSQL should not bind to 0.0.0.0 by default; "
-        "it must bind to 127.0.0.1 only"
-    )
+    assert "0.0.0.0:5432" not in content, "PostgreSQL should not bind to 0.0.0.0 by default; it must bind to 127.0.0.1 only"
 
     # Verify the host side defaults to loopback and the documented host port.
-    assert "ADR_SELFHOST_PG_BIND:-127.0.0.1" in content, (
-        "PostgreSQL must bind to 127.0.0.1 by default; found: " + content
-    )
-    assert "ADR_SELFHOST_PG_PORT:-5441" in content, (
-        "PostgreSQL host port must default to 5441; found: " + content
-    )
+    assert "ADR_SELFHOST_PG_BIND:-127.0.0.1" in content, "PostgreSQL must bind to 127.0.0.1 by default; found: " + content
+    assert "ADR_SELFHOST_PG_PORT:-5441" in content, "PostgreSQL host port must default to 5441; found: " + content
 
 
 def test_fv16_env_example_placeholders_only():
@@ -50,9 +43,7 @@ def test_fv16_env_example_placeholders_only():
     assert len(password_lines) > 0, "ADR_PG_PASSWORD must be in .env.example"
 
     pwd_val = password_lines[0].split("=", 1)[1].strip()
-    assert pwd_val in ("", "<generate-local-password>", "adr-local-dev-only"), (
-        f"ADR_PG_PASSWORD should be a placeholder, got: {pwd_val}"
-    )
+    assert pwd_val in ("", "<generate-local-password>", "adr-local-dev-only"), f"ADR_PG_PASSWORD should be a placeholder, got: {pwd_val}"
 
 
 def test_fv16_no_default_prod_credentials():
@@ -67,9 +58,7 @@ def test_fv16_no_default_prod_credentials():
         stripped = line.strip()
         if stripped.startswith("POSTGRES_PASSWORD:"):
             value = stripped.split(":", 1)[1].strip()
-            assert value.startswith("${") and ":?" in value, (
-                "POSTGRES_PASSWORD must be a required interpolation, not a literal"
-            )
+            assert value.startswith("${") and ":?" in value, "POSTGRES_PASSWORD must be a required interpolation, not a literal"
 
 
 def test_fv16_api_port_not_published_to_0_0_0_0():
@@ -77,16 +66,10 @@ def test_fv16_api_port_not_published_to_0_0_0_0():
     compose_path = ROOT / "docker-compose.selfhost.yml"
     content = compose_path.read_text(encoding="utf-8")
 
-    assert "0.0.0.0:8000" not in content, (
-        "API should not bind to 0.0.0.0 by default"
-    )
+    assert "0.0.0.0:8000" not in content, "API should not bind to 0.0.0.0 by default"
 
-    assert "ADR_SELFHOST_API_BIND:-127.0.0.1" in content, (
-        "API must bind to 127.0.0.1 by default; found: " + content
-    )
-    assert "ADR_SELFHOST_API_PORT:-8011" in content, (
-        "API host port must default to 8011; found: " + content
-    )
+    assert "ADR_SELFHOST_API_BIND:-127.0.0.1" in content, "API must bind to 127.0.0.1 by default; found: " + content
+    assert "ADR_SELFHOST_API_PORT:-8011" in content, "API host port must default to 8011; found: " + content
 
 
 def test_fv16_readme_snapshot_count():
@@ -96,9 +79,7 @@ def test_fv16_readme_snapshot_count():
 
     readme_text = readme_path.read_text(encoding="utf-8")
 
-    assert "## Installation" in readme_text, (
-        "README must contain an '## Installation' section per FV-16 requirements"
-    )
+    assert "## Installation" in readme_text, "README must contain an '## Installation' section per FV-16 requirements"
 
     snapshot_match = re.search(r"\*\*Snapshot:\*\*\s*(\d+)\s*tests", readme_text)
     assert snapshot_match is not None, "README must contain a Snapshot line with test count"
@@ -108,10 +89,7 @@ def test_fv16_readme_snapshot_count():
     # Count the exact static `def test_` definitions, matching
     # test_finalize_fixes.py::test_readme_test_count_matches_suite.
     actual_count = sum(
-        len(re.findall(r"^\s*(?:async )?def test_", p.read_text(encoding="utf-8"), re.M))
-        for p in (ROOT / "tests").rglob("test_*.py")
+        len(re.findall(r"^\s*(?:async )?def test_", p.read_text(encoding="utf-8"), re.M)) for p in (ROOT / "tests").rglob("test_*.py")
     )
 
-    assert snapshot_count >= actual_count, (
-        f"Snapshot ({snapshot_count}) must be >= actual test count ({actual_count})"
-    )
+    assert snapshot_count >= actual_count, f"Snapshot ({snapshot_count}) must be >= actual test count ({actual_count})"

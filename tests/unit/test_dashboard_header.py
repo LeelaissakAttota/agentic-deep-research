@@ -24,12 +24,23 @@ APP = str(Path(deep_research.__file__).resolve().parent / "dashboard" / "app.py"
 def test_header_helpers_list_reminders_notes_version_and_activity() -> None:
     due = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="minutes")
     reminders = [{"text": "Re-check SMR costs", "due": due, "overdue": True, "run_id": "r1", "done": False}]
-    notes = [{"text": "Follow up on coral heatwave section", "run_id": "r2",
-              "updated_at": "2026-11-05T10:00:00+00:00", "created_at": "2026-11-05T10:00:00+00:00"}]
-    waiting = [{"run_id": "r3", "status": "waiting_approval", "pending_approvals": [{"id": 1}],
-                "params": {"objective": "Approve the plan for tea health"}}]
-    items = build_header_notifications(
-        reminders=reminders, notes=notes, version="1.2.0", last_seen_version="1.0.0", waiting_runs=waiting)
+    notes = [
+        {
+            "text": "Follow up on coral heatwave section",
+            "run_id": "r2",
+            "updated_at": "2026-11-05T10:00:00+00:00",
+            "created_at": "2026-11-05T10:00:00+00:00",
+        }
+    ]
+    waiting = [
+        {
+            "run_id": "r3",
+            "status": "waiting_approval",
+            "pending_approvals": [{"id": 1}],
+            "params": {"objective": "Approve the plan for tea health"},
+        }
+    ]
+    items = build_header_notifications(reminders=reminders, notes=notes, version="1.2.0", last_seen_version="1.0.0", waiting_runs=waiting)
     kinds = [i["kind"] for i in items]
     assert kinds == ["version", "reminder", "note", "approval"]
     assert items[0]["title"] == "Agentic Deep Research v1.2.0 released"
@@ -37,15 +48,20 @@ def test_header_helpers_list_reminders_notes_version_and_activity() -> None:
     assert "Re-check SMR costs" in items[1]["title"] and "Overdue" in items[1]["detail"]
     assert "coral heatwave" in items[2]["title"]
     assert items[3]["title"].startswith("Needs approval:")
-    assert build_header_notifications(
-        reminders=[], notes=[], version="1.2.0", last_seen_version="1.2.0", waiting_runs=[]) == []
+    assert build_header_notifications(reminders=[], notes=[], version="1.2.0", last_seen_version="1.2.0", waiting_runs=[]) == []
 
-    active = build_header_activity([
-        {"run_id": "a", "status": "running", "params": {"objective": "What are SMR risks?"}},
-        {"run_id": "b", "status": "waiting_approval", "pending_approvals": [1],
-         "params": {"objective": "Coral reefs heatwave impacts"}},
-        {"run_id": "c", "status": "completed", "params": {"objective": "done"}},
-    ])
+    active = build_header_activity(
+        [
+            {"run_id": "a", "status": "running", "params": {"objective": "What are SMR risks?"}},
+            {
+                "run_id": "b",
+                "status": "waiting_approval",
+                "pending_approvals": [1],
+                "params": {"objective": "Coral reefs heatwave impacts"},
+            },
+            {"run_id": "c", "status": "completed", "params": {"objective": "done"}},
+        ]
+    )
     assert [x["label"] for x in active] == [
         "Research running: What are SMR risks?",
         "Waiting for approval: Coral reefs heatwave impacts",
@@ -61,7 +77,8 @@ def test_prefs_tracks_last_seen_version(tmp_path: Path) -> None:
 
 
 def test_topbar_lists_bell_items_without_process_avatar(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     testing = pytest.importorskip("streamlit.testing.v1")
     from tests.unit.test_dashboard_assistant import _setup
@@ -75,10 +92,14 @@ def test_topbar_lists_bell_items_without_process_avatar(
     svc.add_reminder("Call about version notice", datetime.now(timezone.utc) + timedelta(days=1))
     svc.add_note("tea1", "Message about the tea report")
     Prefs(tmp_path / "runs" / "prefs.json").save(last_seen_version="")  # force version notice
-    RunStore(tmp_path / "runs").save({
-        "run_id": "live1", "status": "running", "created_at": "2026-11-05T10:00:00+00:00",
-        "params": {"objective": "Ongoing coral research question", "mode": "offline"},
-    })
+    RunStore(tmp_path / "runs").save(
+        {
+            "run_id": "live1",
+            "status": "running",
+            "created_at": "2026-11-05T10:00:00+00:00",
+            "params": {"objective": "Ongoing coral research question", "mode": "offline"},
+        }
+    )
 
     at = testing.AppTest.from_file(APP, default_timeout=60)
     at.query_params["page"] = "dashboard"

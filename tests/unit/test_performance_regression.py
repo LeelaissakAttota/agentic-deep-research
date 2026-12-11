@@ -92,9 +92,7 @@ def test_report_explains_comparison_basis() -> None:
 
 def test_cli_missing_evidence_is_inconclusive_and_never_fails(tmp_path: Path) -> None:
     output = tmp_path / "report.md"
-    assert main(["--current", str(tmp_path / "missing.json"),
-                 "--baseline", str(tmp_path / "missing2.json"),
-                 "--output", str(output)]) == 0
+    assert main(["--current", str(tmp_path / "missing.json"), "--baseline", str(tmp_path / "missing2.json"), "--output", str(output)]) == 0
     text = output.read_text(encoding="utf-8")
     assert "Status: inconclusive" in text
     assert "Could not read benchmark evidence" in text
@@ -104,8 +102,7 @@ def test_cli_never_overwrites_input_evidence(tmp_path: Path) -> None:
     evidence = tmp_path / "baseline.json"
     evidence.write_text(json.dumps(_payload("a", 10, 20)), encoding="utf-8")
     before = evidence.read_text(encoding="utf-8")
-    assert main(["--current", str(evidence), "--baseline", str(evidence),
-                 "--output", str(evidence)]) == 0
+    assert main(["--current", str(evidence), "--baseline", str(evidence), "--output", str(evidence)]) == 0
     assert evidence.read_text(encoding="utf-8") == before
 
 

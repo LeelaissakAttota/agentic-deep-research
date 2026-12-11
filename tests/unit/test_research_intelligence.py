@@ -166,9 +166,7 @@ def test_postgresql_initialization_is_deterministic(repository):
     import sqlalchemy as sa
 
     with repository.engine.begin() as conn:
-        version = conn.execute(
-            sa.text("SELECT version FROM schema_metadata WHERE component = 'research_sessions'")
-        ).first()
+        version = conn.execute(sa.text("SELECT version FROM schema_metadata WHERE component = 'research_sessions'")).first()
         tables = set(conn.execute(sa.text("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")).scalars())
 
     assert version is not None and int(version[0]) == 1
@@ -198,14 +196,10 @@ def test_schema_version_mismatch_fails_predictably(repository):
     import sqlalchemy as sa
 
     with repository.engine.begin() as conn:
-        conn.execute(
-            sa.text("UPDATE schema_metadata SET version = 99 WHERE component = 'research_sessions'")
-        )
+        conn.execute(sa.text("UPDATE schema_metadata SET version = 99 WHERE component = 'research_sessions'"))
 
     # A fresh repository instance re-reads the persisted version and refuses to downgrade.
-    fresh = SQLAlchemyResearchRepository(
-        "postgresql+psycopg://x@x/x", engine=repository.engine
-    )
+    fresh = SQLAlchemyResearchRepository("postgresql+psycopg://x@x/x", engine=repository.engine)
     with pytest.raises(PersistenceSchemaError, match="Unsupported research schema version"):
         fresh.initialize()
 

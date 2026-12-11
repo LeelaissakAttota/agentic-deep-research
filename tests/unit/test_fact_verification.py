@@ -17,8 +17,7 @@ from deep_research.verification.fact_check import (
     verification_markdown,
 )
 
-EVIDENCE = ("Small modular reactors produce up to 300 MW of electricity per unit. "
-            "Their factory construction lowers upfront capital cost.")
+EVIDENCE = "Small modular reactors produce up to 300 MW of electricity per unit. Their factory construction lowers upfront capital cost."
 
 
 class FakeGateway(ModelGateway):
@@ -42,8 +41,10 @@ def run(coro: Any) -> Any:
 
 
 def test_extract_claims_keeps_cited_sentences_and_skips_bookkeeping() -> None:
-    content = ("## Fundamentals\n\nSMRs produce up to 300 MW per unit [1]. This sentence has no citation.\n"
-               "- Factory construction lowers capital cost [1, 2].\n\n## Sources\n\n[1] Title - https://x.org")
+    content = (
+        "## Fundamentals\n\nSMRs produce up to 300 MW per unit [1]. This sentence has no citation.\n"
+        "- Factory construction lowers capital cost [1, 2].\n\n## Sources\n\n[1] Title - https://x.org"
+    )
     claims = extract_claims(content)
     assert [c.text for c in claims] == ["SMRs produce up to 300 MW per unit.", "Factory construction lowers capital cost."]
     assert claims[1].citations == [1, 2]
@@ -55,7 +56,9 @@ def test_heuristic_supported_partial_unsupported_contradicted_and_no_evidence() 
     assert heuristic_verdict("Small modular reactors produce 900 MW per unit", [EVIDENCE])[0] == "contradicted"
     assert heuristic_verdict("Factory construction does not lower upfront capital cost", [EVIDENCE])[0] == "contradicted"
     assert heuristic_verdict("Reactors require uranium enrichment and complex waste storage plans", [EVIDENCE])[0] in (
-        "unsupported", "partially_supported")
+        "unsupported",
+        "partially_supported",
+    )
     assert heuristic_verdict("Penguins migrate across Antarctic ice sheets yearly", [EVIDENCE])[0] == "unsupported"
     assert heuristic_verdict("Anything at all", [])[0] == "no_evidence"
 
@@ -69,14 +72,18 @@ def test_verifier_without_gateway_uses_heuristic() -> None:
 
 
 def test_llm_judge_used_and_falls_back_per_claim() -> None:
-    gateway = FakeGateway([
-        '```json\n{"verdict": "supported", "confidence": 0.9, "rationale": "stated"}\n```',
-        ModelError("rate limited", error_code="provider_rate_limit"),
-        '{"verdict": "maybe"}',
-    ])
-    content = ("Small modular reactors produce up to 300 MW per unit [1]. "
-               "Factory construction lowers upfront capital cost [1]. "
-               "Small modular reactors produce 900 MW per unit [1].")
+    gateway = FakeGateway(
+        [
+            '```json\n{"verdict": "supported", "confidence": 0.9, "rationale": "stated"}\n```',
+            ModelError("rate limited", error_code="provider_rate_limit"),
+            '{"verdict": "maybe"}',
+        ]
+    )
+    content = (
+        "Small modular reactors produce up to 300 MW per unit [1]. "
+        "Factory construction lowers upfront capital cost [1]. "
+        "Small modular reactors produce 900 MW per unit [1]."
+    )
     result = run(ClaimVerifier(gateway).verify(extract_claims(content), {1: EVIDENCE}))
     rows = result["claims"]
     assert rows[0]["method"].startswith("llm:") and rows[0]["method"].endswith(":free")
@@ -105,11 +112,14 @@ def test_markdown_section_lists_verdicts() -> None:
 
 def test_report_agent_adds_verification_before_sources() -> None:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "kind": "web", "section": "Fundamentals",
-        "summary": "Small modular reactors produce up to 300 MW per unit [1].",
-        "sources": [{"source_id": "s1", "url": "https://example.org/smr", "title": "SMR", "excerpt": EVIDENCE}],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Fundamentals",
+            "summary": "Small modular reactors produce up to 300 MW per unit [1].",
+            "sources": [{"source_id": "s1", "url": "https://example.org/smr", "title": "SMR", "excerpt": EVIDENCE}],
+        }
+    ]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": []}))
     content = report["content"]
     assert content.index("## Claim verification") < content.index("## Sources")

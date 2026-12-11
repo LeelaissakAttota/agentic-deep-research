@@ -1,16 +1,19 @@
 """
 Research Result domain model.
 """
+
 from datetime import UTC, datetime
 from typing import Any, Dict, List
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
+
 class ResearchResult(BaseModel):
     """
     Represents the final outcome of a research session.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the research result")
     request_id: UUID = Field(..., description="ID of the research request that led to this result")
     answer: str = Field(..., description="The synthesized answer to the research question")

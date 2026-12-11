@@ -92,23 +92,21 @@ def _claim_records(report: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         text = _text(row.get("text"))
         if not text:
             continue
-        out.append({
-            "claim_id": _text(row.get("id")) or None,
-            "claim_text": text,
-            "section": "",
-            "overall_status": None,
-            "evidence": [{"evidence_id": str(e), "relation": None} for e in row.get("evidence_ids") or []],
-        })
+        out.append(
+            {
+                "claim_id": _text(row.get("id")) or None,
+                "claim_text": text,
+                "section": "",
+                "overall_status": None,
+                "evidence": [{"evidence_id": str(e), "relation": None} for e in row.get("evidence_ids") or []],
+            }
+        )
     return out
 
 
 def _unmapped_ids(report: Mapping[str, Any]) -> set[str]:
     mapping = _mapping(report, "claim_evidence_map")
-    return {
-        str(row.get("claim_id"))
-        for row in _rows(mapping.get("unmapped_claims") if mapping else None)
-        if row.get("claim_id")
-    }
+    return {str(row.get("claim_id")) for row in _rows(mapping.get("unmapped_claims") if mapping else None) if row.get("claim_id")}
 
 
 def _verdict(record: Mapping[str, Any], verification: Mapping[str, Mapping[str, Any]]) -> str | None:
@@ -269,27 +267,31 @@ def _counter_arguments(
             continue
         out.append(_opposing_counter(record, oppose))
         if record.get("overall_status") == "MIXED" or _verdict(record, verification) == "contradicted":
-            out.append({
-                "claim_id": _text(record.get("claim_id")) or None,
-                "kind": "alternative_hypothesis",
-                "text": "Mixed or contradicted evidence means this conclusion may hold only under some conditions.",
-                "evidence_ids": [],
-                "source_ids": [],
-                "urls": [],
-                "basis": "analytical hypothesis derived from existing opposing evidence; not verified fact",
-            })
+            out.append(
+                {
+                    "claim_id": _text(record.get("claim_id")) or None,
+                    "kind": "alternative_hypothesis",
+                    "text": "Mixed or contradicted evidence means this conclusion may hold only under some conditions.",
+                    "evidence_ids": [],
+                    "source_ids": [],
+                    "urls": [],
+                    "basis": "analytical hypothesis derived from existing opposing evidence; not verified fact",
+                }
+            )
         if len(out) >= MAX_COUNTERS:
             return out
     if conflicts and len(out) < MAX_COUNTERS:
-        out.append({
-            "claim_id": None,
-            "kind": "alternative_hypothesis",
-            "text": "Existing contradiction report identifies disagreements that limit a single settled conclusion.",
-            "evidence_ids": [],
-            "source_ids": [],
-            "urls": [],
-            "basis": "references report['contradictions']; not a duplicate contradiction report",
-        })
+        out.append(
+            {
+                "claim_id": None,
+                "kind": "alternative_hypothesis",
+                "text": "Existing contradiction report identifies disagreements that limit a single settled conclusion.",
+                "evidence_ids": [],
+                "source_ids": [],
+                "urls": [],
+                "basis": "references report['contradictions']; not a duplicate contradiction report",
+            }
+        )
     gap_rows: list[Any] = []
     if coverage:
         gap_rows.extend(coverage.get("gaps") or [])
@@ -298,15 +300,17 @@ def _counter_arguments(
     for gap in gaps:
         if len(out) >= MAX_COUNTERS:
             break
-        out.append({
-            "claim_id": None,
-            "kind": "missing_perspective",
-            "text": _clean(gap),
-            "evidence_ids": [],
-            "source_ids": [],
-            "urls": [],
-            "basis": "evidence gap recorded by P5-06 coverage; not evidence of the opposite",
-        })
+        out.append(
+            {
+                "claim_id": None,
+                "kind": "missing_perspective",
+                "text": _clean(gap),
+                "evidence_ids": [],
+                "source_ids": [],
+                "urls": [],
+                "basis": "evidence gap recorded by P5-06 coverage; not evidence of the opposite",
+            }
+        )
     return out
 
 
@@ -351,13 +355,8 @@ def build_critic(report: Mapping[str, Any]) -> dict[str, Any]:
 
     contradicted = sum(1 for r in records if _verdict(r, verification) == "contradicted" or r.get("overall_status") == "CONTRADICTED")
     negative = sum(1 for r in records if _verdict(r, verification) in _NEGATIVE_VERDICTS)
-    opposing_ids = {
-        str(e.get("evidence_id"))
-        for record in records for e in _opposing(record) if e.get("evidence_id")
-    }
-    preserved_ids = {
-        eid for item in counters if item["kind"] == "opposing_evidence" for eid in item["evidence_ids"]
-    }
+    opposing_ids = {str(e.get("evidence_id")) for record in records for e in _opposing(record) if e.get("evidence_id")}
+    preserved_ids = {eid for item in counters if item["kind"] == "opposing_evidence" for eid in item["evidence_ids"]}
 
     assessment = (
         f"Advisory critique of {len(records)} claim(s): {contradicted} contradicted, "

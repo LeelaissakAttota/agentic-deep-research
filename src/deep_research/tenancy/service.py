@@ -13,8 +13,12 @@ def provision_tenant(engine: Any, *, name: str, slug: str) -> str:
     try:
         conn.execute(
             tenants.insert().values(
-                tenant_id=tenant_id, name=name, slug=slug, status="active",
-                created_at=now_utc(), updated_at=now_utc(),
+                tenant_id=tenant_id,
+                name=name,
+                slug=slug,
+                status="active",
+                created_at=now_utc(),
+                updated_at=now_utc(),
             )
         )
         conn.commit()

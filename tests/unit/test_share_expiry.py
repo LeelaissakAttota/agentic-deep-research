@@ -84,8 +84,9 @@ def test_settings_ttl_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_api_expiry_override_and_rejection(tmp_path: Path) -> None:
     store = AssistantStore(tmp_path / "a.db")
     control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db")
-    client = TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t",
-                                          assistant=store, share_ttl_days=1))
+    client = TestClient(
+        build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t", assistant=store, share_ttl_days=1)
+    )
     seed_stored_run(control, REPORT, "r1")
     default = client.post("/control/runs/r1/shares", json={"report": REPORT}, headers=H).json()
     created = datetime.fromisoformat(default["created_at"])

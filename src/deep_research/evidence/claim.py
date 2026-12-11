@@ -1,6 +1,7 @@
 """
 Claim domain model.
 """
+
 import re
 from datetime import UTC, datetime
 from typing import Any, List
@@ -36,6 +37,7 @@ class Claim(BaseModel):
     """
     Represents a statement or assertion that is supported by evidence.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the claim")
     text: str = Field(..., description="The claim text")
     supported_by: List[UUID] = Field(default_factory=list, description="List of evidence IDs that support this claim")

@@ -27,9 +27,7 @@ _USERINFO_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/@]*:[^\s/@]*@")
 _BEARER_RE = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-+/=]{8,}")
 _KEY_RE = re.compile(r"\b(?:sk-(?:or|proj|ant|live|test)?-?|ghp_|github_pat_|xox[baprs]-)[A-Za-z0-9._\-]{6,}")
 _QUERY_SECRET_RE = re.compile(r"(?i)([?&](?:token|api[_-]?key|key|secret|password|signature|sig)=)[^&\s#]+")
-_INLINE_SECRET_RE = re.compile(
-    r"(?i)\b((?:token|api[_-]?key|password|passwd|secret|signature|sig)\s*[=:]\s*)\S+"
-)
+_INLINE_SECRET_RE = re.compile(r"(?i)\b((?:token|api[_-]?key|password|passwd|secret|signature|sig)\s*[=:]\s*)\S+")
 _ASSIGNMENT_RE = re.compile(
     r"(?i)\b(?:DEEP_RESEARCH_CONTROL_TOKEN|DEEP_RESEARCH_API_TOKENS|DEEP_RESEARCH_API_TOKEN_TENANTS|"
     r"ADR_DATABASE_URL|OPENAI_API_KEY|OPENROUTER_API_KEY|password|passwd|secret|api_key)\s*[=:]\s*\S+"
@@ -200,8 +198,14 @@ def _gate_counts(counts: Any) -> str:
         return ""
     parts: list[str] = []
     for key in (
-        "claims_total", "claims_supported", "claims_unsupported", "claims_needs_review",
-        "citations_invalid", "contradictions", "errors", "warnings",
+        "claims_total",
+        "claims_supported",
+        "claims_unsupported",
+        "claims_needs_review",
+        "citations_invalid",
+        "contradictions",
+        "errors",
+        "warnings",
     ):
         number = _int(counts.get(key))
         if number is not None:
@@ -221,7 +225,9 @@ def claim_panel(run: Mapping[str, Any] | None) -> dict[str, Any]:
     if not items:
         return _unavailable(
             "report has no claims, verification rows or claim-evidence map",
-            items=[], notice=notice, source="report.verification",
+            items=[],
+            notice=notice,
+            source="report.verification",
         )
     return {"available": True, "reason": "", "items": items, "notice": notice, "source": "report.verification"}
 
@@ -401,7 +407,10 @@ def _verifier_kind(method: str, mode: str) -> str:
 
 
 def _edge_snippets(
-    edges: list[Any], evidence_text: Mapping[str, str], sources: list[dict[str, str]], seen: set[str],
+    edges: list[Any],
+    evidence_text: Mapping[str, str],
+    sources: list[dict[str, str]],
+    seen: set[str],
 ) -> list[dict[str, str]]:
     snippets: list[dict[str, str]] = []
     for edge in edges:
@@ -427,7 +436,10 @@ def _id_snippets(evidence_ids: list[Any], evidence_text: Mapping[str, str]) -> l
 
 
 def _citation_sources(
-    numbers: list[Any], citations: Mapping[int, Mapping[str, Any]], sources: list[dict[str, str]], seen: set[str],
+    numbers: list[Any],
+    citations: Mapping[int, Mapping[str, Any]],
+    sources: list[dict[str, str]],
+    seen: set[str],
 ) -> None:
     for number in numbers:
         parsed = _int(number)
@@ -468,11 +480,13 @@ def _add_source(sources: list[dict[str, str]], seen: set[str], title: Any, url: 
     if identity in seen:
         return
     seen.add(identity)
-    sources.append({
-        "title": display_text(title) if title else NOT_RECORDED,
-        "url": shown_url,
-        "citation": citation,
-    })
+    sources.append(
+        {
+            "title": display_text(title) if title else NOT_RECORDED,
+            "url": shown_url,
+            "citation": citation,
+        }
+    )
 
 
 def run_timeline(run: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -576,7 +590,10 @@ def cost_card(run: Mapping[str, Any] | None) -> dict[str, Any]:
         return _cost_payload(tokens=tokens, cost_usd=None, cost_label=NOT_RECORDED, source="result.runtime.usage")
     if _mode(run) == "offline":
         return _cost_payload(
-            tokens=None, cost_usd=None, cost_label="₹0 in offline mode", source="offline mode",
+            tokens=None,
+            cost_usd=None,
+            cost_label="₹0 in offline mode",
+            source="offline mode",
         )
     return _cost_missing("no token usage, cost estimate or offline mode recorded")
 
@@ -627,8 +644,12 @@ def _ledger_cost(usage: Any) -> dict[str, Any] | None:
         label = NOT_RECORDED
         usd = None
     return _cost_payload(
-        tokens=tokens, prompt_tokens=prompt, completion_tokens=completion,
-        cost_usd=usd, cost_label=label, source="report.token_usage",
+        tokens=tokens,
+        prompt_tokens=prompt,
+        completion_tokens=completion,
+        cost_usd=usd,
+        cost_label=label,
+        source="report.token_usage",
     )
 
 
@@ -669,8 +690,13 @@ def _runtime_tokens(run: Mapping[str, Any]) -> int | None:
 
 def _blank_cost_total(reason: str, *, missing: int = 0) -> dict[str, Any]:
     return _unavailable(
-        reason, tokens=None, cost_usd=None, cost_label=NOT_AVAILABLE,
-        runs_recorded=0, runs_not_recorded=missing, offline_runs=0,
+        reason,
+        tokens=None,
+        cost_usd=None,
+        cost_label=NOT_AVAILABLE,
+        runs_recorded=0,
+        runs_not_recorded=missing,
+        offline_runs=0,
     )
 
 
@@ -704,8 +730,13 @@ def cost_total(runs: Sequence[Mapping[str, Any]] | None) -> dict[str, Any]:
     if not runs:
         return _blank_cost_total("no runs")
     acc: dict[str, Any] = {
-        "recorded": 0, "missing": 0, "offline": 0, "tokens": 0, "usd": 0.0,
-        "saw_tokens": False, "saw_usd": False,
+        "recorded": 0,
+        "missing": 0,
+        "offline": 0,
+        "tokens": 0,
+        "usd": 0.0,
+        "saw_tokens": False,
+        "saw_usd": False,
     }
     for run in runs:
         _fold_cost(cost_card(run), acc)
@@ -741,11 +772,13 @@ def freshness_panel(run: Mapping[str, Any] | None) -> dict[str, Any]:
     for row in _as_list(data.get("sources"))[:30]:
         if not isinstance(row, Mapping):
             continue
-        sources.append({
-            "title": display_text(row.get("title") or "source"),
-            "label": display_text(row.get("label") or NOT_RECORDED),
-            "timestamp": display_text(row.get("timestamp") or NOT_RECORDED),
-        })
+        sources.append(
+            {
+                "title": display_text(row.get("title") or "source"),
+                "label": display_text(row.get("label") or NOT_RECORDED),
+                "timestamp": display_text(row.get("timestamp") or NOT_RECORDED),
+            }
+        )
     return {
         "available": True,
         "reason": "",
@@ -957,18 +990,29 @@ def _panel(title: str, body: str) -> str:
 
 
 def _kv(rows: list[tuple[str, str]]) -> str:
-    return "".join(
-        f"<div class='kv'><span>{html.escape(key)}</span><span>{html.escape(value)}</span></div>" for key, value in rows
-    )
+    return "".join(f"<div class='kv'><span>{html.escape(key)}</span><span>{html.escape(value)}</span></div>" for key, value in rows)
 
 
 def _badge(value: str) -> str:
     css = {
-        "passed": "b-ok", "on": "b-ok", "allowed": "b-ok", "VERIFIED": "b-ok", "succeeded": "b-ok",
-        "ai": "b-ok", "AI judge": "b-ok",
-        "blocked": "b-bad", "timeout": "b-bad", "failed": "b-bad", "refused": "b-bad", "off": "b-off",
-        "partial": "b-wait", "draft": "b-wait", "offline": "b-off", "none": "b-off",
-        "not available": "b-off", "UNVERIFIED": "b-off",
+        "passed": "b-ok",
+        "on": "b-ok",
+        "allowed": "b-ok",
+        "VERIFIED": "b-ok",
+        "succeeded": "b-ok",
+        "ai": "b-ok",
+        "AI judge": "b-ok",
+        "blocked": "b-bad",
+        "timeout": "b-bad",
+        "failed": "b-bad",
+        "refused": "b-bad",
+        "off": "b-off",
+        "partial": "b-wait",
+        "draft": "b-wait",
+        "offline": "b-off",
+        "none": "b-off",
+        "not available": "b-off",
+        "UNVERIFIED": "b-off",
     }.get(value, "b-wait")
     return f"<span class='badge {css}'>{html.escape(value)}</span>"
 
@@ -1093,10 +1137,7 @@ def _one_cost(title: str, card: Any) -> str:
     if not isinstance(card, Mapping) or not card.get("available"):
         reason = card.get("reason") if isinstance(card, Mapping) else "not recorded"
         missing = html.escape(str(reason))
-        return (
-            f"<div class='ph'>{html.escape(title)}</div>"
-            f"<div class='muted'>{html.escape(NOT_AVAILABLE)} — {missing}</div>"
-        )
+        return f"<div class='ph'>{html.escape(title)}</div><div class='muted'>{html.escape(NOT_AVAILABLE)} — {missing}</div>"
     tokens = card.get("tokens")
     token_text = str(tokens) if isinstance(tokens, int) else NOT_RECORDED
     rows = [("Tokens", token_text), ("Cost", str(card.get("cost_label") or NOT_RECORDED))]
@@ -1115,8 +1156,10 @@ def _freshness_html(panel: Any) -> str:
         reason = panel.get("reason") if isinstance(panel, Mapping) else "no freshness data"
         return _na("Freshness", str(reason or "no freshness data"))
     summary = _mapping(panel.get("summary"))
-    rows = [(key.replace("_", " "), NOT_RECORDED if summary.get(key) is None else str(summary.get(key)))
-            for key in ("sources_reviewed", "fresh", "stale", "undated", "time_sensitive")]
+    rows = [
+        (key.replace("_", " "), NOT_RECORDED if summary.get(key) is None else str(summary.get(key)))
+        for key in ("sources_reviewed", "fresh", "stale", "undated", "time_sensitive")
+    ]
     body = _kv([("Reference", str(panel.get("reference") or NOT_RECORDED)), ("Basis", str(panel.get("basis") or NOT_RECORDED))] + rows)
     for source in panel.get("sources") or []:
         if isinstance(source, Mapping):

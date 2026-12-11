@@ -61,9 +61,7 @@ class ResearchSessionSnapshot(BaseModel):
     @model_validator(mode="after")
     def validate_aggregate_links(self) -> ResearchSessionSnapshot:
         if self.schema_version != CURRENT_SCHEMA_VERSION:
-            raise ValueError(
-                f"Unsupported research snapshot schema version: {self.schema_version}"
-            )
+            raise ValueError(f"Unsupported research snapshot schema version: {self.schema_version}")
         if self.request.id != self.state.request_id:
             raise ValueError("Snapshot request ID does not match research state")
 
@@ -94,58 +92,38 @@ class ResearchSessionSnapshot(BaseModel):
                 task_ids.add(task.id)
         return plan_ids, task_ids
 
-    def _validate_state_plan_and_task_links(
-        self, plan_ids: set[UUID], task_ids: set[UUID]
-    ) -> None:
+    def _validate_state_plan_and_task_links(self, plan_ids: set[UUID], task_ids: set[UUID]) -> None:
         referenced_plan_ids = set(self.state.plan_history)
         if self.state.current_plan_id is not None:
             referenced_plan_ids.add(self.state.current_plan_id)
         missing_plans = referenced_plan_ids.difference(plan_ids)
         if missing_plans:
-            raise ValueError(
-                "Research state references missing plan: "
-                f"{', '.join(sorted(str(item) for item in missing_plans))}"
-            )
+            raise ValueError(f"Research state references missing plan: {', '.join(sorted(str(item) for item in missing_plans))}")
 
         referenced_task_ids = set(self.state.completed_task_ids)
         referenced_task_ids.update(self.state.failed_task_ids)
         missing_tasks = referenced_task_ids.difference(task_ids)
         if missing_tasks:
-            raise ValueError(
-                "Research state references missing task: "
-                f"{', '.join(sorted(str(item) for item in missing_tasks))}"
-            )
+            raise ValueError(f"Research state references missing task: {', '.join(sorted(str(item) for item in missing_tasks))}")
 
     def _validate_evidence_sources(self, source_ids: set[UUID]) -> None:
         for item in self.evidence:
             if item.source_id not in source_ids:
-                raise ValueError(
-                    f"Evidence {item.id} references missing source {item.source_id}"
-                )
+                raise ValueError(f"Evidence {item.id} references missing source {item.source_id}")
 
     def _validate_claim_evidence(self, evidence_ids: set[UUID]) -> None:
         for claim in self.claims:
             missing = set(claim.supported_by).difference(evidence_ids)
             if missing:
-                raise ValueError(
-                    f"Claim {claim.id} references missing evidence: "
-                    f"{', '.join(sorted(str(item) for item in missing))}"
-                )
+                raise ValueError(f"Claim {claim.id} references missing evidence: {', '.join(sorted(str(item) for item in missing))}")
 
-    def _validate_task_links(
-        self, evidence_ids: set[UUID], task_ids: set[UUID]
-    ) -> None:
+    def _validate_task_links(self, evidence_ids: set[UUID], task_ids: set[UUID]) -> None:
         for evidence_id, linked_task_ids in self.evidence_task_links.items():
             if evidence_id not in evidence_ids:
-                raise ValueError(
-                    f"Task link references missing evidence {evidence_id}"
-                )
+                raise ValueError(f"Task link references missing evidence {evidence_id}")
             missing_tasks = set(linked_task_ids).difference(task_ids)
             if missing_tasks:
-                raise ValueError(
-                    "Evidence task link references missing task: "
-                    f"{', '.join(sorted(str(item) for item in missing_tasks))}"
-                )
+                raise ValueError(f"Evidence task link references missing task: {', '.join(sorted(str(item) for item in missing_tasks))}")
 
     @staticmethod
     def _unique_ids(items: list[Any], label: str) -> set[UUID]:

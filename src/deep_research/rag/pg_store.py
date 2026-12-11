@@ -37,10 +37,12 @@ class RagStorageUnavailable(RuntimeError):
 
 
 def _vector_type(conn: Any) -> str | None:
-    row = conn.execute(sa.text(
-        "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
-        "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
-    )).first()
+    row = conn.execute(
+        sa.text(
+            "SELECT quote_ident(n.nspname) || '.vector' FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+        )
+    ).first()
     return str(row[0]) if row else None
 
 
@@ -95,8 +97,16 @@ class PgVectorStore:
     def _chunk(row: Any) -> Chunk:
         m = row._mapping
         return Chunk(
-            str(m["chunk_id"]), str(m["run_id"]), str(m["kind"]), int(m["ord"]), str(m["chunk_text"]),
-            [int(n) for n in json.loads(m["citations"])], str(m["title"]), str(m["section"]), "", str(m["source_url"]),
+            str(m["chunk_id"]),
+            str(m["run_id"]),
+            str(m["kind"]),
+            int(m["ord"]),
+            str(m["chunk_text"]),
+            [int(n) for n in json.loads(m["citations"])],
+            str(m["title"]),
+            str(m["section"]),
+            "",
+            str(m["source_url"]),
         )
 
     def doc_hash(self, run_id: str) -> str | None:
@@ -108,20 +118,38 @@ class PgVectorStore:
             raise ValueError("chunks and vectors differ in length")
         session = self.session_id or run_id
         vector_type = self._qualified_vector()
-        rows = [{
-            "m": self.model, "s": session, "r": run_id, "id": c.chunk_id, "k": c.kind, "o": c.ord,
-            "t": c.title, "sec": c.section, "u": c.source_url, "c": json.dumps(list(c.citations)),
-            "x": c.text, "e": _vec_literal(v), "tn": self.tenant_id,
-        } for c, v in zip(chunks, vectors)]
+        rows = [
+            {
+                "m": self.model,
+                "s": session,
+                "r": run_id,
+                "id": c.chunk_id,
+                "k": c.kind,
+                "o": c.ord,
+                "t": c.title,
+                "sec": c.section,
+                "u": c.source_url,
+                "c": json.dumps(list(c.citations)),
+                "x": c.text,
+                "e": _vec_literal(v),
+                "tn": self.tenant_id,
+            }
+            for c, v in zip(chunks, vectors)
+        ]
         with tenant_transaction(self.engine, self.tenant_id or "") as conn:  # one transaction: no half-indexed run is visible
-            conn.execute(sa.text(f"DELETE FROM {TABLE} WHERE model = :m AND session_id = :s AND run_id = :r"),
-                         {"m": self.model, "s": session, "r": run_id})
+            conn.execute(
+                sa.text(f"DELETE FROM {TABLE} WHERE model = :m AND session_id = :s AND run_id = :r"),
+                {"m": self.model, "s": session, "r": run_id},
+            )
             if rows:
-                conn.execute(sa.text(
-                    f"INSERT INTO {TABLE} (model, tenant_id, session_id, run_id, chunk_id, kind, ord, title, section, "
-                    f"source_url, citations, chunk_text, embedding) "
-                    f"VALUES (:m, :tn, :s, :r, :id, :k, :o, :t, :sec, :u, :c, :x, CAST(:e AS {vector_type}))"
-                ), rows)
+                conn.execute(
+                    sa.text(
+                        f"INSERT INTO {TABLE} (model, tenant_id, session_id, run_id, chunk_id, kind, ord, title, section, "
+                        f"source_url, citations, chunk_text, embedding) "
+                        f"VALUES (:m, :tn, :s, :r, :id, :k, :o, :t, :sec, :u, :c, :x, CAST(:e AS {vector_type}))"
+                    ),
+                    rows,
+                )
 
     def chunks(self, run_id: str | None = None) -> list[Chunk]:
         session = self.session_id or ""
@@ -142,8 +170,7 @@ class PgVectorStore:
 
     def count(self) -> int:
         with tenant_transaction(self.engine, self.tenant_id or "") as conn:
-            return int(conn.execute(sa.text(f"SELECT count(*) FROM {TABLE} WHERE model = :m"),
-                                    {"m": self.model}).scalar() or 0)
+            return int(conn.execute(sa.text(f"SELECT count(*) FROM {TABLE} WHERE model = :m"), {"m": self.model}).scalar() or 0)
 
     def vector_search(self, vector: list[float], k: int, run_id: str | None = None) -> list[tuple[Chunk, float]]:
         if k <= 0 or not vector:
@@ -169,10 +196,7 @@ class PgVectorStore:
         dim = len(vector)
         # Schema-qualify the type: isolated test schemas set search_path to the
         # schema only, where an unqualified `vector` name would not resolve.
-        ranked = (
-            f"embedding::{vector_type}({_HNSW_INDEX_DIM})"
-            if dim == _HNSW_INDEX_DIM else "embedding"
-        )
+        ranked = f"embedding::{vector_type}({_HNSW_INDEX_DIM})" if dim == _HNSW_INDEX_DIM else "embedding"
         sql = (
             f"SELECT {_COLS}, 1 - ({ranked} {distance} CAST(:e AS {vector_type})) AS score FROM {TABLE} "
             f"WHERE {where} ORDER BY {ranked} {distance} CAST(:e AS {vector_type}) LIMIT :k"
@@ -208,9 +232,15 @@ def _probe_store(engine: Any) -> str:
     return ""
 
 
-def open_grounded_index(settings: RagSettings, model: str, *, session_id: str = "",
-                        database_url: str | None = None, engine: Any | None = None,
-                        tenant_id: str | None = None) -> tuple[ChunkIndex, str]:
+def open_grounded_index(
+    settings: RagSettings,
+    model: str,
+    *,
+    session_id: str = "",
+    database_url: str | None = None,
+    engine: Any | None = None,
+    tenant_id: str | None = None,
+) -> tuple[ChunkIndex, str]:
     """The one authoritative backend policy for every RAG entry point.
 
     * ``ADR_RAG_INDEX=local`` uses the local index by explicit opt-in.
@@ -235,8 +265,7 @@ def open_grounded_index(settings: RagSettings, model: str, *, session_id: str = 
     tenant_scoped = tenant_id is not None
     if tenant_scoped and settings.index == "local":
         raise RagStorageUnavailable(
-            "tenant-scoped RAG requires the migration-backed pgvector store; "
-            "ADR_RAG_INDEX=local has no tenant isolation"
+            "tenant-scoped RAG requires the migration-backed pgvector store; ADR_RAG_INDEX=local has no tenant isolation"
         )
     local = LocalIndex(Path(settings.index_dir), model)
     if settings.index == "local":
@@ -253,8 +282,7 @@ def open_grounded_index(settings: RagSettings, model: str, *, session_id: str = 
         return PgVectorStore(engine, model, session_id, tenant_id=tenant_id), "pgvector (migration-backed)"
     if strict:
         raise RagStorageUnavailable(
-            "ADR_RAG_INDEX=pgvector requires ADR_DATABASE_URL, the pgvector extension "
-            f"and Alembic revision 0002; unavailable: {reason}"
+            f"ADR_RAG_INDEX=pgvector requires ADR_DATABASE_URL, the pgvector extension and Alembic revision 0002; unavailable: {reason}"
         )
     if tenant_scoped:
         raise RagStorageUnavailable(

@@ -21,6 +21,7 @@ class ResearchState(BaseModel):
     """
     Represents the current state of a research session.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the research session")
     request_id: UUID = Field(..., description="ID of the original research request")
     current_plan_id: Optional[UUID] = Field(default=None, description="ID of the currently active research plan")
@@ -49,9 +50,7 @@ class ResearchState(BaseModel):
     iteration_number: int = Field(default=0, description="Current iteration number of the research loop")
     evaluation_result: Optional[str] = Field(
         default=None,
-        description=(
-            "Result of the last evaluation (e.g., CONTINUE, COMPLETE, BLOCKED, FAILED)"
-        ),
+        description=("Result of the last evaluation (e.g., CONTINUE, COMPLETE, BLOCKED, FAILED)"),
     )
     last_evaluation_gaps: List[str] = Field(
         default_factory=list,

@@ -158,8 +158,10 @@ class OpenRouterModelGateway(ModelGateway):
                 raise ModelError(
                     f"OpenRouter error in 200 body: {data['error'].get('message') or 'unknown'}",
                     error_code="provider_server_error",
-                    details=self._details(model=model_id, status_code=int(data["error"].get("code") or 502)
-                                          if str(data["error"].get("code") or "").isdigit() else 502),
+                    details=self._details(
+                        model=model_id,
+                        status_code=int(data["error"].get("code") or 502) if str(data["error"].get("code") or "").isdigit() else 502,
+                    ),
                 )
             text = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:

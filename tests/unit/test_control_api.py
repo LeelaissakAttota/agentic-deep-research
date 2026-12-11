@@ -55,6 +55,7 @@ def _done(run: dict[str, Any]) -> bool:
 
 # --- risk classification --------------------------------------------------------
 
+
 def test_classification_low_and_high() -> None:
     for kind in ("planning", "analysis", "evaluation", "reporting", "fetch", "render_report"):
         assert classify_step(kind) is RiskLevel.LOW
@@ -78,8 +79,7 @@ def _gate_in_thread(run: ControlRun, kind: str) -> dict[str, Any]:
 
 
 def test_high_risk_never_auto_approved(tmp_path: Path) -> None:
-    run = ControlRun("r", {}, settings={"approval_mode": True, "auto_approve_low_risk": True},
-                     audit=AuditLog(tmp_path / "a.jsonl"))
+    run = ControlRun("r", {}, settings={"approval_mode": True, "auto_approve_low_risk": True}, audit=AuditLog(tmp_path / "a.jsonl"))
     box = _gate_in_thread(run, "publish")
     time.sleep(0.3)
     assert box["thread"].is_alive()  # blocked
@@ -93,8 +93,7 @@ def test_high_risk_never_auto_approved(tmp_path: Path) -> None:
 
 
 def test_toggle_off_blocks_everything(tmp_path: Path) -> None:
-    run = ControlRun("r", {}, settings={"approval_mode": True, "auto_approve_low_risk": False},
-                     audit=AuditLog(tmp_path / "a.jsonl"))
+    run = ControlRun("r", {}, settings={"approval_mode": True, "auto_approve_low_risk": False}, audit=AuditLog(tmp_path / "a.jsonl"))
     box = _gate_in_thread(run, "research_task")
     time.sleep(0.3)
     assert box["thread"].is_alive()
@@ -104,6 +103,7 @@ def test_toggle_off_blocks_everything(tmp_path: Path) -> None:
 
 
 # --- API ------------------------------------------------------------------------
+
 
 def test_requires_bearer_token(ctl: tuple[TestClient, DeepResearchControl]) -> None:
     client, _ = ctl
@@ -127,8 +127,7 @@ def test_approval_off_runs_unchanged(ctl: tuple[TestClient, DeepResearchControl]
     assert all(s["decision"] == "not_required" for s in final["steps"])
 
 
-def _approve_all(client: TestClient, run_id: str, *, reject_first_task: bool = False,
-                 override: str | None = None) -> dict[str, Any]:
+def _approve_all(client: TestClient, run_id: str, *, reject_first_task: bool = False, override: str | None = None) -> dict[str, Any]:
     rejected = overridden = False
     while True:
         run = _wait(client, run_id, lambda r: _pending(r) or _done(r))
@@ -166,8 +165,9 @@ def test_gates_block_and_approve_reject_override(ctl: tuple[TestClient, DeepRese
     assert all(e["by"] == "tester" for e in feed)
     # retry a finished research step with overridden input
     task = next(s for s in steps if s["kind"] == "research_task" and s["state"] == "succeeded")
-    retried = client.post(f"/control/runs/{run['run_id']}/steps/{task['step_id']}/retry",
-                          json={"inputs": {"objective": "retry objective"}}, headers=H).json()
+    retried = client.post(
+        f"/control/runs/{run['run_id']}/steps/{task['step_id']}/retry", json={"inputs": {"objective": "retry objective"}}, headers=H
+    ).json()
     assert retried["state"] == "succeeded" and retried["inputs"]["objective"] == "retry objective"
 
 
@@ -200,9 +200,7 @@ def test_pause_resume_stop(ctl: tuple[TestClient, DeepResearchControl]) -> None:
 # --- cancellation (P8-06) -------------------------------------------------------
 
 
-def test_cancel_endpoint_cancels_running_run(
-    ctl: tuple[TestClient, DeepResearchControl], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_cancel_endpoint_cancels_running_run(ctl: tuple[TestClient, DeepResearchControl], monkeypatch: pytest.MonkeyPatch) -> None:
     client, control = ctl
     started, release = threading.Event(), threading.Event()
 
@@ -412,9 +410,7 @@ def test_per_run_override_valid_is_stored(ctl: tuple[TestClient, DeepResearchCon
         {"objective": "solar panels", "max_research_time_seconds": 0},
     ],
 )
-def test_per_run_override_invalid_is_422(
-    ctl: tuple[TestClient, DeepResearchControl], params: dict[str, object]
-) -> None:
+def test_per_run_override_invalid_is_422(ctl: tuple[TestClient, DeepResearchControl], params: dict[str, object]) -> None:
     client, _ = ctl
     r = client.post("/control/runs", json={"params": params}, headers=H)
     assert r.status_code == 422

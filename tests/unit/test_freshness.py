@@ -21,8 +21,7 @@ TEXT = "Urban tree canopy expansion lowers summer temperatures in pilot district
 
 
 def _citation(**extra):
-    row = {"number": 1, "url": "https://city.org/study", "title": "Urban study",
-           "published_at": "2025-01-15T00:00:00+00:00"}
+    row = {"number": 1, "url": "https://city.org/study", "title": "Urban study", "published_at": "2025-01-15T00:00:00+00:00"}
     row.update(extra)
     return row
 
@@ -35,8 +34,7 @@ def test_undated_source_is_flagged() -> None:
 
 
 def test_stale_source_uses_documented_reference() -> None:
-    result = build_freshness({"citations": [_citation()]}, reference_time="2026-06-01T00:00:00+00:00",
-                             stale_days=100)
+    result = build_freshness({"citations": [_citation()]}, reference_time="2026-06-01T00:00:00+00:00", stale_days=100)
     assert result["sources"][0]["label"] == "stale"
     assert result["sources"][0]["age_days"] > 100
     assert result["reference_basis"] == "caller-supplied"
@@ -44,17 +42,18 @@ def test_stale_source_uses_documented_reference() -> None:
 
 
 def test_fresh_and_time_sensitive_labels() -> None:
-    fresh = build_freshness({"citations": [_citation(published_at="2026-05-01T00:00:00+00:00")]},
-                            reference_time="2026-05-20T00:00:00+00:00")
+    fresh = build_freshness(
+        {"citations": [_citation(published_at="2026-05-01T00:00:00+00:00")]}, reference_time="2026-05-20T00:00:00+00:00"
+    )
     assert fresh["sources"][0]["label"] == "fresh"
-    sensitive = build_freshness({"citations": [_citation(kind="news", published_at="2026-05-19T00:00:00+00:00")]},
-                                reference_time="2026-05-20T00:00:00+00:00")
+    sensitive = build_freshness(
+        {"citations": [_citation(kind="news", published_at="2026-05-19T00:00:00+00:00")]}, reference_time="2026-05-20T00:00:00+00:00"
+    )
     assert sensitive["sources"][0]["label"] == "time_sensitive"
 
 
 def test_year_only_timestamp_and_malformed_fields() -> None:
-    result = build_freshness({"citations": [_citation(published_at="not-a-date", year="2024")]},
-                             reference_time="2026-01-01T00:00:00+00:00")
+    result = build_freshness({"citations": [_citation(published_at="not-a-date", year="2024")]}, reference_time="2026-01-01T00:00:00+00:00")
     assert result["sources"][0]["timestamp_field"] == "year"
     assert result["sources"][0]["label"] == "stale"
 
@@ -80,20 +79,36 @@ def test_pure_empty_and_markdown() -> None:
 def _integration_state():
     state = ResearchState(id=RUN, request_id=uuid4())
     state.gathered_evidence = [EID]
-    state.metadata.update({"objective": "Does urban tree canopy cool districts?",
-                           "live_findings": [{"kind": "web", "section": "Findings",
-                                              "summary": TEXT[:-1] + " [1].",
-                                              "sources": [{"source_id": str(SID), "url": "https://city.org/study",
-                                                           "title": "Urban study", "excerpt": TEXT,
-                                                           "retrieved_at": "2026-05-01T00:00:00+00:00"}]}]})
-    analysis = {"claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT,
-                                 supported_by=[EID], confidence=0.8)],
-                "summary": TEXT, "gaps": []}
+    state.metadata.update(
+        {
+            "objective": "Does urban tree canopy cool districts?",
+            "live_findings": [
+                {
+                    "kind": "web",
+                    "section": "Findings",
+                    "summary": TEXT[:-1] + " [1].",
+                    "sources": [
+                        {
+                            "source_id": str(SID),
+                            "url": "https://city.org/study",
+                            "title": "Urban study",
+                            "excerpt": TEXT,
+                            "retrieved_at": "2026-05-01T00:00:00+00:00",
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    analysis = {
+        "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[EID], confidence=0.8)],
+        "summary": TEXT,
+        "gaps": [],
+    }
     return state, analysis
 
 
-def test_report_integration_and_fail_safe(monkeypatch: pytest.MonkeyPatch,
-                                          caplog: pytest.LogCaptureFixture) -> None:
+def test_report_integration_and_fail_safe(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     state, analysis = _integration_state()
     report = asyncio.run(DeterministicReportAgent().generate_report(state, analysis))
     assert "freshness" in report and "## Data Freshness (Advisory)" in report["content"]

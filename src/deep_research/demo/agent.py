@@ -54,14 +54,11 @@ class DeterministicResearchAgent(ResearchAgent):
         from deep_research.tools.pdf_tool import PdfReaderTool
         from deep_research.tools.web_page_tool import WebPageReaderTool
 
-        for tool in (PdfReaderTool(), ImageAnalysisTool(), DocumentReaderTool(), WebPageReaderTool(offline=True),
-                     MediaAnalysisTool()):
+        for tool in (PdfReaderTool(), ImageAnalysisTool(), DocumentReaderTool(), WebPageReaderTool(offline=True), MediaAnalysisTool()):
             self.registry.register(type(tool))
             self._tools[tool.name] = tool
 
-    async def execute_task(
-        self, task: ResearchTask, context: AgentContext | None = None
-    ) -> ToolResult:
+    async def execute_task(self, task: ResearchTask, context: AgentContext | None = None) -> ToolResult:
         """Execute a task with a demo tool or a local-only reader."""
         if task.assigned_tool:
             tool_definition = self.registry.get_definition(task.assigned_tool)
@@ -105,9 +102,7 @@ class DeterministicResearchAgent(ResearchAgent):
             return await traced_tool(tool_instance, tool_request)
         except Exception as exc:
             failure_kind = (
-                "timeout"
-                if isinstance(exc, asyncio.TimeoutError)
-                else "transient" if isinstance(exc, ConnectionError) else "permanent"
+                "timeout" if isinstance(exc, asyncio.TimeoutError) else "transient" if isinstance(exc, ConnectionError) else "permanent"
             )
             return ToolResult(
                 success=False,

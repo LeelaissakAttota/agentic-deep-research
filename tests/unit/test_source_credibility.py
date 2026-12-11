@@ -30,9 +30,19 @@ def _citation(**overrides):
 
 
 def test_well_supported_with_traceable_signals() -> None:
-    result = build_source_credibility({"citations": [_citation(
-        primary_source=True, authors=["A. Researcher", "B. Scientist"],
-        venue="Journal of Water Research", year=2025, kind="academic")]})
+    result = build_source_credibility(
+        {
+            "citations": [
+                _citation(
+                    primary_source=True,
+                    authors=["A. Researcher", "B. Scientist"],
+                    venue="Journal of Water Research",
+                    year=2025,
+                    kind="academic",
+                )
+            ]
+        }
+    )
     source = result["sources"][0]
     assert source["status"] == "well_supported"
     fields = {s["field"] for s in source["signals"] if s["sufficient_alone"]}
@@ -96,21 +106,39 @@ def test_markdown_lists_traceable_fields() -> None:
 def _integration_state():
     state = ResearchState(id=RUN, request_id=uuid4())
     state.gathered_evidence = [EID]
-    state.metadata.update({"objective": "What reduces water scarcity?",
-                           "live_findings": [{"kind": "web", "section": "Findings",
-                                              "summary": TEXT[:-1] + " [1].",
-                                              "sources": [{"source_id": str(SID), "url": "https://example.org/paper",
-                                                           "title": "Desalination study", "excerpt": TEXT,
-                                                           "primary_source": True, "authors": ["A. Researcher"],
-                                                           "year": 2025, "kind": "academic"}]}]})
-    analysis = {"claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT,
-                                 supported_by=[EID], confidence=0.8)],
-                "summary": TEXT, "gaps": []}
+    state.metadata.update(
+        {
+            "objective": "What reduces water scarcity?",
+            "live_findings": [
+                {
+                    "kind": "web",
+                    "section": "Findings",
+                    "summary": TEXT[:-1] + " [1].",
+                    "sources": [
+                        {
+                            "source_id": str(SID),
+                            "url": "https://example.org/paper",
+                            "title": "Desalination study",
+                            "excerpt": TEXT,
+                            "primary_source": True,
+                            "authors": ["A. Researcher"],
+                            "year": 2025,
+                            "kind": "academic",
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    analysis = {
+        "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[EID], confidence=0.8)],
+        "summary": TEXT,
+        "gaps": [],
+    }
     return state, analysis
 
 
-def test_report_integration_section_and_fail_safe(monkeypatch: pytest.MonkeyPatch,
-                                                   caplog: pytest.LogCaptureFixture) -> None:
+def test_report_integration_section_and_fail_safe(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     state, analysis = _integration_state()
     report = asyncio.run(DeterministicReportAgent().generate_report(state, analysis))
     assert report["source_credibility"]["summary"]["sources_reviewed"] == 1

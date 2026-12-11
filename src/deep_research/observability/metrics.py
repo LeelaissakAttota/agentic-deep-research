@@ -14,19 +14,34 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-COUNTER_NAMES: Final = frozenset({
-    "adr_operations_total",
-    "adr_operation_failures_total",
-    "adr_model_calls_total",
-    "adr_cache_events_total",
-})
+COUNTER_NAMES: Final = frozenset(
+    {
+        "adr_operations_total",
+        "adr_operation_failures_total",
+        "adr_model_calls_total",
+        "adr_cache_events_total",
+    }
+)
 HISTOGRAM_NAMES: Final = frozenset({"adr_operation_duration_seconds"})
 METRIC_NAMES: Final = COUNTER_NAMES | HISTOGRAM_NAMES
 LABEL_KEYS: Final = frozenset({"kind", "outcome", "failure_kind"})
-LABEL_VALUES: Final = frozenset({
-    "model", "tool", "success", "error", "hit", "miss",
-    "transient", "permanent", "timeout", "budget", "configuration", "emergency_stop", "unknown",
-})
+LABEL_VALUES: Final = frozenset(
+    {
+        "model",
+        "tool",
+        "success",
+        "error",
+        "hit",
+        "miss",
+        "transient",
+        "permanent",
+        "timeout",
+        "budget",
+        "configuration",
+        "emergency_stop",
+        "unknown",
+    }
+)
 SAFE_VALUE: Final = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 BUCKETS: Final = (0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 30.0)
 
@@ -77,7 +92,7 @@ class MetricsRegistry:
     def _name(self, name: str) -> str:
         if name not in METRIC_NAMES:
             raise ValueError(f"unsupported metric: {name}")
-        return f"{self.namespace}_{name[len('adr_'):]}" if self.namespace != "adr" else name
+        return f"{self.namespace}_{name[len('adr_') :]}" if self.namespace != "adr" else name
 
     def increment(self, name: str, value: float = 1.0, **labels: Any) -> None:
         # A disabled registry is a true no-op, including for unknown names.
@@ -117,8 +132,7 @@ class MetricsRegistry:
                 counters.setdefault(name, []).append((labels, value))
             for name, counter_entries in sorted(counters.items()):
                 metric = self._name(name)
-                lines.extend([f"# HELP {metric} Operational counter (allowlisted labels only).",
-                              f"# TYPE {metric} counter"])
+                lines.extend([f"# HELP {metric} Operational counter (allowlisted labels only).", f"# TYPE {metric} counter"])
                 for labels, value in sorted(counter_entries):
                     lines.append(f"{metric}{_format_labels(labels)} {value:g}")
             histograms: dict[str, list[tuple[tuple[tuple[str, str], ...], _Histogram]]] = {}
@@ -126,8 +140,7 @@ class MetricsRegistry:
                 histograms.setdefault(name, []).append((labels, hist))
             for name, histogram_entries in sorted(histograms.items()):
                 metric = self._name(name)
-                lines.extend([f"# HELP {metric} Operational duration histogram (seconds).",
-                              f"# TYPE {metric} histogram"])
+                lines.extend([f"# HELP {metric} Operational duration histogram (seconds).", f"# TYPE {metric} histogram"])
                 for labels, hist in sorted(histogram_entries):
                     suffix = _format_labels(labels)
                     # _Histogram.observe already stores cumulative per-boundary counts;
@@ -143,8 +156,12 @@ class MetricsRegistry:
     def snapshot(self) -> dict[str, Any]:
         """Safe structured view for tests/status (never includes user content)."""
         with self._lock:
-            return {"enabled": self.enabled, "namespace": self.namespace,
-                    "metrics": sorted(self._counters), "histograms": sorted(self._histograms)}
+            return {
+                "enabled": self.enabled,
+                "namespace": self.namespace,
+                "metrics": sorted(self._counters),
+                "histograms": sorted(self._histograms),
+            }
 
 
 def _format_labels(labels: tuple[tuple[str, str], ...]) -> str:
@@ -155,5 +172,6 @@ def _format_labels(labels: tuple[tuple[str, str], ...]) -> str:
 
 def build_metrics(settings: Any) -> MetricsRegistry:
     """Build a registry from ``ScaleSettings``; disabled by default."""
-    return MetricsRegistry(enabled=bool(getattr(settings, "metrics_enabled", False)),
-                           namespace=str(getattr(settings, "metrics_namespace", "adr")))
+    return MetricsRegistry(
+        enabled=bool(getattr(settings, "metrics_enabled", False)), namespace=str(getattr(settings, "metrics_namespace", "adr"))
+    )

@@ -48,27 +48,69 @@ MIN_QUOTA = 10
 MAX_BACKOFF_WAIT = 10.0
 logger = logging.getLogger(__name__)
 _SITE = re.compile(r"^[a-z0-9.-]{2,40}$")
-_SE_HOSTS = ("stackoverflow.com", "stackexchange.com", "superuser.com", "serverfault.com", "askubuntu.com",
-             "mathoverflow.net", "stackapps.com")
+_SE_HOSTS = (
+    "stackoverflow.com",
+    "stackexchange.com",
+    "superuser.com",
+    "serverfault.com",
+    "askubuntu.com",
+    "mathoverflow.net",
+    "stackapps.com",
+)
 #: Topic site -> keyword stems in the question that route to it (whole words; ``*`` = prefix).
 TOPIC_SITES: dict[str, tuple[str, ...]] = {
-    "stats": ("statistic*", "regression", "p-value", "bayes*", "variance", "hypothesis", "probabilit*",
-              "distribution", "sampling", "confidence interval", "anova", "machine learning"),
+    "stats": (
+        "statistic*",
+        "regression",
+        "p-value",
+        "bayes*",
+        "variance",
+        "hypothesis",
+        "probabilit*",
+        "distribution",
+        "sampling",
+        "confidence interval",
+        "anova",
+        "machine learning",
+    ),
     "math": ("math*", "theorem", "proof", "algebra", "calculus", "integral", "matri*", "equation", "topology"),
     "physics": ("physic*", "quantum", "relativity", "thermodynamic*", "particle", "electromagnet*", "mechanics"),
-    "quant": ("quant", "quantitative finance", "option pricing", "black-scholes", "derivative pricing",
-              "volatility", "portfolio", "trading", "hedg*", "risk model*"),
-    "money": ("personal finance", "money", "tax*", "retirement", "mortgage", "invest*", "budget*", "savings",
-              "credit card", "401k", "loan*"),
+    "quant": (
+        "quant",
+        "quantitative finance",
+        "option pricing",
+        "black-scholes",
+        "derivative pricing",
+        "volatility",
+        "portfolio",
+        "trading",
+        "hedg*",
+        "risk model*",
+    ),
+    "money": (
+        "personal finance",
+        "money",
+        "tax*",
+        "retirement",
+        "mortgage",
+        "invest*",
+        "budget*",
+        "savings",
+        "credit card",
+        "401k",
+        "loan*",
+    ),
 }
 
 
 def pick_sites(query: str) -> list[str]:
     """Topic sites whose keywords appear in ``query`` (max MAX_SITES), else Stack Overflow."""
     lowered = query.lower()
-    picked = [site for site, keys in TOPIC_SITES.items()
-              if any(re.search(rf"\b{re.escape(k[:-1])}" if k.endswith("*") else rf"\b{re.escape(k)}(?:s|es)?\b",
-                               lowered) for k in keys)]
+    picked = [
+        site
+        for site, keys in TOPIC_SITES.items()
+        if any(re.search(rf"\b{re.escape(k[:-1])}" if k.endswith("*") else rf"\b{re.escape(k)}(?:s|es)?\b", lowered) for k in keys)
+    ]
     return picked[:MAX_SITES] or [DEFAULT_SITE]
 
 
@@ -90,9 +132,15 @@ class _Stop(Exception):
 
 
 class StackExchangeSearchTool(Tool):
-    def __init__(self, *, http_client: httpx.AsyncClient | None = None, timeout: float = 15.0,
-                 retry_delay: float | None = None, min_relevance: float = 0.34,
-                 sleep: Callable[[float], Awaitable[None]] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        timeout: float = 15.0,
+        retry_delay: float | None = None,
+        min_relevance: float = 0.34,
+        sleep: Callable[[float], Awaitable[None]] | None = None,
+    ) -> None:
         self._client = http_client
         self._timeout = timeout
         self._retry_delay = retry_delay if retry_delay is not None else (0.0 if http_client else 1.0)
@@ -107,11 +155,17 @@ class StackExchangeSearchTool(Tool):
 
     def get_definition(self) -> ToolDefinition:
         return ToolDefinition(
-            identifier=STACKEXCHANGE_TOOL_ID, name="Stack Exchange",
+            identifier=STACKEXCHANGE_TOOL_ID,
+            name="Stack Exchange",
             description="Search Stack Overflow and topic Stack Exchange sites (stats, math, physics, quant, money); keyless.",
-            modality=Modality.SOCIAL, capabilities=[ToolCapability.SEARCH],
-            input_schema=StackExchangeSearchInput, output_schema=SourceSearchOutput,
-            cost_class="FREE", network_required=True, auth_required=False, reliability="HIGH",
+            modality=Modality.SOCIAL,
+            capabilities=[ToolCapability.SEARCH],
+            input_schema=StackExchangeSearchInput,
+            output_schema=SourceSearchOutput,
+            cost_class="FREE",
+            network_required=True,
+            auth_required=False,
+            reliability="HIGH",
             metadata={"source_type": "social"},
         )
 
@@ -158,30 +212,28 @@ class StackExchangeSearchTool(Tool):
         finally:
             if self._client is None:
                 await client.aclose()
-        succeeded = [s for s in sites[:len(attempted)] if s not in errors]
+        succeeded = [s for s in sites[: len(attempted)] if s not in errors]
         if not rows and errors and not succeeded:
             kind = next(iter(errors.values()))
             message = f"Stack Exchange search failed ({kind}); falling back to web search"
             logger.warning(message)
-            return fail(STACKEXCHANGE_TOOL_ID, start, message, kind, provider_errors=errors,
-                        quota_remaining=self.quota_remaining)
+            return fail(STACKEXCHANGE_TOOL_ID, start, message, kind, provider_errors=errors, quota_remaining=self.quota_remaining)
         results = filter_relevant(query, rows, self._min_relevance)
         result = ok(STACKEXCHANGE_TOOL_ID, start, results[:limit], ",".join(succeeded) or "stackexchange", errors)
         result.metadata["quota_remaining"] = self.quota_remaining
         return result
 
-    async def _site(self, client: httpx.AsyncClient, query: str, site: str, limit: int,
-                    with_body: bool) -> list[dict[str, str]]:
+    async def _site(self, client: httpx.AsyncClient, query: str, site: str, limit: int, with_body: bool) -> list[dict[str, str]]:
         await self._respect_backoff()
         if self.quota_remaining is not None and self.quota_remaining < MIN_QUOTA:
             logger.warning("Stack Exchange quota low (%s left); skipping %s", self.quota_remaining, site)
             raise _Stop("quota_low")
-        params: dict[str, Any] = {"q": query, "site": site, "order": "desc", "sort": "relevance",
-                                  "pagesize": min(limit * 2, 20)}
+        params: dict[str, Any] = {"q": query, "site": site, "order": "desc", "sort": "relevance", "pagesize": min(limit * 2, 20)}
         if with_body:
             params["filter"] = "withbody"
-        response = await get_with_backoff(client, SE_SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT},
-                                          timeout=self._timeout, base_delay=self._retry_delay)
+        response = await get_with_backoff(
+            client, SE_SEARCH_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=self._timeout, base_delay=self._retry_delay
+        )
         body = response.json()
         if not isinstance(body, dict) or not isinstance(body.get("items"), list):
             raise ValueError("no items list")
@@ -226,15 +278,26 @@ def _question(item: dict[str, Any], site: str) -> dict[str, str] | None:
     if not link or not title:
         return None
     created = item.get("creation_date")
-    created_at = (datetime.fromtimestamp(created, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                  if isinstance(created, int) and created > 0 else "")
+    created_at = (
+        datetime.fromtimestamp(created, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if isinstance(created, int) and created > 0 else ""
+    )
     body = clean(item.get("body") or "")
     tags = [str(t) for t in item.get("tags") or [] if isinstance(t, str)]
     answered = bool(item.get("is_answered"))
     score, answers = int(item.get("score") or 0), int(item.get("answer_count") or 0)
     summary = f"{title} — score {score}, {answers} answers{' (answered)' if answered else ''}"
-    return hit(title=title, url=link, snippet=body[:400] or summary,
-               content=f"{body or title} Tags: {', '.join(tags)}" if tags else (body or title),
-               source_type="social", provider="stackexchange", site=site, score=str(score),
-               answer_count=str(answers), is_answered=str(answered).lower(), creation_date=created_at,
-               created_at=created_at, tags=", ".join(tags[:8]))
+    return hit(
+        title=title,
+        url=link,
+        snippet=body[:400] or summary,
+        content=f"{body or title} Tags: {', '.join(tags)}" if tags else (body or title),
+        source_type="social",
+        provider="stackexchange",
+        site=site,
+        score=str(score),
+        answer_count=str(answers),
+        is_answered=str(answered).lower(),
+        creation_date=created_at,
+        created_at=created_at,
+        tags=", ".join(tags[:8]),
+    )

@@ -119,8 +119,7 @@ class ScaleSettings(BaseSettings):
         url = self.secret("database_url")
         if not url:
             raise DatabaseConfigurationError(
-                "ADR_DATABASE_URL is required: PostgreSQL is the mandatory persistence backend "
-                "and there is no fallback",
+                "ADR_DATABASE_URL is required: PostgreSQL is the mandatory persistence backend and there is no fallback",
                 error_code="database_not_configured",
             )
         return url
@@ -136,8 +135,13 @@ def has_module(name: str) -> bool:
 def _entry(name: str, configured: bool, deps: tuple[str, ...], extra: str, fallback: str, target: str = "") -> dict[str, Any]:
     missing = [d for d in deps if not has_module(d)]
     state: State = "off" if not configured else ("missing-dependency" if missing else "configured")
-    detail = (f"not configured, using {fallback}" if not configured
-              else f"install the '{extra}' extra (missing: {', '.join(missing)})" if missing else target)
+    detail = (
+        f"not configured, using {fallback}"
+        if not configured
+        else f"install the '{extra}' extra (missing: {', '.join(missing)})"
+        if missing
+        else target
+    )
     return {"name": name, "state": state, "configured": configured, "detail": detail, "fallback": fallback}
 
 
@@ -158,26 +162,51 @@ def backend_status(scale: ScaleSettings | None = None, *, probe: bool = False) -
     from deep_research.scale import queue
 
     s = scale or ScaleSettings()
-    rows = [_entry("Job queue (RQ/Redis)", bool(s.secret("redis_url")), ("rq", "redis"), "queue",
-                   "in-process runs", f"queue '{s.rq_queue}'")]
+    rows = [
+        _entry("Job queue (RQ/Redis)", bool(s.secret("redis_url")), ("rq", "redis"), "queue", "in-process runs", f"queue '{s.rq_queue}'")
+    ]
     db_url = s.secret("database_url")
-    db_row = _entry("Session database", bool(db_url), ("sqlalchemy", "psycopg"), "postgres",
-                    "PostgreSQL required (no fallback)", _db_label(db_url))
+    db_row = _entry(
+        "Session database", bool(db_url), ("sqlalchemy", "psycopg"), "postgres", "PostgreSQL required (no fallback)", _db_label(db_url)
+    )
     if not db_row["configured"]:
         db_row["detail"] = "ADR_DATABASE_URL is required; PostgreSQL is the only supported backend"
         db_row["state"] = "unreachable"
     rows.append(db_row)
-    rows.append(_entry("Artifact storage (S3/MinIO)", bool(s.s3_bucket), ("boto3",), "s3",
-                       f"local folder ({s.artifacts_dir})", f"bucket '{s.s3_bucket}'"))
+    rows.append(
+        _entry(
+            "Artifact storage (S3/MinIO)",
+            bool(s.s3_bucket),
+            ("boto3",),
+            "s3",
+            f"local folder ({s.artifacts_dir})",
+            f"bucket '{s.s3_bucket}'",
+        )
+    )
     otel_deps = ("opentelemetry.sdk",) + (("opentelemetry.exporter.otlp",) if s.otel_exporter == "otlp" else ())
-    export = ("" if s.otel_exporter == "off" else "console exporter" if s.otel_exporter == "console"
-              else f"OTLP to {_host(s.otel_endpoint)}")
+    export = "" if s.otel_exporter == "off" else "console exporter" if s.otel_exporter == "console" else f"OTLP to {_host(s.otel_endpoint)}"
     local = f"{s.trace_store} span store" if s.trace_store != "off" else ""
-    rows.append(_entry("Tracing (OpenTelemetry)", s.otel_exporter != "off" or s.trace_store != "off", otel_deps, "tracing",
-                       "no tracing", " + ".join(x for x in (export, local) if x)))
+    rows.append(
+        _entry(
+            "Tracing (OpenTelemetry)",
+            s.otel_exporter != "off" or s.trace_store != "off",
+            otel_deps,
+            "tracing",
+            "no tracing",
+            " + ".join(x for x in (export, local) if x),
+        )
+    )
     rows.append(_experiment_row(s))
-    rows.append(_entry("Knowledge graph (Neo4j)", bool(s.neo4j_uri), ("neo4j",), "graph",
-                       "local graph on the Knowledge Base page", f"Neo4j at {_host(s.neo4j_uri)}"))
+    rows.append(
+        _entry(
+            "Knowledge graph (Neo4j)",
+            bool(s.neo4j_uri),
+            ("neo4j",),
+            "graph",
+            "local graph on the Knowledge Base page",
+            f"Neo4j at {_host(s.neo4j_uri)}",
+        )
+    )
     if probe:
         _probe(rows[0], lambda: queue.ping(s))
         _probe(rows[1], lambda: _db_ping(db_url))

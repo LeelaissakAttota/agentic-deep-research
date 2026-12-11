@@ -95,8 +95,9 @@ def sample_timestamps(duration: float | None, policy: FrameSamplingPolicy | None
     return out
 
 
-def extract_video_frames(source: str | Path, timestamps: list[float], *, source_file: str | None = None,
-                         policy: FrameSamplingPolicy | None = None) -> list[FrameSample]:
+def extract_video_frames(
+    source: str | Path, timestamps: list[float], *, source_file: str | None = None, policy: FrameSamplingPolicy | None = None
+) -> list[FrameSample]:
     """Extract JPEG frames at timestamps. Frames that fail to decode are skipped, not faked."""
 
     src = Path(source)
@@ -120,14 +121,25 @@ def extract_video_frames(source: str | Path, timestamps: list[float], *, source_
                 width, height = im.size
         except Exception:
             width = height = None
-        samples.append(FrameSample(timestamp=ts, frame_index=idx, image_bytes=data, image_ref=None,
-                                   width=width, height=height, source_file=src_name, engine=engine,
-                                   engine_version=version))
+        samples.append(
+            FrameSample(
+                timestamp=ts,
+                frame_index=idx,
+                image_bytes=data,
+                image_ref=None,
+                width=width,
+                height=height,
+                source_file=src_name,
+                engine=engine,
+                engine_version=version,
+            )
+        )
     return samples
 
 
-def extract_video_frames_with_policy(source: str | Path, metadata: MediaMetadata | None = None,
-                                     policy: FrameSamplingPolicy | None = None) -> list[FrameSample]:
+def extract_video_frames_with_policy(
+    source: str | Path, metadata: MediaMetadata | None = None, policy: FrameSamplingPolicy | None = None
+) -> list[FrameSample]:
     duration = metadata.duration_seconds if metadata else None
     times = sample_timestamps(duration, policy)
     return extract_video_frames(source, times, policy=policy)

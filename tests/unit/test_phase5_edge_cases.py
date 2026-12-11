@@ -101,8 +101,7 @@ def test_garbage_model_reply_never_crashes(reply: str) -> None:
 
 
 def test_model_timeout_falls_back() -> None:
-    ans = run(answer_question("When did marine heatwaves cause coral bleaching?", REPORT,
-                              FakeGateway(error=asyncio.TimeoutError())))
+    ans = run(answer_question("When did marine heatwaves cause coral bleaching?", REPORT, FakeGateway(error=asyncio.TimeoutError())))
     assert ans.mode == "extractive" and "fallback" in ans.reason
 
 
@@ -122,6 +121,7 @@ def test_chat_gateway_offline_without_key_and_free_guarded_with_key(monkeypatch:
         return "guarded"
 
     import deep_research.core.provider_wiring as pw
+
     monkeypatch.setattr(pw, "build_provider_gateway", fake_build)
     assert build_chat_gateway(Settings(_env_file=None, openrouter_api_key="k" * 20)) == "guarded"
     assert seen["capability"].value == "text_generation"
@@ -215,6 +215,7 @@ def test_share_id_traversal_and_injection(api: tuple[TestClient, Path], sid: str
 
 def test_compare_is_timing_safe(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import deep_research.assistant.share as share
+
     calls: list[int] = []
     real = share.hmac.compare_digest
 
@@ -244,10 +245,12 @@ def test_html_escapes_xss_everywhere() -> None:
     evil = {
         "title": '"><svg onload=alert(1)>',
         "content": "# T\n\n<img src=x onerror=alert(1)> [1]\n- <iframe src=//evil></iframe>\n"
-                   "| <script>x</script> | b |\n|---|---|\n| c | d |\n",
-        "citations": [{"number": 1, "title": "<script>alert(2)</script>", "url": "https://a.example/\"onmouseover=x"},
-                      {"number": "2\"><script>", "title": "x", "url": "data:text/html,<script>"},
-                      {"number": 3, "title": "y", "url": "JAVASCRIPT:alert(1)"}],
+        "| <script>x</script> | b |\n|---|---|\n| c | d |\n",
+        "citations": [
+            {"number": 1, "title": "<script>alert(2)</script>", "url": 'https://a.example/"onmouseover=x'},
+            {"number": '2"><script>', "title": "x", "url": "data:text/html,<script>"},
+            {"number": 3, "title": "y", "url": "JAVASCRIPT:alert(1)"},
+        ],
         "claim_scores": [{"text": "<b onmouseover=x>c</b>", "citations": [1]}],
     }
     html = render_html(evil).lower()
@@ -269,8 +272,17 @@ def _agent(domains: list[str]) -> LiveResearchAgent:
     return agent
 
 
-@pytest.mark.parametrize("url", ["https://spam.net/x", "http://SPAM.net", "https://www.spam.net", "https://a.b.spam.net/",
-                                 "https://spam.net:8443/p", "http://user@spam.net/"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://spam.net/x",
+        "http://SPAM.net",
+        "https://www.spam.net",
+        "https://a.b.spam.net/",
+        "https://spam.net:8443/p",
+        "http://user@spam.net/",
+    ],
+)
 def test_blocked_urls(url: str) -> None:
     assert _agent(["spam.net"]).is_blocked(url)
 

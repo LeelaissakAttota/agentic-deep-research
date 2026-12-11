@@ -212,9 +212,7 @@ def _pdf_objects(pages: list[str]) -> bytes:
     out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     for offset in offsets:
         out += f"{offset:010d} 00000 n \n".encode()
-    out += (
-        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
-    )
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return bytes(out)
 
 
@@ -252,10 +250,7 @@ def _make_video(path: Path, duration: float, segment_count: int) -> None:
         end = index + 1
         color = _COLORS[index % len(_COLORS)]
         hex_color = f"0x{color[0]:02x}{color[1]:02x}{color[2]:02x}"
-        draw_filters.append(
-            f"drawbox=x=0:y=0:w=iw:h=ih:color={hex_color}:t=fill:"
-            f"enable='between(t,{start},{end})'"
-        )
+        draw_filters.append(f"drawbox=x=0:y=0:w=iw:h=ih:color={hex_color}:t=fill:enable='between(t,{start},{end})'")
     _ffmpeg(
         "-f",
         "lavfi",
@@ -489,10 +484,7 @@ def _run_pdf_benchmark(fixtures: dict[str, Any], results: list[dict[str, Any]]) 
                 raise RuntimeError(f"PDF fixture failed: {pdf['file']}: {result.error}")
             pages = result.output.get("pages") or []
             if len(pages) != len(pdf["pages"]):
-                raise RuntimeError(
-                    f"PDF page count mismatch for {pdf['file']}: "
-                    f"got {len(pages)}, expected {len(pdf['pages'])}"
-                )
+                raise RuntimeError(f"PDF page count mismatch for {pdf['file']}: got {len(pages)}, expected {len(pdf['pages'])}")
             for index, (page, want) in enumerate(zip(pages, pdf["pages"], strict=True), 1):
                 if page.get("page") != index:
                     raise RuntimeError(f"unexpected page label in {pdf['file']}: {page.get('page')}")
@@ -551,9 +543,7 @@ def _run_ocr_benchmark(fixtures: dict[str, Any], results: list[dict[str, Any]]) 
     if engine is None:
         assert reason is not None
         for metric, higher in (("cer", False), ("word_accuracy", True)):
-            results.append(
-                _result("ocr", metric, None, "ratio", higher, fixture, "skipped", reason)
-            )
+            results.append(_result("ocr", metric, None, "ratio", higher, fixture, "skipped", reason))
         return
 
     cers: list[float] = []
@@ -568,9 +558,7 @@ def _run_ocr_benchmark(fixtures: dict[str, Any], results: list[dict[str, Any]]) 
         want = str(image["text"])
         cers.append(cer(got, want))
         accuracies.append(word_accuracy(got, want))
-    results.append(
-        _result("ocr", "cer", sum(cers) / len(cers), "ratio", False, fixture, "measured", None)
-    )
+    results.append(_result("ocr", "cer", sum(cers) / len(cers), "ratio", False, fixture, "measured", None))
     results.append(
         _result(
             "ocr",
@@ -620,9 +608,7 @@ def _frame_matches(data: bytes, color: tuple[int, int, int]) -> bool:
 
 def _run_video_benchmark(fixtures: dict[str, Any], results: list[dict[str, Any]]) -> None:
     if frames.frame_backend() is None:
-        reason = (
-            "video extraction unavailable: ffmpeg/ffprobe are not on PATH and PyAV is not installed"
-        )
+        reason = "video extraction unavailable: ffmpeg/ffprobe are not on PATH and PyAV is not installed"
         for metric, unit, higher in (
             ("frame_match_ratio", "ratio", True),
             ("duration_accuracy", "ratio", True),
@@ -893,10 +879,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out.write_text(json.dumps(payload, indent=2) + "\n")
     measured = sum(1 for row in payload["results"] if row["status"] == "measured")
     skipped = len(payload["results"]) - measured
-    print(
-        f"wrote {out}: {len(payload['results'])} rows ({measured} measured, {skipped} skipped) "
-        f"from {FIXTURE_DIR}"
-    )
+    print(f"wrote {out}: {len(payload['results'])} rows ({measured} measured, {skipped} skipped) from {FIXTURE_DIR}")
     return 0
 
 

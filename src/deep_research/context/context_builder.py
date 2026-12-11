@@ -226,9 +226,7 @@ class ResearchContextBuilder:
                     truncated=truncated,
                 )
             )
-            trace.append(
-                f"evidence:{mem.evidence.id}:source:{mem.source.id}:score:{mem.relevance_score}"
-            )
+            trace.append(f"evidence:{mem.evidence.id}:source:{mem.source.id}:score:{mem.relevance_score}")
             character_count += used
             remaining -= used
 
@@ -266,12 +264,8 @@ class ResearchContextBuilder:
             status=state.status,
             evaluation_gaps=gaps,
             reflections=reflections,
-            completed_task_ids=state.completed_task_ids[-self.policy.max_task_ids :]
-            if self.policy.max_task_ids
-            else [],
-            failed_task_ids=state.failed_task_ids[-self.policy.max_task_ids :]
-            if self.policy.max_task_ids
-            else [],
+            completed_task_ids=state.completed_task_ids[-self.policy.max_task_ids :] if self.policy.max_task_ids else [],
+            failed_task_ids=state.failed_task_ids[-self.policy.max_task_ids :] if self.policy.max_task_ids else [],
             evidence=selected,
             omitted_evidence_count=max(0, len(records) - len(selected)),
             text_character_count=character_count,
@@ -306,9 +300,7 @@ class ResearchContextBuilder:
         squeezed = compress_text(content, query_text, min(remaining, self.policy.max_evidence_characters))
         return squeezed, len(squeezed)
 
-    def _query_memory(
-        self, objective: str, current_task: str | None
-    ) -> list[MemoryRecord]:
+    def _query_memory(self, objective: str, current_task: str | None) -> list[MemoryRecord]:
         if self.policy.max_evidence == 0:
             return []
         candidate_limit = self.policy.max_evidence * self.policy.candidate_multiplier
@@ -329,9 +321,7 @@ class ResearchContextBuilder:
         return bounded, len(bounded)
 
     @classmethod
-    def _bound_reflection(
-        cls, record: EvaluationRecord, remaining: int
-    ) -> tuple[EvaluationRecord, int]:
+    def _bound_reflection(cls, record: EvaluationRecord, remaining: int) -> tuple[EvaluationRecord, int]:
         used = 0
         reasoning: str | None = None
         if record.reasoning and remaining > 0:

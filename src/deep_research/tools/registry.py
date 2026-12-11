@@ -1,6 +1,7 @@
 """
 Tool registry for managing and discovering research tools.
 """
+
 from typing import Dict, List, Optional, Type
 from deep_research.tools.definition import ToolDefinition, ToolCapability
 from deep_research.tools.tool import Tool
@@ -87,10 +88,7 @@ class ToolRegistry:
         Returns:
             List of tool definitions that support the modality
         """
-        return [
-            definition for definition in self._definitions.values()
-            if definition.modality == modality
-        ]
+        return [definition for definition in self._definitions.values() if definition.modality == modality]
 
     def filter_by_capability(self, capability: ToolCapability) -> List[ToolDefinition]:
         """
@@ -102,14 +100,9 @@ class ToolRegistry:
         Returns:
             List of tool definitions that have the capability
         """
-        return [
-            definition for definition in self._definitions.values()
-            if capability in definition.capabilities
-        ]
+        return [definition for definition in self._definitions.values() if capability in definition.capabilities]
 
-    def filter_by_modality_and_capability(
-        self, modality: Modality, capability: ToolCapability
-    ) -> List[ToolDefinition]:
+    def filter_by_modality_and_capability(self, modality: Modality, capability: ToolCapability) -> List[ToolDefinition]:
         """
         Filter tools by modality and capability.
 
@@ -121,7 +114,8 @@ class ToolRegistry:
             List of tool definitions that match both criteria
         """
         return [
-            definition for definition in self._definitions.values()
+            definition
+            for definition in self._definitions.values()
             if definition.modality == modality and capability in definition.capabilities
         ]
 
@@ -186,14 +180,23 @@ def parse_source_tools(value: str | None) -> List[str]:
 #: Finite, explicit researcher tool allowlist for supervised runs (A-08). No wildcard:
 #: anything outside this set is denied by the supervisor. Kept here so registry policy and
 #: the supervisor permission matrix cannot drift apart.
-RESEARCHER_TOOL_IDS: frozenset[str] = frozenset({
-    # Planner labels plus the registry's real identifiers — both are accepted so
-    # the narrow supervisor policy cannot block live web tools (A-08).
-    "web_search", "web_fetch", "live_web_search", "live_web_fetch",
-    "pdf_reader", "image_analyzer", "document_parser", "web_page_reader", "media_analyzer",
-    "audio_transcription",
-    *SOURCE_TOOL_IDS,
-})
+RESEARCHER_TOOL_IDS: frozenset[str] = frozenset(
+    {
+        # Planner labels plus the registry's real identifiers — both are accepted so
+        # the narrow supervisor policy cannot block live web tools (A-08).
+        "web_search",
+        "web_fetch",
+        "live_web_search",
+        "live_web_fetch",
+        "pdf_reader",
+        "image_analyzer",
+        "document_parser",
+        "web_page_reader",
+        "media_analyzer",
+        "audio_transcription",
+        *SOURCE_TOOL_IDS,
+    }
+)
 
 
 def _source_tool_classes() -> Dict[str, Type[Tool]]:
@@ -207,9 +210,12 @@ def _source_tool_classes() -> Dict[str, Type[Tool]]:
     from deep_research.tools.youtube_tool import YouTubeTranscriptTool
 
     return {
-        "academic_search": AcademicSearchTool, "youtube_transcript": YouTubeTranscriptTool,
-        "reddit_search": RedditSearchTool, "commons_image_search": CommonsImageSearchTool,
-        "hackernews_search": HackerNewsSearchTool, "bluesky_search": BlueskySearchTool,
+        "academic_search": AcademicSearchTool,
+        "youtube_transcript": YouTubeTranscriptTool,
+        "reddit_search": RedditSearchTool,
+        "commons_image_search": CommonsImageSearchTool,
+        "hackernews_search": HackerNewsSearchTool,
+        "bluesky_search": BlueskySearchTool,
         "stackexchange_search": StackExchangeSearchTool,
     }
 
@@ -228,9 +234,7 @@ def source_tool_registry(enabled: List[str] | None = None) -> ToolRegistry:
     return registry
 
 
-def build_source_tools_from_registry(
-    enabled: List[str] | None = None, *, registry: ToolRegistry | None = None
-) -> Dict[str, Tool]:
+def build_source_tools_from_registry(enabled: List[str] | None = None, *, registry: ToolRegistry | None = None) -> Dict[str, Tool]:
     """Instantiate source tools resolved through a :class:`ToolRegistry` (A-11).
 
     The returned mapping has the same keys, order and tool instances as the legacy
@@ -255,8 +259,7 @@ def build_source_tools(enabled: List[str] | None = None) -> Dict[str, Tool]:
     return build_source_tools_from_registry(enabled)
 
 
-def default_registry(enabled_sources: List[str] | None = None, *,
-                     connectors: List[str] | None = None) -> ToolRegistry:
+def default_registry(enabled_sources: List[str] | None = None, *, connectors: List[str] | None = None) -> ToolRegistry:
     """Registry with real tools, enabled public-source tools and opted-in connectors.
 
     ``connectors`` defaults to ``None`` (no external connectors registered).

@@ -21,8 +21,7 @@ def settings(tmp_path: Path, **kw: Any) -> RagSettings:
 
 
 def _chunk(chunk_id: str, text: str, run_id: str = "r") -> Chunk:
-    return Chunk(chunk_id=chunk_id, run_id=run_id, ord=0, text=text, citations=[], doc_hash="h",
-                 section="", title="", kind="report")
+    return Chunk(chunk_id=chunk_id, run_id=run_id, ord=0, text=text, citations=[], doc_hash="h", section="", title="", kind="report")
 
 
 class _Index:

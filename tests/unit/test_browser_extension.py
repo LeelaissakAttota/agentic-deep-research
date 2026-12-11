@@ -50,7 +50,7 @@ def test_token_never_logged_or_synced() -> None:
         assert "storage.sync" not in text and "localStorage" not in text, js.name
         assert "innerHTML" not in text, js.name
     options = (EXT / "options.js").read_text(encoding="utf-8")
-    assert '$("token").value = ""' in options and "$(\"token\").value = s.token" not in options
+    assert '$("token").value = ""' in options and '$("token").value = s.token' not in options
     assert 'type="password"' in (EXT / "options.html").read_text(encoding="utf-8")
 
 
@@ -58,14 +58,16 @@ def test_node_unit_tests() -> None:
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    proc = subprocess.run([node, "--test", str(ROOT / "tests" / "extension" / "api.test.mjs")], cwd=ROOT,
-                          capture_output=True, text=True, timeout=60)
+    proc = subprocess.run(
+        [node, "--test", str(ROOT / "tests" / "extension" / "api.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=60
+    )
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
 
 
 def _client(tmp_path: Path, host: tuple[str, int] = LOCAL) -> tuple[TestClient, DeepResearchControl, ClipStore]:
-    control = DeepResearchControl(Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg",
-                                  assistant_db=tmp_path / "a.db")
+    control = DeepResearchControl(
+        Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db"
+    )
     clips = ClipStore(tmp_path / "cfg" / "clips.jsonl")
     app = build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t", clips=clips)
     return TestClient(app, client=host), control, clips
@@ -95,8 +97,11 @@ def test_clips_are_loopback_only(tmp_path: Path) -> None:
 
 def test_extension_research_request_is_accepted(tmp_path: Path) -> None:
     client, control, _ = _client(tmp_path)
-    params: dict[str, Any] = {"objective": "Research the topic of this page: Green tea", "mode": "offline",
-                              "attachments": [{"kind": "url", "data": "https://example.org/tea", "name": "Green tea"}]}
+    params: dict[str, Any] = {
+        "objective": "Research the topic of this page: Green tea",
+        "mode": "offline",
+        "attachments": [{"kind": "url", "data": "https://example.org/tea", "name": "Green tea"}],
+    }
     r = client.post("/control/runs", json={"params": params}, headers={**H, "X-Operator": "chrome-extension"})
     assert r.status_code == 201 and r.json()["run_id"]
 

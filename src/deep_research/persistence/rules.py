@@ -31,9 +31,7 @@ def deserialize_snapshot(payload: str) -> ResearchSessionSnapshot:
             error_code="invalid_persisted_session",
         ) from exc
     if snapshot.schema_version != CURRENT_SCHEMA_VERSION:
-        raise PersistenceSchemaError(
-            f"Unsupported snapshot schema version: {snapshot.schema_version}"
-        )
+        raise PersistenceSchemaError(f"Unsupported snapshot schema version: {snapshot.schema_version}")
     return snapshot
 
 

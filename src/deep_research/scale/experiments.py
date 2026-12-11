@@ -22,10 +22,18 @@ from typing import Any
 
 from deep_research.core.config import Settings
 
-ALLOWED_OVERRIDES = frozenset({
-    "agent_plan_style", "agent_max_plan_tasks", "agent_tool_steps", "agent_mode",
-    "max_research_iterations", "live_max_search_results", "live_max_fetch_pages", "openrouter_model",
-})
+ALLOWED_OVERRIDES = frozenset(
+    {
+        "agent_plan_style",
+        "agent_max_plan_tasks",
+        "agent_tool_steps",
+        "agent_mode",
+        "max_research_iterations",
+        "live_max_search_results",
+        "live_max_fetch_pages",
+        "openrouter_model",
+    }
+)
 
 
 @dataclass(frozen=True)

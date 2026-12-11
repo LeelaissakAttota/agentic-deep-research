@@ -52,9 +52,7 @@ def _state(*, live_findings: list[dict[str, Any]] | None = None) -> ResearchStat
 def test_offline_report_carries_claim_scores_key_and_keeps_existing_fields() -> None:
     state = _state()
     claim = Claim(text="Tea contains catechins.", supported_by=[uuid4()], confidence=0.9)
-    report = asyncio.run(
-        DeterministicReportAgent().generate_report(state, {"claims": [claim], "summary": "Plain offline summary."})
-    )
+    report = asyncio.run(DeterministicReportAgent().generate_report(state, {"claims": [claim], "summary": "Plain offline summary."}))
 
     # Base and advisory fields are unchanged in shape; scores are additive.
     body = str(report["content"]).split("\n\n", 1)[-1]
@@ -62,22 +60,32 @@ def test_offline_report_carries_claim_scores_key_and_keeps_existing_fields() -> 
     assert report["title"].startswith("Research Report:")
     assert report["claims"][0]["text"] == claim.text
     assert report["iteration_count"] == 2 and report["status"] == "completed"
-    for key in ("citation_verification", "source_credibility", "quality_evaluation", "freshness",
-                "source_dedup", "coverage", "claim_evidence_map", "grounding", "critic",
-                "contradiction_advisory"):
+    for key in (
+        "citation_verification",
+        "source_credibility",
+        "quality_evaluation",
+        "freshness",
+        "source_dedup",
+        "coverage",
+        "claim_evidence_map",
+        "grounding",
+        "critic",
+        "contradiction_advisory",
+    ):
         assert key in report, key
     assert isinstance(report["claim_scores"], list)
     assert report["citations"] == []
 
 
 def test_live_report_scores_are_idempotent_and_visible_to_rag_and_graphrag() -> None:
-    findings = [{
-        "section": "Findings",
-        "summary": "Green tea catechins act as antioxidants [1].",
-        "sources": [{"url": "https://nih.gov/tea", "title": "NIH tea study",
-                     "excerpt": "Catechins in green tea act as antioxidants."}],
-        "model_id": "offline-test-model",
-    }]
+    findings = [
+        {
+            "section": "Findings",
+            "summary": "Green tea catechins act as antioxidants [1].",
+            "sources": [{"url": "https://nih.gov/tea", "title": "NIH tea study", "excerpt": "Catechins in green tea act as antioxidants."}],
+            "model_id": "offline-test-model",
+        }
+    ]
     state = _state(live_findings=findings)
     agent = DeterministicReportAgent()
     analysis = {"claims": [], "summary": "unused when live findings exist"}
@@ -118,11 +126,12 @@ def test_apply_scores_reuses_existing_claim_scores_on_saved_reports() -> None:
 
 @pytest.fixture()
 def share_client(tmp_path: Path) -> tuple[TestClient, DeepResearchControl]:
-    control = DeepResearchControl(
-        Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db"
-    )
+    control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db")
     app = build_control_app(
-        control.manager, control.secrets, admin_token=TOKEN, title="t",
+        control.manager,
+        control.secrets,
+        admin_token=TOKEN,
+        title="t",
         assistant=AssistantStore(tmp_path / "a.db"),
     )
     # SEC-07: shares now come from the report stored on an owned run.

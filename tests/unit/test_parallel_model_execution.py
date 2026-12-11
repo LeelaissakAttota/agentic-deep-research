@@ -84,11 +84,9 @@ def test_shared_limiter_across_wrappers() -> None:
     second = BoundedModelGateway(inner, limiter=limiter)
 
     async def run() -> None:
-        await asyncio.gather(*(
-            gateway.generate(_request(f"{label}-{i}"))
-            for label, gateway in (("a", first), ("b", second))
-            for i in range(3)
-        ))
+        await asyncio.gather(
+            *(gateway.generate(_request(f"{label}-{i}")) for label, gateway in (("a", first), ("b", second)) for i in range(3))
+        )
 
     asyncio.run(run())
     assert inner.peak == 2 and inner.calls == 6
@@ -231,10 +229,14 @@ def test_control_rerun_path_builds_bounded_gateways(monkeypatch: pytest.MonkeyPa
     from deep_research.api.research_service import ResearchApplication
     from deep_research.core.config import Settings
 
-    app = ResearchApplication(Settings(
-        _env_file=None, research_mode="live", openrouter_api_key=SecretStr("key"),
-        agent_max_parallel_model_calls=2,
-    ))
+    app = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="live",
+            openrouter_api_key=SecretStr("key"),
+            agent_max_parallel_model_calls=2,
+        )
+    )
     monkeypatch.setattr(
         "deep_research.core.provider_wiring.build_provider_gateway",
         lambda settings, **kw: FakeGateway(),
@@ -245,8 +247,7 @@ def test_control_rerun_path_builds_bounded_gateways(monkeypatch: pytest.MonkeyPa
 
     bounded = [gateway for gateway in (getattr(agent, "gateway", None),) if gateway is not None]
     bounded.extend(
-        gateway for tool in getattr(agent, "media_tools", {}).values()
-        if (gateway := getattr(tool, "_gateway", None)) is not None
+        gateway for tool in getattr(agent, "media_tools", {}).values() if (gateway := getattr(tool, "_gateway", None)) is not None
     )
     assert bounded, "live agent must expose at least one model gateway"
     assert all(isinstance(gateway, BoundedModelGateway) for gateway in bounded)

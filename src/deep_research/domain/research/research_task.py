@@ -1,16 +1,19 @@
 """
 Research Task domain model.
 """
+
 from datetime import UTC, datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
+
 class ResearchTask(BaseModel):
     """
     Represents a single task within a research plan.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the task")
     plan_id: UUID = Field(..., description="ID of the research plan this task belongs to")
     description: str = Field(..., description="Description of what the task should accomplish")

@@ -20,9 +20,13 @@ from deep_research.scale.jobs import run_research_job
 from tests.unit.test_agentic_agents import ScriptedLLM, request, state_for
 from tests.unit.test_scale_queue import _control, _wait
 
-CONFIG = {"name": "planner-style", "variants": [
-    {"name": "control", "weight": 1},
-    {"name": "broad", "weight": 1, "overrides": {"agent_plan_style": "broad", "agent_max_plan_tasks": "5"}}]}
+CONFIG = {
+    "name": "planner-style",
+    "variants": [
+        {"name": "control", "weight": 1},
+        {"name": "broad", "weight": 1, "overrides": {"agent_plan_style": "broad", "agent_max_plan_tasks": "5"}},
+    ],
+}
 
 
 def _row() -> dict[str, Any]:
@@ -45,13 +49,18 @@ def test_assignment_is_deterministic_and_weighted() -> None:
     assert Counter(skewed.assign(str(i)).name for i in range(2000))["a"] > 1600
 
 
-@pytest.mark.parametrize("bad, message", [
-    ([], "JSON object"), ({"variants": []}, "name"), ({"name": "x", "variants": [{"name": "a"}]}, "two variants"),
-    ({"name": "x", "variants": [{"name": "a"}, {"name": "a"}]}, "unique"),
-    ({"name": "x", "variants": [{"name": "a", "weight": 0}, {"name": "b"}]}, "weight"),
-    ({"name": "x", "variants": [{"name": "a"}, {"name": "b", "overrides": {"openrouter_api_key": "sk-x"}}]}, "not allowed"),
-    ({"name": "x", "variants": [{"name": "a"}, {"name": "b", "overrides": {"agent_max_plan_tasks": 99}}]}, "bad value"),
-])
+@pytest.mark.parametrize(
+    "bad, message",
+    [
+        ([], "JSON object"),
+        ({"variants": []}, "name"),
+        ({"name": "x", "variants": [{"name": "a"}]}, "two variants"),
+        ({"name": "x", "variants": [{"name": "a"}, {"name": "a"}]}, "unique"),
+        ({"name": "x", "variants": [{"name": "a", "weight": 0}, {"name": "b"}]}, "weight"),
+        ({"name": "x", "variants": [{"name": "a"}, {"name": "b", "overrides": {"openrouter_api_key": "sk-x"}}]}, "not allowed"),
+        ({"name": "x", "variants": [{"name": "a"}, {"name": "b", "overrides": {"agent_max_plan_tasks": 99}}]}, "bad value"),
+    ],
+)
 def test_invalid_config(bad: Any, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         parse_experiment(bad)
@@ -64,8 +73,11 @@ def test_load_from_file_and_apply(tmp_path: Path) -> None:
     run_id = next(f"r{i}" for i in range(100) if exp.assign(f"r{i}").name == "broad")
     settings, record = apply_variant(Settings(_env_file=None), run_id, exp)
     assert settings.agent_plan_style == "broad" and settings.agent_max_plan_tasks == 5
-    assert record == {"experiment": "planner-style", "variant": "broad",
-                      "overrides": {"agent_plan_style": "broad", "agent_max_plan_tasks": 5}}
+    assert record == {
+        "experiment": "planner-style",
+        "variant": "broad",
+        "overrides": {"agent_plan_style": "broad", "agent_max_plan_tasks": 5},
+    }
     with pytest.raises(ValueError, match="not found"):
         load_experiment(str(tmp_path / "missing.json"))
     with pytest.raises(ValueError, match="valid JSON"):
@@ -118,9 +130,14 @@ def test_compare_variants_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert compare_variants(run_suite(CASES[:1])).keys() == {"(none)"}
     for i, variant in enumerate(("a", "b")):
         c = CASES[i]
-        run = {"run_id": f"r{i}", "params": {"objective": c.objective}, "result": {
-            "experiment": {"experiment": "e", "variant": variant},
-            "report": {"content": c.report, "citations": [{"number": n, "excerpt": t} for n, t in c.excerpts.items()]}}}
+        run = {
+            "run_id": f"r{i}",
+            "params": {"objective": c.objective},
+            "result": {
+                "experiment": {"experiment": "e", "variant": variant},
+                "report": {"content": c.report, "citations": [{"number": n, "excerpt": t} for n, t in c.excerpts.items()]},
+            },
+        }
         (tmp_path / f"r{i}.json").write_text(json.dumps(run), encoding="utf-8")
     assert eval_main([str(tmp_path / "r0.json"), str(tmp_path / "r1.json"), "--by-variant", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)

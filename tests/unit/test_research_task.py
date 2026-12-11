@@ -1,6 +1,7 @@
 """
 Unit tests for ResearchTask model.
 """
+
 from uuid import UUID
 from deep_research.domain.research.research_task import ResearchTask
 
@@ -10,11 +11,9 @@ def test_research_task_creation():
     Test that a ResearchTask can be created and has the expected fields.
     """
     task = ResearchTask(
-        plan_id=UUID('12345678-1234-5678-1234-567812345678'),
-        description="Test task description",
-        objective="Test task objective"
+        plan_id=UUID("12345678-1234-5678-1234-567812345678"), description="Test task description", objective="Test task objective"
     )
-    assert task.plan_id == UUID('12345678-1234-5678-1234-567812345678')
+    assert task.plan_id == UUID("12345678-1234-5678-1234-567812345678")
     assert task.description == "Test task description"
     assert task.objective == "Test task objective"
     assert isinstance(task.id, UUID)
@@ -36,16 +35,16 @@ def test_research_task_with_optional_fields():
     Test that a ResearchTask can be created with optional fields.
     """
     task = ResearchTask(
-        plan_id=UUID('12345678-1234-5678-1234-567812345678'),
+        plan_id=UUID("12345678-1234-5678-1234-567812345678"),
         description="Test task description",
         objective="Test task objective",
         assigned_tool="web_search",
         tool_input={"query": "test"},
-        sources_consulted=[UUID('87654321-4321-8765-4321-098765432109')],
-        evidence_gathered=[UUID('11111111-1111-1111-1111-111111111111')],
+        sources_consulted=[UUID("87654321-4321-8765-4321-098765432109")],
+        evidence_gathered=[UUID("11111111-1111-1111-1111-111111111111")],
         status="in_progress",
         result="Task completed successfully",
-        metadata={"priority": "high"}
+        metadata={"priority": "high"},
     )
     assert task.assigned_tool == "web_search"
     assert task.tool_input == {"query": "test"}

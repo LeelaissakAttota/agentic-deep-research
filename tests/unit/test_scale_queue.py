@@ -25,8 +25,9 @@ def _wait(run: Any, timeout: float = 30) -> None:
 
 
 def _control(tmp_path: Path, **kw: Any) -> DeepResearchControl:
-    return DeepResearchControl(Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg",
-                               assistant_db=tmp_path / "a.db", **kw)
+    return DeepResearchControl(
+        Settings(_env_file=None, research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db", **kw
+    )
 
 
 def test_off_by_default(tmp_path: Path) -> None:

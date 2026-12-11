@@ -26,8 +26,7 @@ def run(t: WebPageReaderTool, url: str):  # type: ignore[no-untyped-def]
 
 
 def test_reads_page_as_cited_source_with_url() -> None:
-    res = run(tool(lambda r: httpx.Response(200, content=HTML, headers={"content-type": "text/html"})),
-              "https://reefs.example.org/a")
+    res = run(tool(lambda r: httpx.Response(200, content=HTML, headers={"content-type": "text/html"})), "https://reefs.example.org/a")
     assert res.success and res.output["title"] == "Reef report"
     assert "bleach" in res.output["pages"][0]["text"]
     entry = attachment_entry("web_page_reader", res.output)
@@ -75,8 +74,9 @@ def test_offline_run_with_url_attachment_explains_live_needed() -> None:
     from deep_research.api.research_service import ResearchApplication, ResearchSubmission
     from deep_research.core.config import Settings
 
-    sub = ResearchSubmission(objective="When do coral reefs bleach?",
-                             attachments=[ResearchAttachment(kind="url", data="https://example.org/reefs")])
+    sub = ResearchSubmission(
+        objective="When do coral reefs bleach?", attachments=[ResearchAttachment(kind="url", data="https://example.org/reefs")]
+    )
     app = ResearchApplication(Settings(research_mode="offline"))
     resp = asyncio.run(app.submit(sub))
     # The page cannot be read offline, and that reason is kept. Other tasks still

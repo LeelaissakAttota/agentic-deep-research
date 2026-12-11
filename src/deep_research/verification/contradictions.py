@@ -22,13 +22,25 @@ SCHEMA_VERSION = "1.0"
 TASK_ID = "P5-03"
 
 ANTONYMS: tuple[tuple[str, str], ...] = (
-    ("increase", "decrease"), ("rise", "fall"), ("higher", "lower"), ("more", "less"), ("safe", "unsafe"),
-    ("cheap", "expensive"), ("benefit", "harm"), ("effective", "ineffective"), ("growth", "decline"),
-    ("gain", "loss"), ("improve", "worsen"), ("positive", "negative"), ("support", "oppose"),
-    ("strong", "weak"), ("success", "failure"), ("faster", "slower"), ("larger", "smaller"),
+    ("increase", "decrease"),
+    ("rise", "fall"),
+    ("higher", "lower"),
+    ("more", "less"),
+    ("safe", "unsafe"),
+    ("cheap", "expensive"),
+    ("benefit", "harm"),
+    ("effective", "ineffective"),
+    ("growth", "decline"),
+    ("gain", "loss"),
+    ("improve", "worsen"),
+    ("positive", "negative"),
+    ("support", "oppose"),
+    ("strong", "weak"),
+    ("success", "failure"),
+    ("faster", "slower"),
+    ("larger", "smaller"),
 )
-_FIGURE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(%|percent|mw|gw|kw|kwh|twh|billion|million|thousand|years?|people|usd|\$)",
-                     re.IGNORECASE)
+_FIGURE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(%|percent|mw|gw|kw|kwh|twh|billion|million|thousand|years?|people|usd|\$)", re.IGNORECASE)
 _MIN_OVERLAP = 0.3
 
 
@@ -52,8 +64,9 @@ def _antonym(a: set[str], b: set[str]) -> tuple[str, str] | None:
     return None
 
 
-def find_contradictions(claims: Sequence[ExtractedClaim], verification: Mapping[str, Any] | None = None,
-                        *, max_items: int = 20) -> list[dict[str, Any]]:
+def find_contradictions(
+    claims: Sequence[ExtractedClaim], verification: Mapping[str, Any] | None = None, *, max_items: int = 20
+) -> list[dict[str, Any]]:
     """Pairs of disagreeing claims plus claims contradicted by their own sources."""
     found: list[dict[str, Any]] = []
     terms = [content_terms(c.text) for c in claims]
@@ -68,13 +81,25 @@ def find_contradictions(claims: Sequence[ExtractedClaim], verification: Mapping[
                 continue
             reason = _disagreement(a.text, b.text, words[i], words[j])
             if reason:
-                found.append({"kind": "cross_source", "claims": [a.text, b.text],
-                              "citations": [a.citations, b.citations], "reason": reason,
-                              "overlap": round(overlap, 2)})
+                found.append(
+                    {
+                        "kind": "cross_source",
+                        "claims": [a.text, b.text],
+                        "citations": [a.citations, b.citations],
+                        "reason": reason,
+                        "overlap": round(overlap, 2),
+                    }
+                )
     for row in (verification or {}).get("claims") or []:
         if isinstance(row, dict) and row.get("verdict") == "contradicted":
-            found.append({"kind": "claim_vs_source", "claims": [row.get("claim")], "citations": [row.get("citations")],
-                          "reason": str(row.get("rationale") or "the cited source disagrees")})
+            found.append(
+                {
+                    "kind": "claim_vs_source",
+                    "claims": [row.get("claim")],
+                    "citations": [row.get("citations")],
+                    "reason": str(row.get("rationale") or "the cited source disagrees"),
+                }
+            )
     return found[:max_items]
 
 
@@ -101,8 +126,7 @@ def contradictions_markdown(items: Sequence[Mapping[str, Any]], *, claim_count: 
         quoted = " ⟷ ".join(f"“{c}”" for c in item.get("claims") or [])
         label = "Sources disagree" if item.get("kind") == "cross_source" else "Claim not backed by its source"
         lines.append(f"- **{label}** {cites}: {quoted} — {item.get('reason')}")
-    return f"{title}\n\n{len(items)} potential conflict(s) found; check the cited sources before relying on them.\n\n" + \
-        "\n".join(lines)
+    return f"{title}\n\n{len(items)} potential conflict(s) found; check the cited sources before relying on them.\n\n" + "\n".join(lines)
 
 
 # --- P5-03: additive, advisory contradiction section -------------------------
@@ -127,12 +151,7 @@ def _detection_inputs(
     records: Sequence[Mapping[str, Any]],
 ) -> tuple[list[ExtractedClaim], dict[str, list[int]], dict[int, list[str]], list[str]]:
     """Map real evidence ids to integer codes accepted by ``find_contradictions``."""
-    all_ids = sorted({
-        str(eid)
-        for row in records
-        for eid in (row.get("evidence_ids") or [])
-        if str(eid)
-    })
+    all_ids = sorted({str(eid) for row in records for eid in (row.get("evidence_ids") or []) if str(eid)})
     code_of = {eid: index + 1 for index, eid in enumerate(all_ids)}
     evidence_of = {code: [eid] for eid, code in code_of.items()}
     extracted: list[ExtractedClaim] = []
@@ -157,12 +176,14 @@ def _verification_input(source: Mapping[str, Any], by_text: Mapping[str, list[in
         if str(row.get("verdict")) != "contradicted":
             continue
         text = _clean(row.get("claim"))
-        rows.append({
-            "claim": text,
-            "citations": by_text.get(normalize_claim_text(text), []),
-            "verdict": "contradicted",
-            "rationale": _clean(row.get("rationale")) or "the cited source disagrees",
-        })
+        rows.append(
+            {
+                "claim": text,
+                "citations": by_text.get(normalize_claim_text(text), []),
+                "verdict": "contradicted",
+                "rationale": _clean(row.get("rationale")) or "the cited source disagrees",
+            }
+        )
     return {"claims": rows}
 
 
@@ -201,10 +222,7 @@ def _conflict_items(
         kind = str(conflict.get("kind") or "")
         codes = conflict.get("citations") or []
         texts = conflict.get("claims") or []
-        sides = [
-            _side(text, codes[index] if index < len(codes) else [], records, evidence_of)
-            for index, text in enumerate(texts)
-        ]
+        sides = [_side(text, codes[index] if index < len(codes) else [], records, evidence_of) for index, text in enumerate(texts)]
         item: dict[str, Any] = {
             "kind": kind,
             "reason": _clean(conflict.get("reason")),
@@ -232,14 +250,8 @@ def build_contradictions(report: Mapping[str, Any], *, max_items: int = 20) -> d
     items = _conflict_items(found, records, evidence_of)
 
     cross = [item for item in items if item["kind"] == "cross_source"]
-    both_sides = all(
-        len(item["sides"]) == 2 and all(side["claim_text"] for side in item["sides"])
-        for item in cross
-    )
-    ids_preserved = all(
-        set(side["evidence_ids"]).issubset(set(all_ids))
-        for item in items for side in item["sides"]
-    )
+    both_sides = all(len(item["sides"]) == 2 and all(side["claim_text"] for side in item["sides"]) for item in cross)
+    ids_preserved = all(set(side["evidence_ids"]).issubset(set(all_ids)) for item in items for side in item["sides"])
     return {
         "schema_version": SCHEMA_VERSION,
         "task": TASK_ID,
@@ -269,8 +281,7 @@ def contradictions_report_markdown(bundle: Mapping[str, Any]) -> str:
     lines = [
         title,
         "",
-        f"{len(items)} potential conflict(s) found. Both sides are preserved as recorded; "
-        "no claim is merged or rewritten.",
+        f"{len(items)} potential conflict(s) found. Both sides are preserved as recorded; no claim is merged or rewritten.",
         "",
     ]
     for item in items:

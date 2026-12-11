@@ -71,8 +71,7 @@ def _load_entries(directory: Path) -> list[dict[str, Any]]:
         payload = _read_json(path)
         if payload is None or payload.get("synthetic") is not True:
             continue
-        if any(not isinstance(payload.get(key), str) or not str(payload[key]).strip()
-               for key in _REQUIRED_TEXT_FIELDS):
+        if any(not isinstance(payload.get(key), str) or not str(payload[key]).strip() for key in _REQUIRED_TEXT_FIELDS):
             continue
         entries.append(payload)
     return entries
@@ -97,11 +96,7 @@ def fixture_sets() -> list[FixtureSet]:
         manifest = _read_json(directory / "_manifest.json") or {}
         name = str(manifest.get("name") or ("default" if is_default else directory.name))
         label = str(manifest.get("label") or name)
-        keywords = tuple(
-            str(k).strip().casefold()
-            for k in (manifest.get("keywords") or [])
-            if isinstance(k, str) and k.strip()
-        )
+        keywords = tuple(str(k).strip().casefold() for k in (manifest.get("keywords") or []) if isinstance(k, str) and k.strip())
         sets.append(FixtureSet(name, label, keywords, is_default, tuple(entries)))
     return sets
 
@@ -122,10 +117,7 @@ def select_fixture_set(objective: str | None, sets: list[FixtureSet] | None = No
     best = available[0]
     best_score = -1
     for item in available:
-        score = sum(
-            1 for keyword in dict.fromkeys(item.keywords)
-            if re.search(r"\b" + re.escape(keyword) + r"\b", text) is not None
-        )
+        score = sum(1 for keyword in dict.fromkeys(item.keywords) if re.search(r"\b" + re.escape(keyword) + r"\b", text) is not None)
         if score > best_score:
             best, best_score = item, score
     return best
@@ -161,19 +153,21 @@ def demo_live_findings(objective: str | None = None) -> list[dict[str, Any]]:
         sources.append(source)
         claim = str(entry["claim"]).strip()
         claims.append(re.sub(r"\[(?:n|\d+)\]", f"[{number}]", claim, flags=re.IGNORECASE))
-    return [{
-        "kind": "web",
-        "section": "Synthetic Demo Findings",
-        "objective": "Offline demo evidence with traceable synthetic citations",
-        "summary": " ".join(claims),
-        "sources": sources,
-        "synthesis": "snippets",
-        "search_providers": ["demo_synthetic"],
-        "notice": DEMO_BANNER,
-        "research_mode": DEMO_REPORT_MODE,
-        "fixture_set": chosen.name,
-        "fixture_set_label": chosen.label,
-    }]
+    return [
+        {
+            "kind": "web",
+            "section": "Synthetic Demo Findings",
+            "objective": "Offline demo evidence with traceable synthetic citations",
+            "summary": " ".join(claims),
+            "sources": sources,
+            "synthesis": "snippets",
+            "search_providers": ["demo_synthetic"],
+            "notice": DEMO_BANNER,
+            "research_mode": DEMO_REPORT_MODE,
+            "fixture_set": chosen.name,
+            "fixture_set_label": chosen.label,
+        }
+    ]
 
 
 __all__ = [

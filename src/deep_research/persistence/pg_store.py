@@ -32,11 +32,11 @@ from deep_research.persistence.sqlalchemy_repository import normalize_database_u
 def _normalize(exc: Exception) -> PersistenceError:
     """Fail closed with a credential-free error; never leak a raw driver exception."""
     return PersistenceError(
-        "PostgreSQL auxiliary store is unreachable or rejected the connection; "
-        "check ADR_DATABASE_URL",
+        "PostgreSQL auxiliary store is unreachable or rejected the connection; check ADR_DATABASE_URL",
         error_code="store_unavailable",
         details={"exception_type": type(exc).__name__},
     )
+
 
 _engines: dict[str, sa.Engine] = {}
 _engines_lock = threading.Lock()

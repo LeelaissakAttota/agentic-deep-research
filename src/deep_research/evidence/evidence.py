@@ -1,6 +1,7 @@
 """
 Evidence domain model.
 """
+
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,6 +13,7 @@ class Evidence(BaseModel):
     """
     Represents a piece of information extracted from a source that supports a claim.
     """
+
     id: UUID = Field(default_factory=uuid4, description="Unique identifier for the evidence")
     source_id: UUID = Field(..., description="ID of the source this evidence came from")
     content: str = Field(..., description="The actual evidence content (text, data, etc.)")

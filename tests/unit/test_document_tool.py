@@ -6,7 +6,13 @@ import zipfile
 import pytest
 
 from deep_research.tools.document_tool import (
-    DOCX_MIME, PPTX_MIME, DocumentReaderTool, docx_pages, pptx_pages, sniff_format, text_pages,
+    DOCX_MIME,
+    PPTX_MIME,
+    DocumentReaderTool,
+    docx_pages,
+    pptx_pages,
+    sniff_format,
+    text_pages,
 )
 from deep_research.tools.tool import ToolRequest
 
@@ -23,25 +29,37 @@ def _zip(files: dict[str, str]) -> bytes:
 
 
 def make_docx() -> bytes:
-    body = (f'<w:document {W}><w:body><w:p><w:r><w:t>Coral reefs</w:t></w:r><w:r><w:t> bleach above 1C.</w:t></w:r></w:p>'
-            '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Year</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2024</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
-            '</w:body></w:document>')
+    body = (
+        f"<w:document {W}><w:body><w:p><w:r><w:t>Coral reefs</w:t></w:r><w:r><w:t> bleach above 1C.</w:t></w:r></w:p>"
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Year</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2024</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+        "</w:body></w:document>"
+    )
     return _zip({"[Content_Types].xml": "<Types/>", "word/document.xml": body})
 
 
 def make_pptx() -> bytes:
     def slide(t: str) -> str:
-        return (f'<p:sld {A}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{t}</a:t></a:r></a:p>'
-                '</p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
-    return _zip({"ppt/presentation.xml": "<x/>", "ppt/slides/slide2.xml": slide("Second slide"),
-                 "ppt/slides/slide1.xml": slide("Heatwaves"), "ppt/slides/slide10.xml": slide("Tenth"),
-                 "ppt/notesSlides/notesSlide1.xml": f'<p:notes {A}><a:t>Say this</a:t></p:notes>'})
+        return (
+            f"<p:sld {A}><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{t}</a:t></a:r></a:p>"
+            "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
+        )
+
+    return _zip(
+        {
+            "ppt/presentation.xml": "<x/>",
+            "ppt/slides/slide2.xml": slide("Second slide"),
+            "ppt/slides/slide1.xml": slide("Heatwaves"),
+            "ppt/slides/slide10.xml": slide("Tenth"),
+            "ppt/notesSlides/notesSlide1.xml": f"<p:notes {A}><a:t>Say this</a:t></p:notes>",
+        }
+    )
 
 
 def _run(data: bytes, mime: str) -> object:
     url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
-    return asyncio.run(DocumentReaderTool().execute(ToolRequest(tool_name="document_parser",
-                                                                parameters={"document_data": url, "source_title": "f"})))
+    return asyncio.run(
+        DocumentReaderTool().execute(ToolRequest(tool_name="document_parser", parameters={"document_data": url, "source_title": "f"}))
+    )
 
 
 def test_docx_paragraphs_and_tables() -> None:
@@ -81,8 +99,7 @@ def test_offline_run_cites_attached_docx() -> None:
     from deep_research.core.config import Settings
 
     url = f"data:{DOCX_MIME};base64,{base64.b64encode(make_docx()).decode()}"
-    sub = ResearchSubmission(objective="When do coral reefs bleach?",
-                             attachments=[{"kind": "document", "data": url, "name": "reefs.docx"}])  # type: ignore[list-item]
+    sub = ResearchSubmission(objective="When do coral reefs bleach?", attachments=[{"kind": "document", "data": url, "name": "reefs.docx"}])  # type: ignore[list-item]
     resp = asyncio.run(ResearchApplication(Settings(research_mode="offline")).submit(sub))
     assert resp.status == "completed"
 

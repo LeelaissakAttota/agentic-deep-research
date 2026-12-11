@@ -505,9 +505,7 @@ def test_gate_does_not_mutate_its_input() -> None:
 # --- 9. publication-time failure stays fail-closed -----------------------------
 
 
-def test_publication_gate_failure_blocks_the_report(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_publication_gate_failure_blocks_the_report(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     state = _valid_state()
     analysis = {
         "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[EID], confidence=0.9)],

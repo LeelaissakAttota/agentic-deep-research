@@ -37,6 +37,7 @@ DEFAULT_LOCK_TIMEOUT_SECONDS = 3600.0
 JOB_KEYS = frozenset({"name", "query", "tenant_id", "enabled"})
 REQUIRED_JOB_KEYS = frozenset({"name", "query", "enabled"})
 
+
 class _StdoutLogger:
     """Resolve ``sys.stdout`` on every emit; never cache a captured (then closed) stream."""
 
@@ -220,7 +221,9 @@ async def _submit(job: Job) -> Any:
     if job.tenant_id is None:
         return await run_once(job.query, [], mode=None)
     from deep_research.tenancy.context import (  # type: ignore[import-not-found]
-        TenantContext, bind_tenant_context, reset_tenant_context,
+        TenantContext,
+        bind_tenant_context,
+        reset_tenant_context,
     )
 
     binding = bind_tenant_context(TenantContext(tenant_id=job.tenant_id))
@@ -260,7 +263,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--execute", action="store_true", help="run enabled jobs (default: print a dry-run plan)")
     parser.add_argument("--state-dir", default=None, help="directory for the overlap lock file")
     parser.add_argument(
-        "--lock-timeout", type=float, default=DEFAULT_LOCK_TIMEOUT_SECONDS, metavar="SECONDS",
+        "--lock-timeout",
+        type=float,
+        default=DEFAULT_LOCK_TIMEOUT_SECONDS,
+        metavar="SECONDS",
         help="age after which an existing lock is treated as stale (default: 3600)",
     )
     return parser

@@ -59,9 +59,7 @@ class _Handler(BaseHTTPRequestHandler):
 def _running_server(status_code: int = 200) -> Iterator[str]:
     handler = type("_TestHandler", (_Handler,), {"status_code": status_code})
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
-    )
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}"
@@ -71,9 +69,7 @@ def _running_server(status_code: int = 200) -> Iterator[str]:
         thread.join(timeout=5)
 
 
-def _result(
-    base_url: str, requests: int = 10, concurrency: int = 4, endpoint: str = "/health"
-) -> Any:
+def _result(base_url: str, requests: int = 10, concurrency: int = 4, endpoint: str = "/health") -> Any:
     return load_smoke.run_load(base_url, endpoint, requests, concurrency)
 
 
@@ -143,16 +139,12 @@ def test_json_output_and_zero_exit_code() -> None:
         "http://127.0.0.1.evil.test/health",
     ],
 )
-def test_non_loopback_host_exits_2_without_requesting(
-    monkeypatch: pytest.MonkeyPatch, base_url: str
-) -> None:
+def test_non_loopback_host_exits_2_without_requesting(monkeypatch: pytest.MonkeyPatch, base_url: str) -> None:
     def _must_not_run(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("run_load must not be called for a non-loopback target")
 
     monkeypatch.setattr(load_smoke, "run_load", _must_not_run)
-    exit_code = load_smoke.main(
-        ["--base-url", base_url, "--requests", "5", "--concurrency", "2"]
-    )
+    exit_code = load_smoke.main(["--base-url", base_url, "--requests", "5", "--concurrency", "2"])
     assert exit_code == 2
 
 
@@ -166,9 +158,7 @@ def test_non_loopback_host_exits_2_without_requesting(
         ["--timeout", "0"],
     ],
 )
-def test_caps_and_bounds_exit_2_without_requesting(
-    monkeypatch: pytest.MonkeyPatch, argv: list[str]
-) -> None:
+def test_caps_and_bounds_exit_2_without_requesting(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
     def _must_not_run(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("run_load must not be called for invalid arguments")
 
@@ -180,9 +170,7 @@ def test_server_500_is_counted_as_error_and_exits_1() -> None:
     with _running_server(500) as base_url:
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            exit_code = load_smoke.main(
-                ["--base-url", base_url, "--requests", "10", "--concurrency", "4"]
-            )
+            exit_code = load_smoke.main(["--base-url", base_url, "--requests", "10", "--concurrency", "4"])
 
     output = stdout.getvalue()
     assert exit_code == 1
@@ -200,9 +188,7 @@ def test_connection_error_is_counted_as_exception() -> None:
     finally:
         server.server_close()
 
-    result = load_smoke.run_load(
-        f"http://127.0.0.1:{port}", "/health", 2, 2, timeout_s=0.5
-    )
+    result = load_smoke.run_load(f"http://127.0.0.1:{port}", "/health", 2, 2, timeout_s=0.5)
 
     assert result.total == 2
     assert result.success == 0

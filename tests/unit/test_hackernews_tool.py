@@ -13,17 +13,37 @@ from deep_research.domain.modality import Modality
 from deep_research.tools.hackernews_tool import HACKERNEWS_TOOL_ID, HackerNewsSearchTool, safe_external_url
 from deep_research.tools.tool import ToolRequest
 
-STORIES = {"hits": [
-    {"objectID": "101", "title": "Retrieval augmented generation in practice", "url": "https://example.com/rag",
-     "points": 250, "num_comments": 80, "created_at": "2025-01-02T03:04:05Z", "author": "pg"},
-    {"objectID": "102", "title": "Ask HN: retrieval augmented generation stacks?", "url": None,
-     "story_text": "<p>What do you use for RAG &amp; retrieval?</p>", "points": 40, "num_comments": 12},
-    {"objectID": "103", "title": "Retrieval augmented generation on localhost", "url": "http://127.0.0.1:8080/x",
-     "points": 3, "num_comments": 0},
-    {"objectID": "104", "title": "Gardening tips for spring", "url": "https://garden.example/", "points": 999},
-    {"objectID": "not-a-number", "title": "Retrieval augmented generation bad id"},
-    "junk",
-]}
+STORIES = {
+    "hits": [
+        {
+            "objectID": "101",
+            "title": "Retrieval augmented generation in practice",
+            "url": "https://example.com/rag",
+            "points": 250,
+            "num_comments": 80,
+            "created_at": "2025-01-02T03:04:05Z",
+            "author": "pg",
+        },
+        {
+            "objectID": "102",
+            "title": "Ask HN: retrieval augmented generation stacks?",
+            "url": None,
+            "story_text": "<p>What do you use for RAG &amp; retrieval?</p>",
+            "points": 40,
+            "num_comments": 12,
+        },
+        {
+            "objectID": "103",
+            "title": "Retrieval augmented generation on localhost",
+            "url": "http://127.0.0.1:8080/x",
+            "points": 3,
+            "num_comments": 0,
+        },
+        {"objectID": "104", "title": "Gardening tips for spring", "url": "https://garden.example/", "points": 999},
+        {"objectID": "not-a-number", "title": "Retrieval augmented generation bad id"},
+        "junk",
+    ]
+}
 COMMENTS = {"hits": [{"comment_text": "<i>Chunking</i> matters most."}, {"comment_text": ""}, "x"]}
 
 
@@ -31,6 +51,7 @@ def _client(handler: Callable[[httpx.Request], httpx.Response], calls: list[http
     def wrapped(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         return handler(request)
+
     return httpx.AsyncClient(transport=httpx.MockTransport(wrapped))
 
 
@@ -68,8 +89,7 @@ def test_search_returns_stories_with_points_comments_and_item_link() -> None:
 
 def test_comments_are_fetched_for_top_stories() -> None:
     calls: list[httpx.Request] = []
-    result = _run(HackerNewsSearchTool(http_client=_client(_ok, calls)), query="retrieval augmented generation",
-                  comments=2, limit=1)
+    result = _run(HackerNewsSearchTool(http_client=_client(_ok, calls)), query="retrieval augmented generation", comments=2, limit=1)
     assert "Top comments: Chunking matters most." in result.output.results[0]["content"]
     assert calls[1].url.params["tags"] == "comment,story_101"
 
@@ -79,6 +99,7 @@ def test_retries_on_429_then_succeeds() -> None:
 
     def flaky(request: httpx.Request) -> httpx.Response:
         return httpx.Response(429) if len(seen) == 1 else _ok(request)
+
     result = _run(HackerNewsSearchTool(http_client=_client(flaky, seen)), query="retrieval augmented generation")
     assert result.success and len(seen) == 2
 
@@ -97,6 +118,7 @@ def test_malformed_and_network_errors_do_not_crash() -> None:
 
     def boom(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectTimeout("slow", request=request)
+
     assert _run(HackerNewsSearchTool(http_client=_client(boom, [])), query="rag").metadata["failure_kind"] == "timeout"
     assert _run(HackerNewsSearchTool(http_client=_client(_ok, [])), query=" ").metadata["failure_kind"] == "invalid_input"
 
@@ -104,15 +126,25 @@ def test_malformed_and_network_errors_do_not_crash() -> None:
 def test_comment_failure_is_recorded_not_fatal() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500) if request.url.params.get("tags", "").startswith("comment") else _ok(request)
-    result = _run(HackerNewsSearchTool(http_client=_client(handler, [])), query="retrieval augmented generation",
-                  comments=1)
+
+    result = _run(HackerNewsSearchTool(http_client=_client(handler, [])), query="retrieval augmented generation", comments=1)
     assert result.success and result.metadata["provider_errors"]["101"] == "http_500"
 
 
-@pytest.mark.parametrize(("url", "kept"), [
-    ("https://example.com/a", True), ("http://news.example.org", True), ("ftp://example.com", False),
-    ("http://localhost:8000", False), ("http://10.0.0.1/", False), ("http://169.254.169.254/latest", False),
-    ("https://user:pw@example.com", False), ("http://printer.local/", False), ("", False), (None, False),
-])
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("https://example.com/a", True),
+        ("http://news.example.org", True),
+        ("ftp://example.com", False),
+        ("http://localhost:8000", False),
+        ("http://10.0.0.1/", False),
+        ("http://169.254.169.254/latest", False),
+        ("https://user:pw@example.com", False),
+        ("http://printer.local/", False),
+        ("", False),
+        (None, False),
+    ],
+)
 def test_safe_external_url_static_ssrf_checks(url: Any, kept: bool) -> None:
     assert bool(safe_external_url(url)) is kept

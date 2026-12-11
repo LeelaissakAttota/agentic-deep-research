@@ -54,28 +54,39 @@ class ScriptedDiarizationAdapter:
 
 def diarize(path: Path, adapter: DiarizationAdapter | None, *, source_file: str | None = None) -> DiarizationResult:
     if adapter is None:
-        return DiarizationResult(status=DIARIZATION_NOT_REQUESTED, turns=(), engine="none",
-                                 reason="diarization not requested")
+        return DiarizationResult(status=DIARIZATION_NOT_REQUESTED, turns=(), engine="none", reason="diarization not requested")
     if not adapter.available():
-        return DiarizationResult(status=DIARIZATION_UNAVAILABLE, turns=(), engine=adapter.name,
-                                 engine_version=adapter.version,
-                                 reason="no diarization engine installed; not inventing speakers")
+        return DiarizationResult(
+            status=DIARIZATION_UNAVAILABLE,
+            turns=(),
+            engine=adapter.name,
+            engine_version=adapter.version,
+            reason="no diarization engine installed; not inventing speakers",
+        )
     try:
         turns = adapter.diarize(path, source_file=source_file)
     except Exception as exc:
-        return DiarizationResult(status=DIARIZATION_UNAVAILABLE, turns=(), engine=adapter.name,
-                                 engine_version=adapter.version, reason=f"{type(exc).__name__}: {str(exc)[:160]}")
-    return DiarizationResult(status=DIARIZATION_OK if turns else DIARIZATION_UNAVAILABLE, turns=turns,
-                             engine=adapter.name, engine_version=adapter.version,
-                             reason=None if turns else "engine returned no turns")
+        return DiarizationResult(
+            status=DIARIZATION_UNAVAILABLE,
+            turns=(),
+            engine=adapter.name,
+            engine_version=adapter.version,
+            reason=f"{type(exc).__name__}: {str(exc)[:160]}",
+        )
+    return DiarizationResult(
+        status=DIARIZATION_OK if turns else DIARIZATION_UNAVAILABLE,
+        turns=turns,
+        engine=adapter.name,
+        engine_version=adapter.version,
+        reason=None if turns else "engine returned no turns",
+    )
 
 
 def _overlap(a_start: float, a_end: float, b_start: float, b_end: float) -> float:
     return max(0.0, min(a_end, b_end) - max(a_start, b_start))
 
 
-def apply_diarization(segments: tuple[TranscriptSegment, ...], diarization: DiarizationResult
-                      ) -> tuple[TranscriptSegment, ...]:
+def apply_diarization(segments: tuple[TranscriptSegment, ...], diarization: DiarizationResult) -> tuple[TranscriptSegment, ...]:
     """Assign speaker by maximum time overlap. No-op unless diarization is ``ok``."""
 
     if diarization.status != DIARIZATION_OK or not diarization.turns:
@@ -89,6 +100,15 @@ def apply_diarization(segments: tuple[TranscriptSegment, ...], diarization: Diar
             if overlap > best_overlap:
                 best_overlap = overlap
                 best_speaker = turn.speaker
-        out.append(TranscriptSegment(start=seg.start, end=seg.end, text=seg.text, speaker=best_speaker,
-                                     language=seg.language, confidence=seg.confidence, segment_id=seg.segment_id))
+        out.append(
+            TranscriptSegment(
+                start=seg.start,
+                end=seg.end,
+                text=seg.text,
+                speaker=best_speaker,
+                language=seg.language,
+                confidence=seg.confidence,
+                segment_id=seg.segment_id,
+            )
+        )
     return tuple(out)

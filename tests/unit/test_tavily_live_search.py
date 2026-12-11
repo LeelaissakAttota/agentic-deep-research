@@ -149,9 +149,14 @@ def test_tavily_retries_quota_429_with_injected_backoff() -> None:
             calls += 1
             if calls < 3:
                 return httpx.Response(429)
-            return httpx.Response(200, json={"results": [
-                {"title": "Real competitor", "url": "https://paytm.example.net/competitor", "content": "facts"},
-            ]})
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"title": "Real competitor", "url": "https://paytm.example.net/competitor", "content": "facts"},
+                    ]
+                },
+            )
         return httpx.Response(202, text="")
 
     res = search(handler, provider="tavily", tavily_api_key=SecretStr(TAVILY_KEY), reliability=reliability(2))
@@ -194,16 +199,15 @@ def test_duckduckgo_timeout_retries_then_returns_hits() -> None:
 
 
 def test_live_agent_stamps_provider_on_sources_and_result_metadata() -> None:
-    c = client(lambda r: httpx.Response(200, text=DDG_HTML) if r.url.host == "html.duckduckgo.com"
-               else httpx.Response(404))
+    c = client(lambda r: httpx.Response(200, text=DDG_HTML) if r.url.host == "html.duckduckgo.com" else httpx.Response(404))
     agent = LiveResearchAgent(
         search_tool=WebSearchTool(http_client=c, reliability=reliability(0)),
         fetch_tool=WebFetchTool(http_client=c, url_validator=lambda u: u.startswith("http")),
         max_fetch=1,
     )
-    res = run(agent.execute_task(ResearchTask(
-        plan_id=__import__("uuid").uuid4(), description="Paytm competitors", objective="Paytm competitors"
-    )))
+    res = run(
+        agent.execute_task(ResearchTask(plan_id=__import__("uuid").uuid4(), description="Paytm competitors", objective="Paytm competitors"))
+    )
     assert res.success
     assert res.output["source_objects"][0].metadata["provider"] == "duckduckgo_html"
     assert res.metadata["provider"] == "duckduckgo_html"
@@ -225,14 +229,17 @@ def test_report_citations_and_metadata_expose_provider() -> None:
     import uuid
 
     state = ResearchState(request_id=uuid.uuid4())
-    state.metadata["live_findings"] = [{
-        "objective": "Paytm competitors",
-        "summary": "One real competitor [1].",
-        "provider": "tavily",
-        "search_providers": ["tavily", "duckduckgo"],
-        "sources": [{"source_id": "s1", "url": "https://paytm.example.org/a", "title": "A",
-                     "provider": "tavily", "tool": "live_web_search"}],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "objective": "Paytm competitors",
+            "summary": "One real competitor [1].",
+            "provider": "tavily",
+            "search_providers": ["tavily", "duckduckgo"],
+            "sources": [
+                {"source_id": "s1", "url": "https://paytm.example.org/a", "title": "A", "provider": "tavily", "tool": "live_web_search"}
+            ],
+        }
+    ]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
     assert report["citations"][0]["provider"] == "tavily"
     assert "via tavily" in report["content"]
@@ -285,8 +292,13 @@ def test_orchestrator_charges_web_search_only_in_live_mode() -> None:
         harness = ExecutionHarness(RuntimeLimits(max_external_api_calls=0), sleeper=no_sleep)
         harness.start_session()
         orchestrator = MasterResearchOrchestrator(
-            None, _Agent(), None, None, None,  # type: ignore[arg-type]
-            execution_harness=harness, live_mode=live_mode,
+            None,
+            _Agent(),
+            None,
+            None,
+            None,  # type: ignore[arg-type]
+            execution_harness=harness,
+            live_mode=live_mode,
         )
         if live_mode:
             with pytest.raises(RuntimeControlError):
@@ -327,8 +339,9 @@ def test_hanging_tavily_still_falls_back_to_ddg_within_tool_limit() -> None:
         tavily_api_key=SecretStr(TAVILY_KEY),
         http_client=client(handler),
         reliability=SearchReliability(
-            SearchReliabilityConfig(max_retries=1, timeout_seconds=0.15, total_budget_seconds=0.4,
-                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            SearchReliabilityConfig(
+                max_retries=1, timeout_seconds=0.15, total_budget_seconds=0.4, backoff_seconds=0.0, max_backoff_seconds=0.0
+            ),
             sleeper=no_sleep,
         ),
     )
@@ -350,8 +363,9 @@ def test_all_providers_timing_out_is_a_timeout_failure_not_empty_success() -> No
     tool = WebSearchTool(
         http_client=client(handler),
         reliability=SearchReliability(
-            SearchReliabilityConfig(max_retries=0, timeout_seconds=0.1, total_budget_seconds=0.3,
-                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            SearchReliabilityConfig(
+                max_retries=0, timeout_seconds=0.1, total_budget_seconds=0.3, backoff_seconds=0.0, max_backoff_seconds=0.0
+            ),
             sleeper=no_sleep,
         ),
     )
@@ -376,10 +390,8 @@ def test_timeout_after_captured_http_error_is_reported_as_timeout() -> None:
                 provider=provider,
                 attempts=2,
                 failures=[
-                    SearchFailure(provider=provider, kind=SearchFailureKind.UNKNOWN,
-                                  message="http failure", attempt=1),
-                    SearchFailure(provider=provider, kind=SearchFailureKind.TIMEOUT,
-                                  message="timed out", attempt=2),
+                    SearchFailure(provider=provider, kind=SearchFailureKind.UNKNOWN, message="http failure", attempt=1),
+                    SearchFailure(provider=provider, kind=SearchFailureKind.TIMEOUT, message="timed out", attempt=2),
                 ],
             )
 
@@ -403,8 +415,7 @@ def test_all_providers_exhausted_without_exception_is_unavailable() -> None:
             return SearchOutcome(
                 success=False,
                 provider=provider,
-                failures=[SearchFailure(provider=provider, kind=SearchFailureKind.UNKNOWN,
-                                        message="provider unavailable", attempt=1)],
+                failures=[SearchFailure(provider=provider, kind=SearchFailureKind.UNKNOWN, message="provider unavailable", attempt=1)],
             )
 
     tool = WebSearchTool(
@@ -438,10 +449,15 @@ def test_report_metadata_ignores_provider_without_cited_sources() -> None:
     import uuid
 
     state = ResearchState(request_id=uuid.uuid4())
-    state.metadata["live_findings"] = [{
-        "objective": "No results", "summary": "Nothing found.",
-        "provider": "auto", "search_providers": ["auto"], "sources": [],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "objective": "No results",
+            "summary": "Nothing found.",
+            "provider": "auto",
+            "search_providers": ["auto"],
+            "sources": [],
+        }
+    ]
     report = run(DeterministicReportAgent().generate_report(state, {"claims": [], "summary": "x"}))
     assert report["metadata"]["search_providers"] == []
     assert report["metadata"]["provider"] is None
@@ -463,8 +479,9 @@ def test_provider_failure_logs_never_leak_query(caplog: pytest.LogCaptureFixture
         provider="duckduckgo",
         http_client=client(handler),
         reliability=SearchReliability(
-            SearchReliabilityConfig(max_retries=0, timeout_seconds=0.5, total_budget_seconds=0.5,
-                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            SearchReliabilityConfig(
+                max_retries=0, timeout_seconds=0.5, total_budget_seconds=0.5, backoff_seconds=0.0, max_backoff_seconds=0.0
+            ),
             sleeper=no_sleep,
         ),
     )
@@ -496,8 +513,9 @@ def test_deadline_exhaustion_after_empty_provider_is_timeout(monkeypatch: pytest
         provider="duckduckgo",
         http_client=client(handler),
         reliability=SearchReliability(
-            SearchReliabilityConfig(max_retries=0, timeout_seconds=1.0, total_budget_seconds=1.0,
-                                    backoff_seconds=0.0, max_backoff_seconds=0.0),
+            SearchReliabilityConfig(
+                max_retries=0, timeout_seconds=1.0, total_budget_seconds=1.0, backoff_seconds=0.0, max_backoff_seconds=0.0
+            ),
             sleeper=no_sleep,
         ),
     )

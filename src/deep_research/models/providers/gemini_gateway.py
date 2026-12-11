@@ -54,10 +54,14 @@ class GeminiModelGateway(ModelGateway):
 
     def _contents(self, request: ModelRequest) -> list[dict[str, Any]]:
         if request.image_data:
-            return [{"parts": [
-                {"text": request.prompt},
-                {"inline_data": {"mime_type": "image/png", "data": _strip_data_url(request.image_data)}},
-            ]}]
+            return [
+                {
+                    "parts": [
+                        {"text": request.prompt},
+                        {"inline_data": {"mime_type": "image/png", "data": _strip_data_url(request.image_data)}},
+                    ]
+                }
+            ]
         return [{"parts": [{"text": request.prompt}]}]
 
     async def generate(self, request: ModelRequest) -> ModelResponse:

@@ -42,11 +42,7 @@ class FreeModelGuard:
         if provider in _FREE_ROUTER_PROVIDERS:
             return True
         if provider == "openrouter":
-            return (
-                model_id.endswith(":free")
-                or model_id == "openrouter/free"
-                or model_id == "auto"
-            )
+            return model_id.endswith(":free") or model_id == "openrouter/free" or model_id == "auto"
         # Self-hosted/local endpoints are free by definition (operator-owned).
         if provider == "local":
             return True

@@ -6,6 +6,7 @@ aggregates.
 
 Writes results to docs/benchmarks/results/ocr_accuracy.json.
 """
+
 import io
 import json
 import subprocess
@@ -41,9 +42,7 @@ def _levenshtein(a: str, b: str) -> int:
 def _git_sha() -> str:
     """HEAD at generation time; the dashboard schema requires a non-empty string."""
     try:
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip() or "unknown"
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip() or "unknown"
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
@@ -95,15 +94,42 @@ def _process_one(fixtures_dir: Path, fname: str, expected: str) -> Tuple[List[Di
 
     img_path = fixtures_dir / fname
     if not img_path.exists():
-        rows.append({"capability": "ocr", "metric": "cer", "value": None,
-                      "unit": "ratio", "higher_is_better": False, "fixture": fname,
-                      "status": "skipped", "reason": f"missing fixture file {fname}"})
-        rows.append({"capability": "ocr", "metric": "wer", "value": None,
-                      "unit": "ratio", "higher_is_better": False, "fixture": fname,
-                      "status": "skipped", "reason": f"missing fixture file {fname}"})
-        rows.append({"capability": "ocr", "metric": "runtime_ms", "value": None,
-                      "unit": "ms", "higher_is_better": False, "fixture": fname,
-                      "status": "skipped", "reason": f"missing fixture file {fname}"})
+        rows.append(
+            {
+                "capability": "ocr",
+                "metric": "cer",
+                "value": None,
+                "unit": "ratio",
+                "higher_is_better": False,
+                "fixture": fname,
+                "status": "skipped",
+                "reason": f"missing fixture file {fname}",
+            }
+        )
+        rows.append(
+            {
+                "capability": "ocr",
+                "metric": "wer",
+                "value": None,
+                "unit": "ratio",
+                "higher_is_better": False,
+                "fixture": fname,
+                "status": "skipped",
+                "reason": f"missing fixture file {fname}",
+            }
+        )
+        rows.append(
+            {
+                "capability": "ocr",
+                "metric": "runtime_ms",
+                "value": None,
+                "unit": "ms",
+                "higher_is_better": False,
+                "fixture": fname,
+                "status": "skipped",
+                "reason": f"missing fixture file {fname}",
+            }
+        )
         return rows, None
 
     data = img_path.read_bytes()
@@ -112,15 +138,42 @@ def _process_one(fixtures_dir: Path, fname: str, expected: str) -> Tuple[List[Di
         extracted = ocr_image_bytes(data)
         runtime_ms = (time.perf_counter() - started) * 1000.0
     except Exception as exc:
-        rows.append({"capability": "ocr", "metric": "cer", "value": None,
-                      "unit": "ratio", "higher_is_better": False, "fixture": fname,
-                      "status": "skipped", "reason": f"ocr engine error: {exc!r}"})
-        rows.append({"capability": "ocr", "metric": "wer", "value": None,
-                      "unit": "ratio", "higher_is_better": False, "fixture": fname,
-                      "status": "skipped", "reason": f"ocr engine error: {exc!r}"})
-        rows.append({"capability": "ocr", "metric": "runtime_ms", "value": None,
-                      "unit": "ms", "higher_is_better": False, "fixture": fname,
-                      "status": "skipped", "reason": f"ocr engine error: {exc!r}"})
+        rows.append(
+            {
+                "capability": "ocr",
+                "metric": "cer",
+                "value": None,
+                "unit": "ratio",
+                "higher_is_better": False,
+                "fixture": fname,
+                "status": "skipped",
+                "reason": f"ocr engine error: {exc!r}",
+            }
+        )
+        rows.append(
+            {
+                "capability": "ocr",
+                "metric": "wer",
+                "value": None,
+                "unit": "ratio",
+                "higher_is_better": False,
+                "fixture": fname,
+                "status": "skipped",
+                "reason": f"ocr engine error: {exc!r}",
+            }
+        )
+        rows.append(
+            {
+                "capability": "ocr",
+                "metric": "runtime_ms",
+                "value": None,
+                "unit": "ms",
+                "higher_is_better": False,
+                "fixture": fname,
+                "status": "skipped",
+                "reason": f"ocr engine error: {exc!r}",
+            }
+        )
         return rows, None
 
     c = cer(extracted, expected)
@@ -131,15 +184,42 @@ def _process_one(fixtures_dir: Path, fname: str, expected: str) -> Tuple[List[Di
     summary["wer"] = w
     summary["runtime_ms"] = runtime_ms
 
-    rows.append({"capability": "ocr", "metric": "cer", "value": round(c, 4),
-                  "unit": "ratio", "higher_is_better": False, "fixture": fname,
-                  "status": "measured", "reason": None})
-    rows.append({"capability": "ocr", "metric": "wer", "value": round(w, 4),
-                  "unit": "ratio", "higher_is_better": False, "fixture": fname,
-                  "status": "measured", "reason": None})
-    rows.append({"capability": "ocr", "metric": "runtime_ms", "value": round(runtime_ms, 2),
-                  "unit": "ms", "higher_is_better": False, "fixture": fname,
-                  "status": "measured", "reason": None})
+    rows.append(
+        {
+            "capability": "ocr",
+            "metric": "cer",
+            "value": round(c, 4),
+            "unit": "ratio",
+            "higher_is_better": False,
+            "fixture": fname,
+            "status": "measured",
+            "reason": None,
+        }
+    )
+    rows.append(
+        {
+            "capability": "ocr",
+            "metric": "wer",
+            "value": round(w, 4),
+            "unit": "ratio",
+            "higher_is_better": False,
+            "fixture": fname,
+            "status": "measured",
+            "reason": None,
+        }
+    )
+    rows.append(
+        {
+            "capability": "ocr",
+            "metric": "runtime_ms",
+            "value": round(runtime_ms, 2),
+            "unit": "ms",
+            "higher_is_better": False,
+            "fixture": fname,
+            "status": "measured",
+            "reason": None,
+        }
+    )
 
     return rows, summary
 
@@ -178,18 +258,30 @@ def run_benchmark(fixtures_dir: Path, out_path: Path) -> Dict[str, Any]:
     # Aggregate rows
     for metric, values in (("cer", cers), ("wer", wers)):
         if values:
-            results.append({
-                "capability": "ocr", "metric": f"{metric}_mean",
-                "value": round(sum(values) / len(values), 4), "unit": "ratio",
-                "higher_is_better": False, "fixture": "overall",
-                "status": "measured", "reason": None,
-            })
-            results.append({
-                "capability": "ocr", "metric": f"{metric}_median",
-                "value": round(_median(values), 4), "unit": "ratio",
-                "higher_is_better": False, "fixture": "overall",
-                "status": "measured", "reason": None,
-            })
+            results.append(
+                {
+                    "capability": "ocr",
+                    "metric": f"{metric}_mean",
+                    "value": round(sum(values) / len(values), 4),
+                    "unit": "ratio",
+                    "higher_is_better": False,
+                    "fixture": "overall",
+                    "status": "measured",
+                    "reason": None,
+                }
+            )
+            results.append(
+                {
+                    "capability": "ocr",
+                    "metric": f"{metric}_median",
+                    "value": round(_median(values), 4),
+                    "unit": "ratio",
+                    "higher_is_better": False,
+                    "fixture": "overall",
+                    "status": "measured",
+                    "reason": None,
+                }
+            )
 
     payload = {
         "suite": "FV-18 OCR accuracy benchmark",
@@ -205,6 +297,7 @@ def run_benchmark(fixtures_dir: Path, out_path: Path) -> Dict[str, Any]:
 
 def main() -> None:
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--fixtures-dir", type=Path, default=Path("tests/fixtures/ocr"))
     parser.add_argument("--out", type=Path, default=RESULTS_PATH)

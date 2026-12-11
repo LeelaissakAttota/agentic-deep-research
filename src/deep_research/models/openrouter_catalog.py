@@ -41,9 +41,7 @@ AUTO_GUARD_MODEL_ID = "auto:free"
 CACHE_SCHEMA_VERSION = 1
 _PROBE_PROMPT = "Reply with the single word: ok"
 #: 1x1 red PNG; proves a model really accepts image input.
-_PROBE_IMAGE = (
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
-)
+_PROBE_IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 
 _RETRYABLE_STATUS = frozenset({403, 404, 408, 429, 502, 503, 504})
 _RETRYABLE_CODES = frozenset(
@@ -242,13 +240,11 @@ class OpenRouterFreeModelCatalog:
             "selection": selection,
             "ranked": {kind: self._order(models, kind) for kind in ("text", "vision")},
             "probes": {
-                mid: {"ok": p.ok, "latency_ms": round(p.latency_ms, 1), "status": p.status, "error": p.error,
-                      "kinds": p.kinds}
+                mid: {"ok": p.ok, "latency_ms": round(p.latency_ms, 1), "status": p.status, "error": p.error, "kinds": p.kinds}
                 for mid, p in probes.items()
             },
             "models": [
-                {"id": m.model_id, "context_length": m.context_length,
-                 "architecture": {"input_modalities": sorted(m.modalities)}}
+                {"id": m.model_id, "context_length": m.context_length, "architecture": {"input_modalities": sorted(m.modalities)}}
                 for m in models
             ],
         }
@@ -276,7 +272,7 @@ class OpenRouterFreeModelCatalog:
             for kind, ordered in orders.items():
                 if any(p.ok and kind in p.kinds for p in probes.values()):
                     continue
-                window = ordered[batch * self._probe_count:(batch + 1) * self._probe_count]
+                window = ordered[batch * self._probe_count : (batch + 1) * self._probe_count]
                 for model_id in window:
                     if model_id not in probes:
                         plan.setdefault(model_id, []).append(kind)
@@ -349,8 +345,13 @@ class OpenRouterFreeModelCatalog:
         demoted = set(self._demoted)
         probes = dict(self._probes)
         typed_kind: Literal["text", "vision"] = "vision" if kind == "vision" else "text"
-        candidates.sort(key=lambda m: (m.model_id in demoted, _probe_rank(probes.get(m.model_id), typed_kind),
-                                       _rank_key(m, kind=typed_kind, demoted=demoted)))
+        candidates.sort(
+            key=lambda m: (
+                m.model_id in demoted,
+                _probe_rank(probes.get(m.model_id), typed_kind),
+                _rank_key(m, kind=typed_kind, demoted=demoted),
+            )
+        )
         return [m.model_id for m in candidates]
 
     async def _fetch(self) -> list[FreeModelInfo]:

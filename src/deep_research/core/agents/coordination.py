@@ -203,9 +203,7 @@ class SpecialistRegistry:
         caller_grants = frozenset(caller_granted_tools)
         escalation = requested - caller_grants
         if escalation:
-            raise PrivilegeEscalation(
-                f"caller lacks granted tools: {', '.join(sorted(escalation)[:4])}"
-            )
+            raise PrivilegeEscalation(f"caller lacks granted tools: {', '.join(sorted(escalation)[:4])}")
         effective = frozenset(tool for tool in requested if tool in spec.allowed_tools)
         bounded_calls = min(max(0, max_calls), spec.max_tool_calls, MAX_TOOL_CALLS_PER_DELEGATION)
         delegation = Delegation(

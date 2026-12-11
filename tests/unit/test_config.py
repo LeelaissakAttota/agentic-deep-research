@@ -1,8 +1,8 @@
 """
 Unit tests for configuration.
 """
-import sys
 
+import sys
 
 
 def test_settings_loaded():
@@ -13,6 +13,7 @@ def test_settings_loaded():
     if "deep_research.core.config" in sys.modules:
         del sys.modules["deep_research.core.config"]
     from deep_research.core.config import settings
+
     assert settings.app_name == "Agentic Deep Research"
     assert settings.version == "1.3.0"
     assert settings.environment == "development"
@@ -68,6 +69,7 @@ def test_settings_from_env(monkeypatch):
     if "deep_research.core.config" in sys.modules:
         del sys.modules["deep_research.core.config"]
     from deep_research.core.config import Settings
+
     test_settings = Settings()
     assert test_settings.app_name == "Test App"
     assert test_settings.version == "1.0.0"

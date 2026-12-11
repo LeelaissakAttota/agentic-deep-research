@@ -27,10 +27,15 @@ RECRUITMENT = "Impact of AI on recruitment in India"
 
 
 def _offline_report(objective: str) -> dict[str, Any]:
-    app = ResearchApplication(Settings(
-        _env_file=None, research_mode="offline", ephemeral_session_repository=True,
-        long_term_memory="off", self_improvement=False,
-    ))
+    app = ResearchApplication(
+        Settings(
+            _env_file=None,
+            research_mode="offline",
+            ephemeral_session_repository=True,
+            long_term_memory="off",
+            self_improvement=False,
+        )
+    )
     response = asyncio.run(app.submit(ResearchSubmission(objective=objective)))
     assert response.status == "completed", response.error
     assert response.report is not None
@@ -145,20 +150,33 @@ def test_format_markdown_report_prints_content_plus_three_summary_lines() -> Non
     ]
 
 
-@pytest.mark.parametrize("argv,expected", [
-    ([], "json"),
-    (["--format", "markdown"], "markdown"),
-])
+@pytest.mark.parametrize(
+    "argv,expected",
+    [
+        ([], "json"),
+        (["--format", "markdown"], "markdown"),
+    ],
+)
 def test_main_format_flag_keeps_json_default(
-    argv: list[str], expected: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     report = {
-        "content": "Demo body [1].", "citations": [{"number": 1, "url": "https://example.com/a"}],
-        "verification": {"counts": {"supported": 1}}, "synthetic": True, "research_mode": "offline",
+        "content": "Demo body [1].",
+        "citations": [{"number": 1, "url": "https://example.com/a"}],
+        "verification": {"counts": {"supported": 1}},
+        "synthetic": True,
+        "research_mode": "offline",
     }
     response = ResearchRunResponse(
-        session_id=uuid4(), request_id=uuid4(), status="completed", report=report,
-        synthetic=True, research_mode="offline",
+        session_id=uuid4(),
+        request_id=uuid4(),
+        status="completed",
+        report=report,
+        synthetic=True,
+        research_mode="offline",
     )
 
     async def fake_run(*_args: Any, **_kwargs: Any) -> list[ResearchRunResponse]:
@@ -179,11 +197,14 @@ def test_main_format_flag_keeps_json_default(
 
 def test_report_agent_still_fails_closed_for_no_evidence() -> None:
     state = ResearchState(request_id=uuid4())
-    state.metadata["live_findings"] = [{
-        "kind": "web", "section": "Synthetic Demo Findings",
-        "summary": "Independent auditors confirmed zero safety incidents at every monitored site [1].",
-        "sources": [{"source_id": "s", "url": "https://example.com/a", "title": "Withheld"}],
-    }]
+    state.metadata["live_findings"] = [
+        {
+            "kind": "web",
+            "section": "Synthetic Demo Findings",
+            "summary": "Independent auditors confirmed zero safety incidents at every monitored site [1].",
+            "sources": [{"source_id": "s", "url": "https://example.com/a", "title": "Withheld"}],
+        }
+    ]
     report = asyncio.run(DeterministicReportAgent().generate_report(state, {"claims": []}))
     assert report["verification"]["claims"][0]["verdict"] == "no_evidence"
     assert report["citation_verification"]["claims"][0]["status"] == "unverified"

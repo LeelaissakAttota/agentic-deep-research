@@ -110,8 +110,12 @@ def test_cosine_mismatch_raises_and_search_skips(caplog: pytest.LogCaptureFixtur
 
 
 def _runs() -> list[dict[str, object]]:
-    return [{"run_id": "r1", "result": {"session_id": "s1", "report": {"title": "Solar",
-             "content": "Solar battery storage improves grid reliability."}}}]
+    return [
+        {
+            "run_id": "r1",
+            "result": {"session_id": "s1", "report": {"title": "Solar", "content": "Solar battery storage improves grid reliability."}},
+        }
+    ]
 
 
 def test_kb_search_without_persistent_store(tmp_path: Path) -> None:

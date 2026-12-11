@@ -3,9 +3,11 @@ from deep_research.dashboard.core import claims
 from deep_research.evidence.scoring import claim_scores, score_citations
 from deep_research.export import export_report
 
-CITES = [{"number": 1, "url": "https://www.noaa.gov/a", "title": "NOAA"},
-         {"number": 2, "url": "https://www.nature.com/b", "title": "Nature"},
-         {"number": 3, "url": "https://x.blogspot.com/c", "title": "Blog"}]
+CITES = [
+    {"number": 1, "url": "https://www.noaa.gov/a", "title": "NOAA"},
+    {"number": 2, "url": "https://www.nature.com/b", "title": "Nature"},
+    {"number": 3, "url": "https://x.blogspot.com/c", "title": "Blog"},
+]
 CONTENT = """## Findings
 
 Reefs bleach above 1C of warming [1, 2]. Some divers say colour may return quickly [3]. Uncited aside.
@@ -37,9 +39,17 @@ def test_scores_cited_statements_only() -> None:
 
 def test_report_agent_and_viewer_and_export() -> None:
     report: dict = {}
-    _apply_live_findings(report, [{"kind": "web", "section": "S", "summary": "Reefs bleach [1]. Corals may recover [2].",
-                                   "sources": [{"url": "https://www.noaa.gov/a", "title": "NOAA"},
-                                               {"url": "https://someone.medium.com/p", "title": "Post"}]}])
+    _apply_live_findings(
+        report,
+        [
+            {
+                "kind": "web",
+                "section": "S",
+                "summary": "Reefs bleach [1]. Corals may recover [2].",
+                "sources": [{"url": "https://www.noaa.gov/a", "title": "NOAA"}, {"url": "https://someone.medium.com/p", "title": "Post"}],
+            }
+        ],
+    )
     assert [c["citations"] for c in report["claim_scores"]] == [[1], [2]]
     rows = claims(report)
     assert rows[0]["text"] == "Reefs bleach." and rows[0]["label"] and rows[0]["citations"] == [1]

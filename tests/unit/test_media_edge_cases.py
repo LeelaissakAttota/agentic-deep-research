@@ -16,8 +16,10 @@ from deep_research.media.timecode import Segment, fmt_ts, windows
 from deep_research.media.transcribe import ApiTranscriber, is_free_endpoint
 
 
-@pytest.mark.parametrize(("sec", "want"), [(0, "00:00"), (59.999, "00:59"), (60, "01:00"), (3599.9, "59:59"),
-                                           (3600, "1:00:00"), (90061, "25:01:01"), (-5, "00:00")])
+@pytest.mark.parametrize(
+    ("sec", "want"),
+    [(0, "00:00"), (59.999, "00:59"), (60, "01:00"), (3599.9, "59:59"), (3600, "1:00:00"), (90061, "25:01:01"), (-5, "00:00")],
+)
 def test_fmt_ts_edges(sec: float, want: str) -> None:
     assert fmt_ts(sec) == want
 
@@ -39,8 +41,7 @@ def test_local_endpoints_allowed(base: str) -> None:
     assert is_free_endpoint(base, "whisper-1")
 
 
-@pytest.mark.parametrize("base", ["https://api.openai.com/v1", "http://localhost.evil.com/v1",
-                                  "http://127.0.0.1.nip.io/v1"])
+@pytest.mark.parametrize("base", ["https://api.openai.com/v1", "http://localhost.evil.com/v1", "http://127.0.0.1.nip.io/v1"])
 def test_paid_endpoint_refused(base: str) -> None:
     assert not is_free_endpoint(base, "whisper-1")
     with pytest.raises(MediaError):
@@ -81,11 +82,13 @@ def test_json3_non_object_is_media_error() -> None:
 
 def test_caption_url_is_revalidated(monkeypatch: pytest.MonkeyPatch) -> None:
     fetched: list[str] = []
-    info: dict[str, Any] = {"duration": 10, "vcodec": "none",
-                            "subtitles": {"en": [{"ext": "vtt", "url": "http://169.254.169.254/latest/meta-data"}]}}
+    info: dict[str, Any] = {
+        "duration": 10,
+        "vcodec": "none",
+        "subtitles": {"en": [{"ext": "vtt", "url": "http://169.254.169.254/latest/meta-data"}]},
+    }
     monkeypatch.setattr(remote, "fetch_info", lambda url, validator=None: info)
-    monkeypatch.setattr(remote, "download_caption",
-                        lambda u: (fetched.append(u), b"WEBVTT\n\n00:00.000 --> 00:01.000\nhi\n")[1])
+    monkeypatch.setattr(remote, "download_caption", lambda u: (fetched.append(u), b"WEBVTT\n\n00:00.000 --> 00:01.000\nhi\n")[1])
     pipe = MediaPipeline(MediaSettings(enabled=True, keyframes=0))
     try:
         asyncio.run(pipe.analyze_url("https://www.youtube.com/watch?v=x"))

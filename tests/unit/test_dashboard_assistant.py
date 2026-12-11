@@ -27,17 +27,26 @@ from tests.unit.test_p1_control_hardening import seed_stored_run
 ROOT = Path(__file__).resolve().parents[2]
 APP = str(ROOT / "src/deep_research/dashboard/app.py")
 TOKEN = "k" * 32
-REPORT = {"title": "Tea", "content": "# Tea\n\n## Findings\nGreen tea contains catechins and caffeine [1].\n",
-          "citations": [{"number": 1, "title": "Tea study", "url": "https://tea.example/a"}]}
+REPORT = {
+    "title": "Tea",
+    "content": "# Tea\n\n## Findings\nGreen tea contains catechins and caffeine [1].\n",
+    "citations": [{"number": 1, "title": "Tea study", "url": "https://tea.example/a"}],
+}
 
 
 def _setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AssistantStore:
     monkeypatch.setenv("DEEP_RESEARCH_DASHBOARD_DIR", str(tmp_path / "runs"))
     monkeypatch.setenv("DEEP_RESEARCH_CONTROL_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("DEEP_RESEARCH_ASSISTANT_DB", str(tmp_path / "data" / "assistant.db"))
-    RunStore(tmp_path / "runs").save({"run_id": "tea1", "status": "completed", "created_at": "2026-10-24T10:00:00+00:00",
-                                      "params": {"objective": "Tea health", "mode": "offline"},
-                                      "result": {"report": REPORT}})
+    RunStore(tmp_path / "runs").save(
+        {
+            "run_id": "tea1",
+            "status": "completed",
+            "created_at": "2026-10-24T10:00:00+00:00",
+            "params": {"objective": "Tea health", "mode": "offline"},
+            "result": {"report": REPORT},
+        }
+    )
     return AssistantStore(tmp_path / "data" / "assistant.db")
 
 
@@ -97,16 +106,17 @@ def test_settings_profile_and_reminders_tabs(tmp_path: Path, monkeypatch: pytest
 
 
 def test_client_share_methods(tmp_path: Path) -> None:
-    control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg",
-                                  assistant_db=tmp_path / "a.db")
-    tc = TestClient(build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t",
-                                      assistant=AssistantStore(tmp_path / "a.db")))
+    control = DeepResearchControl(Settings(research_mode="offline"), config_dir=tmp_path / "cfg", assistant_db=tmp_path / "a.db")
+    tc = TestClient(
+        build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="t", assistant=AssistantStore(tmp_path / "a.db"))
+    )
     # SEC-07: a share is built from the report stored on the run, not the request body.
     seed_stored_run(control, REPORT, "tea1")
 
     def handler(request: httpx.Request) -> httpx.Response:
-        resp = tc.request(request.method, request.url.path, params=request.url.params,
-                          headers=dict(request.headers), content=request.content)
+        resp = tc.request(
+            request.method, request.url.path, params=request.url.params, headers=dict(request.headers), content=request.content
+        )
         return httpx.Response(resp.status_code, content=resp.content, headers=resp.headers)
 
     api = ControlClient("http://test", TOKEN, transport=httpx.MockTransport(handler))

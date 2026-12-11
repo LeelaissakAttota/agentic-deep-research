@@ -25,6 +25,7 @@ def _norm(vector: list[float]) -> float:
 def _dot(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
+
 DEFAULT_VECTOR_DIR = Path("data") / "vector_store"
 DEFAULT_COLLECTION = "research_memory"
 
@@ -119,15 +120,15 @@ class ChromaVectorStore:
 
     backend = "chroma"
 
-    def __init__(self, directory: Path = DEFAULT_VECTOR_DIR, collection: str = DEFAULT_COLLECTION,
-                 client: Any | None = None) -> None:
+    def __init__(self, directory: Path = DEFAULT_VECTOR_DIR, collection: str = DEFAULT_COLLECTION, client: Any | None = None) -> None:
         if client is None:
             import chromadb
 
             directory.mkdir(parents=True, exist_ok=True)
             client = chromadb.PersistentClient(path=str(directory))
         self._collection: Any = client.get_or_create_collection(  # chromadb stubs are stricter than its runtime
-            name=collection, metadata={"hnsw:space": "cosine"})
+            name=collection, metadata={"hnsw:space": "cosine"}
+        )
 
     def upsert(self, ids: list[str], vectors: list[list[float]], texts: list[str], metadatas: list[Metadata]) -> None:
         if ids:
@@ -147,8 +148,9 @@ class ChromaVectorStore:
         return int(self._collection.count())
 
 
-def get_vector_store(directory: Path | None = DEFAULT_VECTOR_DIR, collection: str = DEFAULT_COLLECTION,
-                     prefer_chroma: bool = True) -> VectorStore:
+def get_vector_store(
+    directory: Path | None = DEFAULT_VECTOR_DIR, collection: str = DEFAULT_COLLECTION, prefer_chroma: bool = True
+) -> VectorStore:
     """Chroma when installed and a directory is given; otherwise the local fallback."""
 
     if prefer_chroma and directory is not None:

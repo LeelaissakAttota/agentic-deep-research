@@ -21,7 +21,9 @@ def test_lifespan_disposes_repository_engine(monkeypatch: Any) -> None:
     fake = _FakeRepository()
     monkeypatch.setattr(api_main.research_application, "_session_repo", fake)
     monkeypatch.setattr(
-        api_main.ScaleSettings, "require_database_url", lambda self: None,
+        api_main.ScaleSettings,
+        "require_database_url",
+        lambda self: None,
     )
 
     with TestClient(api_main.app) as client:
@@ -39,7 +41,9 @@ def test_lifespan_without_repository_does_not_create_one(monkeypatch: Any) -> No
 
     monkeypatch.setattr(api_main, "research_application", _NoRepository())
     monkeypatch.setattr(
-        api_main.ScaleSettings, "require_database_url", lambda self: None,
+        api_main.ScaleSettings,
+        "require_database_url",
+        lambda self: None,
     )
 
     with TestClient(api_main.app):

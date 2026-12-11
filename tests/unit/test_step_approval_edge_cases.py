@@ -34,8 +34,7 @@ def _no_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _control(cfg: Path, **kw: Any) -> DeepResearchControl:
     kw.setdefault("with_queue", False)
-    return DeepResearchControl(Settings(_env_file=None, research_mode="offline"), config_dir=cfg,
-                               assistant_db=cfg / "a.db", **kw)
+    return DeepResearchControl(Settings(_env_file=None, research_mode="offline"), config_dir=cfg, assistant_db=cfg / "a.db", **kw)
 
 
 def _client(control: DeepResearchControl) -> TestClient:
@@ -73,6 +72,7 @@ def _create(c: TestClient, **extra: Any) -> dict[str, Any]:
 
 # ---- precedence matrix -------------------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     ("env", "saved", "per_run", "mode", "source"),
     [
@@ -89,8 +89,9 @@ def _create(c: TestClient, **extra: Any) -> dict[str, Any]:
         ("false", None, True, True, "run"),
     ],
 )
-def test_precedence_matrix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str | None, saved: bool | None,
-                           per_run: bool | None, mode: bool, source: str) -> None:
+def test_precedence_matrix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str | None, saved: bool | None, per_run: bool | None, mode: bool, source: str
+) -> None:
     if env is not None:
         monkeypatch.setenv(APPROVAL_ENV, env)
     control = _control(tmp_path)
@@ -131,6 +132,7 @@ def test_saving_other_key_freezes_env_default(tmp_path: Path, monkeypatch: pytes
 
 # ---- invalid values ---------------------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("value", ["maybe", 2, -1, [], {}, "2"])
 @pytest.mark.parametrize("endpoint", ["run", "settings"])
 def test_invalid_values_rejected_422(tmp_path: Path, value: Any, endpoint: str) -> None:
@@ -144,8 +146,9 @@ def test_invalid_values_rejected_422(tmp_path: Path, value: Any, endpoint: str) 
     assert c.get("/control/runs", headers=H).json() == []
 
 
-@pytest.mark.parametrize(("value", "expected"), [("yes", True), ("ON", True), ("1", True), (1, True),
-                                                 ("off", False), (0, False), ("false", False)])
+@pytest.mark.parametrize(
+    ("value", "expected"), [("yes", True), ("ON", True), ("1", True), (1, True), ("off", False), (0, False), ("false", False)]
+)
 def test_lax_bool_coercion_documented(tmp_path: Path, value: Any, expected: bool) -> None:
     """Pydantic lax bool coercion is accepted for both the per-run field and the saved setting."""
     control = _control(tmp_path)
@@ -172,6 +175,7 @@ def test_null_setting_leaves_saved_value(tmp_path: Path) -> None:
 
 
 # ---- corrupt control_settings.json ------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("content", ["{not json", "", "{}"])
 def test_corrupt_settings_file_falls_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str) -> None:
@@ -207,6 +211,7 @@ def test_saving_repairs_corrupt_file(tmp_path: Path) -> None:
 
 
 # ---- on-mode flows ----------------------------------------------------------------------------------------
+
 
 def test_on_mode_walk_all_approvals(tmp_path: Path) -> None:
     c = _client(_control(tmp_path))
@@ -312,6 +317,7 @@ def test_concurrent_mixed_modes_no_leak(tmp_path: Path) -> None:
 
 # ---- queue routing ----------------------------------------------------------------------------------------
 
+
 class _Queue:
     name = "fake"
 
@@ -359,9 +365,18 @@ def test_queue_failure_falls_back_in_process(tmp_path: Path) -> None:
 
 # ---- auth & dashboard -------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize(("method", "path"), [("get", "/control/settings"), ("put", "/control/settings"),
-                                              ("post", "/control/runs"), ("post", "/control/runs/x/steps/y/approve"),
-                                              ("post", "/control/runs/x/steps/y/reject"), ("post", "/control/runs/x/resume")])
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/control/settings"),
+        ("put", "/control/settings"),
+        ("post", "/control/runs"),
+        ("post", "/control/runs/x/steps/y/approve"),
+        ("post", "/control/runs/x/steps/y/reject"),
+        ("post", "/control/runs/x/resume"),
+    ],
+)
 @pytest.mark.parametrize("hdr", [{}, {"Authorization": "Bearer wrong-token-wrong-token"}, {"Authorization": TOKEN}])
 def test_auth_required(tmp_path: Path, method: str, path: str, hdr: dict[str, str]) -> None:
     c = _client(_control(tmp_path))
@@ -378,6 +393,7 @@ def test_run_page_line_edge_values() -> None:
 
 
 # ---- .env support (added in 4f59bf6) ----------------------------------------------------------------------
+
 
 def test_dotenv_used_and_real_env_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env = tmp_path / "x.env"
@@ -404,9 +420,17 @@ def test_missing_env_file_is_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert ControlSettings(tmp_path / "s.json").load()["approval_mode"] is False
 
 
-@pytest.mark.parametrize(("raw", "expected"), [
-    (True, True), (False, False), ("true", True), (" FALSE ", False), ("on", True), ("0", False),
-])
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (True, True),
+        (False, False),
+        ("true", True),
+        (" FALSE ", False),
+        ("on", True),
+        ("0", False),
+    ],
+)
 def test_settings_file_strict_bool_values(tmp_path: Path, raw: Any, expected: bool) -> None:
     path = tmp_path / "control_settings.json"
     path.write_text(json.dumps({"approval_mode": raw, "auto_approve_low_risk": raw}), encoding="utf-8")

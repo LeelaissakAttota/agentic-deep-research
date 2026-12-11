@@ -117,8 +117,7 @@ def _edge_signals(edges: Sequence[Mapping[str, Any]]) -> tuple[bool, bool, bool]
     supporting = any(edge.get("relation") == "supporting" for edge in edges)
     opposing = any(edge.get("relation") == "opposing" for edge in edges)
     unavailable = any(
-        edge.get("availability") in ("missing", "unavailable", "invalid")
-        or edge.get("relation") == "insufficient_evidence"
+        edge.get("availability") in ("missing", "unavailable", "invalid") or edge.get("relation") == "insufficient_evidence"
         for edge in edges
     )
     return supporting, opposing, unavailable
@@ -209,11 +208,7 @@ def build_grounding(
 
     verdicts = _index(_rows(verification.get("claims") if verification else None), "claim")
     mapped = _index(_rows(mapping.get("claims") if mapping else None), "claim_text")
-    unmapped_ids = {
-        str(row.get("claim_id"))
-        for row in _rows(mapping.get("unmapped_claims") if mapping else None)
-        if row.get("claim_id")
-    }
+    unmapped_ids = {str(row.get("claim_id")) for row in _rows(mapping.get("unmapped_claims") if mapping else None) if row.get("claim_id")}
 
     claims: list[dict[str, Any]] = []
     for entry in entries[:MAX_CLAIMS]:
@@ -237,9 +232,12 @@ def build_grounding(
                 "section": entry["section"],
                 "grounding_status": status_value,
                 "verification": (
-                    "failed" if verdict == "unverified"
-                    else "verified" if verdict_method and verdict_method.startswith("llm:")
-                    else "heuristic" if verdict is not None
+                    "failed"
+                    if verdict == "unverified"
+                    else "verified"
+                    if verdict_method and verdict_method.startswith("llm:")
+                    else "heuristic"
+                    if verdict is not None
                     else "not_run"
                 ),
                 "verification_method": verdict_method,
@@ -272,8 +270,12 @@ def build_grounding(
         },
         "claims": claims,
         "flagged_claims": [
-            {"claim_id": claim["claim_id"], "claim_text": claim["claim_text"],
-             "grounding_status": claim["grounding_status"], "mitigation": claim["mitigation"]}
+            {
+                "claim_id": claim["claim_id"],
+                "claim_text": claim["claim_text"],
+                "grounding_status": claim["grounding_status"],
+                "mitigation": claim["mitigation"],
+            }
             for claim in flagged
         ],
         "limitations": _limitations(report, coverage),
@@ -294,10 +296,7 @@ def grounding_markdown(grounding: Mapping[str, Any]) -> str:
         "",
     ]
     if summary.get("heuristic"):
-        lines.append(
-            f"_{summary['heuristic']} claim(s) were judged by the offline heuristic; "
-            "they are not LLM-verified._"
-        )
+        lines.append(f"_{summary['heuristic']} claim(s) were judged by the offline heuristic; they are not LLM-verified._")
         lines.append("")
     for claim in _rows(grounding.get("claims")):
         lines.append(

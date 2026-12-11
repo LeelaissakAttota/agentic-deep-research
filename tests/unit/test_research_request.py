@@ -1,6 +1,7 @@
 """
 Unit tests for ResearchRequest model.
 """
+
 from uuid import UUID
 from deep_research.domain.research_request import ResearchRequest
 

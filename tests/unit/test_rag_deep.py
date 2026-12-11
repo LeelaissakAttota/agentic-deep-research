@@ -13,8 +13,16 @@ def _report() -> dict:
     return {
         "title": "Old study",
         "content": "## Findings\n\nPrior evidence supports cooling [1].\n\n## Sources\n\n[1] S - https://a.org",
-        "citations": [{"number": 1, "title": "S", "url": "https://a.org", "source_id": "s1",
-                       "credibility": {"score": 0.9}, "retrieved_at": "2026-01-01T00:00:00Z"}],
+        "citations": [
+            {
+                "number": 1,
+                "title": "S",
+                "url": "https://a.org",
+                "source_id": "s1",
+                "credibility": {"score": 0.9},
+                "retrieved_at": "2026-01-01T00:00:00Z",
+            }
+        ],
     }
 
 
@@ -48,16 +56,14 @@ def test_mcp_rag_search_returns_advisory_hits(monkeypatch) -> None:
 
     from deep_research.rag.chunking import Chunk
 
-    chunk = Chunk(chunk_id="c1", run_id="run1", kind="report", ord=0, text="Prior evidence",
-                  citations=[1], source_id="s1", credibility=0.9)
+    chunk = Chunk(chunk_id="c1", run_id="run1", kind="report", ord=0, text="Prior evidence", citations=[1], source_id="s1", credibility=0.9)
 
     class FakeService:
         def search(self, query, k=None):
             return [SimpleNamespace(chunk=chunk, score=0.75)]
 
     monkeypatch.setattr(mcp, "build_service", lambda: FakeService())
-    reply = handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                    "params": {"name": "rag_search", "arguments": {"query": "cooling"}}})
+    reply = handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "rag_search", "arguments": {"query": "cooling"}}})
     payload = json.loads(reply["result"]["content"][0]["text"])
     assert payload["hits"][0]["run_id"] == "run1"
     assert payload["hits"][0]["source_id"] == "s1"

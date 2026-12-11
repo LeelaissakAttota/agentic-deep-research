@@ -157,8 +157,13 @@ def benchmark_orchestrator(repeats: int, warmup: int) -> dict[str, Any]:
         )
         return asyncio.run(orchestrator.start_research(ResearchRequest(objective="benchmark storage reliability")))
 
-    result = measure("orchestrator_offline", run_once, repeats=repeats, warmup=warmup,
-                     metadata={"agents": "deterministic", "max_iterations": 1, "session_repository": None})
+    result = measure(
+        "orchestrator_offline",
+        run_once,
+        repeats=repeats,
+        warmup=warmup,
+        metadata={"agents": "deterministic", "max_iterations": 1, "session_repository": None},
+    )
     result["last_status"] = str(getattr(run_once(), "status", "unknown"))
     return result
 
@@ -200,23 +205,25 @@ def benchmark_model_parallel(repeats: int, warmup: int) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for mode in ("unbounded", "bounded"):
         observation = raw["observations"][mode]
-        results.append({
-            "name": f"model_parallel_{mode}",
-            "repeats": raw["inputs"]["repeats"],
-            "warmup": 0,
-            "samples_ms": observation["samples_ms"],
-            "median_ms": observation["median_ms"],
-            "p95_ms": observation["p95_ms"],
-            "p95_meaningful": raw["inputs"]["repeats"] >= 20,
-            "metadata": {
-                "gateway": "in-process fake",
-                "calls": raw["inputs"]["calls"],
-                "max_concurrent": raw["inputs"]["max_concurrent"],
-                "peak_concurrency": observation["peak_concurrency"],
-                "synthetic": True,
-                "network": False,
-            },
-        })
+        results.append(
+            {
+                "name": f"model_parallel_{mode}",
+                "repeats": raw["inputs"]["repeats"],
+                "warmup": 0,
+                "samples_ms": observation["samples_ms"],
+                "median_ms": observation["median_ms"],
+                "p95_ms": observation["p95_ms"],
+                "p95_meaningful": raw["inputs"]["repeats"] >= 20,
+                "metadata": {
+                    "gateway": "in-process fake",
+                    "calls": raw["inputs"]["calls"],
+                    "max_concurrent": raw["inputs"]["max_concurrent"],
+                    "peak_concurrency": observation["peak_concurrency"],
+                    "synthetic": True,
+                    "network": False,
+                },
+            }
+        )
     return results
 
 

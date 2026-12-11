@@ -40,9 +40,7 @@ def _down_repo() -> Any:
     return DownRepo()
 
 
-def test_missing_url_raises_typed_error_without_creating_files(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
+def test_missing_url_raises_typed_error_without_creating_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.delenv("ADR_DATABASE_URL", raising=False)
     monkeypatch.delenv("ADR_TEST_DATABASE_URL", raising=False)
     with pytest.raises(DatabaseConfigurationError) as caught:
@@ -51,9 +49,7 @@ def test_missing_url_raises_typed_error_without_creating_files(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_missing_url_raises_typed_error_from_app_and_lifespan(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
+def test_missing_url_raises_typed_error_from_app_and_lifespan(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.delenv("ADR_DATABASE_URL", raising=False)
     monkeypatch.delenv("ADR_TEST_DATABASE_URL", raising=False)
     app = ResearchApplication(Settings(_env_file=None, memory_dir=str(tmp_path)))
@@ -74,9 +70,7 @@ def test_db_outage_get_returns_503_credential_free_and_fast(
     monkeypatch.setattr(api_main.research_application, "_session_repo", _down_repo(), raising=False)
     monkeypatch.setattr(api_main.research_application, "_session_repo_built", True, raising=False)
     started = time.monotonic()
-    response = TestClient(api_main.app).get(
-        f"/research/{SESSION_ID}", headers=AUTH
-    )
+    response = TestClient(api_main.app).get(f"/research/{SESSION_ID}", headers=AUTH)
     elapsed = time.monotonic() - started
     assert response.status_code == 503
     assert elapsed < 10
@@ -116,9 +110,7 @@ def test_ready_pings_database_and_health_stays_live(monkeypatch: pytest.MonkeyPa
 
 
 def test_fail_preserves_sqlstate() -> None:
-    repo = SQLAlchemyResearchRepository(
-        "postgresql+psycopg://u:p%40ss@fake.invalid/db", engine=object()
-    )
+    repo = SQLAlchemyResearchRepository("postgresql+psycopg://u:p%40ss@fake.invalid/db", engine=object())
     wrapped = SimpleNamespace(orig=SimpleNamespace(sqlstate="23505"))
     error = repo._fail("duplicate", "persistence_write_failed", wrapped)
     assert error.details.get("sqlstate") == "23505"

@@ -72,7 +72,7 @@ LICENSE_SOURCE = "https://github.com/allenai/scifact/blob/master/LICENSE.md"
 LICENSE_ANNOTATIONS = "CC BY 4.0"  # claims + evidence/relevance annotations (queries, qrels)
 LICENSE_ABSTRACTS = "ODC-By 1.0"  # corpus.jsonl abstracts, sourced from S2ORC
 ATTRIBUTION = (
-    "Wadden et al., \"Fact or Fiction: Verifying Scientific Claims\" (EMNLP 2020), "
+    'Wadden et al., "Fact or Fiction: Verifying Scientific Claims" (EMNLP 2020), '
     "arXiv:2004.14974; modified derivative (sampled, seed 20261206)"
 )
 LICENSE_NOTE = (
@@ -315,14 +315,9 @@ def evaluate(directory: Path = FIXTURE, *, dim: int = DIM, measure_latency: bool
                 "bm25": timed("bm25", lambda: rank_by(ids, bm25_scores(_terms(str(row["query"])), doc_terms))),
                 "vector": timed(
                     "vector",
-                    lambda: [
-                        chunk.chunk_id
-                        for chunk, _ in index.vector_search(embedder.embed([str(row["query"])])[0], len(ids))
-                    ],
+                    lambda: [chunk.chunk_id for chunk, _ in index.vector_search(embedder.embed([str(row["query"])])[0], len(ids))],
                 ),
-                "hybrid": timed(
-                    "hybrid", lambda: [hit.chunk.chunk_id for hit in hybrid.search(str(row["query"]), k=len(ids))]
-                ),
+                "hybrid": timed("hybrid", lambda: [hit.chunk.chunk_id for hit in hybrid.search(str(row["query"]), k=len(ids))]),
             }
             if graph is not None:
                 try:
@@ -377,9 +372,7 @@ def evaluate(directory: Path = FIXTURE, *, dim: int = DIM, measure_latency: bool
 
 def _git_sha() -> str:
     try:
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
-        ).stdout.strip()
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
@@ -534,7 +527,7 @@ def build_subset(raw: Path = RAW_CACHE / "extracted" / "scifact", output: Path =
         "agent_proposed.json": {
             "labels": {},
             "note": "No agent-proposed labels. Future additions must set label_source='agent-proposed' "
-                    "and needs_human_review=true, and are excluded from scoring by load_fixture().",
+            "and needs_human_review=true, and are excluded from scoring by load_fixture().",
             "_provenance": provenance_meta,
         },
     }
@@ -562,7 +555,8 @@ def to_markdown(result: dict[str, Any]) -> str:
             continue
         metrics, latency = result["metrics"][mode], result["latency_ms"].get(mode, {})
         lines.append(
-            f"| {mode} | " + " | ".join(f"{metrics[name]:.4f}" for name in QUALITY_METRICS)
+            f"| {mode} | "
+            + " | ".join(f"{metrics[name]:.4f}" for name in QUALITY_METRICS)
             + f" | {latency.get('p50', 0.0):.4f} | {latency.get('p95', 0.0):.4f} |"
         )
     return "\n".join(lines)

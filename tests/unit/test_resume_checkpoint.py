@@ -37,8 +37,7 @@ def test_budget_restore_rejects_invalid_elapsed() -> None:
 def test_harness_restore_preserves_failure_metadata() -> None:
     harness = ExecutionHarness(RuntimeLimits())
     usage = BudgetUsage(elapsed_seconds=5.0, tool_calls=3)
-    harness.restore_session(usage, {"failure_count": 2, "last_failure": {"kind": "timeout"},
-                                   "model_ids": ["m1", "m2"]})
+    harness.restore_session(usage, {"failure_count": 2, "last_failure": {"kind": "timeout"}, "model_ids": ["m1", "m2"]})
     assert harness.report().usage.tool_calls == 3
     assert harness.report().failure_count == 2
     assert harness.report().model_ids == ["m1", "m2"]
@@ -49,9 +48,7 @@ def _resumable_repo() -> _Repo:
     snapshot = make_snapshot()
     snapshot.state.status = "evaluating"
     snapshot.state.current_plan_id = snapshot.plans[0].id
-    snapshot.state.metadata["runtime"] = {
-        "usage": BudgetUsage(elapsed_seconds=1.0, iterations_started=0).model_dump(mode="json")
-    }
+    snapshot.state.metadata["runtime"] = {"usage": BudgetUsage(elapsed_seconds=1.0, iterations_started=0).model_dump(mode="json")}
     repo.save_session(snapshot)
     return repo
 

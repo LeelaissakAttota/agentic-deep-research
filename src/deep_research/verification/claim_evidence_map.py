@@ -141,9 +141,7 @@ def _enrich_from_citations(
             record["retrieved_at"] = record.get("retrieved_at") or source.get("retrieved_at")
 
 
-def _citation_links(
-    report: Mapping[str, Any], evidence_by_id: Mapping[str, Mapping[str, Any]]
-) -> dict[int, list[str]]:
+def _citation_links(report: Mapping[str, Any], evidence_by_id: Mapping[str, Mapping[str, Any]]) -> dict[int, list[str]]:
     """Citation number -> evidence ids actually linked to that cited source."""
     links: dict[int, list[str]] = {}
     for row in report.get("citations") or []:
@@ -153,9 +151,7 @@ def _citation_links(
         if not isinstance(number, int) or isinstance(number, bool):
             continue
         source_id = _text(row.get("source_id")) or None
-        links[number] = [
-            eid for eid, record in evidence_by_id.items() if source_id and record["source_id"] == source_id
-        ]
+        links[number] = [eid for eid, record in evidence_by_id.items() if source_id and record["source_id"] == source_id]
     return links
 
 
@@ -355,14 +351,8 @@ def build_claim_evidence_map(
     report = report if isinstance(report, Mapping) else {}
 
     evidence_by_id, source_by_id, citation_to_evidence = _evidence_index(state, report)
-    known_evidence_ids = {
-        str(item) for item in (state.gathered_evidence or []) if isinstance(item, UUID)
-    } | set(evidence_by_id)
-    known_evidence_ids |= {
-        str(item)
-        for item in (analysis_result.get("evidence_gathered") or [])
-        if isinstance(item, UUID)
-    }
+    known_evidence_ids = {str(item) for item in (state.gathered_evidence or []) if isinstance(item, UUID)} | set(evidence_by_id)
+    known_evidence_ids |= {str(item) for item in (analysis_result.get("evidence_gathered") or []) if isinstance(item, UUID)}
     issues = {"invalid_evidence_ids": 0, "missing_evidence_refs": 0, "unresolvable_evidence_refs": 0}
 
     entries = _collect_entries(state, report)

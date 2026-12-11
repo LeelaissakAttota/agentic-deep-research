@@ -26,15 +26,18 @@ TEXT = "Community solar programs lower household energy costs in pilot regions."
 def _report():
     return {
         "content": TEXT,
-        "citations": [{"number": n, "url": f"https://site{n}.org/a", "source_id": str(uuid4())}
-                      for n in range(1, 4)],
-        "coverage": {"questions": [
-            {"question": "q1", "status": "answered"},
-            {"question": "q2", "status": "unanswered"},
-        ]},
-        "claim_evidence_map": {"claims": [
-            {"claim_id": str(EID), "evidence": [{"evidence_id": str(EID), "relation": "supporting"}]},
-        ]},
+        "citations": [{"number": n, "url": f"https://site{n}.org/a", "source_id": str(uuid4())} for n in range(1, 4)],
+        "coverage": {
+            "questions": [
+                {"question": "q1", "status": "answered"},
+                {"question": "q2", "status": "unanswered"},
+            ]
+        },
+        "claim_evidence_map": {
+            "claims": [
+                {"claim_id": str(EID), "evidence": [{"evidence_id": str(EID), "relation": "supporting"}]},
+            ]
+        },
         "grounding": {"claims": [{"claim_id": str(EID), "mitigation": "none"}]},
         "verification": {"claims": [{"claim": TEXT, "verdict": "supported"}]},
         "critic": {"weakest_claims": []},
@@ -48,8 +51,12 @@ def _dim(result, name):
 def test_dimensions_are_individually_assertable() -> None:
     result = build_quality_evaluation(_report())
     assert {d["name"] for d in result["dimensions"]} == {
-        "completeness", "evidence_strength", "source_diversity",
-        "unsupported_claims", "reasoning_quality"}
+        "completeness",
+        "evidence_strength",
+        "source_diversity",
+        "unsupported_claims",
+        "reasoning_quality",
+    }
     assert _dim(result, "completeness")["level"] == "medium"
     assert _dim(result, "evidence_strength")["level"] == "high"
     assert _dim(result, "source_diversity")["level"] == "high"
@@ -92,19 +99,28 @@ def test_pure_deterministic_and_markdown() -> None:
 def _integration_state():
     state = ResearchState(id=RUN, request_id=uuid4())
     state.gathered_evidence = [EID]
-    state.metadata.update({"objective": "Does community solar lower costs?",
-                           "live_findings": [{"kind": "web", "section": "Findings",
-                                              "summary": TEXT[:-1] + " [1].",
-                                              "sources": [{"source_id": str(SID), "url": "https://site.org/a",
-                                                           "title": "Solar study", "excerpt": TEXT}]}]})
-    analysis = {"claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT,
-                                 supported_by=[EID], confidence=0.8)],
-                "summary": TEXT, "gaps": []}
+    state.metadata.update(
+        {
+            "objective": "Does community solar lower costs?",
+            "live_findings": [
+                {
+                    "kind": "web",
+                    "section": "Findings",
+                    "summary": TEXT[:-1] + " [1].",
+                    "sources": [{"source_id": str(SID), "url": "https://site.org/a", "title": "Solar study", "excerpt": TEXT}],
+                }
+            ],
+        }
+    )
+    analysis = {
+        "claims": [Claim(id=claim_id(RUN, TEXT, "Findings"), text=TEXT, supported_by=[EID], confidence=0.8)],
+        "summary": TEXT,
+        "gaps": [],
+    }
     return state, analysis
 
 
-def test_report_integration_and_fail_safe(monkeypatch: pytest.MonkeyPatch,
-                                          caplog: pytest.LogCaptureFixture) -> None:
+def test_report_integration_and_fail_safe(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     state, analysis = _integration_state()
     report = asyncio.run(DeterministicReportAgent().generate_report(state, analysis))
     assert "quality_evaluation" in report

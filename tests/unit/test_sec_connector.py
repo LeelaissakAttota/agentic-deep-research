@@ -22,19 +22,21 @@ from deep_research.tools.sec_connector import (
 )
 from deep_research.tools.tool import ToolRequest
 
-CIK_A = "320193"   # normalised to 0000320193
+CIK_A = "320193"  # normalised to 0000320193
 CIK_B = "0001018724"
 
 
 def _payload(name: str, count: int = 2) -> dict[str, Any]:
     return {
         "name": name,
-        "filings": {"recent": {
-            "accessionNumber": [f"0000320193-24-0000{i}" for i in range(count)],
-            "filingDate": [f"2024-0{i + 1}-02" for i in range(count)],
-            "form": ["10-K" if i == 0 else "10-Q" for i in range(count)],
-            "primaryDocument": [f"filing-{i}.htm" for i in range(count)],
-        }},
+        "filings": {
+            "recent": {
+                "accessionNumber": [f"0000320193-24-0000{i}" for i in range(count)],
+                "filingDate": [f"2024-0{i + 1}-02" for i in range(count)],
+                "form": ["10-K" if i == 0 else "10-Q" for i in range(count)],
+                "primaryDocument": [f"filing-{i}.htm" for i in range(count)],
+            }
+        },
     }
 
 
@@ -42,6 +44,7 @@ def _client(handler: Callable[[httpx.Request], httpx.Response], calls: list[http
     def wrapped(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         return handler(request)
+
     return httpx.AsyncClient(transport=httpx.MockTransport(wrapped))
 
 
@@ -77,8 +80,7 @@ def test_compare_two_companies_uses_only_real_filings() -> None:
         name = "Alpha Corp" if "0000320193" in str(request.url) else "Beta Inc"
         return httpx.Response(200, json=_payload(name))
 
-    result = _run(SecFilingsConnectorTool(enabled=True, http_client=_client(handler, calls)),
-                  cik_a=CIK_A, cik_b=CIK_B, limit=2)
+    result = _run(SecFilingsConnectorTool(enabled=True, http_client=_client(handler, calls)), cik_a=CIK_A, cik_b=CIK_B, limit=2)
     assert result.success is True
     assert [str(c.url) for c in calls] == [
         "https://data.sec.gov/submissions/CIK0000320193.json",
@@ -98,8 +100,9 @@ def test_compare_two_companies_uses_only_real_filings() -> None:
 
 def test_form_filter_and_limit_are_bounded() -> None:
     calls: list[httpx.Request] = []
-    tool = SecFilingsConnectorTool(enabled=True, http_client=_client(
-        lambda r: httpx.Response(200, json=_payload("Alpha Corp", count=5)), calls))
+    tool = SecFilingsConnectorTool(
+        enabled=True, http_client=_client(lambda r: httpx.Response(200, json=_payload("Alpha Corp", count=5)), calls)
+    )
     result = _run(tool, cik_a=CIK_A, cik_b=CIK_B, form="10-q", limit=1)
     assert result.success is True
     assert all(r["form"] == "10-Q" for r in result.output.results)
@@ -109,8 +112,7 @@ def test_form_filter_and_limit_are_bounded() -> None:
 
 def test_invalid_input_rejected_without_network() -> None:
     calls: list[httpx.Request] = []
-    tool = SecFilingsConnectorTool(enabled=True, http_client=_client(
-        lambda r: httpx.Response(200, json={}), calls))
+    tool = SecFilingsConnectorTool(enabled=True, http_client=_client(lambda r: httpx.Response(200, json={}), calls))
     for params in (
         {"cik_a": "not-a-cik", "cik_b": CIK_B},
         {"cik_a": CIK_A, "cik_b": CIK_A},
@@ -123,8 +125,9 @@ def test_invalid_input_rejected_without_network() -> None:
 
 def test_malformed_payload_fails_closed_without_fabrication() -> None:
     calls: list[httpx.Request] = []
-    tool = SecFilingsConnectorTool(enabled=True, http_client=_client(
-        lambda r: httpx.Response(200, json={"name": "Alpha Corp", "filings": {}}), calls))
+    tool = SecFilingsConnectorTool(
+        enabled=True, http_client=_client(lambda r: httpx.Response(200, json={"name": "Alpha Corp", "filings": {}}), calls)
+    )
     result = _run(tool, cik_a=CIK_A, cik_b=CIK_B)
     assert result.success is False
     assert result.metadata["failure_kind"] == "malformed_response"
@@ -148,16 +151,14 @@ def test_ssrf_guard_only_accepts_the_fixed_sec_host() -> None:
 def test_redirect_or_wrong_content_type_is_blocked() -> None:
     calls: list[httpx.Request] = []
     redirect = httpx.Response(302, headers={"Location": "https://example.com/steal"})
-    result = _run(SecFilingsConnectorTool(enabled=True, http_client=_client(lambda r: redirect, calls)),
-                  cik_a=CIK_A, cik_b=CIK_B)
+    result = _run(SecFilingsConnectorTool(enabled=True, http_client=_client(lambda r: redirect, calls)), cik_a=CIK_A, cik_b=CIK_B)
     assert result.success is False and result.metadata["failure_kind"] == "blocked_url"
     assert len(calls) == 2  # one per company; the foreign redirect target is never fetched
     assert all(str(c.url).startswith("https://data.sec.gov/") for c in calls)
 
     calls.clear()
     text = httpx.Response(200, text="<html>not json</html>", headers={"content-type": "text/html"})
-    result = _run(SecFilingsConnectorTool(enabled=True, http_client=_client(lambda r: text, calls)),
-                  cik_a=CIK_A, cik_b=CIK_B)
+    result = _run(SecFilingsConnectorTool(enabled=True, http_client=_client(lambda r: text, calls)), cik_a=CIK_A, cik_b=CIK_B)
     assert result.success is False and result.metadata["failure_kind"] == "unsupported_type"
 
 
