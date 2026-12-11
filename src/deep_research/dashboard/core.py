@@ -16,7 +16,7 @@ import os
 import re
 import tempfile
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -89,6 +89,10 @@ class ControlClient:
         return len(self._token) >= 16
 
     def _call(self, method: str, path: str, **kw: Any) -> Any:
+        return self._send(method, path, **kw).json()
+
+    def _send(self, method: str, path: str, **kw: Any) -> httpx.Response:
+        """One authenticated request; raises :class:`ControlError` (safe message) on transport or HTTP errors."""
         headers = {"Authorization": f"Bearer {self._token}"} if self._token else {}
         try:
             resp = self._client.request(method, path, headers=headers, **kw)
@@ -100,7 +104,7 @@ class ControlClient:
             except ValueError:
                 detail = resp.text
             raise ControlError(f"{resp.status_code}: {str(detail)[:200]}")
-        return resp.json()
+        return resp
 
     def health(self) -> dict[str, Any]:
         return dict(self._call("GET", "/control/health"))
@@ -191,6 +195,10 @@ class ControlClient:
 
     def list_artifacts(self, run_id: str | None = None) -> list[dict[str, Any]]:
         return list(self._call("GET", "/control/artifacts", params={"run_id": run_id} if run_id else None))
+
+    def download_artifact(self, key: str) -> bytes:
+        """Raw bytes of one stored artifact (``GET /control/artifacts/{key}``); the key is validated first."""
+        return self._send("GET", f"/control/artifacts/{quote(safe_artifact_key(key), safe='/')}").content
 
     def clips(self, limit: int = 50) -> list[dict[str, Any]]:
         """Pages sent from the browser extension as sources (newest first)."""
@@ -1733,3 +1741,169 @@ def default_preselect_tools(saved: Any) -> list[str]:
         return known
     chosen = [tool_id for tool_id in known if tool_id in {str(x) for x in saved}]
     return chosen or known
+
+
+# ----- Artifacts browser (pure helpers; storage and tenant scoping stay in the control API) ----------
+
+_ARTIFACT_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+#: Extensions the page can show inline as text; everything else is download-only.
+ARTIFACT_TEXT_TYPES = {"md": "markdown", "markdown": "markdown", "json": "json", "html": "html", "txt": "text"}
+ARTIFACT_PREVIEW_MAX_BYTES = 200_000
+ARTIFACT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024
+ARTIFACT_MIME = {"pdf": "application/pdf", "json": "application/json", "md": "text/markdown", "html": "text/html",
+                 **{k: v for k, v in DOC_TYPES.items() if k in ("docx", "pptx")}}
+
+
+def safe_artifact_key(key: str) -> str:
+    """Same rule as the store's ``safe_key``: relative ``a/b/c.ext``, no ``..``, backslashes or odd characters."""
+
+    parts = str(key).split("/")
+    if not parts or len(parts) > 8 or any(not _ARTIFACT_SEGMENT.match(p) or ".." in p for p in parts):
+        raise ValueError("invalid artifact key")
+    return "/".join(parts)
+
+
+def human_size(size: Any) -> str:
+    try:
+        n = float(size)
+    except (TypeError, ValueError):
+        return "—"
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{int(n)} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return "—"
+
+
+def artifact_ext(key: str) -> str:
+    name = str(key).rsplit("/", 1)[-1]
+    return name.rsplit(".", 1)[-1].lower() if "." in name else ""
+
+
+def artifact_run_id(key: str) -> str:
+    """Run id from a ``runs/<run_id>/<file>`` key; empty for other layouts."""
+
+    parts = str(key).split("/")
+    return parts[1] if len(parts) >= 3 and parts[0] == "runs" else ""
+
+
+def artifact_viewable(item: dict[str, Any]) -> bool:
+    """Text-like and small enough to show inline."""
+
+    try:
+        size = int(item.get("size", 0))
+    except (TypeError, ValueError):
+        return False
+    return artifact_ext(str(item.get("key", ""))) in ARTIFACT_TEXT_TYPES and size <= ARTIFACT_PREVIEW_MAX_BYTES
+
+
+def artifact_downloadable(item: dict[str, Any]) -> bool:
+    try:
+        return int(item.get("size", 0)) <= ARTIFACT_DOWNLOAD_MAX_BYTES
+    except (TypeError, ValueError):
+        return False
+
+
+def filter_artifacts(items: list[dict[str, Any]], *, run_id: str = "", fmt: str = "") -> list[dict[str, Any]]:
+    """Client-side narrowing of what the API listed (never widens tenant scope); newest first."""
+
+    rid = run_id.strip().lower()
+    out = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("key"):
+            continue
+        key = str(item["key"])
+        if rid and not artifact_run_id(key).lower().startswith(rid):
+            continue
+        if fmt and artifact_ext(key) != fmt:
+            continue
+        out.append(item)
+    return sorted(out, key=lambda i: str(i.get("modified") or ""), reverse=True)
+
+
+def artifact_rows(items: list[dict[str, Any]]) -> list[dict[str, str]]:
+    rows = []
+    for item in items:
+        key = str(item.get("key", ""))
+        rows.append({
+            "Run": artifact_run_id(key)[:12] or "—",
+            "File": key.rsplit("/", 1)[-1] or "—",
+            "Format": artifact_ext(key) or "—",
+            "Size": human_size(item.get("size")),
+            "Saved": local_time(item.get("modified")) if item.get("modified") else "—",
+            "Store": str(item.get("store") or "—"),
+            "Key": key,
+        })
+    return rows
+
+
+def decode_preview(data: bytes, limit: int = ARTIFACT_PREVIEW_MAX_BYTES) -> str:
+    return data[:limit].decode("utf-8", errors="replace")
+
+
+def runs_with_reports(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Runs whose stored result holds a report (candidates for "Save to artifact store")."""
+
+    return [r for r in runs if isinstance(r, dict) and r.get("run_id") and report_of(r)]
+
+
+# ----- Health monitor (research API + control API; read-only GETs) --------------------------------------
+
+#: (service, path, needs bearer token). /health, /ready and /version of the research API are public.
+HEALTH_CHECKS = (
+    ("Research API", "/health", False),
+    ("Research API", "/ready", False),
+    ("Research API", "/version", False),
+    ("Control API", "/control/health", False),
+    ("Control API", "/control/settings", True),
+)
+HEALTH_DETAIL_FIELDS = ("status", "detail", "service", "app_name", "version", "environment")
+
+
+def check_endpoint(service: str, base_url: str, path: str, *, token: str = "", timeout: float = 3.0,
+                   transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
+    """GET one endpoint and summarize it. Only whitelisted scalar fields of the JSON body are kept
+    (no raw bodies, URLs, or credentials), and a failure never raises."""
+
+    started = time.monotonic()
+    row: dict[str, Any] = {"service": service, "path": path, "ok": False, "code": None, "ms": None, "detail": ""}
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        with httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport) as http:
+            resp = http.get(path, headers=headers)
+    except httpx.HTTPError as exc:
+        row["detail"] = f"not reachable ({type(exc).__name__})"
+        return row
+    row["code"] = resp.status_code
+    row["ms"] = int((time.monotonic() - started) * 1000)
+    row["ok"] = 200 <= resp.status_code < 300
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        parts = [f"{k}={shorten(str(body[k]), 60)}" for k in HEALTH_DETAIL_FIELDS if isinstance(body.get(k), (str, int, float, bool))]
+        row["detail"] = " · ".join(parts)
+    if not row["ok"] and not row["detail"]:
+        row["detail"] = f"HTTP {resp.status_code}"
+    return row
+
+
+def health_report(research_url: str | None, control_url: str, token: str, *,
+                  transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
+    """Run every health check; ``checked_at`` is shown in the display zone (IST by default)."""
+
+    research = (research_url or os.environ.get("DEEP_RESEARCH_API_URL") or DEFAULT_RESEARCH_API_URL).rstrip("/")
+    rows = []
+    for service, path, needs_token in HEALTH_CHECKS:
+        base = research if service == "Research API" else control_url
+        rows.append(check_endpoint(service, base, path, token=token if needs_token else "", transport=transport))
+    return {"rows": rows, "ok": all(r["ok"] for r in rows), "checked_at": local_time(datetime.now().astimezone().isoformat()),
+            "research_url": research, "control_url": control_url.rstrip("/")}
+
+
+def health_table(report: dict[str, Any]) -> list[dict[str, str]]:
+    return [{"Status": "🟢 up" if r["ok"] else "🔴 down", "Service": r["service"], "Endpoint": r["path"],
+             "HTTP": str(r["code"] if r["code"] is not None else "—"),
+             "Latency": f"{r['ms']} ms" if r["ms"] is not None else "—", "Detail": r["detail"] or "—"}
+            for r in report["rows"]]
