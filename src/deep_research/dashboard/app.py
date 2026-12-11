@@ -1758,7 +1758,7 @@ def _write_preview_file(report: dict[str, Any], run_id: str) -> None:
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(export_report(report, "html"))
-    except Exception:  # noqa: BLE001 - preview is additive; the download still works
+    except Exception:  # preview is additive; the download still works
         logger.debug("Could not write HTML preview for %s", run_id, exc_info=True)
 
 
@@ -3000,7 +3000,7 @@ try:
             "health": page_health,
             "settings": page_settings,
         }[page]()
-except Exception as exc:  # noqa: BLE001 - a closed browser tab must not dump a traceback
+except Exception as exc:  # a closed browser tab must not dump a traceback
     if _is_client_disconnect(exc):
         logger.warning("Client disconnected (WinError 10054) while rendering page=%s; aborting this rerun.", page)
     else:

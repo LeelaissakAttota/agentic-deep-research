@@ -1464,7 +1464,59 @@ MAX_URL_BYTES = 20 * 1024 * 1024
 _PAGE_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
 
 
-def attachment_from_url(  # noqa: C901 - one guarded download
+def _media_attachment(url: str, check: Callable[[str], bool]) -> dict[str, str] | None:
+    """Return a media attachment for ``url``, or ``None`` when the link is not media."""
+    if not is_media_link(url):
+        return None
+    if not check(url):
+        raise ValueError("that link points to a private or non-public address")
+    return {"kind": "media", "name": shorten(url, 200), "data": url}
+
+
+def _resolve_link_file(
+    url: str,
+    check: Callable[[str], bool],
+    peer: Callable[[Any], bool],
+    transport: httpx.BaseTransport | None,
+) -> tuple[str, str, bytes] | None:
+    """Follow redirects and download a non-page file.
+
+    Returns ``(final url, extension, bytes)`` or ``None`` when the response is a web page.
+    Raises ``ValueError`` for private hosts, HTTP errors and unsupported/too-large files.
+    """
+    files = {v: k for k, v in {**PDF_TYPES, **IMAGE_TYPES, **DOC_TYPES, **MEDIA_TYPES}.items()}
+    body = b""
+    with httpx.Client(timeout=20.0, follow_redirects=False, transport=transport) as http:
+        for _ in range(6):
+            if not check(url):
+                raise ValueError("that link points to a private or non-public address")
+            with http.stream("GET", url) as resp:
+                if not peer(resp):
+                    raise ValueError("that link resolved to a private or non-public address")
+                if resp.is_redirect and resp.headers.get("location"):
+                    url = str(resp.url.join(resp.headers["location"]))
+                    continue
+                if resp.status_code >= 400:
+                    raise ValueError(f"the link returned HTTP {resp.status_code}")
+                ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+                if ctype in _PAGE_TYPES or not ctype:
+                    return None
+                ext = files.get(ctype)
+                if ext is None:
+                    raise ValueError(
+                        f"unsupported link type {ctype}; use a web page, PDF, DOCX, PPTX, TXT/MD, image, audio/video file or YouTube link"
+                    )
+                for chunk in resp.iter_bytes():
+                    body += chunk
+                    if len(body) > MAX_URL_BYTES:
+                        raise ValueError("the linked file is larger than 20 MB")
+                break
+        else:
+            raise ValueError("too many redirects")
+    return url, ext, body
+
+
+def attachment_from_url(
     url: str,
     *,
     transport: httpx.BaseTransport | None = None,
@@ -1475,51 +1527,23 @@ def attachment_from_url(  # noqa: C901 - one guarded download
     Every hop goes through the engine's SSRF guard (public http(s) hosts only, redirects re-checked),
     and downloads are capped at 20 MB. Web pages are read by the engine in live mode.
     """
-
     from deep_research.tools.web_tools import is_public_http_url, peer_is_public
 
     check = validator or is_public_http_url
     url = url.strip()
     if not re.match(r"https?://[^\s/]+\.[^\s]+$", url):
         raise ValueError("enter a full https:// link to a web page, PDF, document or image")
-    if is_media_link(url):
-        if not check(url):
-            raise ValueError("that link points to a private or non-public address")
-        return {"kind": "media", "name": shorten(url, 200), "data": url}
-    files = {v: k for k, v in {**PDF_TYPES, **IMAGE_TYPES, **DOC_TYPES, **MEDIA_TYPES}.items()}
+    media = _media_attachment(url, check)
+    if media is not None:
+        return media
     try:
-        with httpx.Client(timeout=20.0, follow_redirects=False, transport=transport) as http:
-            for _ in range(6):
-                if not check(url):
-                    raise ValueError("that link points to a private or non-public address")
-                with http.stream("GET", url) as resp:
-                    if not peer_is_public(resp):
-                        raise ValueError("that link resolved to a private or non-public address")
-                    if resp.is_redirect and resp.headers.get("location"):
-                        url = str(resp.url.join(resp.headers["location"]))
-                        continue
-                    if resp.status_code >= 400:
-                        raise ValueError(f"the link returned HTTP {resp.status_code}")
-                    ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
-                    if ctype in _PAGE_TYPES or not ctype:
-                        return {"kind": "url", "name": shorten(url, 200), "data": url}
-                    ext = files.get(ctype)
-                    if ext is None:
-                        raise ValueError(
-                            f"unsupported link type {ctype}; use a web page, PDF, DOCX, PPTX, TXT/MD, "
-                            "image, audio/video file or YouTube link"
-                        )
-                    body = b""
-                    for chunk in resp.iter_bytes():
-                        body += chunk
-                        if len(body) > MAX_URL_BYTES:
-                            raise ValueError("the linked file is larger than 20 MB")
-                    break
-            else:
-                raise ValueError("too many redirects")
+        resolved = _resolve_link_file(url, check, peer_is_public, transport)
     except httpx.HTTPError as exc:
         raise ValueError(f"could not download the link ({type(exc).__name__})") from None
-    name = Path(url.split("?")[0]).name or "download"
+    if resolved is None:
+        return {"kind": "url", "name": shorten(url, 200), "data": url}
+    final_url, ext, body = resolved
+    name = Path(final_url.split("?")[0]).name or "download"
     if not name.lower().endswith(f".{ext}") and not (ext == "jpeg" and name.lower().endswith(".jpg")):
         name = f"{name}.{ext}"
     return build_attachment(name, body)
