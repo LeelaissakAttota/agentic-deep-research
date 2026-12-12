@@ -648,17 +648,21 @@ def _citation_line(citation: Dict[str, Any]) -> str:
         details.append(str(citation["venue"]))
     if citation.get("license"):
         details.append(str(citation["license"]))
+    suffix = f" ({', '.join(details)})" if details else ""
+    # Access date is rendered outside the kind/author/venue parenthesis so the
+    # established citation detail string (e.g. "(paper, A. Author et al., 2022,
+    # NEJM)") stays stable for downstream consumers.
+    accessed = ""
     if citation.get("retrieved_at"):
         try:
             from datetime import datetime
 
             retrieved = datetime.fromisoformat(str(citation["retrieved_at"]).replace("Z", "+00:00"))
-            details.append(f"accessed {retrieved:%Y-%m-%d}")
+            accessed = f" [accessed {retrieved:%Y-%m-%d}]"
         except ValueError:
             pass
-    suffix = f" ({', '.join(details)})" if details else ""
     via = f" [via {citation['provider']}]" if citation.get("provider") else ""
-    return f"[{citation['number']}] {citation['title']}{suffix}{via} - {citation['url']}"
+    return f"[{citation['number']}] {citation['title']}{suffix}{accessed}{via} - {citation['url']}"
 
 
 def _attachment_line(finding: Dict[str, Any]) -> str:

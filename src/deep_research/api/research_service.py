@@ -117,7 +117,7 @@ class _RunContext:
     llm_model: str | None = None
     llm_pricing: dict[str, str] | None = None
     llm_guarded: Any | None = None  # concrete-model, price-checked gateway (preflight)
-    llm_gateway: Any | None = None  # bounded/budget-wrapped gateway used by the run
+    llm_gateway: ModelGateway | None = None  # bounded/budget-wrapped gateway used by the run
     llm_counter: list[int] = field(default_factory=list)  # logical LLM calls this run
 
 
@@ -962,18 +962,21 @@ class ResearchApplication:
         from deep_research.models.metered_gateway import MeteredModelGateway
         from deep_research.models.parallel import BoundedModelGateway
 
-        bounded: ModelGateway = BoundedModelGateway(inner, limiter=limiter)
+        # The budget is the innermost layer: callers still see the bounded
+        # (and, with a harness, metered) gateway type while every provider call
+        # is charged against the per-run LLM cap.
+        budgeted: ModelGateway = CallBudgetModelGateway(
+            inner,
+            max_calls=self.settings.llm_max_calls_per_run,
+            counter=ctx.llm_counter,
+        )
+        bounded: ModelGateway = BoundedModelGateway(budgeted, limiter=limiter)
         if ctx.harness is not None:
             bounded = MeteredModelGateway(
                 bounded,
                 lambda tokens: self._record_run_tokens(ctx, tokens),
                 record_usage=lambda model_id, usage: ctx.token_ledger.record(current_operation(), model_id, usage),
             )
-        bounded = CallBudgetModelGateway(
-            bounded,
-            max_calls=self.settings.llm_max_calls_per_run,
-            counter=ctx.llm_counter,
-        )
         ctx.llm_gateway = bounded
         ctx.gateways.append(bounded)
         return bounded
@@ -1030,6 +1033,7 @@ class ResearchApplication:
                 style=self.settings.agent_plan_style,
                 preamble=preamble,
                 budget_hook=charge_model_call,
+                refine_queries=self.settings.research_mode == "live",
             )
             evaluation_agent = LlmEvaluationAgent(
                 gateway,
@@ -1276,7 +1280,16 @@ class ResearchApplication:
         if limiter is None:
             # Direct builder call (control re-run path): create a lazily shared limiter.
             limiter = self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
-        bounded: ModelGateway = BoundedModelGateway(gateway, limiter=limiter)
+        inner: ModelGateway = gateway
+        if capability == ModelCapability.TEXT_GENERATION:
+            # Charge inside the limiter/meter so callers keep the established
+            # bounded/metered gateway contract while the cap still applies.
+            inner = CallBudgetModelGateway(
+                inner,
+                max_calls=self.settings.llm_max_calls_per_run,
+                counter=ctx.llm_counter,
+            )
+        bounded: ModelGateway = BoundedModelGateway(inner, limiter=limiter)
         if ctx.harness is not None:
             bounded = MeteredModelGateway(
                 bounded,
@@ -1284,11 +1297,6 @@ class ResearchApplication:
                 record_usage=lambda model_id, usage: ctx.token_ledger.record(current_operation(), model_id, usage),
             )
         if capability == ModelCapability.TEXT_GENERATION:
-            bounded = CallBudgetModelGateway(
-                bounded,
-                max_calls=self.settings.llm_max_calls_per_run,
-                counter=ctx.llm_counter,
-            )
             ctx.llm_gateway = bounded
             ctx.gateways.append(bounded)
         else:

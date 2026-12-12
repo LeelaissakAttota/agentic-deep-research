@@ -984,7 +984,7 @@ class MasterResearchOrchestrator:
     def _trace(self, events: List[Dict[str, Any]]) -> None:
         """Hand real progress events (plan tasks, queries, sources, verdicts) to an optional gate ``trace``."""
 
-        trace = getattr(self.step_gate, "trace", None)
+        trace = getattr(getattr(self, "step_gate", None), "trace", None)
         if callable(trace) and events:
             try:
                 trace(events)

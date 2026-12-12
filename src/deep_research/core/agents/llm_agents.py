@@ -194,9 +194,11 @@ class LlmPlanningAgent(PlanningAgent):
         style: str = "default",
         preamble: str = "",
         budget_hook: Callable[[str], None] | None = None,
+        refine_queries: bool = False,
     ) -> None:
         if max_tasks < 1:
             raise ValueError("max_tasks must be at least 1")
+        self.refine_queries = refine_queries
         self.budget_hook = budget_hook
         self.gateway = gateway
         self.source_tools = [t for t in (source_tools or []) if t in SOURCE_ROUTES]
@@ -296,11 +298,12 @@ class LlmPlanningAgent(PlanningAgent):
         query = clean_text(item.get("query"), max_len=300)
         if len(query) < 3:
             raise AgentDecisionError("invalid_plan", "task query missing or too short")
-        # The free search chain handles short keyword phrases much better
-        # than full questions/year-laden strings; keep the plan question-driven
-        # but make the actual query actionable.
-        query = _refine_search_query(query, request.objective)
-        query = _broaden_query(query, request.objective)
+        # Live free-search backends rank short keyword phrases far better than
+        # full questions. Offline/deterministic runs keep the model's query
+        # verbatim so replanning and its recorded decisions stay faithful.
+        if self.refine_queries:
+            query = _refine_search_query(query, request.objective)
+            query = _broaden_query(query, request.objective)
         if len(query) < 3:
             raise AgentDecisionError("invalid_plan", "task query missing or too short")
         return query

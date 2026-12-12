@@ -41,6 +41,11 @@ class FreeModelGuard:
         #: be approved: the :free suffix alone is not sufficient (fail closed).
         self._pricing_policy = pricing_policy
 
+    @property
+    def requires_live_pricing(self) -> bool:
+        """Whether this guard was configured to verify live OpenRouter pricing."""
+        return self._pricing_policy is not None
+
     def is_free(self, provider: str, model_id: str) -> bool:
         if (provider, model_id) in self._extra_allowed:
             return True

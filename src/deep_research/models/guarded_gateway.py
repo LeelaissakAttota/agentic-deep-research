@@ -53,12 +53,26 @@ class GuardedModelGateway(ModelGateway):
                 details={"provider": self.provider, "model": self.model_id},
             )
         requested = request.parameters.get("required_capability")
-        await self._guard.assert_call_allowed(
-            provider=self.provider,
-            model_id=self.model_id,
-            capability=self.capability,
-            requested_capability=str(requested) if requested is not None else None,
-        )
+        # Only guards configured for live OpenRouter pricing need the async
+        # price check. Other guards (local/paid providers, duck-typed test
+        # doubles, or a bare guard used by an offline tool) keep the original
+        # synchronous policy check. Production OpenRouter wiring always
+        # supplies a pricing policy, so the fail-closed live path is unchanged.
+        checker = getattr(self._guard, "assert_call_allowed", None)
+        if callable(checker) and getattr(self._guard, "requires_live_pricing", False):
+            await checker(
+                provider=self.provider,
+                model_id=self.model_id,
+                capability=self.capability,
+                requested_capability=str(requested) if requested is not None else None,
+            )
+        else:
+            self._guard.check(
+                provider=self.provider,
+                model_id=self.model_id,
+                capability=self.capability,
+                requested_capability=str(requested) if requested is not None else None,
+            )
 
     def _count_provider_attempt(self) -> None:
         """Count one real provider invocation, never a rejected/blocked call.
