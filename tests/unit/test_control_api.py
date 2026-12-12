@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import stat
@@ -18,6 +19,7 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore")  # starlette httpx deprecation notice
     from fastapi.testclient import TestClient
 
+from deep_research.control import api as control_api
 from deep_research.control.api import build_control_app
 from deep_research.control.risk import RiskLevel, classify_step
 from deep_research.control.runtime import AuditLog, ControlRun, DecisionKind
@@ -289,15 +291,41 @@ def _app_for_lifespan(tmp_path: Path) -> Any:
     return build_control_app(control.manager, control.secrets, admin_token=TOKEN, title="deep-research")
 
 
-def test_control_app_uses_lifespan_not_on_event(tmp_path: Path) -> None:
-    """No deprecated ``on_event`` registration may remain on the control app."""
+def test_control_app_uses_lifespan_not_on_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No deprecated ``on_event`` registration; the lifespan handler really runs.
+
+    Deliberately avoids FastAPI private internals such as ``_merge_lifespan_context``
+    and ``lifespan_context.__qualname__``: the wrapper name changed in 0.166.0.
+    """
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         app = _app_for_lifespan(tmp_path)
     assert not [w for w in caught if "on_event" in str(w.message)]
-    # A bare FastAPI() also has a default, non-None lifespan_context; assert the
-    # custom migrator-supplied lifespan is actually installed instead.
-    assert "_control_lifespan" in app.router.lifespan_context.__qualname__
+    # Public API: no startup/shutdown handlers registered through on_event.
+    assert app.router.on_startup == []
+    assert app.router.on_shutdown == []
+
+    # Behavioral proof: the lifespan is the only place that calls
+    # warn_legacy_token_status on the control app. Spy on that observable side
+    # effect before the app is built, then enter the app via TestClient.
+    started: list[Any] = []
+    monkeypatch.setattr(
+        control_api.api_tokens,
+        "warn_legacy_token_status",
+        lambda **kwargs: started.append(kwargs.get("single_token")),
+    )
+    app = _app_for_lifespan(tmp_path)
+    with TestClient(app) as client:
+        assert client.get("/control/health").status_code == 200
+    assert started == [TOKEN]
+
+    # Static check (best effort): the factory passes lifespan=_control_lifespan.
+    try:
+        source = inspect.getsource(build_control_app)
+    except (OSError, TypeError):
+        pass
+    else:
+        assert "lifespan=_control_lifespan" in source
 
 
 def test_control_lifespan_backfill_runs_once_on_startup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
