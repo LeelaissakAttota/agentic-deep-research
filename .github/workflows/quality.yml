@@ -304,6 +304,7 @@ jobs:
             tests/unit/test_multimodal_tools.py tests/unit/test_ocr.py \
             tests/unit/test_youtube_tool.py tests/unit/test_audio_transcription_tool.py \
             tests/unit/test_dashboard.py tests/unit/test_dashboard_charts.py tests/unit/test_export.py \
+            tests/unit/test_report_structure.py \
             tests/unit/test_memory_embeddings.py tests/unit/test_memory_reranker.py tests/unit/test_memory_vector_store.py \
             tests/unit/test_scale_queue.py tests/unit/test_scale_multiworker.py \
             tests/unit/test_observability_metrics.py tests/unit/test_metrics_scrape.py \

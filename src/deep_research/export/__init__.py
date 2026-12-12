@@ -522,11 +522,20 @@ def _clean_title(report: dict[str, Any]) -> str:
     return title or "Research report"
 
 
+def _as_dict(value: Any) -> dict[str, Any]:
+    """Return a mapping-shaped value as a dict, or an empty dict.
+
+    Keeping the isinstance check inside a helper lets mypy narrow the result;
+    an inline ternary re-reads the value and loses the narrowing.
+    """
+    return value if isinstance(value, dict) else {}
+
+
 def _gate(report: dict[str, Any]) -> dict[str, Any]:
     gate = report.get("publication")
     if not isinstance(gate, dict) or not gate:
         gate = report.get("gate")
-    return gate if isinstance(gate, dict) else {}
+    return _as_dict(gate)
 
 
 def _gate_rows(gate: dict[str, Any], key: str) -> list[dict[str, Any]]:
@@ -638,11 +647,7 @@ def _claim_citations(claim: dict[str, Any]) -> list[str]:
     values = claim.get("citations") or []
     if isinstance(values, dict):
         values = values.get("numbers") or []
-    return [
-        str(value)
-        for value in values
-        if isinstance(value, (int, str)) and str(value).isdigit()
-    ]
+    return [str(value) for value in values if isinstance(value, (int, str)) and str(value).isdigit()]
 
 
 def _body_content(report: dict[str, Any]) -> str:
@@ -734,9 +739,9 @@ def _metric_rows(
     citations: list[dict[str, Any]],
     gate: dict[str, Any],
 ) -> list[list[str]]:
-    verification = report.get("verification") if isinstance(report.get("verification"), dict) else {}
-    counts = verification.get("counts") if isinstance(verification.get("counts"), dict) else {}
-    gate_counts = gate.get("counts") if isinstance(gate.get("counts"), dict) else {}
+    verification = _as_dict(report.get("verification"))
+    counts = _as_dict(verification.get("counts"))
+    gate_counts = _as_dict(gate.get("counts"))
     rows = [
         ["Claims in run", str(len(claims)), "claims", "all"],
         ["Citations in run", str(len(citations)), "sources", "all"],
@@ -755,11 +760,11 @@ def _metric_rows(
     return rows
 
 
-def _verification_counts(report: dict[str, Any]) -> list[dict[str, float]]:
-    verification = report.get("verification") if isinstance(report.get("verification"), dict) else {}
-    counts = verification.get("counts") if isinstance(verification.get("counts"), dict) else {}
+def _verification_counts(report: dict[str, Any]) -> list[dict[str, Any]]:
+    verification = _as_dict(report.get("verification"))
+    counts = _as_dict(verification.get("counts"))
     gate = _gate(report)
-    gate_counts = gate.get("counts") if isinstance(gate.get("counts"), dict) else {}
+    gate_counts = _as_dict(gate.get("counts"))
     labels = {
         "supported": "Supported",
         "partially_supported": "Partially supported",
@@ -768,7 +773,7 @@ def _verification_counts(report: dict[str, Any]) -> list[dict[str, float]]:
         "no_evidence": "No evidence",
         "unverified": "Unverified",
     }
-    out: list[dict[str, float]] = []
+    out: list[dict[str, Any]] = []
     for key, label in labels.items():
         value = counts.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
@@ -914,9 +919,7 @@ def _claims_by_source(
     mapped: dict[str, list[str]] = {}
     for row in _gate_rows(gate, "claims"):
         source_ids = {
-            str(item.get("source_id"))
-            for item in (row.get("evidence") or [])
-            if isinstance(item, dict) and item.get("source_id")
+            str(item.get("source_id")) for item in (row.get("evidence") or []) if isinstance(item, dict) and item.get("source_id")
         }
         text = _plain(str(row.get("claim_text") or row.get("claim") or ""))
         for source_id in source_ids:
@@ -998,7 +1001,7 @@ def _claim_status_rows(gate: dict[str, Any], statuses: set[str]) -> list[list[st
 
 
 def _gate_summary_rows(gate: dict[str, Any]) -> list[list[str]]:
-    counts = gate.get("counts") if isinstance(gate.get("counts"), dict) else {}
+    counts = _as_dict(gate.get("counts"))
     citations_total = int(counts.get("citations_total") or 0)
     citations_valid = int(counts.get("citations_valid") or 0)
     claims_total = int(counts.get("claims_total") or 0)
@@ -1044,7 +1047,7 @@ def _methodology_rows(report: dict[str, Any], gate: dict[str, Any]) -> list[list
         model_text = ", ".join(str(item) for item in models)
     else:
         model_text = "none recorded (snippet/rule-based synthesis)"
-    metadata = report.get("metadata") if isinstance(report.get("metadata"), dict) else {}
+    metadata = _as_dict(report.get("metadata"))
     providers = metadata.get("search_providers")
     provider_text = ", ".join(str(item) for item in providers) if isinstance(providers, list) and providers else "—"
     rows = [[name, "run" if ran else "not run", str(timestamp), ""] for name, ran in stages]
@@ -1257,9 +1260,7 @@ def document_to_dict(doc: Doc) -> dict[str, Any]:
     return {
         "title": doc.title,
         "meta": doc.meta,
-        "mode": "OFFLINE-SYNTHETIC"
-        if any(block.kind == "banner" and block.text == _SYNTHETIC_BANNER for block in doc.blocks)
-        else "LIVE",
+        "mode": "OFFLINE-SYNTHETIC" if any(block.kind == "banner" and block.text == _SYNTHETIC_BANNER for block in doc.blocks) else "LIVE",
         "badge": next((block.text for block in doc.blocks if block.kind == "badge"), ""),
         "sections": sections,
     }
@@ -1336,7 +1337,7 @@ def render_document_html(doc: Doc) -> str:
         )
     )
     parts = [
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width,initial-scale=1">',
         f"<title>{escape(doc.title)}</title>",
         f"<style>{css}</style></head><body>",
@@ -1642,6 +1643,9 @@ def _pptx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
         from pptx.util import Inches, Pt
     except ImportError as exc:
         raise ExportUnavailable(f"PPTX export needs python-pptx: {_INSTALL}") from exc
+    # python-pptx ships no type information for RGBColor; an Any-typed factory
+    # keeps this call typed without suppressing mypy diagnostics.
+    rgb: Any = RGBColor
     prs = Presentation()
     first = prs.slides.add_slide(prs.slide_layouts[0])
     first.shapes.title.text = doc.title
@@ -1669,7 +1673,7 @@ def _pptx(doc: Doc) -> bytes:  # noqa: C901 - flat renderer
         run.font.size = Pt(28)
         run.font.bold = True
         if block.color:
-            run.font.color.rgb = RGBColor(*block.color)
+            run.font.color.rgb = rgb(*block.color)
 
     def chart_slide(chart: dict[str, Any]) -> None:
         image = chart_png(chart)

@@ -6,6 +6,7 @@ import asyncio
 import html
 import io
 import json
+from collections.abc import Callable
 from uuid import UUID, uuid4
 
 import pytest
@@ -88,12 +89,35 @@ def _pptx_text(data: bytes) -> str:
     return "\n".join(parts)
 
 
-FORMATS = ("pdf", "docx", "pptx", "html", "md", "json")
+TEXT_FORMATS = ("html", "md", "json")
+BINARY_FORMATS = ("pdf", "docx", "pptx")
+FORMATS = BINARY_FORMATS + TEXT_FORMATS
+# The mandatory validate job installs test/dashboard extras but not the `export`
+# extra, so only the binary renderers are gated (as test_export.py does).
+_BINARY_EXPORT_MODULES = {"pdf": "fpdf", "docx": "docx", "pptx": "pptx"}
 
 
 @pytest.fixture(scope="module")
-def demo_exports(demo_report: dict) -> dict[str, bytes]:
-    return {fmt: export_report(demo_report, fmt) for fmt in FORMATS}
+def text_exports(demo_report: dict) -> dict[str, bytes]:
+    """Text renderers need no optional extra: these always run in validate."""
+    return {fmt: export_report(demo_report, fmt) for fmt in TEXT_FORMATS}
+
+
+@pytest.fixture(scope="module")
+def binary_exports(demo_report: dict) -> Callable[[str], bytes]:
+    cache: dict[str, bytes] = {}
+
+    def _get(fmt: str) -> bytes:
+        if fmt not in cache:
+            pytest.importorskip(_BINARY_EXPORT_MODULES[fmt])
+            cache[fmt] = export_report(demo_report, fmt)
+        return cache[fmt]
+
+    return _get
+
+
+def _export(fmt: str, text_exports: dict[str, bytes], binary_exports: Callable[[str], bytes]) -> bytes:
+    return text_exports[fmt] if fmt in TEXT_FORMATS else binary_exports(fmt)
 
 
 def _format_text(data: bytes, fmt: str) -> str:
@@ -111,16 +135,16 @@ def _format_text(data: bytes, fmt: str) -> str:
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
-def test_every_format_has_three_sections_in_order(demo_exports: dict[str, bytes], fmt: str) -> None:
-    text = _format_text(demo_exports[fmt], fmt)
+def test_every_format_has_three_sections_in_order(text_exports: dict[str, bytes], binary_exports: Callable[[str], bytes], fmt: str) -> None:
+    text = _format_text(_export(fmt, text_exports, binary_exports), fmt)
     positions = [text.find(heading) for heading in (SECTION_1, SECTION_2, SECTION_3)]
     assert all(position >= 0 for position in positions), (fmt, positions)
     assert positions == sorted(positions), fmt
 
 
-def test_offline_banner_in_every_format(demo_exports: dict[str, bytes]) -> None:
-    for fmt in FORMATS:
-        assert SYNTHETIC_BANNER in _format_text(demo_exports[fmt], fmt), fmt
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_offline_banner_in_every_format(text_exports: dict[str, bytes], binary_exports: Callable[[str], bytes], fmt: str) -> None:
+    assert SYNTHETIC_BANNER in _format_text(_export(fmt, text_exports, binary_exports), fmt), fmt
 
 
 def test_title_is_the_users_question(demo_report: dict) -> None:
@@ -133,21 +157,24 @@ def test_gate_summary_displays_gate_counts(demo_report: dict) -> None:
     doc = build_document(demo_report)
     gate = demo_report["publication"]
     counts = gate["counts"]
-    text = "\n".join(
-        " | ".join(row) for block in doc.blocks if block.kind == "table" for row in block.rows
-    )
+    text = "\n".join(" | ".join(row) for block in doc.blocks if block.kind == "table" for row in block.rows)
     assert f"{counts['citations_valid']} of {counts['citations_total']}" in text
     assert f"{counts['claims_supported']} of {counts['claims_total']}" in text
     assert "BLOCKED" in text
     assert gate["verified"] is False
 
 
-def test_time_series_chart_is_skipped_not_faked(demo_exports: dict[str, bytes], demo_report: dict) -> None:
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_time_series_chart_is_skipped_not_faked(
+    text_exports: dict[str, bytes],
+    binary_exports: Callable[[str], bytes],
+    demo_report: dict,
+    fmt: str,
+) -> None:
     doc = build_document(demo_report)
     assert all((block.chart or {}).get("id") != "numeric_series" for block in doc.blocks if block.kind == "chart")
     note = "No numeric series in sources"
-    for fmt in FORMATS:
-        assert note in _format_text(demo_exports[fmt], fmt), fmt
+    assert note in _format_text(_export(fmt, text_exports, binary_exports), fmt), fmt
 
 
 def test_verdict_chart_is_not_duplicated(demo_report: dict) -> None:
