@@ -25,6 +25,7 @@ from deep_research.core.agents.llm_support import (
 from deep_research.core.agents.report_agent import DeterministicReportAgent, insert_section
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.models.model_gateway import ModelGateway
+from deep_research.runtime.contracts import RuntimeControlError
 from deep_research.verification.llm_citation_guard import guard_llm_text
 
 MAX_PROMPT_CITATIONS = 12
@@ -70,6 +71,10 @@ class LlmReportAgent(DeterministicReportAgent):
                 timeout_seconds=self.timeout_seconds,
                 operation="report_summary",
             )
+        except RuntimeControlError:
+            # Budget/rate-limit/control failures must stop the run, not degrade
+            # the executive summary.
+            raise
         except AgentDecisionError as exc:
             report["llm_summary"] = {"status": "failed", "reason": exc.reason}
             return report

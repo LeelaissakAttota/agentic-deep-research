@@ -55,6 +55,7 @@ from deep_research.models.openrouter_catalog import (
     OpenRouterFreeModelCatalog,
     default_cache_path,
 )
+from deep_research.models.openrouter_pricing import OpenRouterPricingPolicy
 from deep_research.models.providers.anthropic_gateway import AnthropicModelGateway
 from deep_research.models.providers.gemini_gateway import GeminiModelGateway
 from deep_research.models.providers.openai_compat_gateway import OpenAICompatModelGateway
@@ -170,13 +171,29 @@ def _build_text_vision_gateway(
         return None
 
     configured = settings.openrouter_vision_model if capability == ModelCapability.VISION else settings.openrouter_model
+    if capability == ModelCapability.TEXT_GENERATION:
+        # DEEP_RESEARCH_LLM_MODEL is an explicit pin; "auto" must not override
+        # an explicit DEEP_RESEARCH_OPENROUTER_MODEL (or the default).
+        llm_pin = (settings.llm_model or "").strip()
+        if llm_pin and llm_pin.lower() != "auto":
+            configured = llm_pin
     configured = (configured or AUTO_MODEL_ID).strip() or AUTO_MODEL_ID
     kind = "vision" if capability == ModelCapability.VISION else "text"
+    # A live pricing check is mandatory for OpenRouter: the :free suffix alone
+    # is not enough. The policy caches /models for a short window and is closed
+    # with the gateway.
+    pricing_policy = OpenRouterPricingPolicy(
+        api_key=settings.openrouter_api_key,
+        base_url=settings.openrouter_base_url,
+        timeout=15.0,
+        cache_ttl_seconds=300.0,
+    )
     raw_gateway: ModelGateway = OpenRouterModelGateway(
         api_key=settings.openrouter_api_key,
         model=configured,
         base_url=settings.openrouter_base_url,
         catalog=_shared_catalog(settings, metrics=metrics),
+        pricing_policy=pricing_policy,
         kind=kind,  # type: ignore[arg-type]
     )
     guard_model = AUTO_GUARD_MODEL_ID if configured == AUTO_MODEL_ID else configured
@@ -185,7 +202,7 @@ def _build_text_vision_gateway(
         model_id=guard_model,
         provider="openrouter",
         capability=capability,
-        guard=guard or FreeModelGuard(),
+        guard=guard or FreeModelGuard(pricing_policy=pricing_policy),
         metrics=metrics,
     )
 

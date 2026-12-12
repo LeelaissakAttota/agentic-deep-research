@@ -80,6 +80,16 @@ class Settings(BaseSettings):
         default="auto",
         description="OpenRouter model id ending in :free, or 'auto' to pick from /models at runtime.",
     )
+    #: Text-generation model override for live runs. 'auto' resolves the top
+    #: free/large-context model from the live catalogue at run start. The model
+    #: must end in ':free' and have 0 prompt/0 completion pricing.
+    llm_model: str = Field(
+        default="auto",
+        description="OpenRouter free text model id (DEEP_RESEARCH_LLM_MODEL), or 'auto'.",
+    )
+    #: Hard per-run cap on logical LLM gateway calls (planning, evaluation, tool
+    #: choice, analysis, report summary, claim verification). Default 15.
+    llm_max_calls_per_run: int = Field(default=15, ge=1, le=1000)
     openrouter_vision_model: str = Field(
         default="auto",
         description="OpenRouter vision model id ending in :free, or 'auto'.",

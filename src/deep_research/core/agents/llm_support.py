@@ -18,7 +18,9 @@ from typing import Any
 from deep_research.core.free_model_guard import ModelCapability
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.errors.base import ModelError
+from deep_research.models.call_budget import RateLimitedRunError
 from deep_research.models.model_gateway import ModelGateway, ModelRequest
+from deep_research.runtime.contracts import RuntimeControlError
 from deep_research.runtime.token_ledger import attributed
 
 DECISIONS_KEY = "agent_decisions"
@@ -78,7 +80,16 @@ async def ask_json(
             response = await asyncio.wait_for(gateway.generate(request), timeout=timeout_seconds)
     except asyncio.TimeoutError as exc:
         raise AgentDecisionError("timeout", f"no reply within {timeout_seconds:g}s") from exc
+    except RuntimeControlError:
+        # Budget/rate-limit/control failures are run-level: never downgrade
+        # them to a per-decision fallback.
+        raise
     except ModelError as exc:
+        if exc.details.get("rate_limited"):
+            raise RateLimitedRunError(
+                retries=int(exc.details.get("rate_limit_retries") or 0),
+                message=str(exc),
+            ) from exc
         code = exc.error_code or "model_error"
         raise AgentDecisionError("rate_limit" if code == "provider_rate_limit" else code, str(exc)[:200]) from exc
     except Exception as exc:  # provider bugs must never kill the run

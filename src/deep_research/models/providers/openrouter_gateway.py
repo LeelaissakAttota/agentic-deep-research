@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Literal
 
 import httpx
@@ -16,6 +17,7 @@ from deep_research.models.openrouter_catalog import (
     OpenRouterFreeModelCatalog,
     should_fallback,
 )
+from deep_research.models.openrouter_pricing import OpenRouterPricingPolicy
 
 
 class OpenRouterModelGateway(ModelGateway):
@@ -39,9 +41,15 @@ class OpenRouterModelGateway(ModelGateway):
         catalog: OpenRouterFreeModelCatalog | None = None,
         catalog_ttl_seconds: float = 21_600.0,
         max_attempts: int = 6,
+        pricing_policy: OpenRouterPricingPolicy | None = None,
+        rate_limit_retries: int = 2,
+        rate_limit_backoff_seconds: float = 1.0,
         kind: Literal["text", "vision"] = "text",
     ) -> None:
         self._api_key = api_key
+        self._pricing_policy = pricing_policy
+        self._rate_limit_retries = max(0, rate_limit_retries)
+        self._rate_limit_backoff_seconds = max(0.0, rate_limit_backoff_seconds)
         cleaned = model.strip()
         self.model = AUTO_MODEL_ID if cleaned in ("", AUTO_MODEL_ID, AUTO_GUARD_MODEL_ID) else cleaned
         self._base_url = base_url.rstrip("/")
@@ -63,6 +71,8 @@ class OpenRouterModelGateway(ModelGateway):
         """Close only the client owned by this provider/injected catalog."""
         await self._http.aclose()
         await self._catalog.aclose()
+        if self._pricing_policy is not None:
+            await self._pricing_policy.aclose()
 
     def _details(self, **extra: Any) -> dict[str, Any]:
         details: dict[str, Any] = {"provider": "openrouter", "model": self.model}
@@ -82,13 +92,22 @@ class OpenRouterModelGateway(ModelGateway):
                 break
             model_id = remaining[0]
             tried.append(model_id)
+            if self._pricing_policy is not None:
+                # Fail closed: the :free suffix alone is not enough. A model that
+                # is listed but no longer zero-priced stops the run, it does not
+                # silently fall through to another model.
+                await self._pricing_policy.assert_zero_price(model_id)
             try:
-                return await self._complete(request, model_id)
+                return await self._complete_with_retries(request, model_id)
             except ModelError as exc:
                 last_error = exc
                 self._catalog.demote(model_id)
                 if not should_fallback(exc) or attempt + 1 >= self._max_attempts:
                     raise
+                # A 429 for one model is retried twice with backoff inside
+                # _complete_with_retries, then the next free model is tried.
+                # Only when every candidate is rate-limited does the last
+                # error (rate_limited=True) reach the caller/run status.
                 force_refresh = True
                 self._catalog.invalidate()
         if last_error is not None:
@@ -149,6 +168,39 @@ class OpenRouterModelGateway(ModelGateway):
                 details=self._details(model=model_id, status_code=status),
             )
         return self._parse_completion(response, model_id)
+
+    async def _complete_with_retries(self, request: ModelRequest, model_id: str) -> ModelResponse:
+        """Call one model, retrying HTTP 429 up to ``rate_limit_retries`` times with backoff.
+
+        A daily/HTTP limit is a run-level stop: after the bounded retries the
+        error carries ``rate_limited=True`` and the caller must not fall through
+        to another model. Other failures keep the normal free-model fallback.
+        """
+        attempts = 1 + self._rate_limit_retries
+        last_error: ModelError | None = None
+        for attempt in range(attempts):
+            try:
+                return await self._complete(request, model_id)
+            except ModelError as exc:
+                last_error = exc
+                if not self._is_rate_limit(exc) or attempt + 1 >= attempts:
+                    break
+                if self._rate_limit_backoff_seconds:
+                    await asyncio.sleep(self._rate_limit_backoff_seconds * (2**attempt))
+        if last_error is None:
+            raise ModelError("OpenRouter request failed without a response", error_code="provider_error")
+        if self._is_rate_limit(last_error):
+            last_error.details = {
+                **last_error.details,
+                "rate_limited": True,
+                "rate_limit_retries": self._rate_limit_retries,
+            }
+        raise last_error
+
+    @staticmethod
+    def _is_rate_limit(exc: ModelError) -> bool:
+        status = exc.details.get("status_code") if isinstance(exc.details, dict) else None
+        return status == 429 or exc.error_code == "provider_rate_limit" and status is None
 
     def _parse_completion(self, response: httpx.Response, model_id: str) -> ModelResponse:
         """Turn a 200 response into ``ModelResponse``; error bodies and empty content raise (fallback-eligible)."""

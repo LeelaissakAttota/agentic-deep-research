@@ -26,6 +26,7 @@ from deep_research.domain.research.research_plan import ResearchPlan
 from deep_research.domain.research.research_state import EvaluationRecord, ResearchState
 from deep_research.domain.research.research_task import ResearchTask
 from deep_research.domain.research_request import ResearchRequest
+from deep_research.errors.base import ModelError
 from deep_research.persistence.contracts import (
     PersistenceError,
     PersistenceNotFoundError,
@@ -281,7 +282,22 @@ class MasterResearchOrchestrator:
             self._supervisor_check(iteration, after_iteration=True)
             self._attach_runtime_report()
             self._persist_checkpoint()
+        except ModelError as exc:
+            if exc.details.get("rate_limited"):
+                self._terminate_for_run_limit(exc, "rate-limited")
+                return None
+            self.research_state.status = "failed"
+            self.research_state.error = f"Model error: {str(exc)[:500]}"
+            self._attach_runtime_report()
+            self._checkpoint_after_runtime_failure()
+            return None
         except RuntimeControlError as exc:
+            if getattr(exc, "rate_limited", False):
+                self._terminate_for_run_limit(exc, "rate-limited")
+                return None
+            if getattr(exc, "budget_exceeded", False):
+                self._terminate_for_run_limit(exc, "budget-exceeded")
+                return None
             control = _run_level_control_error(exc) or exc
             if control.failure_kind is not FailureKind.EMERGENCY_STOP and self.research_state.gathered_evidence:
                 await self._write_partial_report(control)
@@ -484,6 +500,7 @@ class MasterResearchOrchestrator:
     async def _planning_phase(self) -> None:
         assert self._request is not None, "Request must be set before planning"
         self._transition_to("planning")
+        self._trace([{"event": "stage", "stage": "planning", "status": "started"}])
         context = self._build_context()
         outcome = await self._gate_phase("planning")
         try:
@@ -495,8 +512,12 @@ class MasterResearchOrchestrator:
         self._trace([{"event": "plan", "task": str(t.description)[:300], "tool": str(t.assigned_tool or "")} for t in self._plan.tasks])
         self._plans.append(self._plan)
         self.research_state.current_plan_id = self._plan.id
+        if not self.live_mode:
+            self.research_state.metadata["synthetic"] = True
+            self.research_state.metadata["synthetic_reason"] = f"SYNTHETIC — not about {self._request.objective}"
         self.research_state.plan_history.append(self._plan.id)
         self._transition_to("researching")
+        self._trace([{"event": "stage", "stage": "researching", "status": "started"}])
 
     async def _research_phase(self) -> None:
         assert self._plan is not None, "No plan available for research phase"
@@ -505,6 +526,7 @@ class MasterResearchOrchestrator:
         finally:
             # Sibling tasks that already finished are kept even when another task raises.
             self._merge_task_results(self._plan.tasks)
+        self._trace([{"event": "stage", "stage": "researching", "status": "completed"}])
         # Note: We assume that the research phase does not change the plan itself.
 
     def _merge_task_results(self, tasks: List[ResearchTask]) -> None:
@@ -750,6 +772,7 @@ class MasterResearchOrchestrator:
     async def _analysis_phase(self) -> None:
         assert self._plan is not None, "No plan available for analysis phase"
         self._transition_to("analyzing")
+        self._trace([{"event": "stage", "stage": "analyzing", "status": "started"}])
         context = self._build_context()
         outcome = await self._gate_phase("analysis")
         try:
@@ -776,6 +799,7 @@ class MasterResearchOrchestrator:
         assert self._plan is not None, "No plan available for evaluation phase"
         assert self._analysis_result is not None, "No analysis result available for evaluation phase"
         self._transition_to("evaluating")
+        self._trace([{"event": "stage", "stage": "evaluating", "status": "started"}])
         context = self._build_context()
         outcome = await self._gate_phase("evaluation")
         try:
@@ -785,7 +809,10 @@ class MasterResearchOrchestrator:
             raise
         await self._gate_after(outcome, ok=True, output={"decision": evaluation.decision})
         self._trace(
-            [{"event": "verdict", "decision": str(evaluation.decision), "gaps": [str(g)[:200] for g in (evaluation.gaps or [])[:5]]}]
+            [
+                {"event": "stage", "stage": "evaluating", "status": "completed"},
+                {"event": "verdict", "decision": str(evaluation.decision), "gaps": [str(g)[:200] for g in (evaluation.gaps or [])[:5]]},
+            ]
         )
         return evaluation
 
@@ -825,7 +852,8 @@ class MasterResearchOrchestrator:
             self._transition_to("failed")
 
     async def _reporting_phase(self) -> None:
-        assert self._analysis_result is not None, "No analysis result available for reporting phase"
+        assert self._analysis_result is not None, "No analysis result for reporting phase"
+        self._trace([{"event": "stage", "stage": "reporting", "status": "started"}])
         context = self._build_context()
         outcome = await self._gate_phase("reporting")
         try:
@@ -859,6 +887,7 @@ class MasterResearchOrchestrator:
             },
         )
         self.research_state.metadata["report"] = report
+        self._trace([{"event": "stage", "stage": "reporting", "status": "completed"}])
         if self.research_state.error:  # a task failed earlier but the run recovered
             self.research_state.metadata["last_task_error"] = self.research_state.error
             self.research_state.error = None
@@ -955,7 +984,7 @@ class MasterResearchOrchestrator:
     def _trace(self, events: List[Dict[str, Any]]) -> None:
         """Hand real progress events (plan tasks, queries, sources, verdicts) to an optional gate ``trace``."""
 
-        trace = getattr(self.step_gate, "trace", None)
+        trace = getattr(getattr(self, "step_gate", None), "trace", None)
         if callable(trace) and events:
             try:
                 trace(events)
@@ -985,7 +1014,7 @@ class MasterResearchOrchestrator:
         return events
 
     def _is_terminal_state(self) -> bool:
-        return self.research_state.status in ("completed", "failed", "blocked")
+        return self.research_state.status in ("completed", "failed", "blocked", "rate-limited", "budget-exceeded")
 
     def _handle_max_iterations_exceeded(self) -> None:
         if not self._is_terminal_state():
@@ -1125,7 +1154,38 @@ class MasterResearchOrchestrator:
             self.research_state.status_history.append("failed")
         self.research_state.error = f"Persistence failure: {error.message}"
 
+    def _terminate_for_run_limit(self, exc: BaseException, status: str) -> None:
+        """Stop a run for a rate limit or LLM-call-budget exhaustion."""
+        is_rate_limit = status == "rate-limited"
+        self.research_state.status = status
+        if not self.research_state.status_history or self.research_state.status_history[-1] != status:
+            self.research_state.status_history.append(status)
+        self.research_state.error = f"{status}: {str(exc)[:500]}"
+        failure = {
+            "error_code": "rate_limited" if is_rate_limit else "llm_call_budget_exceeded",
+            "failure_kind": "transient" if is_rate_limit else "budget",
+            "operation": "llm",
+            "operation_kind": None,
+            "attempts": 0,
+            "details": {"rate_limited": is_rate_limit},
+        }
+        self.research_state.metadata["runtime_failure"] = failure
+        if self.execution_harness is not None:
+            self.research_state.metadata["runtime"] = self.execution_harness.report().model_dump(mode="json")
+        runtime = self.research_state.metadata.get("runtime")
+        if isinstance(runtime, dict):
+            runtime["failure_count"] = max(1, int(runtime.get("failure_count", 0) or 0))
+            runtime["last_failure"] = failure
+        self._attach_runtime_report()
+        self._checkpoint_after_runtime_failure()
+
     def _terminate_for_runtime_failure(self, error: RuntimeControlError) -> None:
+        if getattr(error, "rate_limited", False):
+            self._terminate_for_run_limit(error, "rate-limited")
+            return
+        if getattr(error, "budget_exceeded", False):
+            self._terminate_for_run_limit(error, "budget-exceeded")
+            return
         self.research_state.status = "failed"
         if not self.research_state.status_history or self.research_state.status_history[-1] != "failed":
             self.research_state.status_history.append("failed")

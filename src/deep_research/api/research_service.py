@@ -34,6 +34,7 @@ from deep_research.core.orchestration.step_gate import GateOutcome, StepGate
 from deep_research.core.orchestration.supervisor import SafetySupervisor, researcher_permissions
 from deep_research.domain.research.research_state import ResearchState
 from deep_research.domain.research_request import ResearchAttachment, ResearchRequest
+from deep_research.errors.base import ModelError
 from deep_research.context.context_builder import ResearchContextBuilder
 from deep_research.memory.factory import LongTermMemory, build_long_term_memory
 from deep_research.models.model_gateway import ModelGateway
@@ -113,6 +114,11 @@ class _RunContext:
     rag_context_error: dict[str, str] | None = None  # advisory RAG failure (type only, never details)
     rag_context_info: dict[str, Any] | None = None  # which retrieval fed the run (labels/counts only)
     token_ledger: TokenLedger = field(default_factory=TokenLedger)  # Step 5: per-agent token counts
+    llm_model: str | None = None
+    llm_pricing: dict[str, str] | None = None
+    llm_guarded: Any | None = None  # concrete-model, price-checked gateway (preflight)
+    llm_gateway: ModelGateway | None = None  # bounded/budget-wrapped gateway used by the run
+    llm_counter: list[int] = field(default_factory=list)  # logical LLM calls this run
 
 
 # Per-run state lives in a ContextVar: concurrent submit() calls run in separate
@@ -509,6 +515,12 @@ class ResearchApplication:
             # this run uses this value, so an execution that loses its context
             # mid-run can never fall back to unscoped access (D1).
             ctx.tenant_id = _current_tenant_id()
+            # Phase 2: resolve and price-check the free model before any work.
+            # A refusal here starts no run and spends no model calls.
+            try:
+                await self._preflight_llm_policy(ctx)
+            except ModelError as exc:
+                return self._rejected_response(submission, exc)
             learning = self.learning
             sources = self.settings.enabled_source_tools() if self.settings.research_mode == "live" else []
             ctx.learning_run = learning.before_run(submission.objective, sources) if learning else None
@@ -578,6 +590,39 @@ class ResearchApplication:
                 if token_usage is not None:
                     report["token_usage"] = token_usage
                 report["synthetic"] = bool(report.get("synthetic", self.settings.research_mode != "live"))
+                # Phase 2: model/call accounting and the offline synthetic label.
+                calls = len(ctx.llm_counter)
+                report["llm_model"] = ctx.llm_model
+                report["llm_model_id"] = ctx.llm_model
+                report["llm_calls"] = calls
+                report["llm_calls_limit"] = self.settings.llm_max_calls_per_run
+                report["llm_budget"] = {
+                    "limit": self.settings.llm_max_calls_per_run,
+                    "calls": calls,
+                    "exhausted": calls >= self.settings.llm_max_calls_per_run,
+                }
+                report["model_selection"] = (
+                    "live_catalog" if (self.settings.llm_model or self.settings.openrouter_model) in ("", "auto") else "configured"
+                )
+                if ctx.llm_pricing is not None:
+                    report["llm_pricing"] = dict(ctx.llm_pricing)
+                if self.settings.research_mode != "live":
+                    label = f"SYNTHETIC — not about {submission.objective.strip()}"
+                    report["synthetic_label"] = label
+                    report["run_metadata"] = {
+                        "synthetic": True,
+                        "research_mode": "offline",
+                        "synthetic_label": label,
+                        "fixture": "demo_synthetic",
+                    }
+                    metadata = report.get("metadata")
+                    if isinstance(metadata, dict):
+                        metadata["synthetic_label"] = label
+                state.metadata["llm_model"] = ctx.llm_model
+                state.metadata["llm_model_id"] = ctx.llm_model
+                state.metadata["llm_calls"] = calls
+                state.metadata["llm_budget"] = report["llm_budget"]
+                state.metadata["model_selection"] = report["model_selection"]
             if isinstance(report, dict):
                 # Opt-in: index the finished report so the next run can reuse it
                 # as advisory prior work. Retrieval never changes this report.
@@ -824,6 +869,118 @@ class ResearchApplication:
             cost_catalog=cost_catalog,
         )
 
+    async def _select_free_model(self, catalog: Any, policy: Any) -> tuple[str, Any]:
+        """Pick a currently-zero-priced ``:free`` model, skipping recently-paid ones."""
+        from deep_research.models.openrouter_catalog import AUTO_MODEL_ID
+
+        configured = (self.settings.llm_model or "").strip() or self.settings.openrouter_model
+        if configured in ("", AUTO_MODEL_ID):
+            candidates = await catalog.ranked("text")
+            if not candidates:
+                raise ModelError("No free OpenRouter models with zero pricing", error_code="no_free_models")
+            last_error: ModelError | None = None
+            for candidate in candidates[:10]:
+                try:
+                    pricing = await policy.assert_zero_price(candidate)
+                    return candidate, pricing
+                except ModelError as exc:
+                    last_error = exc
+            raise last_error or ModelError("No free OpenRouter models with zero pricing", error_code="no_free_models")
+        pricing = await policy.assert_zero_price(configured)
+        return configured, pricing
+
+    async def _preflight_llm_policy(self, ctx: _RunContext) -> None:
+        """Resolve the free model and verify 0/0 pricing before any run work.
+
+        Fail-closed: a missing policy, a non-``:free`` id, a model absent from
+        the live catalogue or any non-zero price raises ``ModelError`` and the
+        caller returns a rejected response without starting the run.
+        """
+        if not self.agentic or self.settings.research_mode != "live":
+            return
+        settings = self.settings
+        if settings.openrouter_api_key is None:
+            return
+        from deep_research.core.free_model_guard import FreeModelGuard, ModelCapability
+        from deep_research.core.provider_wiring import _shared_catalog
+        from deep_research.models.guarded_gateway import GuardedModelGateway
+        from deep_research.models.openrouter_pricing import OpenRouterPricingPolicy
+        from deep_research.models.providers.openrouter_gateway import OpenRouterModelGateway
+
+        policy = OpenRouterPricingPolicy(
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
+            timeout=15.0,
+            cache_ttl_seconds=300.0,
+        )
+        try:
+            catalog = _shared_catalog(settings, metrics=self.metrics)
+            # Force the live catalogue: a cached zero price must not let a
+            # changed/non-zero price through (fail closed).
+            await policy.pricing(force=True)
+            model_id, pricing = await self._select_free_model(catalog, policy)
+            raw_gateway = OpenRouterModelGateway(
+                api_key=settings.openrouter_api_key,
+                model=model_id,
+                base_url=settings.openrouter_base_url,
+                catalog=catalog,
+                pricing_policy=policy,
+                kind="text",
+            )
+            ctx.llm_guarded = GuardedModelGateway(
+                raw_gateway,
+                model_id=model_id,
+                provider="openrouter",
+                capability=ModelCapability.TEXT_GENERATION,
+                guard=FreeModelGuard(pricing_policy=policy),
+                metrics=self.metrics,
+            )
+            ctx.llm_model = model_id
+            ctx.llm_pricing = {"prompt": pricing.prompt or "0", "completion": pricing.completion or "0"}
+        except Exception:
+            await policy.aclose()
+            raise
+
+    @staticmethod
+    def _rejected_response(submission: ResearchSubmission, exc: BaseException) -> ResearchRunResponse:
+        """A refused run: terminal failure, no report, no model calls."""
+        return ResearchRunResponse(
+            session_id=uuid4(),
+            request_id=uuid4(),
+            status="failed",
+            error=f"{type(exc).__name__}: {str(exc)[:500]}",
+            report={"error_code": getattr(exc, "error_code", None)},
+        )
+
+    def _wrap_run_gateway(self, inner: ModelGateway) -> ModelGateway:
+        """Add the per-run limiter, metering and LLM call budget to a run gateway."""
+        ctx = _current_run()
+        limiter = ctx.limiter if ctx.limiter is not None else self._model_limiter
+        if limiter is None:
+            limiter = self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
+        from deep_research.models.call_budget import CallBudgetModelGateway
+        from deep_research.models.metered_gateway import MeteredModelGateway
+        from deep_research.models.parallel import BoundedModelGateway
+
+        # The budget is the innermost layer: callers still see the bounded
+        # (and, with a harness, metered) gateway type while every provider call
+        # is charged against the per-run LLM cap.
+        budgeted: ModelGateway = CallBudgetModelGateway(
+            inner,
+            max_calls=self.settings.llm_max_calls_per_run,
+            counter=ctx.llm_counter,
+        )
+        bounded: ModelGateway = BoundedModelGateway(budgeted, limiter=limiter)
+        if ctx.harness is not None:
+            bounded = MeteredModelGateway(
+                bounded,
+                lambda tokens: self._record_run_tokens(ctx, tokens),
+                record_usage=lambda model_id, usage: ctx.token_ledger.record(current_operation(), model_id, usage),
+            )
+        ctx.llm_gateway = bounded
+        ctx.gateways.append(bounded)
+        return bounded
+
     def _build_orchestrator(self) -> MasterResearchOrchestrator:
         ctx = _current_run()
         limits = self.settings.runtime_limits()
@@ -876,6 +1033,7 @@ class ResearchApplication:
                 style=self.settings.agent_plan_style,
                 preamble=preamble,
                 budget_hook=charge_model_call,
+                refine_queries=self.settings.research_mode == "live",
             )
             evaluation_agent = LlmEvaluationAgent(
                 gateway,
@@ -1102,10 +1260,19 @@ class ResearchApplication:
     def _bounded_gateway(self, capability: Any) -> ModelGateway | None:
         """Build a provider gateway bounded by this run's shared model-call limiter (P2-05)."""
         from deep_research.core.provider_wiring import build_provider_gateway
+        from deep_research.core.free_model_guard import ModelCapability
+        from deep_research.models.call_budget import CallBudgetModelGateway
         from deep_research.models.metered_gateway import MeteredModelGateway
         from deep_research.models.parallel import BoundedModelGateway
 
         ctx = _current_run()
+        if capability == ModelCapability.TEXT_GENERATION:
+            # Reuse the preflighted, price-checked gateway so planning/evaluation/
+            # research/report all share one budget and one concrete model.
+            if ctx.llm_gateway is not None:
+                return ctx.llm_gateway
+            if ctx.llm_guarded is not None:
+                return self._wrap_run_gateway(ctx.llm_guarded)
         gateway = build_provider_gateway(self.settings, capability=capability, metrics=self.metrics)
         if gateway is None:
             return None
@@ -1113,14 +1280,27 @@ class ResearchApplication:
         if limiter is None:
             # Direct builder call (control re-run path): create a lazily shared limiter.
             limiter = self._model_limiter = asyncio.Semaphore(self.settings.agent_max_parallel_model_calls)
-        ctx.gateways.extend(self._collect_closables(gateway))
-        bounded: ModelGateway = BoundedModelGateway(gateway, limiter=limiter)
+        inner: ModelGateway = gateway
+        if capability == ModelCapability.TEXT_GENERATION:
+            # Charge inside the limiter/meter so callers keep the established
+            # bounded/metered gateway contract while the cap still applies.
+            inner = CallBudgetModelGateway(
+                inner,
+                max_calls=self.settings.llm_max_calls_per_run,
+                counter=ctx.llm_counter,
+            )
+        bounded: ModelGateway = BoundedModelGateway(inner, limiter=limiter)
         if ctx.harness is not None:
             bounded = MeteredModelGateway(
                 bounded,
                 lambda tokens: self._record_run_tokens(ctx, tokens),
                 record_usage=lambda model_id, usage: ctx.token_ledger.record(current_operation(), model_id, usage),
             )
+        if capability == ModelCapability.TEXT_GENERATION:
+            ctx.llm_gateway = bounded
+            ctx.gateways.append(bounded)
+        else:
+            ctx.gateways.extend(self._collect_closables(gateway))
         return bounded
 
     def _price_catalog(self) -> Any:

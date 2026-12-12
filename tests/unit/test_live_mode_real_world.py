@@ -105,7 +105,7 @@ def test_catalog_errors_are_model_errors() -> None:
 
 def test_gateway_falls_back_on_404_and_429() -> None:
     rec = Recorder({"big/text:free": 404, "small/text:free": 429})
-    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec))
+    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec), rate_limit_retries=0)
     resp = run(gw.generate(ModelRequest(prompt="hi", parameters={})))
     assert resp.model_id == "vis/a:free"
     assert rec.chat_models[:2] == ["big/text:free", "small/text:free"]
@@ -122,7 +122,7 @@ def test_gateway_pinned_model_then_fallback() -> None:
 
 def test_gateway_vision_requests_use_only_vision_models() -> None:
     rec = Recorder({"vis/a:free": 429})
-    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec), kind="vision")
+    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec), kind="vision", rate_limit_retries=0)
     resp = run(gw.generate(ModelRequest(prompt="describe", image_data="data:image/png;base64,AAAA", parameters={})))
     assert rec.chat_models == ["vis/a:free", "safety/content-safety:free"]
     assert resp.model_id == "safety/content-safety:free"
@@ -139,10 +139,18 @@ def test_gateway_auth_error_does_not_fallback() -> None:
 
 def test_gateway_gives_up_after_max_attempts() -> None:
     rec = Recorder({m["id"]: 429 for m in MODELS["data"] if isinstance(m, dict)})
-    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec), max_attempts=2)
+    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec), max_attempts=2, rate_limit_retries=0)
     with pytest.raises(ModelError):
         run(gw.generate(ModelRequest(prompt="hi", parameters={})))
     assert len(rec.chat_models) == 2
+
+
+def test_gateway_retries_429_twice_then_falls_back() -> None:
+    rec = Recorder({"big/text:free": 429, "small/text:free": "ok"})
+    gw = OpenRouterModelGateway(api_key=SecretStr("k"), http_client=client(rec), rate_limit_retries=2, rate_limit_backoff_seconds=0)
+    resp = run(gw.generate(ModelRequest(prompt="hi", parameters={})))
+    assert resp.model_id == "small/text:free"
+    assert rec.chat_models.count("big/text:free") == 3  # initial + 2 retries with backoff
 
 
 def test_should_fallback_classification() -> None:
