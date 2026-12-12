@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from collections.abc import Sequence
 from typing import Any, Mapping
+from urllib.parse import urlsplit, urlunsplit
 
 from deep_research.dashboard.core import NOT_RECORDED, STAGES, fmt_duration, local_time, report_of
 
@@ -35,6 +36,42 @@ _ASSIGNMENT_RE = re.compile(
 _TIMEOUT_RE = re.compile(r"(?i)\btimeout\b|timed out")
 _COUNT_KEYS = ("passed", "skipped", "failed")
 _VERDICT_KEYS = ("verified", "unverified")
+
+#: Command that regenerates the dashboard's test-count file from a JUnit XML report.
+TEST_COUNTS_COMMAND = "python scripts/write_test_counts.py --junitxml dashboard_runs/junit.xml --output dashboard_runs/test_counts.json"
+
+
+def trace_notice(store_enabled: bool, span_count: int) -> str:
+    """Copy for the Trace panel when there is nothing to draw (the tab stays enabled)."""
+    if span_count:
+        return ""
+    if not store_enabled:
+        return (
+            "No trace for this run. The trace store is not enabled for this deployment, so no spans were "
+            "recorded. Set TRACE_STORE=postgres (or jsonl) in the scale settings to start recording them."
+        )
+    return "No trace for this run — no spans were recorded (it ran before tracing was enabled, or in another process)."
+
+
+def mask_share_url(url: str) -> str:
+    """Mask a share token, keeping only the origin and the path shape.
+
+    Share links are read-only URLs whose last path segment (or a token-like query value) is a
+    bearer secret. Any rendered share URL must go through this helper so a full token never
+    reaches the page.
+    """
+    parts = urlsplit(url)
+    path = parts.path.rstrip("/")
+    head, _, segment = path.rpartition("/")
+    masked_path = f"{head}/{('•' * 12) if segment else ''}"
+    queries: list[str] = []
+    for part in parts.query.split("&"):
+        if not part:
+            continue
+        key, _, value = part.partition("=")
+        secret = key.lower().endswith(("token", "key", "secret", "sig", "session"))
+        queries.append(f"{key}={'•' * 12}" if secret and value else part)
+    return urlunsplit((parts.scheme, parts.netloc, masked_path, "&".join(queries), ""))
 
 
 def display_text(value: Any, *, limit: int = 400) -> str:
@@ -884,6 +921,12 @@ def _flag(name: str, value: bool | None, *, detail: str) -> dict[str, str]:
 def _legacy_row(policy: str | None) -> dict[str, str]:
     if policy in {"allowed", "refused"}:
         return {"name": "Legacy control token", "value": policy, "detail": "Read from settings. The token value is not shown."}
+    if policy == "off":
+        return {
+            "name": "Legacy control token",
+            "value": "off",
+            "detail": "No control token is configured, so the legacy token is disabled.",
+        }
     return {
         "name": "Legacy control token",
         "value": NOT_AVAILABLE,
@@ -896,8 +939,11 @@ def _legacy_row(policy: str | None) -> dict[str, str]:
 
 
 def read_system_health() -> dict[str, Any]:
-    """Read tenant mode and the restricted-role guard. Never returns a token or database URL."""
+    """Read tenant mode, the restricted-role guard and the legacy-token policy.
 
+    The legacy token is reported as ``allowed``/``refused``/``off`` only; its value is
+    never read into the result, logged or rendered.
+    """
     tenant: bool | None
     try:
         from deep_research.security.api_tokens import TokenRegistry
@@ -912,7 +958,18 @@ def read_system_health() -> dict[str, Any]:
         restricted = bool(ScaleSettings().db_require_restricted_role)
     except Exception:
         restricted = None
-    return system_health_view(tenant_mode=tenant, restricted_role_guard=restricted, legacy_control_token=None)
+    legacy: str | None
+    try:
+        from deep_research.security.api_tokens import TokenRegistry, legacy_token_permitted
+
+        registry = TokenRegistry.from_env()
+        if not registry.configured:
+            legacy = "off"
+        else:
+            legacy = "allowed" if legacy_token_permitted(registry) else "refused"
+    except Exception:
+        legacy = None
+    return system_health_view(tenant_mode=tenant, restricted_role_guard=restricted, legacy_control_token=legacy)
 
 
 def default_test_counts_path(root: Path) -> Path:
@@ -1206,7 +1263,15 @@ def _health_html(health: Mapping[str, Any]) -> str:
 
 def _counts_html(counts: Mapping[str, Any]) -> str:
     if not counts.get("available"):
-        return _na("Test counts", str(counts.get("reason") or "no generated test-count file"))
+        reason = str(counts.get("reason") or "no generated test-count file")
+        body = (
+            "<div class='note'><b>Run pytest to populate</b></div>"
+            "<div class='muted'>Counts come from a generated JUnit summary and are never hardcoded. "
+            f"Right now there is no usable count file ({html.escape(reason)}).</div>"
+            "<div class='ph' style='margin-top:8px'>Command</div>"
+            f"<div class='muted' style='word-break:break-all'>{html.escape(TEST_COUNTS_COMMAND)}</div>"
+        )
+        return _panel("Test counts", body)
     rows = [(key, str(counts.get(key))) for key in _COUNT_KEYS]
     generated = str(counts.get("generated_at") or "")
     body = _kv(rows)

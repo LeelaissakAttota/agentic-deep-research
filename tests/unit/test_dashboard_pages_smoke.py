@@ -10,6 +10,7 @@ PAGES = [
     "dashboard",
     "new",
     "researches",
+    "reports",
     "knowledge",
     "sources",
     "tools",

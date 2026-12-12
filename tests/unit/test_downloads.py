@@ -98,6 +98,9 @@ def test_report_page_has_html_and_builds_one_format(tmp_path: Path, monkeypatch:
             "result": {"report": REPORT},
         },
     )
-    fmt = next(s for s in at.selectbox if s.label == "Format")
-    assert "html" in fmt.options or "HTML" in fmt.options
-    assert len(at.get("download_button")) <= 2  # one export button (+ Share tab HTML), not five
+    # G5: one button per format instead of a Format dropdown that reruns the page
+    labels = [button.proto.label for button in at.get("download_button")]
+    assert not any(select.label == "Format" for select in at.selectbox)
+    assert any(label.endswith("HTML") for label in labels), labels
+    assert len(labels) <= 6
+    assert all(label.startswith("⤓") for label in labels), labels
