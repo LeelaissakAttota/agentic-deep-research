@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import html
+import json
+import logging
 import os
 import time
 from datetime import datetime, timedelta
@@ -30,9 +32,12 @@ from deep_research.dashboard.benchmarks import SUITE_LABELS, BenchmarkRow, load_
 from deep_research.dashboard.trust import (
     default_test_counts_path,
     load_test_counts,
+    mask_share_url,
+    publication_gate_panel,
     read_system_health,
     render_system_html,
     render_trust_html,
+    trace_notice,
     trust_bundle,
 )
 from deep_research.dashboard.core import (
@@ -177,6 +182,7 @@ NAV = [
     ("dashboard", "Dashboard", "▦"),
     ("new", "New Research", "＋"),
     ("researches", "My Researches", "☰"),
+    ("reports", "Reports", "📄"),
     ("knowledge", "Knowledge Base", "◈"),
     ("sources", "Sources", "⌘"),
     ("tools", "Tools & Integration", "⚙"),
@@ -431,6 +437,7 @@ st.markdown(
 #: Streamlit re-executes this whole script on every interaction, so this is recomputed each rerun.
 DEMO = demo_mode_enabled(prefs)
 DEMO_LOCK_HELP = "Locked in Interview / Demo Mode — switch it off in Settings → General"
+logger = logging.getLogger("deep_research.dashboard")
 
 
 def effective_mode() -> str:
@@ -1003,11 +1010,11 @@ def _preselect_dialog() -> None:
             chosen.append(tool_id)
     st.caption("Step-by-step approval is unchanged: you still approve every stage in the live-run view.")
     confirm_col, cancel_col = st.columns([1, 1])
-    if confirm_col.button("Confirm selection", type="primary", use_container_width=True):
+    if confirm_col.button("Confirm selection", type="primary", width="stretch"):
         st.session_state.preselect_tools = chosen
         st.session_state.open_preselect_dialog = False
         st.rerun()
-    if cancel_col.button("Cancel", use_container_width=True):
+    if cancel_col.button("Cancel", width="stretch"):
         st.session_state.open_preselect_dialog = False
         st.rerun()
 
@@ -1052,7 +1059,7 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
             _preselect_dialog()
         st.markdown(f"<div class='muted'>{e(_APPROVAL_HELP[choice])}</div>", unsafe_allow_html=True)
         step = choice.startswith("🟡")
-        start = st.button("Start Research  →", type="primary", use_container_width=True)
+        start = st.button("Start Research  →", type="primary", width="stretch")
         if start:
             if not str(q).strip():
                 st.error("Please type a research question.")
@@ -1080,7 +1087,7 @@ def page_new() -> None:  # noqa: C901 - single form with mutually exclusive appr
     with right:
         st.markdown("<div class='ph' style='margin-top:4px'>Example Research Ideas</div>", unsafe_allow_html=True)
         for i, (ic, t, s, full) in enumerate(EXAMPLES):
-            st.button(f"{ic}  {t}", key=f"ex{i}", help=s, use_container_width=True, on_click=_use_example, args=(full,))
+            st.button(f"{ic}  {t}", key=f"ex{i}", help=s, width="stretch", on_click=_use_example, args=(full,))
         active = [r for r in runs_cache if r.get("status") not in TERMINAL]
         rows = "".join(run_row(r) for r in active[:3]) or "<div class='muted'>No run in progress.</div>"
         st.markdown(
@@ -1140,12 +1147,12 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                     "Approve",
                     key=f"ap{r.step_id}",
                     type="primary",
-                    use_container_width=True,
+                    width="stretch",
                     disabled=DEMO,
                     help=DEMO_LOCK_HELP if DEMO else None,
                 ):
                     act(lambda: client().decide(run_id, r.step_id, "approve", note))
-                if y.button("Reject", key=f"rj{r.step_id}", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+                if y.button("Reject", key=f"rj{r.step_id}", width="stretch", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                     act(lambda: client().decide(run_id, r.step_id, "reject", note))
             else:
                 x, y = b.columns([3, 2], vertical_alignment="center")
@@ -1157,7 +1164,7 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
                 if r.retryable and y.button(
                     "↻ Retry",
                     key=f"rt{r.step_id}",
-                    use_container_width=True,
+                    width="stretch",
                     disabled=DEMO,
                     help=DEMO_LOCK_HELP if DEMO else "Re-run this research step (adds a new step; the original is kept).",
                 ):
@@ -1166,11 +1173,11 @@ def live_view(run_id: str) -> None:  # noqa: C901 - one screen of layout
         if status not in TERMINAL:
             st.write("")
             p1, p2, p3 = st.columns(3)
-            if p1.button("⏸ Pause", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+            if p1.button("⏸ Pause", width="stretch", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                 act(lambda: client().lifecycle(run_id, "pause"))
-            if p2.button("▶ Resume", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+            if p2.button("▶ Resume", width="stretch", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                 act(lambda: client().lifecycle(run_id, "resume"))
-            if p3.button("■ Stop", use_container_width=True, disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
+            if p3.button("■ Stop", width="stretch", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
                 act(lambda: client().lifecycle(run_id, "stop"))
         if run.get("error"):
             safe_error(run["error"], clip=300)
@@ -1350,7 +1357,7 @@ def _render_chart(chart: dict[str, Any]) -> None:
                     color=color,
                 )
             )
-        st.altair_chart(spec.properties(height=height), use_container_width=True)
+        st.altair_chart(spec.properties(height=height), width="stretch")
     except Exception:  # optional charting dependency unavailable: keep the plain bar chart
         st.bar_chart(frame, x="label", y="value", horizontal=True, color="#c2593a", height=height)
     if chart.get("explanation"):
@@ -1540,15 +1547,11 @@ def report_trace(run_id: str) -> None:
     """Per-run span waterfall from the local span store (names, durations, attributes, errors)."""
     from deep_research.scale.spanstore import load_spans, open_store, waterfall
 
-    if open_store() is None:
-        st.caption(
-            "Trace timeline is off. Set TRACE_STORE=postgres (or jsonl) in the scale settings and install the "
-            "tracing extra; spans of new runs then appear here. See docs/SCALE.md."
-        )
-        return
-    rows = waterfall(load_spans(run_id))
-    if not rows:
-        st.caption("No spans recorded for this run (it ran before the span store was enabled, or in another process).")
+    store_enabled = open_store() is not None
+    rows = waterfall(load_spans(run_id)) if store_enabled else []
+    message = trace_notice(store_enabled, len(rows))
+    if message:
+        st.info(message)
         return
     total = max(r["start_ms"] + r["duration_ms"] for r in rows)
     errors = sum(1 for r in rows if r["error"])
@@ -1710,52 +1713,218 @@ def report_share(run_id: str, report: dict[str, Any]) -> None:
         a, b = st.columns([4, 1])
         status = str(sh.get("status") or ("active" if sh["active"] else "revoked"))
         expiry = f" · expires {local_time(sh['expires_at'])}" if sh.get("expires_at") else " · never expires"
+        link = sh.get("url")
+        link_html = f"<br><span class='muted'>Link (masked): {e(mask_share_url(str(link)))}</span>" if link else ""
         a.markdown(
             f"<span class='badge {'b-ok' if sh['active'] else 'b-off'}'>{e(status)}</span> "
-            f"{e(sh['id'])} · created {e(local_time(sh['created_at']))}{e(expiry)}",
+            f"{e(sh['id'])} · created {e(local_time(sh['created_at']))}{e(expiry)}{link_html}",
             unsafe_allow_html=True,
         )
         if sh["active"] and b.button("Revoke", key=f"revoke_{sh['id']}", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
             act(lambda sid=sh["id"]: client().revoke_share(sid))
 
 
-def export_buttons(report: dict[str, Any], run_id: str) -> None:
-    """One download at a time: only the chosen format is rendered (PDF / Word / Slides / JSON / Markdown / HTML)."""
+#: Display labels for the export formats, in download-grid order.
+_EXPORT_LABELS = {"pdf": "PDF", "docx": "Word", "pptx": "Slides", "json": "JSON", "md": "Markdown", "html": "HTML"}
+_EXPORT_ORDER = ("pdf", "docx", "pptx", "json", "md", "html")
 
-    from deep_research.export import FORMATS, ExportUnavailable, export_filename, export_report
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def _export_bytes(report_json: str, fmt: str) -> bytes:
+    """Render one report format once per (report content, format), then serve the cache.
+
+    The key is the whole serialized report, so a changed report can never reuse stale bytes.
+    """
+    from deep_research.export import export_report
+
+    return export_report(json.loads(report_json), fmt)
+
+
+def _preview_base() -> str:
+    """Base URL of a server that actually serves ``dashboard_runs/``; empty when nothing is configured.
+
+    There is deliberately no default port: a preview link is only rendered when an operator configures
+    ``DEEP_RESEARCH_PREVIEW_BASE``, so the dashboard never points at a port where nothing listens.
+    """
+    return (os.environ.get("DEEP_RESEARCH_PREVIEW_BASE") or "").rstrip("/")
+
+
+def _write_preview_file(report: dict[str, Any], run_id: str) -> None:
+    """Write the self-contained HTML where a configured preview server can serve it."""
+    from deep_research.export import export_report
+
+    preview_dir = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
+    target = preview_dir / "preview" / f"{run_id}.html"
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(export_report(report, "html"))
+    except Exception:  # preview is additive; the download still works
+        logger.debug("Could not write HTML preview for %s", run_id, exc_info=True)
+
+
+def export_buttons(report: dict[str, Any], run_id: str) -> None:
+    """One download button per format; clicking a button never reruns the page.
+
+    Bytes are cached by (report content, format), so a format is rendered once and every later
+    download — here or on the Reports page — is a cache hit. Switching formats neither reloads
+    nor re-renders the report, and the report body/trust panels stay untouched.
+    """
+    from deep_research.export import ExportUnavailable, FORMATS, export_filename
 
     st.markdown("<div class='ph' style='margin-top:10px'>Export report</div>", unsafe_allow_html=True)
-    labels = {"pdf": "PDF", "docx": "Word", "pptx": "Slides", "json": "JSON", "md": "Markdown", "html": "HTML"}
-    a, b = st.columns([2, 1], vertical_alignment="bottom")
-    fmt = a.selectbox("Format", list(labels), format_func=labels.__getitem__, key=f"exp_fmt_{run_id}")
-    preview_dir = Path(os.environ.get("DEEP_RESEARCH_DASHBOARD_DIR") or Path.cwd() / "dashboard_runs")
-    preview_path = preview_dir / "preview" / f"{run_id}.html"
-    base = os.environ.get("DEEP_RESEARCH_PREVIEW_BASE", "http://127.0.0.1:8765").rstrip("/")
-    try:
-        preview_path.parent.mkdir(parents=True, exist_ok=True)
-        preview_path.write_bytes(export_report(report, "html"))
+    st.caption(
+        "One button per format. Each format is generated once and cached by run + format; "
+        "clicking a download does not reload or re-render this report."
+    )
+    report_json = json.dumps(report, default=str, sort_keys=True)
+    cols = st.columns(3)
+    for index, fmt in enumerate(_EXPORT_ORDER):
+        col = cols[index % 3]
+        label = f"⤓ {_EXPORT_LABELS[fmt]}"
+        try:
+            data = _export_bytes(report_json, fmt)
+        except ExportUnavailable as exc:
+            col.button(label, disabled=True, help=str(exc), key=f"x_{run_id}_{fmt}", width="stretch")
+        except Exception:
+            logger.exception("Export failed for format %s (run %s)", fmt, run_id)
+            col.button(
+                label,
+                disabled=True,
+                help="This format could not be generated for this report.",
+                key=f"x_{run_id}_{fmt}",
+                width="stretch",
+            )
+        else:
+            col.download_button(
+                label,
+                data,
+                file_name=export_filename(report, fmt, run_id),
+                mime=FORMATS[fmt][0],
+                key=f"dl_{run_id}_{fmt}",
+                on_click="ignore",
+                width="stretch",
+            )
+    with st.expander("HTML preview (rendered in-page)"):
+        try:
+            html_bytes = _export_bytes(report_json, "html")
+        except Exception:
+            st.caption("HTML is not available for this report.")
+        else:
+            html_text = html_bytes.decode("utf-8", errors="replace")
+            if hasattr(st, "iframe"):
+                st.iframe(html_text, height=520)
+            else:  # older Streamlit
+                st.components.v1.html(html_text, height=520, scrolling=True)
+    preview_base = _preview_base()
+    if preview_base:
+        _write_preview_file(report, run_id)
         st.markdown(
-            f"<a class='btn g' target='_blank' href='{base}/dashboard_runs/preview/{run_id}.html'>Open in browser (HTML preview) ↗</a>",
+            f"<a class='btn g' target='_blank' href='{preview_base}/dashboard_runs/preview/{quote(run_id, safe='')}.html'>"
+            "Open in browser (HTML preview) ↗</a>",
             unsafe_allow_html=True,
         )
-    except Exception:  # noqa: BLE001 - preview is additive; download still works
-        pass
-    try:
-        data = export_report(report, fmt)
-    except ExportUnavailable as exc:
-        b.button("⤓ Download", disabled=True, help=str(exc), key=f"x_{fmt}", use_container_width=True)
     else:
-        b.download_button(
-            "⤓ Download",
-            data,
-            file_name=export_filename(report, fmt, run_id),
-            mime=FORMATS[fmt][0],
-            key=f"dl_{fmt}",
-            use_container_width=True,
+        st.caption(
+            "No preview server is configured, so there is no browser link. Set DEEP_RESEARCH_PREVIEW_BASE "
+            "to a URL that serves dashboard_runs/ to enable one; otherwise use the in-page preview or download."
         )
 
 
 # ----- My Researches ---------------------------------------------------------------------------------
+def page_reports() -> None:
+    """Past completed runs, newest first, with one download button per format.
+
+    Runs come from the control API (tenant-scoped, so RLS applies) and fall back to the dashboard's
+    own store when the API is offline. Share links are never listed with their tokens.
+    """
+    head("Reports", "Past completed runs, newest first, with downloads for PDF, Word, Slides, HTML, Markdown and JSON.")
+    runs = [r for r in runs_cache if str(r.get("status", "")) in TERMINAL and report_of(r)]
+    runs.sort(key=lambda r: str(r.get("finished_at") or r.get("created_at") or ""), reverse=True)
+    if not runs:
+        st.info("No completed reports yet. Finish a research run and it will appear here.")
+        return
+    st.caption(
+        f"{len(runs)} completed report{'s' if len(runs) != 1 else ''} · listed through the control API with your "
+        "tenant token (RLS-scoped); the local dashboard store is only used when the API is offline. "
+        "Share tokens are masked and never displayed here."
+    )
+    labels = [
+        f"{shorten(title_of(r), 60)} · {local_time(r.get('finished_at') or r.get('created_at'))} · {str(r.get('run_id'))[:8]}" for r in runs
+    ]
+    picked = st.selectbox(
+        "Report",
+        list(range(len(runs))),
+        format_func=lambda i: labels[i],
+        label_visibility="collapsed",
+        key="reports_pick",
+    )
+    run = runs[picked]
+    report = report_of(run) or {}
+    status, css = _evidence_label(run)
+    a, b = st.columns([3, 1], vertical_alignment="center")
+    with a:
+        objective = str((run.get("params") or {}).get("objective") or "")
+        st.markdown(f"<div class='tt'>{e(title_of(run))}</div><div class='muted'>{e(objective)}</div>", unsafe_allow_html=True)
+    with b:
+        st.markdown(
+            f"<span class='badge {css}'>{status}</span> <span class='muted'>run {e(str(run.get('run_id')))}</span>",
+            unsafe_allow_html=True,
+        )
+    st.caption(f"Finished {e(local_time(run.get('finished_at') or run.get('created_at')))} · {len(citations(report))} citations")
+    st.markdown("<div class='ph'>Download this report</div>", unsafe_allow_html=True)
+    report_json = json.dumps(report, default=str, sort_keys=True)
+    cols = st.columns(3)
+    for index, fmt in enumerate(_EXPORT_ORDER):
+        col = cols[index % 3]
+        try:
+            data = _export_bytes(report_json, fmt)
+        except Exception as exc:
+            col.button(
+                f"⤓ {_EXPORT_LABELS[fmt]}",
+                disabled=True,
+                help=str(exc),
+                key=f"rep_x_{run.get('run_id')}_{fmt}",
+                width="stretch",
+            )
+        else:
+            from deep_research.export import FORMATS, export_filename
+
+            col.download_button(
+                f"⤓ {_EXPORT_LABELS[fmt]}",
+                data,
+                file_name=export_filename(report, fmt, str(run.get("run_id"))),
+                mime=FORMATS[fmt][0],
+                key=f"rep_dl_{run.get('run_id')}_{fmt}",
+                on_click="ignore",
+                width="stretch",
+            )
+    st.divider()
+    st.markdown("<div class='ph'>All reports</div>", unsafe_allow_html=True)
+    rows = []
+    for r in runs[:100]:
+        label, badge_cls = _evidence_label(r)
+        rows.append(
+            f"<div class='row'><div class='sq c1'>📝</div><div class='tx'>"
+            f"<div class='tt'>{e(title_of(r))}</div>"
+            f"<div class='ts'>{e(local_time(r.get('finished_at') or r.get('created_at')))} · "
+            f"run {e(str(r.get('run_id'))[:8])} · {e(str(r.get('status')))}</div></div>"
+            f"<span class='badge {badge_cls}'>{label}</span>"
+            f"<a class='btn' target='_self' href='{link('researches', run=str(r.get('run_id')), view='report')}'>Open</a></div>"
+        )
+    st.markdown("<div class='panel'>" + "".join(rows) + "</div>", unsafe_allow_html=True)
+
+
+def _evidence_label(run: dict[str, Any]) -> tuple[str, str]:
+    """(badge text, css class) for a run's evidence status, from the recorded publication gate."""
+    gate = publication_gate_panel(run)
+    result = str(gate.get("result") or "")
+    if result == "passed":
+        return "Verified", "b-ok"
+    if result == "blocked":
+        return "Blocked", "b-bad"
+    return "Not verified", "b-wait"
+
+
 def page_researches() -> None:
     head("My Researches", "Every research run, live from the control API and saved to dashboard_runs/.")
     a, b = st.columns([3, 1])
@@ -2272,7 +2441,7 @@ def page_audit() -> None:
         part, pg, pages = paginate(rows, int(pg), int(size))
         st.caption(f"{len(rows)} of {len(events)} events · page {pg}/{pages} · times in your display time zone (Settings → General)")
         if part:
-            st.dataframe(part, use_container_width=True, hide_index=True)
+            st.dataframe(part, width="stretch", hide_index=True)
         else:
             st.markdown("<div class='muted'>No audit events match these filters.</div>", unsafe_allow_html=True)
     with t_appr:
@@ -2290,7 +2459,7 @@ def page_audit() -> None:
         apart, apg, apages = paginate(arows, int(apg), int(size))
         st.caption(f"{len(arows)} step decisions · page {apg}/{apages} · auto = low-risk auto-approval, manual = a person")
         if apart:
-            st.dataframe(apart, use_container_width=True, hide_index=True)
+            st.dataframe(apart, width="stretch", hide_index=True)
         else:
             st.markdown("<div class='muted'>No step decisions recorded yet.</div>", unsafe_allow_html=True)
 
@@ -2321,7 +2490,7 @@ def _artifact_viewer(item: dict[str, Any]) -> None:
         file_name=key.rsplit("/", 1)[-1],
         mime=ARTIFACT_MIME.get(ext, "application/octet-stream"),
         key=f"art_dl_{key}",
-        use_container_width=True,
+        width="stretch",
     )
     if want_view:
         text = sanitize_text(decode_preview(data), demo_mode=DEMO)
@@ -2375,7 +2544,7 @@ def page_artifacts() -> None:
                 unsafe_allow_html=True,
             )
         else:
-            st.dataframe([{k: v for k, v in r.items() if k != "Key"} for r in rows], use_container_width=True, hide_index=True)
+            st.dataframe([{k: v for k, v in r.items() if k != "Key"} for r in rows], width="stretch", hide_index=True)
             labels = [f"{r['File']} · run {r['Run']} · {r['Size']}" for r in rows]
             pick = st.selectbox("Artifact", range(len(rows)), format_func=lambda i: labels[i], key="art_pick")
             _artifact_viewer(shown[int(pick)])
@@ -2436,11 +2605,21 @@ def _schedule_form() -> None:
     st.markdown("<div class='ph'>New schedule</div>", unsafe_allow_html=True)
     a, b = st.columns([1, 2])
     name = a.text_input("Name", key="sched_name", max_chars=SCHEDULE_NAME_MAX, placeholder="Morning gold market news", disabled=DEMO)
-    query = b.text_area("Research question", key="sched_query", max_chars=SCHEDULE_QUERY_MAX, height=90, disabled=DEMO,
-                        placeholder="What changed in the gold market in the last 24 hours?")
+    query = b.text_area(
+        "Research question",
+        key="sched_query",
+        max_chars=SCHEDULE_QUERY_MAX,
+        height=90,
+        disabled=DEMO,
+        placeholder="What changed in the gold market in the last 24 hours?",
+    )
     c1, c2, c3, c4, c5 = st.columns([1.2, 1, 1, 1, 1.6])
     freq = c1.selectbox("Frequency", SCHEDULE_FREQUENCIES, index=1, key="sched_freq", format_func=str.capitalize, disabled=DEMO)
-    weekday = c2.selectbox("Weekday", range(7), key="sched_wd", format_func=lambda i: SCHEDULE_WEEKDAYS[i], disabled=DEMO) if freq == "weekly" else None
+    weekday = (
+        c2.selectbox("Weekday", range(7), key="sched_wd", format_func=lambda i: SCHEDULE_WEEKDAYS[i], disabled=DEMO)
+        if freq == "weekly"
+        else None
+    )
     hour = c3.number_input("Hour (0-23)", 0, 23, 8, key="sched_hour", disabled=DEMO) if freq != "hourly" else None
     minute = c4.number_input("Minute (0-59)", 0, 59, 0, key="sched_min", disabled=DEMO)
     zone = c5.text_input("Time zone", DEFAULT_SCHEDULE_TZ, key="sched_tz", disabled=DEMO, help="IANA name, default Asia/Kolkata (IST).")
@@ -2449,8 +2628,9 @@ def _schedule_form() -> None:
         st.caption(f"Runs every hour at :{int(minute):02d}.")
     if st.button("Create schedule", type="primary", key="sched_create", disabled=DEMO, help=DEMO_LOCK_HELP if DEMO else None):
         try:
-            payload = build_schedule_payload(name=name, query=query, frequency=freq, minute=minute, hour=hour,
-                                             weekday=weekday, timezone=zone, enabled=enabled)
+            payload = build_schedule_payload(
+                name=name, query=query, frequency=freq, minute=minute, hour=hour, weekday=weekday, timezone=zone, enabled=enabled
+            )
         except ValueError as exc:
             safe_error(exc)
             return
@@ -2467,7 +2647,8 @@ def _schedule_manage(rows: list[dict[str, str]], shown: list[dict[str, Any]]) ->
             c1, c2, c3, c4 = st.columns([5, 1.4, 1.2, 1.2], vertical_alignment="center")
             last = (
                 f" \u00b7 <a target='_self' href='{link('researches', run=row['RunId'], view='live')}'>last run \u2192</a>"
-                if row["RunId"] and not DEMO else ""
+                if row["RunId"] and not DEMO
+                else ""
             )
             c1.markdown(
                 f"<b>{e(sanitize_text(row['Name'], demo_mode=DEMO))}</b> \u00b7 {e(row['When'])}<br>"
@@ -2476,16 +2657,36 @@ def _schedule_manage(rows: list[dict[str, str]], shown: list[dict[str, Any]]) ->
             )
             # The server state is part of the key, so the switch always reflects what the API reports.
             tkey = f"sched_on_{sid}_{int(bool(item.get('enabled')))}"
-            c2.toggle("Enabled", value=bool(item.get("enabled")), key=tkey, disabled=DEMO,
-                      help=DEMO_LOCK_HELP if DEMO else "Switch this schedule on or off.",
-                      on_change=_sched_toggle, args=(sid, name, tkey))
-            if c3.button("\u25b6 Run now", key=f"sched_run_{sid}", disabled=DEMO, use_container_width=True,
-                         help=DEMO_LOCK_HELP if DEMO else "Start this research immediately."):
-                if _sched_do(lambda: client().run_schedule_now(sid), lambda r: f"Started run {str(r.get('run_id') or '')[:12]} for '{shorten(name, 40)}'."):
+            c2.toggle(
+                "Enabled",
+                value=bool(item.get("enabled")),
+                key=tkey,
+                disabled=DEMO,
+                help=DEMO_LOCK_HELP if DEMO else "Switch this schedule on or off.",
+                on_change=_sched_toggle,
+                args=(sid, name, tkey),
+            )
+            if c3.button(
+                "\u25b6 Run now",
+                key=f"sched_run_{sid}",
+                disabled=DEMO,
+                width="stretch",
+                help=DEMO_LOCK_HELP if DEMO else "Start this research immediately.",
+            ):
+                if _sched_do(
+                    lambda: client().run_schedule_now(sid),
+                    lambda r: f"Started run {str(r.get('run_id') or '')[:12]} for '{shorten(name, 40)}'.",
+                ):
                     st.rerun()
-            c4.button("\U0001F5D1 Delete", key=f"sched_del_{sid}", disabled=DEMO, use_container_width=True,
-                      help=DEMO_LOCK_HELP if DEMO else "Delete this schedule (asks to confirm).",
-                      on_click=_sched_ask_delete, args=(sid,))
+            c4.button(
+                "\U0001f5d1 Delete",
+                key=f"sched_del_{sid}",
+                disabled=DEMO,
+                width="stretch",
+                help=DEMO_LOCK_HELP if DEMO else "Delete this schedule (asks to confirm).",
+                on_click=_sched_ask_delete,
+                args=(sid,),
+            )
             if st.session_state.get("sched_del") == sid and not DEMO:
                 st.warning(f"Delete '{shorten(name, 60)}'? Its past runs and reports are kept, but it will not run again.")
                 y, n, _ = st.columns([1, 1, 4])
@@ -2500,7 +2701,10 @@ def page_schedules() -> None:
         text, run_id = flash
         (st.info if text == SCHEDULES_UNAVAILABLE or text.startswith("Could not") else st.success)(sanitize_text(text, demo_mode=DEMO))
         if run_id and not DEMO:
-            st.markdown(f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open run \u2192</a>", unsafe_allow_html=True)
+            st.markdown(
+                f"<a class='btn' target='_self' href='{link('researches', run=run_id, view='live')}'>Open run \u2192</a>",
+                unsafe_allow_html=True,
+            )
     if not ok:
         st.warning("Control API is offline. Start it with scripts/start-dashboard.ps1.")
         return
@@ -2525,12 +2729,12 @@ def page_schedules() -> None:
         if not rows:
             st.markdown("<div class='muted'>No schedules yet. Create one below.</div>", unsafe_allow_html=True)
         else:
-            st.dataframe([{k: v for k, v in r.items() if k not in ("Id", "RunId")} for r in rows],
-                         use_container_width=True, hide_index=True)
+            st.dataframe([{k: v for k, v in r.items() if k not in ("Id", "RunId")} for r in rows], width="stretch", hide_index=True)
     if rows:
         _schedule_manage(rows, shown)
     with st.container(border=True):
         _schedule_form()
+
 
 def page_health() -> None:
     head("Health", "Live status of the research API and the control API (read-only checks).")
@@ -2546,7 +2750,7 @@ def page_health() -> None:
     )
     with st.container(border=True):
         st.markdown("<div class='ph'>Endpoints</div>", unsafe_allow_html=True)
-        st.dataframe(health_table(report), use_container_width=True, hide_index=True)
+        st.dataframe(health_table(report), width="stretch", hide_index=True)
         st.caption(
             f"Research API {sanitize_text(report['research_url'], demo_mode=DEMO)} · "
             f"Control API {sanitize_text(report['control_url'], demo_mode=DEMO)} · "
@@ -2554,9 +2758,7 @@ def page_health() -> None:
         )
         for r in report["rows"]:
             if not r["ok"]:
-                st.markdown(
-                    f"<div class='muted'>🔴 {e(r['service'])} {e(r['path'])}: {e(r['detail'])}</div>", unsafe_allow_html=True
-                )
+                st.markdown(f"<div class='muted'>🔴 {e(r['service'])} {e(r['path'])}: {e(r['detail'])}</div>", unsafe_allow_html=True)
 
 
 def page_benchmarks() -> None:
@@ -2653,8 +2855,13 @@ def page_settings() -> None:
         st.markdown(
             "".join(
                 f"<div class='muted'><b>{e(label)}:</b> {e(info.get(field, ''))}</div>"
-                for label, field in (("App", "app_name"), ("Version", "version"), ("Environment", "environment"),
-                                     ("Commit", "commit"), ("Source", "source"))
+                for label, field in (
+                    ("App", "app_name"),
+                    ("Version", "version"),
+                    ("Environment", "environment"),
+                    ("Commit", "commit"),
+                    ("Source", "source"),
+                )
             ),
             unsafe_allow_html=True,
         )
@@ -2757,6 +2964,21 @@ LOADER_HTML = (
 view, rid = Q.get("view"), Q.get("run")
 _loader = st.empty()
 _loader.markdown(LOADER_HTML, unsafe_allow_html=True)
+
+
+def _is_client_disconnect(exc: BaseException) -> bool:
+    """True for a browser/client disconnect (Windows WinError 10054) anywhere in the chain."""
+
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if getattr(current, "winerror", None) == 10054 or getattr(current, "errno", None) == 10054:
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 try:
     if view in ("live", "report") and rid:
         (live_view if view == "live" else report_view)(rid)
@@ -2765,6 +2987,7 @@ try:
             "dashboard": page_dashboard,
             "new": page_new,
             "researches": page_researches,
+            "reports": page_reports,
             "knowledge": page_knowledge,
             "sources": page_sources,
             "tools": page_tools,
@@ -2777,5 +3000,10 @@ try:
             "health": page_health,
             "settings": page_settings,
         }[page]()
+except Exception as exc:  # a closed browser tab must not dump a traceback
+    if _is_client_disconnect(exc):
+        logger.warning("Client disconnected (WinError 10054) while rendering page=%s; aborting this rerun.", page)
+    else:
+        raise
 finally:
     _loader.empty()
