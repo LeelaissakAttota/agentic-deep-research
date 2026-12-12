@@ -354,7 +354,7 @@ def test_system_health_reader_never_renders_secrets(monkeypatch: pytest.MonkeyPa
     values = {row["name"]: row["value"] for row in health["rows"]}
     assert values["Tenant mode"] == "on"
     assert values["DB restricted-role guard"] == "on"
-    assert values["Legacy control token"] == "not available"
+    assert values["Legacy control token"] == "refused"  # tenant token configured: fail closed, never the secret
     for secret in (SECRET_KEY, "trust-panel-fixture-db", SECRET_TOKEN, "tenant-secret-id", "user-secret-id"):
         assert secret not in rendered
 

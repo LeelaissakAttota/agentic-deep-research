@@ -16,6 +16,7 @@ import os
 import re
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlparse
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,11 +32,24 @@ from deep_research.evidence.scoring import claim_scores, clean_claim_text, credi
 DEFAULT_API_URL = "http://127.0.0.1:8711"
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 PDF_TYPES = {"pdf": "application/pdf"}
-DOC_TYPES = {"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-             "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-             "txt": "text/plain", "md": "text/markdown", "markdown": "text/markdown"}
-MEDIA_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "ogg": "audio/ogg", "flac": "audio/flac",
-               "mp4": "video/mp4", "webm": "video/webm", "mov": "video/quicktime", "mkv": "video/x-matroska"}
+DOC_TYPES = {
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "txt": "text/plain",
+    "md": "text/markdown",
+    "markdown": "text/markdown",
+}
+MEDIA_TYPES = {
+    "mp3": "audio/mpeg",
+    "wav": "audio/wav",
+    "m4a": "audio/mp4",
+    "ogg": "audio/ogg",
+    "flac": "audio/flac",
+    "mp4": "video/mp4",
+    "webm": "video/webm",
+    "mov": "video/quicktime",
+    "mkv": "video/x-matroska",
+}
 _MEDIA_HOSTS = ("youtube.com", "youtu.be", "vimeo.com")
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
 TERMINAL = ("completed", "failed", "stopped")
@@ -68,8 +82,7 @@ STAGES: dict[str, tuple[str, str, str]] = {
     "evaluation": ("Evaluate", "evaluation_agent", "Decides COMPLETE, CONTINUE or FAILED and lists gaps."),
     "reporting": ("Report", "report_agent", "Writes the Markdown report with numbered citations."),
 }
-STATE_ICON = {"succeeded": "✓", "approved": "✓", "running": "▶", "pending_approval": "!",
-              "rejected": "✕", "failed": "✕", "skipped": "–"}
+STATE_ICON = {"succeeded": "✓", "approved": "✓", "running": "▶", "pending_approval": "!", "rejected": "✕", "failed": "✕", "skipped": "–"}
 
 
 def display_zone() -> Any:
@@ -86,13 +99,18 @@ class ControlError(RuntimeError):
 
 
 class ControlClient:
-    def __init__(self, base_url: str | None = None, token: str | None = None, *,
-                 operator: str = "dashboard", timeout: float = 10.0,
-                 transport: httpx.BaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        token: str | None = None,
+        *,
+        operator: str = "dashboard",
+        timeout: float = 10.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
         self.base_url = (base_url or os.environ.get("DEEP_RESEARCH_CONTROL_URL") or DEFAULT_API_URL).rstrip("/")
         self._token = token if token is not None else os.environ.get("DEEP_RESEARCH_CONTROL_TOKEN", "")
-        self._client = httpx.Client(base_url=self.base_url, timeout=timeout, transport=transport,
-                                    headers={"X-Operator": operator})
+        self._client = httpx.Client(base_url=self.base_url, timeout=timeout, transport=transport, headers={"X-Operator": operator})
 
     @property
     def has_token(self) -> bool:
@@ -125,8 +143,15 @@ class ControlClient:
     def update_settings(self, **values: bool) -> dict[str, bool]:
         return dict(self._call("PUT", "/control/settings", json=values))
 
-    def create_run(self, objective: str, *, mode: str, attachments: list[dict[str, str]] | None = None,
-                   approval_mode: bool | None = None, source_tools: list[str] | None = None) -> dict[str, Any]:
+    def create_run(
+        self,
+        objective: str,
+        *,
+        mode: str,
+        attachments: list[dict[str, str]] | None = None,
+        approval_mode: bool | None = None,
+        source_tools: list[str] | None = None,
+    ) -> dict[str, Any]:
         params: dict[str, Any] = {"objective": objective, "mode": mode}
         if attachments:
             params["attachments"] = attachments
@@ -154,8 +179,9 @@ class ControlClient:
             raise ValueError(action)
         return dict(self._call("POST", f"/control/runs/{run_id}/steps/{step_id}/{action}", json={"note": clean_note(note)}))
 
-    def retry_step(self, run_id: str, step_id: str, inputs: dict[str, Any] | None = None,
-                   timeout: float = RETRY_TIMEOUT_SECONDS) -> dict[str, Any]:
+    def retry_step(
+        self, run_id: str, step_id: str, inputs: dict[str, Any] | None = None, timeout: float = RETRY_TIMEOUT_SECONDS
+    ) -> dict[str, Any]:
         """Re-run a finished step (``POST .../retry``); returns the NEW step. Runs synchronously on the server."""
         body: dict[str, Any] = {"inputs": inputs} if inputs else {}
         return dict(self._call("POST", f"/control/runs/{run_id}/steps/{step_id}/retry", json=body, timeout=timeout))
@@ -180,8 +206,7 @@ class ControlClient:
     def set_key(self, name: str, value: str) -> dict[str, Any]:
         return dict(self._call("PUT", f"/control/keys/{name}", json={"value": value}))
 
-    def create_share(self, run_id: str, report: dict[str, Any] | None = None,
-                     expires_in_days: float | None = None) -> dict[str, Any]:
+    def create_share(self, run_id: str, report: dict[str, Any] | None = None, expires_in_days: float | None = None) -> dict[str, Any]:
         """New read-only share link; ``url`` holds the token and is shown once (it is not stored)."""
         body: dict[str, Any] = {"report": report}
         if expires_in_days is not None:
@@ -233,11 +258,20 @@ class ControlClient:
             data = data.get("items") if data.get("items") is not None else data.get("schedules")
         return [dict(item) for item in (data or []) if isinstance(item, dict)]
 
-    def create_schedule(self, name: str, query: str, frequency: str, minute: int, hour: int | None = None,
-                        weekday: int | None = None, timezone: str = DEFAULT_SCHEDULE_TZ,
-                        enabled: bool = True) -> dict[str, Any]:
-        body = build_schedule_payload(name=name, query=query, frequency=frequency, minute=minute, hour=hour,
-                                      weekday=weekday, timezone=timezone, enabled=enabled)
+    def create_schedule(
+        self,
+        name: str,
+        query: str,
+        frequency: str,
+        minute: int,
+        hour: int | None = None,
+        weekday: int | None = None,
+        timezone: str = DEFAULT_SCHEDULE_TZ,
+        enabled: bool = True,
+    ) -> dict[str, Any]:
+        body = build_schedule_payload(
+            name=name, query=query, frequency=frequency, minute=minute, hour=hour, weekday=weekday, timezone=timezone, enabled=enabled
+        )
         return dict(self._schedule_send("POST", "/control/schedules", json=body).json())
 
     def update_schedule(self, schedule_id: str, **fields: Any) -> dict[str, Any]:
@@ -257,7 +291,9 @@ class ControlClient:
         """Start the schedule's research immediately; returns ``{"schedule_id", "run_id"}``."""
         return dict(self._schedule_send("POST", f"/control/schedules/{safe_schedule_id(schedule_id)}/run-now").json())
 
+
 # ----- attachments ---------------------------------------------------------------
+
 
 def build_attachment(name: str, data: bytes) -> dict[str, str]:
     """Encode an uploaded PDF/image/document/audio/video file as the engine's ``data:`` URL attachment."""
@@ -272,8 +308,10 @@ def build_attachment(name: str, data: bytes) -> dict[str, str]:
     elif ext in MEDIA_TYPES:
         kind, mime = "media", MEDIA_TYPES[ext]
     else:
-        raise ValueError("only PDF, DOCX, PPTX, TXT, MD, PNG, JPG, WEBP, GIF or audio/video "
-                         "(MP3, WAV, M4A, OGG, FLAC, MP4, WEBM, MOV, MKV) files are supported")
+        raise ValueError(
+            "only PDF, DOCX, PPTX, TXT, MD, PNG, JPG, WEBP, GIF or audio/video "
+            "(MP3, WAV, M4A, OGG, FLAC, MP4, WEBM, MOV, MKV) files are supported"
+        )
     if not data:
         raise ValueError("the file is empty")
     if len(data) > MAX_ATTACHMENT_BYTES:
@@ -283,6 +321,7 @@ def build_attachment(name: str, data: bytes) -> dict[str, str]:
 
 
 # ----- persistence ---------------------------------------------------------------
+
 
 class RunStore:
     """One JSON file per run under ``dashboard_runs/`` (attachment bytes are dropped)."""
@@ -340,7 +379,7 @@ class RunStore:
                 last = exc
                 if not self._is_transient_permission(exc) or attempt + 1 >= attempts:
                     raise
-                time.sleep(0.05 * (2 ** attempt))
+                time.sleep(0.05 * (2**attempt))
         if last is not None:
             raise last
 
@@ -372,6 +411,7 @@ def merge_runs(live: list[dict[str, Any]], stored: list[dict[str, Any]]) -> list
 
 
 # ----- display helpers -------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class StageRow:
@@ -406,9 +446,19 @@ def stage_rows(steps: list[dict[str, Any]]) -> list[StageRow]:
         detail = str(s.get("name") or "")
         if s.get("error"):
             detail = f"{detail} · {s['error']}"
-        rows.append(StageRow(int(s.get("index", len(rows))), str(s.get("step_id", "")), label, agent,
-                             shorten(detail, 110), str(s.get("state", "")), str(s.get("risk", "")),
-                             str(s.get("decision") or ""), str(s.get("kind") or "")))
+        rows.append(
+            StageRow(
+                int(s.get("index", len(rows))),
+                str(s.get("step_id", "")),
+                label,
+                agent,
+                shorten(detail, 110),
+                str(s.get("state", "")),
+                str(s.get("risk", "")),
+                str(s.get("decision") or ""),
+                str(s.get("kind") or ""),
+            )
+        )
     return rows
 
 
@@ -461,10 +511,16 @@ def citations(report: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for c in report.get("citations") or []:
         if isinstance(c, dict):
-            out.append({"number": c.get("number"), "title": shorten(str(c.get("title") or "Untitled source"), 120),
-                        "url": c.get("url"), "kind": c.get("kind") or ("web" if c.get("url") else "source"),
-                        "page": c.get("page"),
-                        "credibility": c.get("credibility") or credibility(c.get("url"), kind=c.get("kind"))})
+            out.append(
+                {
+                    "number": c.get("number"),
+                    "title": shorten(str(c.get("title") or "Untitled source"), 120),
+                    "url": c.get("url"),
+                    "kind": c.get("kind") or ("web" if c.get("url") else "source"),
+                    "page": c.get("page"),
+                    "credibility": c.get("credibility") or credibility(c.get("url"), kind=c.get("kind")),
+                }
+            )
     return out
 
 
@@ -503,12 +559,19 @@ def provider_health(settings: Any, masked_keys: dict[str, Any] | None, api_ok: b
     def env(field: str) -> bool:
         return getattr(settings, field, None) is not None
 
-    rows = [{"name": "Control API", "state": "ok" if api_ok else "down",
-             "detail": "reachable on 127.0.0.1" if api_ok else "not reachable: start scripts/start-dashboard.ps1"}]
-    for label, name, field in (("OpenRouter (free LLMs)", "OPENROUTER_API_KEY", "openrouter_api_key"),
-                               ("Tavily search", "TAVILY_API_KEY", "tavily_api_key"),
-                               ("NVIDIA speech-to-text", "NVIDIA_API_KEY", "nvidia_api_key"),
-                               ("Hugging Face", "HUGGINGFACE_API_KEY", "huggingface_api_key")):
+    rows = [
+        {
+            "name": "Control API",
+            "state": "ok" if api_ok else "down",
+            "detail": "reachable on 127.0.0.1" if api_ok else "not reachable: start scripts/start-dashboard.ps1",
+        }
+    ]
+    for label, name, field in (
+        ("OpenRouter (free LLMs)", "OPENROUTER_API_KEY", "openrouter_api_key"),
+        ("Tavily search", "TAVILY_API_KEY", "tavily_api_key"),
+        ("NVIDIA speech-to-text", "NVIDIA_API_KEY", "nvidia_api_key"),
+        ("Hugging Face", "HUGGINGFACE_API_KEY", "huggingface_api_key"),
+    ):
         state, detail = key_state(name, env(field))
         rows.append({"name": label, "state": state, "detail": detail})
     rows.append({"name": "DuckDuckGo / Wikipedia", "state": "ok", "detail": "keyless fallback search (live mode)"})
@@ -525,21 +588,33 @@ def claims(report: dict[str, Any]) -> list[dict[str, Any]]:
 
     scored = report.get("claim_scores")
     if scored is None and report.get("citations"):
-        scored = claim_scores(str(report.get("content") or ""),
-                              [{**c, "credibility": c["credibility"]} for c in citations(report)])
+        scored = claim_scores(str(report.get("content") or ""), [{**c, "credibility": c["credibility"]} for c in citations(report)])
     if scored:
-        return [{"text": shorten(clean_claim_text(str(c.get("text", ""))), 240),
-                 "evidence": len(c.get("citations") or []), "citations": list(c.get("citations") or []),
-                 "confidence": f"{float(c.get('confidence', 0)):.0%}", "score": float(c.get("confidence", 0)),
-                 "label": str(c.get("label") or ""), "reason": str(c.get("reason") or ""),
-                 "section": str(c.get("section") or "")}
-                for c in scored if isinstance(c, dict) and c.get("text")]
+        return [
+            {
+                "text": shorten(clean_claim_text(str(c.get("text", ""))), 240),
+                "evidence": len(c.get("citations") or []),
+                "citations": list(c.get("citations") or []),
+                "confidence": f"{float(c.get('confidence', 0)):.0%}",
+                "score": float(c.get("confidence", 0)),
+                "label": str(c.get("label") or ""),
+                "reason": str(c.get("reason") or ""),
+                "section": str(c.get("section") or ""),
+            }
+            for c in scored
+            if isinstance(c, dict) and c.get("text")
+        ]
     out = []
     for c in report.get("claims") or []:
         if isinstance(c, dict) and c.get("text") and not _PLACEHOLDER_CLAIM.match(str(c["text"])):
             conf = c.get("confidence")
-            out.append({"text": shorten(str(c["text"]), 240), "evidence": len(c.get("evidence_ids") or []),
-                        "confidence": f"{float(conf):.0%}" if isinstance(conf, (int, float)) else "–"})
+            out.append(
+                {
+                    "text": shorten(str(c["text"]), 240),
+                    "evidence": len(c.get("evidence_ids") or []),
+                    "confidence": f"{float(conf):.0%}" if isinstance(conf, (int, float)) else "–",
+                }
+            )
     return out
 
 
@@ -618,10 +693,17 @@ def summary(runs: list[dict[str, Any]]) -> dict[str, Any]:
     failed = [r for r in runs if r.get("status") in ("failed", "stopped")]
     durations = [d for d in (duration_seconds(r) for r in done) if d is not None]
     avg = sum(durations) / len(durations) if durations else None
-    return {"total": total, "completed": len(done), "active": len(active), "failed": len(failed),
-            "success_rate": f"{len(done) / total:.0%}" if total else "–",
-            "avg_seconds": avg, "avg": fmt_duration(avg), "timed": len(durations),
-            "awaiting": sum(bool(r.get("pending_approvals")) for r in active)}
+    return {
+        "total": total,
+        "completed": len(done),
+        "active": len(active),
+        "failed": len(failed),
+        "success_rate": f"{len(done) / total:.0%}" if total else "–",
+        "avg_seconds": avg,
+        "avg": fmt_duration(avg),
+        "timed": len(durations),
+        "awaiting": sum(bool(r.get("pending_approvals")) for r in active),
+    }
 
 
 def status_badge(status: Any) -> tuple[str, str]:
@@ -643,8 +725,7 @@ def run_tags(run: dict[str, Any]) -> list[str]:
     params = run.get("params") or {}
     tags = [str(params.get("mode") or "offline").title()]
     kinds = {str(a.get("kind")) for a in params.get("attachments") or [] if isinstance(a, dict)}
-    tags += [label for kind, label in (("pdf", "PDF"), ("document", "Doc"), ("image", "Image"), ("url", "Link"))
-             if kind in kinds]
+    tags += [label for kind, label in (("pdf", "PDF"), ("document", "Doc"), ("image", "Image"), ("url", "Link")) if kind in kinds]
     if run.get("approval_mode"):
         tags.append("Step approval")
     report = report_of(run)
@@ -682,8 +763,7 @@ def source_rows(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         for c in citations(report):
             key = str(c.get("url") or f"{c['kind']}:{c['title']}")
-            row = seen.setdefault(key, {**c, "domain": _domain(c.get("url")) or c["kind"], "runs": [],
-                                        "first_seen": r.get("created_at")})
+            row = seen.setdefault(key, {**c, "domain": _domain(c.get("url")) or c["kind"], "runs": [], "first_seen": r.get("created_at")})
             if r.get("run_id") not in row["runs"]:
                 row["runs"].append(r.get("run_id"))
             verdicts = row.setdefault("verdicts", {})
@@ -695,20 +775,25 @@ def source_rows(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 #: Citation ``kind`` of public-source tools -> Sources-page filter label.
 SOURCE_KIND_LABELS = {"academic": "Academic", "video": "Video", "social": "Discussions"}
 SOURCE_FILTERS = ["All Sources", "Web", "Academic", "Video", "Discussions", "Images", "Documents"]
-KIND_ICONS = {"Web": ("🌐", "c1"), "Academic": ("🎓", "c2"), "Video": ("🎬", "c6"), "Discussions": ("💬", "c5"),
-              "Images": ("🖼️", "c4"), "Documents": ("📄", "c3"), "Other": ("📎", "c3")}
+KIND_ICONS = {
+    "Web": ("🌐", "c1"),
+    "Academic": ("🎓", "c2"),
+    "Video": ("🎬", "c6"),
+    "Discussions": ("💬", "c5"),
+    "Images": ("🖼️", "c4"),
+    "Documents": ("📄", "c3"),
+    "Other": ("📎", "c3"),
+}
 
 
 def _verdicts_for_citation(report: dict[str, Any], number: Any) -> list[str]:
     result = report.get("verification")
     if not isinstance(result, dict) or number is None:
         return []
-    return [str(r.get("verdict")) for r in result.get("claims") or []
-            if isinstance(r, dict) and number in (r.get("citations") or [])]
+    return [str(r.get("verdict")) for r in result.get("claims") or [] if isinstance(r, dict) and number in (r.get("citations") or [])]
 
 
-_SHORT = (("supported", "✓"), ("partially_supported", "~"), ("unsupported", "?"),
-          ("contradicted", "✗"), ("unverified", "!"))
+_SHORT = (("supported", "✓"), ("partially_supported", "~"), ("unsupported", "?"), ("contradicted", "✗"), ("unverified", "!"))
 
 
 def verdict_label(counts: dict[str, Any] | None) -> str:
@@ -724,8 +809,12 @@ def verification_summary(report: dict[str, Any]) -> dict[str, Any] | None:
         return None
     counts = {k: int(v) for k, v in (result.get("counts") or {}).items() if isinstance(v, (int, float))}
     score = result.get("support_score")
-    return {"score": float(score) if isinstance(score, (int, float)) else None, "counts": counts,
-            "label": verdict_label(counts), "contradictions": len(report.get("contradictions") or [])}
+    return {
+        "score": float(score) if isinstance(score, (int, float)) else None,
+        "counts": counts,
+        "label": verdict_label(counts),
+        "contradictions": len(report.get("contradictions") or []),
+    }
 
 
 def source_kind(row: dict[str, Any]) -> str:
@@ -767,16 +856,29 @@ def source_catalog(settings: Any, mode: str, enabled_tools: list[str] | None = N
     """Source types for the Sources page with their real state (no 'coming soon' placeholders)."""
     live = mode == "live"
     rows = [
-        {"name": "Web Search", "detail": "Tavily / DuckDuckGo / Wikipedia", "icon": "🌐", "cls": "c1",
-         "state": "Active" if live else "Live mode"},
+        {
+            "name": "Web Search",
+            "detail": "Tavily / DuckDuckGo / Wikipedia",
+            "icon": "🌐",
+            "cls": "c1",
+            "state": "Active" if live else "Live mode",
+        },
         {"name": "Documents", "detail": "PDF, DOCX, PPTX, TXT/MD", "icon": "📄", "cls": "c3", "state": "Active"},
         {"name": "Uploaded images", "detail": "Local image upload", "icon": "🖼️", "cls": "c4", "state": "Active"},
         {"name": "Web links", "detail": "Web pages, PDF / doc / image URLs", "icon": "🔗", "cls": "c5", "state": "Active"},
     ]
     for tool_id, name, detail, icon, label in SOURCE_TOOL_ROWS:
         state = _source_tool_state(settings, mode, tool_id, enabled_tools)
-        rows.append({"name": name, "detail": detail, "icon": icon, "cls": KIND_ICONS[label][1], "tool": tool_id,
-                     "state": {"on": "Active", "live mode": "Live mode", "disabled": "Disabled"}[state]})
+        rows.append(
+            {
+                "name": name,
+                "detail": detail,
+                "icon": icon,
+                "cls": KIND_ICONS[label][1],
+                "tool": tool_id,
+                "state": {"on": "Active", "live mode": "Live mode", "disabled": "Disabled"}[state],
+            }
+        )
     return rows
 
 
@@ -789,23 +891,42 @@ def knowledge(runs: list[dict[str, Any]]) -> dict[str, Any]:
         params = r.get("params") or {}
         for a in params.get("attachments") or []:
             if isinstance(a, dict):
-                files.append({"name": str(a.get("name") or "file"), "kind": str(a.get("kind") or ""),
-                              "run_id": r.get("run_id"), "when": r.get("created_at")})
+                files.append(
+                    {
+                        "name": str(a.get("name") or "file"),
+                        "kind": str(a.get("kind") or ""),
+                        "run_id": r.get("run_id"),
+                        "when": r.get("created_at"),
+                    }
+                )
         report = report_of(r)
         if report:
             ver = verification_summary(report)
-            reports.append({"title": title_of(r), "run_id": r.get("run_id"), "when": r.get("created_at"),
-                            "claims": len(claims(report)), "citations": len(citations(report)), "verification": ver})
+            reports.append(
+                {
+                    "title": title_of(r),
+                    "run_id": r.get("run_id"),
+                    "when": r.get("created_at"),
+                    "claims": len(claims(report)),
+                    "citations": len(citations(report)),
+                    "verification": ver,
+                }
+            )
             if ver:
                 verified.append(ver)
             claim_rows += [{**c, "run_id": r.get("run_id")} for c in claims(report)]
     sources = source_rows(runs)
-    return {"reports": reports, "claims": claim_rows, "sources": sources, "files": files,
-            "web": sum(source_kind(s) == "Web" for s in sources),
-            "documents": sum(f["kind"] in ("pdf", "document") for f in files),
-            "images": sum(f["kind"] == "image" for f in files),
-            "videos": sum(f["kind"] == "media" for f in files), "verification": _aggregate(verified)}
-
+    return {
+        "reports": reports,
+        "claims": claim_rows,
+        "sources": sources,
+        "files": files,
+        "web": sum(source_kind(s) == "Web" for s in sources),
+        "documents": sum(f["kind"] in ("pdf", "document") for f in files),
+        "images": sum(f["kind"] == "image" for f in files),
+        "videos": sum(f["kind"] == "media" for f in files),
+        "verification": _aggregate(verified),
+    }
 
 
 def graph_inputs(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -819,8 +940,15 @@ def graph_inputs(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
             out.append(report_input(str(r.get("run_id") or ""), report, title_of(r)))
         elif report:
-            out.append({"run_id": r.get("run_id"), "title": title_of(r), "claims": claims(report),
-                        "citations": citations(report), "contradictions": report.get("contradictions") or []})
+            out.append(
+                {
+                    "run_id": r.get("run_id"),
+                    "title": title_of(r),
+                    "claims": claims(report),
+                    "citations": citations(report),
+                    "contradictions": report.get("contradictions") or [],
+                }
+            )
     return out
 
 
@@ -851,9 +979,13 @@ def _aggregate(verified: list[dict[str, Any]]) -> dict[str, Any]:
         for k, n in v["counts"].items():
             counts[k] = counts.get(k, 0) + n
     scores = [v["score"] for v in verified if v["score"] is not None]
-    return {"reports": len(verified), "counts": counts, "label": verdict_label(counts),
-            "score": sum(scores) / len(scores) if scores else None,
-            "contradictions": sum(v["contradictions"] for v in verified)}
+    return {
+        "reports": len(verified),
+        "counts": counts,
+        "label": verdict_label(counts),
+        "score": sum(scores) / len(scores) if scores else None,
+        "contradictions": sum(v["contradictions"] for v in verified),
+    }
 
 
 def verification_line(agg: dict[str, Any]) -> str:
@@ -861,8 +993,10 @@ def verification_line(agg: dict[str, Any]) -> str:
     if not agg.get("reports"):
         return "No fact-checked reports yet. Live runs verify every cited claim."
     score = f"{agg['score']:.0%}" if agg.get("score") is not None else "–"
-    return (f"{agg['reports']} fact-checked report(s) · mean support {score} · {agg['label'] or 'no verdicts'}"
-            f" · {agg['contradictions']} contradiction(s)")
+    return (
+        f"{agg['reports']} fact-checked report(s) · mean support {score} · {agg['label'] or 'no verdicts'}"
+        f" · {agg['contradictions']} contradiction(s)"
+    )
 
 
 def _ocr_ready() -> bool:
@@ -888,11 +1022,14 @@ def memory_status(vector_dir: Path | None = None) -> dict[str, Any]:
     has_st = importlib.util.find_spec("sentence_transformers") is not None
     has_chroma = importlib.util.find_spec("chromadb") is not None
     on_disk = sum(f.stat().st_size for f in vdir.rglob("*") if f.is_file()) if vdir.exists() else 0
-    return {"embedder": "all-MiniLM-L6-v2 (local)" if has_st else "hashing (deterministic fallback)",
-            # memory_search() always uses LexicalReranker; a cross-encoder belongs to report RAG only.
-            "reranker": "lexical overlap (memory search)",
-            "vector_store": "Chroma (local)" if has_chroma else "local JSON (fallback)",
-            "path": str(vdir), "bytes_on_disk": on_disk}
+    return {
+        "embedder": "all-MiniLM-L6-v2 (local)" if has_st else "hashing (deterministic fallback)",
+        # memory_search() always uses LexicalReranker; a cross-encoder belongs to report RAG only.
+        "reranker": "lexical overlap (memory search)",
+        "vector_store": "Chroma (local)" if has_chroma else "local JSON (fallback)",
+        "path": str(vdir),
+        "bytes_on_disk": on_disk,
+    }
 
 
 def memory_items(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -908,8 +1045,7 @@ def memory_items(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             items[f"{rid}:claim:{i}"] = {"kind": "claim", "text": c["text"], "run_id": rid, "title": title_of(r)}
         for c in citations(report):
             key = f"source:{c.get('url') or c['title']}"
-            items.setdefault(key, {"kind": "source", "text": str(c["title"]), "run_id": rid, "title": title_of(r),
-                                   "url": c.get("url")})
+            items.setdefault(key, {"kind": "source", "text": str(c["title"]), "run_id": rid, "title": title_of(r), "url": c.get("url")})
     return [{"id": k, **v} for k, v in items.items()]
 
 
@@ -935,10 +1071,17 @@ def persistent_memory_search(runs: list[dict[str, Any]], query: str, k: int, vec
     out = []
     for h, r in ranked[:k]:
         run = by_session.get(str(h.metadata.get("session_id")))
-        out.append({"id": h.id, "kind": "memory", "text": shorten(h.text, 240), "score": round(0.5 * h.score + 0.5 * r, 3),
-                    "run_id": run.get("run_id") if run else None,
-                    "title": title_of(run) if run else f"session {str(h.metadata.get('session_id'))[:8]}",
-                    "backend": "persistent"})
+        out.append(
+            {
+                "id": h.id,
+                "kind": "memory",
+                "text": shorten(h.text, 240),
+                "score": round(0.5 * h.score + 0.5 * r, 3),
+                "run_id": run.get("run_id") if run else None,
+                "title": title_of(run) if run else f"session {str(h.metadata.get('session_id'))[:8]}",
+                "backend": "persistent",
+            }
+        )
     return out
 
 
@@ -975,15 +1118,22 @@ def rag_search(service: Any, runs: list[dict[str, Any]], query: str, k: int = 10
     for h in hits:
         run = by_id.get(h.chunk.run_id)
         cites = "".join(f"[{n}]" for n in h.chunk.citations)
-        out.append({"id": h.chunk.chunk_id, "kind": "claim" if h.chunk.kind == "claim" else "source" if h.chunk.kind == "source"
-                    else "memory", "text": shorten(f"{h.chunk.text} {cites}".strip(), 240), "score": round(h.score, 4),
-                    "run_id": h.chunk.run_id if run else None, "title": title_of(run) if run else h.chunk.title or h.chunk.run_id,
-                    "citations": list(h.chunk.citations), "backend": service.label})
+        out.append(
+            {
+                "id": h.chunk.chunk_id,
+                "kind": "claim" if h.chunk.kind == "claim" else "source" if h.chunk.kind == "source" else "memory",
+                "text": shorten(f"{h.chunk.text} {cites}".strip(), 240),
+                "score": round(h.score, 4),
+                "run_id": h.chunk.run_id if run else None,
+                "title": title_of(run) if run else h.chunk.title or h.chunk.run_id,
+                "citations": list(h.chunk.citations),
+                "backend": service.label,
+            }
+        )
     return out
 
 
-def memory_search(runs: list[dict[str, Any]], query: str, k: int = 10,
-                  vector_dir: Path | None = None) -> list[dict[str, Any]]:
+def memory_search(runs: list[dict[str, Any]], query: str, k: int = 10, vector_dir: Path | None = None) -> list[dict[str, Any]]:
     """Semantic search: the persistent vector store when present, else an in-memory index of saved runs."""
 
     if vector_dir is not None and query.strip():
@@ -999,8 +1149,9 @@ def memory_search(runs: list[dict[str, Any]], query: str, k: int = 10,
     if not query.strip() or not items:
         return []
     emb, store = HashingEmbedder(), LocalVectorStore()
-    store.upsert([i["id"] for i in items], emb.embed([i["text"] for i in items]), [i["text"] for i in items],
-                 [{"n": n} for n in range(len(items))])
+    store.upsert(
+        [i["id"] for i in items], emb.embed([i["text"] for i in items]), [i["text"] for i in items], [{"n": n} for n in range(len(items))]
+    )
     hits = [h for h in store.search(emb.embed([query])[0], k * 3) if h.score > 0]
     rr = LexicalReranker().score(query, [h.text for h in hits])
     ranked = sorted(zip(hits, rr), key=lambda p: (-(0.5 * p[0].score + 0.5 * p[1]), p[0].id))
@@ -1008,8 +1159,9 @@ def memory_search(runs: list[dict[str, Any]], query: str, k: int = 10,
     return [{**by_id[h.id], "score": round(0.5 * h.score + 0.5 * r, 3), "backend": "in-memory"} for h, r in ranked[:k]]
 
 
-def tool_catalog(settings: Any, masked_keys: dict[str, Any] | None, mode: str,
-                 enabled_tools: list[str] | None = None) -> list[dict[str, str]]:
+def tool_catalog(
+    settings: Any, masked_keys: dict[str, Any] | None, mode: str, enabled_tools: list[str] | None = None
+) -> list[dict[str, str]]:
     """Real engine tools with an honest state: on / needs key / offline only / coming soon."""
 
     keys = (masked_keys or {}).get("keys") or {}
@@ -1022,32 +1174,81 @@ def tool_catalog(settings: Any, masked_keys: dict[str, Any] | None, mode: str,
     live = mode == "live"
     tavily = has("TAVILY_API_KEY", "tavily_api_key")
     rows = [
-        {"name": "Web Search", "detail": "Tavily, then DuckDuckGo / Wikipedia (keyless)" if tavily
-         else "DuckDuckGo / Wikipedia, keyless (Tavily key not set)",
-         "state": "on" if live else "live mode", "icon": "🌐"},
-        {"name": "Web Page Fetch", "detail": "reads up to the configured number of public pages per task",
-         "state": "on" if live else "live mode", "icon": "🔗"},
-        {"name": "Web Page Reader", "detail": "reads a page you link in From URL as a cited source (SSRF-guarded)",
-         "state": "on" if live else "live mode", "icon": "🧭"},
+        {
+            "name": "Web Search",
+            "detail": "Tavily, then DuckDuckGo / Wikipedia (keyless)" if tavily else "DuckDuckGo / Wikipedia, keyless (Tavily key not set)",
+            "state": "on" if live else "live mode",
+            "icon": "🌐",
+        },
+        {
+            "name": "Web Page Fetch",
+            "detail": "reads up to the configured number of public pages per task",
+            "state": "on" if live else "live mode",
+            "icon": "🔗",
+        },
+        {
+            "name": "Web Page Reader",
+            "detail": "reads a page you link in From URL as a cited source (SSRF-guarded)",
+            "state": "on" if live else "live mode",
+            "icon": "🧭",
+        },
         {"name": "Document Analysis", "detail": "PDF, DOCX, PPTX, TXT and Markdown with page/slide citations", "state": "on", "icon": "📄"},
-        {"name": "Image Analysis", "detail": "free vision model (OpenRouter key) + local OCR (RapidOCR), metadata fallback",
-         "state": "on" if has("OPENROUTER_API_KEY", "openrouter_api_key") else "needs key", "icon": "🖼️"},
-        {"name": "LLM Agents", "detail": "planning, analysis, evaluation and reporting on ':free' models",
-         "state": "on" if has("OPENROUTER_API_KEY", "openrouter_api_key") else "needs key", "icon": "🧠"},
-        *({"name": name, "detail": detail, "state": _source_tool_state(settings, mode, tool_id, enabled_tools), "icon": icon,
-           "tool": tool_id} for tool_id, name, detail, icon, _ in SOURCE_TOOL_ROWS),
-        {"name": "OCR", "detail": "local RapidOCR for images and scanned PDFs (free, no key)" if _ocr_ready()
-         else "pip install rapidocr-onnxruntime to read text in images and scans",
-         "state": "on" if _ocr_ready() else "not installed", "icon": "🔤"},
-        {"name": "Source Credibility", "detail": "domain heuristic on every cited source + per-claim confidence",
-         "state": "on", "icon": "🛡️"},
-        {"name": "Report Export", "detail": "PDF, DOCX, PPTX, JSON and Markdown downloads" if _export_ready()
-         else "JSON/Markdown; pip install fpdf2 python-docx python-pptx for PDF/DOCX/PPTX",
-         "state": "on", "icon": "📤"},
-        {"name": "Audio Analysis", "detail": f"timestamped transcripts of audio uploads: {media['line']}",
-         "state": media["state"], "icon": "🎙️"},
-        {"name": "Video Analysis", "detail": f"video files and YouTube links (transcript + keyframes): {media['line']}",
-         "state": media["state"], "icon": "🎬"},
+        {
+            "name": "Image Analysis",
+            "detail": "free vision model (OpenRouter key) + local OCR (RapidOCR), metadata fallback",
+            "state": "on" if has("OPENROUTER_API_KEY", "openrouter_api_key") else "needs key",
+            "icon": "🖼️",
+        },
+        {
+            "name": "LLM Agents",
+            "detail": "planning, analysis, evaluation and reporting on ':free' models",
+            "state": "on" if has("OPENROUTER_API_KEY", "openrouter_api_key") else "needs key",
+            "icon": "🧠",
+        },
+        *(
+            {
+                "name": name,
+                "detail": detail,
+                "state": _source_tool_state(settings, mode, tool_id, enabled_tools),
+                "icon": icon,
+                "tool": tool_id,
+            }
+            for tool_id, name, detail, icon, _ in SOURCE_TOOL_ROWS
+        ),
+        {
+            "name": "OCR",
+            "detail": "local RapidOCR for images and scanned PDFs (free, no key)"
+            if _ocr_ready()
+            else "pip install rapidocr-onnxruntime to read text in images and scans",
+            "state": "on" if _ocr_ready() else "not installed",
+            "icon": "🔤",
+        },
+        {
+            "name": "Source Credibility",
+            "detail": "domain heuristic on every cited source + per-claim confidence",
+            "state": "on",
+            "icon": "🛡️",
+        },
+        {
+            "name": "Report Export",
+            "detail": "PDF, DOCX, PPTX, JSON and Markdown downloads"
+            if _export_ready()
+            else "JSON/Markdown; pip install fpdf2 python-docx python-pptx for PDF/DOCX/PPTX",
+            "state": "on",
+            "icon": "📤",
+        },
+        {
+            "name": "Audio Analysis",
+            "detail": f"timestamped transcripts of audio uploads: {media['line']}",
+            "state": media["state"],
+            "icon": "🎙️",
+        },
+        {
+            "name": "Video Analysis",
+            "detail": f"video files and YouTube links (transcript + keyframes): {media['line']}",
+            "state": media["state"],
+            "icon": "🎬",
+        },
     ]
     return rows
 
@@ -1055,10 +1256,17 @@ def tool_catalog(settings: Any, masked_keys: dict[str, Any] | None, mode: str,
 class Prefs:
     """Small JSON preferences file next to the saved runs (no secrets)."""
 
-    DEFAULTS: dict[str, Any] = {"default_mode": "offline", "step_approval": False, "list_limit": 5,
-                                "show_closed": True, "last_seen_version": "", "demo_mode": False,
-                                 "theme": "Warm paper", "enabled_tools": [],
-                                 "display_tz": "Asia/Kolkata"}
+    DEFAULTS: dict[str, Any] = {
+        "default_mode": "offline",
+        "step_approval": False,
+        "list_limit": 5,
+        "show_closed": True,
+        "last_seen_version": "",
+        "demo_mode": False,
+        "theme": "Warm paper",
+        "enabled_tools": [],
+        "display_tz": "Asia/Kolkata",
+    }
 
     def __init__(self, path: Path, default_mode: str | None = None) -> None:
         self.path = path
@@ -1082,8 +1290,6 @@ class Prefs:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(data, indent=1), encoding="utf-8")
         return data
-
-
 
 
 #: Catalog display name -> learning ``tool_stats`` keys (internal ids / assigned_tool aliases).
@@ -1152,16 +1358,18 @@ def tool_usage_rows(
             usage = f"{calls} call{'s' if calls != 1 else ''} · {round(100 * rate)}% success"
         else:
             usage = "0 calls · not used yet"
-        rows.append({
-            "name": name,
-            "icon": str(tool.get("icon") or "⚙"),
-            "detail": str(tool.get("detail") or ""),
-            "state": str(tool.get("state") or ""),
-            "tool": keys[0] if keys else "",
-            "calls": calls,
-            "success_rate": rate,
-            "usage": usage,
-        })
+        rows.append(
+            {
+                "name": name,
+                "icon": str(tool.get("icon") or "⚙"),
+                "detail": str(tool.get("detail") or ""),
+                "state": str(tool.get("state") or ""),
+                "tool": keys[0] if keys else "",
+                "calls": calls,
+                "success_rate": rate,
+                "usage": usage,
+            }
+        )
     return rows
 
 
@@ -1184,12 +1392,14 @@ def build_header_notifications(
     ver = str(version or "").strip()
     seen = str(last_seen_version or "").strip()
     if ver and ver != seen:
-        items.append({
-            "kind": "version",
-            "title": f"Agentic Deep Research v{ver} released",
-            "detail": "New version available",
-            "href": f"?page=dashboard&ack_version={ver}",
-        })
+        items.append(
+            {
+                "kind": "version",
+                "title": f"Agentic Deep Research v{ver} released",
+                "detail": "New version available",
+                "href": f"?page=dashboard&ack_version={ver}",
+            }
+        )
     for rem in reminders[:reminder_limit]:
         text = str(rem.get("text") or "").strip() or "(reminder)"
         due_raw = rem.get("due")
@@ -1208,14 +1418,12 @@ def build_header_notifications(
         href = f"?page=researches&run={rid}&view=report" if rid else "?page=dashboard"
         when_raw = note.get("updated_at") or note.get("created_at")
         when = local_time(when_raw) if when_raw else ""
-        items.append({"kind": "note", "title": snippet, "detail": f"Note · {when}" if when else "Note",
-                      "href": href})
+        items.append({"kind": "note", "title": snippet, "detail": f"Note · {when}" if when else "Note", "href": href})
     for run in waiting_runs:
         title = title_of(run)
         rid = str(run.get("run_id") or "")
         href = f"?page=researches&run={rid}&view=live" if rid else "?page=researches&status=Needs%20approval"
-        items.append({"kind": "approval", "title": f"Needs approval: {title}",
-                      "detail": "Run waiting for your decision", "href": href})
+        items.append({"kind": "approval", "title": f"Needs approval: {title}", "detail": "Run waiting for your decision", "href": href})
     return items
 
 
@@ -1242,8 +1450,7 @@ def build_header_activity(runs: list[dict[str, Any]]) -> list[dict[str, str]]:
             label = f"Stopping: {title}"
         else:
             label = f"Research running: {title}"
-        out.append({"label": label, "status": status or "running", "title": title,
-                    "run_id": str(run.get("run_id") or "")})
+        out.append({"label": label, "status": status or "running", "title": title, "run_id": str(run.get("run_id") or "")})
     return out
 
 
@@ -1257,56 +1464,86 @@ MAX_URL_BYTES = 20 * 1024 * 1024
 _PAGE_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
 
 
-def attachment_from_url(url: str, *, transport: httpx.BaseTransport | None = None,  # noqa: C901 - one guarded download
-                        validator: Any = None) -> dict[str, str]:
+def _media_attachment(url: str, check: Callable[[str], bool]) -> dict[str, str] | None:
+    """Return a media attachment for ``url``, or ``None`` when the link is not media."""
+    if not is_media_link(url):
+        return None
+    if not check(url):
+        raise ValueError("that link points to a private or non-public address")
+    return {"kind": "media", "name": shorten(url, 200), "data": url}
+
+
+def _resolve_link_file(
+    url: str,
+    check: Callable[[str], bool],
+    peer: Callable[[Any], bool],
+    transport: httpx.BaseTransport | None,
+) -> tuple[str, str, bytes] | None:
+    """Follow redirects and download a non-page file.
+
+    Returns ``(final url, extension, bytes)`` or ``None`` when the response is a web page.
+    Raises ``ValueError`` for private hosts, HTTP errors and unsupported/too-large files.
+    """
+    files = {v: k for k, v in {**PDF_TYPES, **IMAGE_TYPES, **DOC_TYPES, **MEDIA_TYPES}.items()}
+    body = b""
+    with httpx.Client(timeout=20.0, follow_redirects=False, transport=transport) as http:
+        for _ in range(6):
+            if not check(url):
+                raise ValueError("that link points to a private or non-public address")
+            with http.stream("GET", url) as resp:
+                if not peer(resp):
+                    raise ValueError("that link resolved to a private or non-public address")
+                if resp.is_redirect and resp.headers.get("location"):
+                    url = str(resp.url.join(resp.headers["location"]))
+                    continue
+                if resp.status_code >= 400:
+                    raise ValueError(f"the link returned HTTP {resp.status_code}")
+                ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+                if ctype in _PAGE_TYPES or not ctype:
+                    return None
+                ext = files.get(ctype)
+                if ext is None:
+                    raise ValueError(
+                        f"unsupported link type {ctype}; use a web page, PDF, DOCX, PPTX, TXT/MD, image, audio/video file or YouTube link"
+                    )
+                for chunk in resp.iter_bytes():
+                    body += chunk
+                    if len(body) > MAX_URL_BYTES:
+                        raise ValueError("the linked file is larger than 20 MB")
+                break
+        else:
+            raise ValueError("too many redirects")
+    return url, ext, body
+
+
+def attachment_from_url(
+    url: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    validator: Any = None,
+) -> dict[str, str]:
     """Attach a public link: PDF/image/Office files are downloaded; web pages become ``url`` attachments.
 
     Every hop goes through the engine's SSRF guard (public http(s) hosts only, redirects re-checked),
     and downloads are capped at 20 MB. Web pages are read by the engine in live mode.
     """
-
     from deep_research.tools.web_tools import is_public_http_url, peer_is_public
 
     check = validator or is_public_http_url
     url = url.strip()
     if not re.match(r"https?://[^\s/]+\.[^\s]+$", url):
         raise ValueError("enter a full https:// link to a web page, PDF, document or image")
-    if is_media_link(url):
-        if not check(url):
-            raise ValueError("that link points to a private or non-public address")
-        return {"kind": "media", "name": shorten(url, 200), "data": url}
-    files = {v: k for k, v in {**PDF_TYPES, **IMAGE_TYPES, **DOC_TYPES, **MEDIA_TYPES}.items()}
+    media = _media_attachment(url, check)
+    if media is not None:
+        return media
     try:
-        with httpx.Client(timeout=20.0, follow_redirects=False, transport=transport) as http:
-            for _ in range(6):
-                if not check(url):
-                    raise ValueError("that link points to a private or non-public address")
-                with http.stream("GET", url) as resp:
-                    if not peer_is_public(resp):
-                        raise ValueError("that link resolved to a private or non-public address")
-                    if resp.is_redirect and resp.headers.get("location"):
-                        url = str(resp.url.join(resp.headers["location"]))
-                        continue
-                    if resp.status_code >= 400:
-                        raise ValueError(f"the link returned HTTP {resp.status_code}")
-                    ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
-                    if ctype in _PAGE_TYPES or not ctype:
-                        return {"kind": "url", "name": shorten(url, 200), "data": url}
-                    ext = files.get(ctype)
-                    if ext is None:
-                        raise ValueError(f"unsupported link type {ctype}; use a web page, PDF, DOCX, PPTX, TXT/MD, "
-                                         "image, audio/video file or YouTube link")
-                    body = b""
-                    for chunk in resp.iter_bytes():
-                        body += chunk
-                        if len(body) > MAX_URL_BYTES:
-                            raise ValueError("the linked file is larger than 20 MB")
-                    break
-            else:
-                raise ValueError("too many redirects")
+        resolved = _resolve_link_file(url, check, peer_is_public, transport)
     except httpx.HTTPError as exc:
         raise ValueError(f"could not download the link ({type(exc).__name__})") from None
-    name = Path(url.split("?")[0]).name or "download"
+    if resolved is None:
+        return {"kind": "url", "name": shorten(url, 200), "data": url}
+    final_url, ext, body = resolved
+    name = Path(final_url.split("?")[0]).name or "download"
     if not name.lower().endswith(f".{ext}") and not (ext == "jpeg" and name.lower().endswith(".jpg")):
         name = f"{name}.{ext}"
     return build_attachment(name, body)
@@ -1340,15 +1577,20 @@ def media_status() -> dict[str, Any]:
         enabled, transcriber = settings.enabled, settings.transcriber
     except Exception:  # noqa: BLE001 - a bad env value must not break the dashboard
         enabled, transcriber = False, "local"
-    found = {name: importlib.util.find_spec(mod) is not None
-             for name, mod in (("faster-whisper", "faster_whisper"), ("yt-dlp", "yt_dlp"), ("PyAV", "av"))}
+    found = {
+        name: importlib.util.find_spec(mod) is not None
+        for name, mod in (("faster-whisper", "faster_whisper"), ("yt-dlp", "yt_dlp"), ("PyAV", "av"))
+    }
     found["ffmpeg"] = shutil.which("ffmpeg") is not None
-    missing = [n for n, ok in found.items() if not ok and not (n == "faster-whisper" and transcriber == "api")
-               and n != "ffmpeg" and not (n == "PyAV" and found["ffmpeg"])]
+    missing = [
+        n
+        for n, ok in found.items()
+        if not ok and not (n == "faster-whisper" and transcriber == "api") and n != "ffmpeg" and not (n == "PyAV" and found["ffmpeg"])
+    ]
     if not enabled:
-        state, line = "off", "off - set ADR_MEDIA_ENABLED=true and pip install -e \".[media]\""
+        state, line = "off", 'off - set ADR_MEDIA_ENABLED=true and pip install -e ".[media]"'
     elif missing:
-        state, line = "not installed", f"missing {', '.join(missing)} - pip install -e \".[media]\""
+        state, line = "not installed", f'missing {", ".join(missing)} - pip install -e ".[media]"'
     else:
         frames = "ffmpeg" if found["ffmpeg"] else "PyAV"
         engine = "faster-whisper (local)" if transcriber == "local" else "local/free transcription API"
@@ -1377,9 +1619,15 @@ def live_feed(logs: list[dict[str, Any]], *, max_cards: int = 8, max_lines: int 
         seq = int(item.get("seq", len(lines)))
         kind = str(item.get("event") or "")
         if kind == "source":
-            cards.append({"seq": seq, "title": shorten(str(item.get("title") or item.get("url") or "source"), 90),
-                          "url": str(item.get("url") or ""), "domain": _domain(item.get("url")) or "attached file",
-                          "snippet": shorten(str(item.get("snippet") or ""), 160)})
+            cards.append(
+                {
+                    "seq": seq,
+                    "title": shorten(str(item.get("title") or item.get("url") or "source"), 90),
+                    "url": str(item.get("url") or ""),
+                    "domain": _domain(item.get("url")) or "attached file",
+                    "snippet": shorten(str(item.get("snippet") or ""), 160),
+                }
+            )
         tag = {"plan": "PLAN", "search": "SEARCH", "source": "FETCH", "verdict": "EVAL"}.get(kind)
         if not tag:
             msg = str(item.get("message", ""))
@@ -1399,17 +1647,28 @@ def report_charts(report: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         data = [d for d in chart.get("data") or [] if isinstance(d, dict) and isinstance(d.get("value"), (int, float))]
         if data:
-            out.append({"id": str(chart.get("id") or ""), "title": str(chart.get("title") or "Chart"),
-                        "unit": str(chart.get("unit") or ""), "labels": [str(d.get("label")) for d in data],
-                        "values": [float(d["value"]) for d in data],
-                        "kind": str(chart.get("kind") or "bar").lower(),
-                        "explanation": str(chart.get("explanation") or "")})
+            out.append(
+                {
+                    "id": str(chart.get("id") or ""),
+                    "title": str(chart.get("title") or "Chart"),
+                    "unit": str(chart.get("unit") or ""),
+                    "labels": [str(d.get("label")) for d in data],
+                    "values": [float(d["value"]) for d in data],
+                    "kind": str(chart.get("kind") or "bar").lower(),
+                    "explanation": str(chart.get("explanation") or ""),
+                }
+            )
     return out
 
 
-_VERDICT_BADGE = {"supported": ("Supported", "b-ok"), "partially_supported": ("Partial", "b-wait"),
-                  "unsupported": ("Unsupported", "b-off"), "contradicted": ("Contradicted", "b-bad"),
-                  "no_evidence": ("No evidence", "b-off"), "unverified": ("Unverified", "b-off")}
+_VERDICT_BADGE = {
+    "supported": ("Supported", "b-ok"),
+    "partially_supported": ("Partial", "b-wait"),
+    "unsupported": ("Unsupported", "b-off"),
+    "contradicted": ("Contradicted", "b-bad"),
+    "no_evidence": ("No evidence", "b-off"),
+    "unverified": ("Unverified", "b-off"),
+}
 
 
 def verification_rows(report: dict[str, Any]) -> dict[str, Any]:
@@ -1421,13 +1680,23 @@ def verification_rows(report: dict[str, Any]) -> dict[str, Any]:
     for r in result.get("claims") or []:
         if isinstance(r, dict):
             label, css = _VERDICT_BADGE.get(str(r.get("verdict")), (str(r.get("verdict")), "b-off"))
-            rows.append({"claim": shorten(str(r.get("claim", "")), 220), "label": label, "css": css,
-                         "cites": ", ".join(str(n) for n in r.get("citations") or []),
-                         "method": "LLM judge" if str(r.get("method", "")).startswith("llm") else "offline heuristic"})
+            rows.append(
+                {
+                    "claim": shorten(str(r.get("claim", "")), 220),
+                    "label": label,
+                    "css": css,
+                    "cites": ", ".join(str(n) for n in r.get("citations") or []),
+                    "method": "LLM judge" if str(r.get("method", "")).startswith("llm") else "offline heuristic",
+                }
+            )
     conflicts = [c for c in report.get("contradictions") or [] if isinstance(c, dict)]
     score = result.get("support_score")
-    return {"score": f"{float(score):.0%}" if isinstance(score, (int, float)) else None,
-            "methods": list(result.get("methods") or []), "rows": rows, "contradictions": conflicts}
+    return {
+        "score": f"{float(score):.0%}" if isinstance(score, (int, float)) else None,
+        "methods": list(result.get("methods") or []),
+        "rows": rows,
+        "contradictions": conflicts,
+    }
 
 
 def strip_section(markdown: str, title: str) -> str:
@@ -1445,12 +1714,16 @@ def approval_state_html(run: dict[str, Any]) -> str:
     """Run page line: is Step-by-step approval on for this run, and where the value came from."""
     on = bool(run.get("approval_mode"))
     src = {"run": "set for this run", "settings": "from Settings"}.get(str(run.get("approval_source") or ""), "")
-    text = (f"<b>{STEP_LABEL}: {'ON' if on else 'OFF'}</b>" + (f" <span class='muted'>({src})</span>" if src else "")
-            + (" — each stage waits for your Approve or Reject." if on else " — stages run straight through."))
+    text = (
+        f"<b>{STEP_LABEL}: {'ON' if on else 'OFF'}</b>"
+        + (f" <span class='muted'>({src})</span>" if src else "")
+        + (" — each stage waits for your Approve or Reject." if on else " — stages run straight through.")
+    )
     return f"<div class='note'>{text}</div>"
 
 
 # ----- downloads -------------------------------------------------------------------------------------
+
 
 def run_log_bytes(run: dict[str, Any]) -> bytes:
     """Redacted pretty JSON of the run record. Attachment bodies are dropped, same as a saved run."""
@@ -1565,8 +1838,7 @@ def verification_stats(run: dict[str, Any], report: dict[str, Any] | None = None
     ver = verification_rows(rep)
     verified = isinstance(rep.get("verification"), dict)
     external = usage.get("external_api_calls")
-    external_calls = (str(int(external)) if isinstance(external, (int, float)) and not isinstance(external, bool)
-                      else NOT_RECORDED)
+    external_calls = str(int(external)) if isinstance(external, (int, float)) and not isinstance(external, bool) else NOT_RECORDED
 
     mode = str((run.get("params") or {}).get("mode") or "offline").lower()
     if mode == "offline":
@@ -1582,12 +1854,17 @@ def verification_stats(run: dict[str, Any], report: dict[str, Any] | None = None
         else:
             cost = NOT_RECORDED
 
-    return {"claims": claim_count, "evidence_ids": evidence_count,
-            "sources": _count(citations(rep)) if "citations" in rep else NOT_RECORDED,
-            "verdicts": str(len(ver["rows"])) if verified else NOT_RECORDED,
-            "support": str(ver["score"]) if ver["score"] is not None else NOT_RECORDED,
-            "contradictions": str(len(ver["contradictions"])) if verified else NOT_RECORDED,
-            "external_api_calls": external_calls, "cost": cost, "test_suite": TEST_SUITE_LINE}
+    return {
+        "claims": claim_count,
+        "evidence_ids": evidence_count,
+        "sources": _count(citations(rep)) if "citations" in rep else NOT_RECORDED,
+        "verdicts": str(len(ver["rows"])) if verified else NOT_RECORDED,
+        "support": str(ver["score"]) if ver["score"] is not None else NOT_RECORDED,
+        "contradictions": str(len(ver["contradictions"])) if verified else NOT_RECORDED,
+        "external_api_calls": external_calls,
+        "cost": cost,
+        "test_suite": TEST_SUITE_LINE,
+    }
 
 
 def token_usage_table(report: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -1604,22 +1881,28 @@ def token_usage_table(report: dict[str, Any] | None) -> dict[str, Any] | None:
         if not isinstance(row, dict):
             continue
         cost = row.get("cost_usd")
-        rows.append({
-            "agent": str(row.get("agent", "")), "model": str(row.get("model_id", "")),
-            "calls": int(row.get("calls", 0) or 0), "prompt tokens": int(row.get("prompt_tokens", 0) or 0),
-            "completion tokens": int(row.get("completion_tokens", 0) or 0),
-            "total tokens": int(row.get("total_tokens", 0) or 0),
-            "cost (USD)": "unknown" if not isinstance(cost, (int, float)) else f"{float(cost):.6f}",
-            "price": str(row.get("price_source", "unknown")),
-        })
+        rows.append(
+            {
+                "agent": str(row.get("agent", "")),
+                "model": str(row.get("model_id", "")),
+                "calls": int(row.get("calls", 0) or 0),
+                "prompt tokens": int(row.get("prompt_tokens", 0) or 0),
+                "completion tokens": int(row.get("completion_tokens", 0) or 0),
+                "total tokens": int(row.get("total_tokens", 0) or 0),
+                "cost (USD)": "unknown" if not isinstance(cost, (int, float)) else f"{float(cost):.6f}",
+                "price": str(row.get("price_source", "unknown")),
+            }
+        )
     raw_cost = usage.get("cost")
     cost_info: dict[str, Any] = raw_cost if isinstance(raw_cost, dict) else {}
     total = cost_info.get("total_usd")
     budget = usage.get("budget_usd")
-    line = (f"{usage.get('calls', 0)} model calls · {usage.get('total_tokens', 0)} tokens · cost "
-            + (f"USD {float(total):.6f}" if isinstance(total, (int, float)) else "unknown")
-            + f" ({cost_info.get('status', 'unknown')})"
-            + (f" · run budget USD {float(budget):.2f}" if isinstance(budget, (int, float)) else ""))
+    line = (
+        f"{usage.get('calls', 0)} model calls · {usage.get('total_tokens', 0)} tokens · cost "
+        + (f"USD {float(total):.6f}" if isinstance(total, (int, float)) else "unknown")
+        + f" ({cost_info.get('status', 'unknown')})"
+        + (f" · run budget USD {float(budget):.2f}" if isinstance(budget, (int, float)) else "")
+    )
     return {"rows": rows, "line": line}
 
 
@@ -1673,15 +1956,17 @@ def audit_rows(events: list[dict[str, Any]]) -> list[dict[str, str]]:
     for e in events:
         if not isinstance(e, dict):
             continue
-        rows.append({
-            "Time": local_time(e.get("at")) if e.get("at") else "—",
-            "Action": str(e.get("event") or "—"),
-            "Actor": str(e.get("by") or "—"),
-            "Tenant": str(e.get("tenant_id") or "—")[:8],
-            "Run": str(e.get("run_id") or "—")[:12],
-            "Step": str(e.get("step_id") or "—")[:12],
-            "Details": _audit_details(e) or "—",
-        })
+        rows.append(
+            {
+                "Time": local_time(e.get("at")) if e.get("at") else "—",
+                "Action": str(e.get("event") or "—"),
+                "Actor": str(e.get("by") or "—"),
+                "Tenant": str(e.get("tenant_id") or "—")[:8],
+                "Run": str(e.get("run_id") or "—")[:12],
+                "Step": str(e.get("step_id") or "—")[:12],
+                "Details": _audit_details(e) or "—",
+            }
+        )
     return rows
 
 
@@ -1694,16 +1979,18 @@ def approval_rows(events: list[dict[str, Any]]) -> list[dict[str, str]]:
             continue
         idx = e.get("step_index")
         step_name = shorten(str(e.get("step_name") or ""), 60)
-        rows.append({
-            "Time": local_time(e.get("at")) if e.get("at") else "—",
-            "Decision": str(e.get("decision") or "—"),
-            "By": str(e.get("by") or "—"),
-            "Run": str(e.get("run_id") or "—")[:12],
-            "Step": (f"#{idx + 1} {step_name}".strip() if isinstance(idx, int) else step_name) or "—",
-            "Kind": str(e.get("kind") or "—"),
-            "Risk": str(e.get("risk") or "—"),
-            "Note": shorten(str(e.get("note") or ""), 120) or "—",
-        })
+        rows.append(
+            {
+                "Time": local_time(e.get("at")) if e.get("at") else "—",
+                "Decision": str(e.get("decision") or "—"),
+                "By": str(e.get("by") or "—"),
+                "Run": str(e.get("run_id") or "—")[:12],
+                "Step": (f"#{idx + 1} {step_name}".strip() if isinstance(idx, int) else step_name) or "—",
+                "Kind": str(e.get("kind") or "—"),
+                "Risk": str(e.get("risk") or "—"),
+                "Note": shorten(str(e.get("note") or ""), 120) or "—",
+            }
+        )
     return rows
 
 
@@ -1713,7 +2000,7 @@ def paginate(rows: list[Any], page: int, size: int) -> tuple[list[Any], int, int
     size = max(1, int(size))
     pages = max(1, -(-len(rows) // size))
     page = max(1, min(int(page), pages))
-    return rows[(page - 1) * size: page * size], page, pages
+    return rows[(page - 1) * size : page * size], page, pages
 
 
 # ----- Version / build info -------------------------------------------------------------------------
@@ -1743,24 +2030,32 @@ def git_commit(repo: Path | None = None) -> str | None:
                     break
             else:
                 packed = base / "packed-refs"
-                head = next((ln.split()[0] for ln in packed.read_text(encoding="utf-8").splitlines()
-                             if ln.endswith(" " + ref)), "") if packed.is_file() else ""
+                head = (
+                    next((ln.split()[0] for ln in packed.read_text(encoding="utf-8").splitlines() if ln.endswith(" " + ref)), "")
+                    if packed.is_file()
+                    else ""
+                )
     except (OSError, IndexError):
         return None
     return head[:7].lower() if re.fullmatch(r"[0-9a-fA-F]{40}", head) else None
 
 
-def build_info(api_url: str | None = None, *, transport: httpx.BaseTransport | None = None,
-               timeout: float = 1.5) -> dict[str, str]:
+def build_info(api_url: str | None = None, *, transport: httpx.BaseTransport | None = None, timeout: float = 1.5) -> dict[str, str]:
     """Version/build facts for the footer and Settings → General.
 
-    Reads the research API's public ``GET /version`` (no token is sent); falls back to the installed
-    package version when that API is not running. ``commit`` comes from ADR_BUILD_COMMIT or the checkout.
+    Reads the research API's public ``GET /version`` (no token is sent) for the app name and
+    environment, but the version always comes from the installed package metadata (``pyproject``),
+    so an older API build cannot display a stale version. Falls back to the checkout for ``commit``.
     """
 
     url = (api_url or os.environ.get("DEEP_RESEARCH_API_URL") or DEFAULT_RESEARCH_API_URL).rstrip("/")
-    info = {"app_name": APP_TITLE, "version": APP_VERSION, "environment": "unknown",
-            "source": "installed package (research API not reachable)", "commit": git_commit() or "not available"}
+    info = {
+        "app_name": APP_TITLE,
+        "version": APP_VERSION,
+        "environment": "unknown",
+        "source": "installed package (research API not reachable)",
+        "commit": git_commit() or "not available",
+    }
     try:
         with httpx.Client(timeout=timeout, transport=transport) as http:
             resp = http.get(f"{url}/version")
@@ -1768,10 +2063,12 @@ def build_info(api_url: str | None = None, *, transport: httpx.BaseTransport | N
     except (httpx.HTTPError, ValueError):
         data = None
     if isinstance(data, dict):
-        for field in ("app_name", "version", "environment"):
+        # Version comes from the installed package metadata (pyproject), never from the API:
+        # an older research API build would otherwise show a stale version in the sidebar.
+        for field in ("app_name", "environment"):
             if data.get(field):
                 info[field] = shorten(str(data[field]), 60)
-        info["source"] = "research API /version"
+        info["source"] = "research API /version (version from the installed package)"
     return info
 
 
@@ -1802,8 +2099,13 @@ _ARTIFACT_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 ARTIFACT_TEXT_TYPES = {"md": "markdown", "markdown": "markdown", "json": "json", "html": "html", "txt": "text"}
 ARTIFACT_PREVIEW_MAX_BYTES = 200_000
 ARTIFACT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024
-ARTIFACT_MIME = {"pdf": "application/pdf", "json": "application/json", "md": "text/markdown", "html": "text/html",
-                 **{k: v for k, v in DOC_TYPES.items() if k in ("docx", "pptx")}}
+ARTIFACT_MIME = {
+    "pdf": "application/pdf",
+    "json": "application/json",
+    "md": "text/markdown",
+    "html": "text/html",
+    **{k: v for k, v in DOC_TYPES.items() if k in ("docx", "pptx")},
+}
 
 
 def safe_artifact_key(key: str) -> str:
@@ -1877,15 +2179,17 @@ def artifact_rows(items: list[dict[str, Any]]) -> list[dict[str, str]]:
     rows = []
     for item in items:
         key = str(item.get("key", ""))
-        rows.append({
-            "Run": artifact_run_id(key)[:12] or "—",
-            "File": key.rsplit("/", 1)[-1] or "—",
-            "Format": artifact_ext(key) or "—",
-            "Size": human_size(item.get("size")),
-            "Saved": local_time(item.get("modified")) if item.get("modified") else "—",
-            "Store": str(item.get("store") or "—"),
-            "Key": key,
-        })
+        rows.append(
+            {
+                "Run": artifact_run_id(key)[:12] or "—",
+                "File": key.rsplit("/", 1)[-1] or "—",
+                "Format": artifact_ext(key) or "—",
+                "Size": human_size(item.get("size")),
+                "Saved": local_time(item.get("modified")) if item.get("modified") else "—",
+                "Store": str(item.get("store") or "—"),
+                "Key": key,
+            }
+        )
     return rows
 
 
@@ -1912,8 +2216,9 @@ HEALTH_CHECKS = (
 HEALTH_DETAIL_FIELDS = ("status", "detail", "service", "app_name", "version", "environment")
 
 
-def check_endpoint(service: str, base_url: str, path: str, *, token: str = "", timeout: float = 3.0,
-                   transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
+def check_endpoint(
+    service: str, base_url: str, path: str, *, token: str = "", timeout: float = 3.0, transport: httpx.BaseTransport | None = None
+) -> dict[str, Any]:
     """GET one endpoint and summarize it. Only whitelisted scalar fields of the JSON body are kept
     (no raw bodies, URLs, or credentials), and a failure never raises."""
 
@@ -1941,27 +2246,49 @@ def check_endpoint(service: str, base_url: str, path: str, *, token: str = "", t
     return row
 
 
-def health_report(research_url: str | None, control_url: str, token: str, *,
-                  transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
+def health_report(
+    research_url: str | None, control_url: str, token: str, *, transport: httpx.BaseTransport | None = None
+) -> dict[str, Any]:
     """Run every health check; ``checked_at`` is shown in the display zone (IST by default)."""
 
     research = (research_url or os.environ.get("DEEP_RESEARCH_API_URL") or DEFAULT_RESEARCH_API_URL).rstrip("/")
-    rows = []
-    for service, path, needs_token in HEALTH_CHECKS:
+    rows: list[dict[str, Any]] = [dict.fromkeys(("service", "path", "ok", "code", "ms", "detail")) for _ in HEALTH_CHECKS]
+
+    def check(index: int) -> tuple[int, dict[str, Any]]:
+        service, path, needs_token = HEALTH_CHECKS[index]
         base = research if service == "Research API" else control_url
-        rows.append(check_endpoint(service, base, path, token=token if needs_token else "", transport=transport))
-    return {"rows": rows, "ok": all(r["ok"] for r in rows), "checked_at": local_time(datetime.now().astimezone().isoformat()),
-            "research_url": research, "control_url": control_url.rstrip("/")}
+        return index, check_endpoint(service, base, path, token=token if needs_token else "", transport=transport)
+
+    # Checks are independent and time out individually: run them in parallel so a dead
+    # endpoint costs one timeout, not five, and the Health page stays responsive.
+    with ThreadPoolExecutor(max_workers=len(HEALTH_CHECKS)) as pool:
+        for index, row in pool.map(check, range(len(HEALTH_CHECKS))):
+            rows[index] = row
+    return {
+        "rows": rows,
+        "ok": all(r["ok"] for r in rows),
+        "checked_at": local_time(datetime.now().astimezone().isoformat()),
+        "research_url": research,
+        "control_url": control_url.rstrip("/"),
+    }
 
 
 def health_table(report: dict[str, Any]) -> list[dict[str, str]]:
-    return [{"Status": "🟢 up" if r["ok"] else "🔴 down", "Service": r["service"], "Endpoint": r["path"],
-             "HTTP": str(r["code"] if r["code"] is not None else "—"),
-             "Latency": f"{r['ms']} ms" if r["ms"] is not None else "—", "Detail": r["detail"] or "—"}
-            for r in report["rows"]]
+    return [
+        {
+            "Status": "🟢 up" if r["ok"] else "🔴 down",
+            "Service": r["service"],
+            "Endpoint": r["path"],
+            "HTTP": str(r["code"] if r["code"] is not None else "—"),
+            "Latency": f"{r['ms']} ms" if r["ms"] is not None else "—",
+            "Detail": r["detail"] or "—",
+        }
+        for r in report["rows"]
+    ]
 
 
 # ----- Schedules (scheduled research) -----------------------------------------------------------------
+
 
 def safe_schedule_id(schedule_id: Any) -> str:
     """Schedule ids go into URL paths: allow only simple id characters."""
@@ -2021,8 +2348,17 @@ def _schedule_frequency(value: Any) -> str:
     return frequency
 
 
-def build_schedule_payload(*, name: Any, query: Any, frequency: Any, minute: Any, hour: Any = None, weekday: Any = None,
-                           timezone: Any = DEFAULT_SCHEDULE_TZ, enabled: Any = True) -> dict[str, Any]:
+def build_schedule_payload(
+    *,
+    name: Any,
+    query: Any,
+    frequency: Any,
+    minute: Any,
+    hour: Any = None,
+    weekday: Any = None,
+    timezone: Any = DEFAULT_SCHEDULE_TZ,
+    enabled: Any = True,
+) -> dict[str, Any]:
     """Validated ``POST /control/schedules`` body; raises ``ValueError`` (safe message) for bad input.
 
     ``hour`` is required (and only sent) for daily/weekly, ``weekday`` (Mon=0) only for weekly.
@@ -2119,16 +2455,18 @@ def schedule_rows(items: list[dict[str, Any]]) -> list[dict[str, str]]:
             continue
         run_id = str(item.get("last_run_id") or "")
         enabled = bool(item.get("enabled"))
-        rows.append({
-            "Id": str(item.get("id") or ""),
-            "Name": shorten(str(item.get("name") or "\u2014"), 60),
-            "Question": shorten(str(item.get("query") or ""), 80) or "\u2014",
-            "When": frequency_text(item),
-            "Enabled": "\U0001F7E2 on" if enabled else "\u26AA off",
-            "Next run": schedule_time(item.get("next_run_at")) if enabled else "\u2014",
-            "Last run": schedule_time(item.get("last_run_at")),
-            "Last status": str(item.get("last_status") or "\u2014"),
-            "Run": run_id[:12] or "\u2014",
-            "RunId": run_id,
-        })
+        rows.append(
+            {
+                "Id": str(item.get("id") or ""),
+                "Name": shorten(str(item.get("name") or "\u2014"), 60),
+                "Question": shorten(str(item.get("query") or ""), 80) or "\u2014",
+                "When": frequency_text(item),
+                "Enabled": "\U0001f7e2 on" if enabled else "\u26aa off",
+                "Next run": schedule_time(item.get("next_run_at")) if enabled else "\u2014",
+                "Last run": schedule_time(item.get("last_run_at")),
+                "Last status": str(item.get("last_status") or "\u2014"),
+                "Run": run_id[:12] or "\u2014",
+                "RunId": run_id,
+            }
+        )
     return rows

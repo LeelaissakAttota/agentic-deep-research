@@ -26,6 +26,7 @@ from deep_research.dashboard.core import (
     StageRow,
     approval_rows,
     audit_actions,
+    APP_VERSION,
     audit_rows,
     build_info,
     build_info_line,
@@ -191,9 +192,14 @@ def test_build_info_reads_version_endpoint_without_token() -> None:
         return httpx.Response(200, json={"app_name": "deep-research", "version": "9.9.9", "environment": "demo"})
 
     info = build_info("http://api.test", transport=httpx.MockTransport(handler))
-    assert info["version"] == "9.9.9" and info["environment"] == "demo" and info["source"] == "research API /version"
+    # G7: the version comes from package metadata, never from the API response; app_name/environment still come from /version
+    assert info["version"] == APP_VERSION
+    assert info["app_name"] == "deep-research" and info["environment"] == "demo"
+    assert info["source"] == "research API /version (version from the installed package)"
+    assert len(seen) == 1 and seen[0].url.path == "/version"
+    assert "authorization" not in {key.lower() for key in seen[0].headers}
     assert seen[0].url.path == "/version" and "authorization" not in {k.lower() for k in seen[0].headers}
-    assert build_info_line(info).startswith("v9.9.9 · demo · commit ")
+    assert build_info_line(info).startswith(f"v{APP_VERSION} · demo · commit ")
 
 
 def test_build_info_falls_back_when_api_down() -> None:
