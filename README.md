@@ -318,13 +318,13 @@ Research Report: ...
 DEMO ANALYSIS (synthetic, confidence 0): ...
 ```
 
-`DEEP_RESEARCH_RESEARCH_MODE=live` uses real search/fetch and never registers or calls the demo tools. `agent_mode` (auto/llm/deterministic) controls only LLM decision-making on live runs; the API reports the resolved mode (`llm_with_fallback` or `deterministic`) rather than a hard-coded label. Run the real-web interview demo with:
+`DEEP_RESEARCH_RESEARCH_MODE=live` uses real search/fetch and never registers or calls the demo tools. `agent_mode` (auto/llm/deterministic) controls only LLM decision-making on live runs; the API reports the resolved mode (`llm_with_fallback` or `deterministic`) rather than a hard-coded label. Run the real-web demo with:
 
 ```bash
 docker compose --profile demo-live up --build api-demo-live   # http://127.0.0.1:8001
 ```
 
-That profile is opt-in and pins `DEEP_RESEARCH_RESEARCH_MODE=live`; tests/CI and the plain `api` service stay offline. The Streamlit dashboard's Interview / Demo Mode locks risky controls but **does not force offline** — the header always shows the active research mode and report views repeat the synthetic banner.
+That profile is opt-in and pins `DEEP_RESEARCH_RESEARCH_MODE=live`; tests/CI and the plain `api` service stay offline. The Streamlit dashboard's  Demo Mode locks risky controls but **does not force offline** — the header always shows the active research mode and report views repeat the synthetic banner.
 
 ### 🌐 Live mode (free)
 
@@ -464,7 +464,7 @@ hashing embeddings, tenant-scoped pgvector). See [docs/benchmarks/GRAPHRAG_BENCH
 and [docs/COST_TRACKING.md](docs/COST_TRACKING.md).
 
 `<...>` values are placeholders — generate your own; never commit `.env` or real
-credentials. See [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) for the complete
+credentials. 
 Compose variable list and a PowerShell walkthrough.
 
 ### 📈 Scaling (optional)
