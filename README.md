@@ -12,7 +12,7 @@
 [![License MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 ![Cost](https://img.shields.io/badge/Cost%20to%20run%20tests-%240-success?style=for-the-badge)
 
-[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md) · [🎤 Interview guide](docs/INTERVIEW_GUIDE.md) · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md) · [🐙 GitHub-ready post & skills](docs/GITHUB_REPO_POST.md) · [🔐 Security model](docs/SECURITY_MODEL.md) · [🗺️ Roadmap → code](docs/ROADMAP_TO_CODE.md) · [⚙️ Automation](docs/AUTOMATION.md) · [📊 Load smoke](docs/benchmarks/LOAD_SMOKE.md)
+[🏗️ Architecture](docs/ARCHITECTURE.md) · [🌐 Live mode](docs/LIVE_MODE.md) · [🎛️ Control API](docs/CONTROL_API.md) · [🎬 Demo guide](docs/DEMO.md)  · [📄 Resume entry](docs/RESUME_PROJECT_ENTRY.md) · [🪟 Windows setup](docs/SETUP_WINDOWS.md) · [📈 Scaling](docs/SCALE.md) · [🐙 GitHub-ready post & skills](docs/GITHUB_REPO_POST.md) · [🔐 Security model](docs/SECURITY_MODEL.md) · [🗺️ Roadmap → code](docs/ROADMAP_TO_CODE.md) · [⚙️ Automation](docs/AUTOMATION.md) · [📊 Load smoke](docs/benchmarks/LOAD_SMOKE.md)
 
 </div>
 
